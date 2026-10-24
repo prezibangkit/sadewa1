@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+
+{% block title %}Checkout Aktual - SADEWA{% endblock %}
+{% block header_title %}Proses Checkout Aktual Tamu (Aturan B6){% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Form Checkout Aktual -->
+    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div>
+            <h3 class="font-bold text-sm text-slate-800">Form Checkout Tamu</h3>
+            <p class="text-xs text-slate-500">Sumber utama status keluar kamar (Aturan B6)</p>
+        </div>
+
+        <form method="POST" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Pilih Tamu / Kamar Menginap *</label>
+                <select name="reservation_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-rose-500">
+                    <option value="">-- Pilih Tamu yang akan Keluar --</option>
+                    {% for rsv in active_reservations %}
+                        <option value="{{ rsv.id }}">{{ rsv.guest_name }} - {{ rsv.room.key }} (Bed {{ rsv.bed.code }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Catatan Checkout</label>
+                <textarea name="note" rows="3" placeholder="Kondisi kamar, barang tertinggal, dll."
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-rose-500"></textarea>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-right-from-bracket mr-1"></i> Proses Checkout Tamu
+            </button>
+        </form>
+    </div>
+
+    <!-- Log Riwayat Checkout Aktual -->
+    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50">
+            <h3 class="font-bold text-sm text-slate-800">Riwayat Checkout Aktual Terakhir</h3>
+            <p class="text-xs text-slate-500">Data kepulangan tamu yang telah diverifikasi</p>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Nama Tamu</th>
+                        <th class="py-3 px-4">Kamar / Bed</th>
+                        <th class="py-3 px-4">Waktu Checkout Aktual</th>
+                        <th class="py-3 px-4">Petugas</th>
+                        <th class="py-3 px-4">Catatan</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for log in checkout_logs %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-semibold text-slate-800">{{ log.guest_name }}</td>
+                        <td class="py-3 px-4 font-bold text-rose-600">{{ log.room.key }} (Bed {{ log.bed.code }})</td>
+                        <td class="py-3 px-4">{{ log.actual_checkout_at|date:"d/m/Y H:i" }} WIB</td>
+                        <td class="py-3 px-4 text-slate-500">{{ log.checked_out_by.username|default:"Petugas" }}</td>
+                        <td class="py-3 px-4 text-slate-500">{{ log.note|default:"-" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center py-6 text-slate-400">Belum ada riwayat checkout.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

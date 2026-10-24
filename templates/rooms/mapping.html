@@ -1,0 +1,385 @@
+{% extends 'base.html' %}
+
+{% block title %}Mapping Room - SADEWA{% endblock %}
+{% block header_title %}Mapping Kamar & Status Bed (F-DK-4){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Top Action & Legend Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div>
+            <h3 class="font-bold text-sm text-slate-800">Visualisasi Kamar & Bed per Gedung</h3>
+            <p class="text-xs text-slate-500">Pantau ketersediaan, ubah status cepat, dan kelola penambahan kamar & bed</p>
+        </div>
+
+        <div class="flex items-center space-x-3 text-xs">
+            <span class="flex items-center space-x-1.5"><span class="w-3 h-3 rounded bg-emerald-500"></span> <span>Tersedia</span></span>
+            <span class="flex items-center space-x-1.5"><span class="w-3 h-3 rounded bg-sky-500"></span> <span>Terisi</span></span>
+            <span class="flex items-center space-x-1.5"><span class="w-3 h-3 rounded bg-amber-500"></span> <span>Hold</span></span>
+            <span class="flex items-center space-x-1.5"><span class="w-3 h-3 rounded bg-rose-500"></span> <span>Rusak</span></span>
+
+            {% if is_admin %}
+            <button onclick="openAddRoomModal()" class="ml-2 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm transition flex items-center space-x-1.5 text-xs">
+                <i class="fa-solid fa-plus"></i>
+                <span>Tambah Kamar Baru</span>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Building Cards -->
+    {% for building in buildings %}
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center space-x-2">
+                <span class="w-3.5 h-3.5 rounded-full {% if building.room_type == 'Executive' %}bg-purple-600{% else %}bg-slate-600{% endif %}"></span>
+                <h4 class="font-bold text-base text-slate-800">Gedung {{ building.name }}</h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-semibold {% if building.room_type == 'Executive' %}bg-purple-100 text-purple-700{% else %}bg-slate-100 text-slate-700{% endif %}">
+                    {{ building.room_type }}
+                </span>
+            </div>
+
+            <div class="flex items-center space-x-3">
+                <span class="text-xs text-slate-500 font-medium">{{ building.rooms.count }} Kamar</span>
+                {% if is_admin %}
+                <button onclick="openAddRoomModal({{ building.id }}, '{{ building.name }}')" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-lg text-[11px] font-medium transition">
+                    <i class="fa-solid fa-plus mr-1"></i> Tambah Kamar di Gedung Ini
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            {% for room in building.rooms.all %}
+            <div class="p-3 rounded-xl border transition shadow-sm flex flex-col justify-between {% if room.status == 'tersedia' %}bg-emerald-50/50 border-emerald-200{% elif room.status == 'terisi' %}bg-sky-50/50 border-sky-200{% elif room.status == 'hold' %}bg-amber-50/50 border-amber-200{% else %}bg-rose-50/50 border-rose-200{% endif %}">
+                <div>
+                    <!-- Room Header -->
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span class="font-black text-sm text-slate-800">{{ room.number }}</span>
+                            {% if room.single_bed_only %}
+                            <span class="block text-[9px] font-bold text-purple-700 uppercase">Single Bed</span>
+                            {% endif %}
+                        </div>
+                        <div class="flex items-center space-x-1.5">
+                            <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded {% if room.status == 'tersedia' %}bg-emerald-200 text-emerald-800{% elif room.status == 'terisi' %}bg-sky-200 text-sky-800{% elif room.status == 'hold' %}bg-amber-200 text-amber-800{% else %}bg-rose-200 text-rose-800{% endif %}">
+                                {{ room.status }}
+                            </span>
+                            {% if is_admin %}
+                            <button onclick="confirmDeleteRoom({{ room.id }}, '{{ room.key }}')" title="Hapus Kamar {{ room.key }}" class="text-slate-400 hover:text-rose-600 p-0.5 transition">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Bed List -->
+                    <div class="mt-2.5 space-y-1 text-[11px]">
+                        {% for bed in room.beds.all %}
+                        <div class="flex items-center justify-between bg-white/80 px-2 py-1 rounded border border-slate-200/60 shadow-2xs">
+                            <span class="font-bold text-slate-700">Bed {{ bed.code }}</span>
+                            <span class="text-[10px] truncate max-w-[85px] {% if bed.is_occupied %}text-sky-700 font-semibold{% else %}text-emerald-600{% endif %}">
+                                {{ bed.current_occupant|default:"Kosong" }}
+                            </span>
+                        </div>
+                        {% empty %}
+                        <span class="text-[10px] text-slate-400 italic block py-1">Belum ada bed</span>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="mt-3 pt-2 border-t border-slate-200/60 space-y-1.5">
+                    <!-- Tombol Tambah Bed (Admin Only) -->
+                    {% if is_admin %}
+                        {% if not room.single_bed_only %}
+                        <button onclick="openAddBedModal({{ room.id }}, '{{ room.key }}')" class="w-full py-1 bg-white hover:bg-slate-100 text-blue-700 font-semibold rounded border border-blue-200 text-[10px] transition flex items-center justify-center space-x-1 shadow-2xs">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Tambah Bed</span>
+                        </button>
+                        {% endif %}
+                    {% endif %}
+
+                    <!-- Ubah Status Cepat -->
+                    <select onchange="updateRoomStatusFast({{ room.id }}, this.value)" class="w-full bg-white border border-slate-200 rounded py-0.5 px-1 font-medium text-slate-700 text-[10px]">
+                        <option value="">Ubah Status...</option>
+                        <option value="tersedia">Tersedia</option>
+                        <option value="terisi">Terisi</option>
+                        <option value="hold">Hold</option>
+                        <option value="rusak">Rusak</option>
+                    </select>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-span-full text-center py-6 text-xs text-slate-400">Belum ada kamar di gedung ini.</div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+
+</div>
+
+<!-- Modal 1: Tambah Kamar Baru (Admin Only) -->
+{% if is_admin %}
+<div id="addRoomModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-sm text-slate-800">Tambah Kamar Baru</h3>
+            <button onclick="closeAddRoomModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+        </div>
+
+        <form id="addRoomForm" class="space-y-4 text-xs">
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Pilih Gedung *</label>
+                <select id="modal_building_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    <option value="">-- Pilih Gedung --</option>
+                    {% for b in all_buildings %}
+                        <option value="{{ b.id }}">{{ b.name }} ({{ b.room_type }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Nomor Kamar *</label>
+                <input type="text" id="modal_room_number" required placeholder="Contoh: 101, 102, 103"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                <p class="text-[10px] text-slate-500 mt-0.5">Bisa input satu nomor kamar (misal: <code>101</code>) atau banyak sekaligus dipisahkan tanda koma (misal: <code>101, 102, 103</code>).</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Jumlah Bed Awal</label>
+                    <input type="number" id="modal_bed_count" min="1" max="10" value="2" required
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                </div>
+                <div class="flex items-center pt-5">
+                    <label class="flex items-center space-x-2 cursor-pointer">
+                        <input type="checkbox" id="modal_single_bed_only" class="rounded border-slate-300 text-purple-600">
+                        <span class="font-medium text-slate-700">Single Bed Only</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeAddRoomModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
+                <button type="submit" id="btnSubmitAddRoom" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">
+                    Simpan Kamar
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal 2: Tambah Bed ke Kamar (Admin Only) -->
+<div id="addBedModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-sm text-slate-800">Tambah Bed Baru</h3>
+            <button onclick="closeAddBedModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+        </div>
+
+        <p class="text-xs text-slate-600 font-medium">Kamar Sasaran: <span id="addBedRoomKey" class="font-bold text-blue-600"></span></p>
+
+        <form id="addBedForm" class="space-y-4 text-xs">
+            <input type="hidden" id="addBedRoomId">
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Kode Bed (Opsional)</label>
+                <input type="text" id="addBedCode" placeholder="Biarkan kosong untuk huruf otomatis (A, B, C...)"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                <p class="text-[10px] text-slate-500 mt-1">Jika dikosongkan, kode huruf berikutnya akan digenerate secara otomatis.</p>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeAddBedModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
+                <button type="submit" id="btnSubmitAddBed" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">
+                    Tambah Bed
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // Update Fast Status
+    async function updateRoomStatusFast(roomId, newStatus) {
+        if (!newStatus) return;
+        try {
+            const res = await fetch(`/api/rooms/${roomId}/status/`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ status: newStatus })
+            });
+            if (res.ok) {
+                window.location.reload();
+            } else {
+                const data = await res.json();
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch (e) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    // Modal Tambah Kamar
+    function openAddRoomModal(buildingId = null, buildingName = '') {
+        const modal = document.getElementById('addRoomModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        if (buildingId) {
+            document.getElementById('modal_building_id').value = buildingId;
+        }
+        document.getElementById('modal_room_number').focus();
+    }
+
+    function closeAddRoomModal() {
+        const modal = document.getElementById('addRoomModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // Modal Tambah Bed
+    function openAddBedModal(roomId, roomKey) {
+        const modal = document.getElementById('addBedModal');
+        if (!modal) return;
+        document.getElementById('addBedRoomId').value = roomId;
+        document.getElementById('addBedRoomKey').innerText = roomKey;
+        document.getElementById('addBedCode').value = '';
+        modal.classList.remove('hidden');
+        document.getElementById('addBedCode').focus();
+    }
+
+    function closeAddBedModal() {
+        const modal = document.getElementById('addBedModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // Submit Tambah Kamar
+    const addRoomForm = document.getElementById('addRoomForm');
+    if (addRoomForm) {
+        addRoomForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnSubmitAddRoom');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
+
+            const payload = {
+                building_id: document.getElementById('modal_building_id').value,
+                number: document.getElementById('modal_room_number').value,
+                bed_count: document.getElementById('modal_bed_count').value,
+                single_bed_only: document.getElementById('modal_single_bed_only').checked,
+            };
+
+            try {
+                const res = await fetch('/api/rooms/create/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    alert(data.message);
+                    window.location.reload();
+                } else {
+                    alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+                    btn.disabled = false;
+                    btn.innerHTML = 'Simpan Kamar';
+                }
+            } catch (err) {
+                alert('Gagal menghubungi server.');
+                btn.disabled = false;
+                btn.innerHTML = 'Simpan Kamar';
+            }
+        });
+    }
+
+    // Submit Tambah Bed
+    const addBedForm = document.getElementById('addBedForm');
+    if (addBedForm) {
+        addBedForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const roomId = document.getElementById('addBedRoomId').value;
+            const code = document.getElementById('addBedCode').value;
+            const btn = document.getElementById('btnSubmitAddBed');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menambahkan...';
+
+            try {
+                const res = await fetch(`/api/rooms/${roomId}/beds/create/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify({ code: code })
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    alert(data.message);
+                    window.location.reload();
+                } else {
+                    alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+                    btn.disabled = false;
+                    btn.innerHTML = 'Tambah Bed';
+                }
+            } catch (err) {
+                alert('Gagal menghubungi server.');
+                btn.disabled = false;
+                btn.innerHTML = 'Tambah Bed';
+            }
+        });
+    }
+
+    // Hapus Kamar (Admin Only)
+    async function confirmDeleteRoom(roomId, roomKey) {
+        if (!confirm(`Apakah Anda yakin ingin menghapus kamar ${roomKey} beserta data bed di dalamnya?\n\nTindakan ini tidak dapat dibatalkan.`)) {
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/rooms/${roomId}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                }
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                alert(data.message);
+                window.location.reload();
+            } else {
+                alert('Gagal menghapus: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+{% endblock %}

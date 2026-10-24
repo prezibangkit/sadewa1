@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+
+{% block title %}Menu Makanan - SADEWA{% endblock %}
+{% block header_title %}Menu Makanan & Sajian Hari Ini (F-MK-1){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Menu Sajian Hari Ini -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Sajian Menu Hari Ini</h3>
+                <p class="text-xs text-slate-500">Jadwal menu makan pagi, siang, dan malam</p>
+            </div>
+            <a href="{% url 'food_poll' %}" class="px-3 py-1.5 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg text-xs font-semibold shadow-sm transition">
+                <i class="fa-solid fa-square-poll-vertical mr-1"></i> Buka Polling Menu
+            </a>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {% for tm in today_menus %}
+            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-100 text-amber-800">
+                    {{ tm.get_meal_time_display }}
+                </span>
+                <ul class="text-xs text-slate-700 space-y-1 list-disc list-inside mt-2">
+                    {% for item in tm.menus.all %}
+                        <li class="font-medium">{{ item.name }}</li>
+                    {% empty %}
+                        <li class="text-slate-400">Belum ditentukan</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% empty %}
+            <div class="col-span-full text-center py-6 text-xs text-slate-400">
+                Menu hari ini belum disetel oleh tim Dapur/Kitchen.
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Master Katalog Menu Makanan -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+        <h3 class="font-bold text-sm text-slate-800">Katalog Menu Makanan Asrama</h3>
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+            {% for m in all_menus %}
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-center space-y-2">
+                <div class="w-12 h-12 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center text-xl mx-auto">
+                    <i class="fa-solid fa-utensils"></i>
+                </div>
+                <h4 class="font-bold text-xs text-slate-800 truncate">{{ m.name }}</h4>
+                <p class="text-[10px] text-slate-400 truncate">{{ m.description|default:"Menu Standar Dapur" }}</p>
+            </div>
+            {% empty %}
+            <div class="col-span-full text-center py-4 text-xs text-slate-400">Belum ada daftar katalog menu.</div>
+            {% endfor %}
+        </div>
+    </div>
+
+</div>
+{% endblock %}

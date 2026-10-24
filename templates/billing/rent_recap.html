@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+
+{% block title %}Rekap Sewa Kamar - SADEWA{% endblock %}
+{% block header_title %}Rekap Pendapatan Sewa Kamar Asrama (F-IV-3){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Ringkasan Finansial -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500 font-medium">Total Pendapatan Terbayar (Lunas)</p>
+            <h3 class="text-2xl font-black text-emerald-600 mt-1">Rp {{ total_revenue|floatformat:0 }}</h3>
+        </div>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500 font-medium">Total Dokumen Invoice</p>
+            <h3 class="text-2xl font-black text-slate-800 mt-1">{{ invoices.count }}</h3>
+        </div>
+    </div>
+
+    <!-- Tabel Rekap Sewa -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50">
+            <h3 class="font-bold text-sm text-slate-800">Laporan Periodik Rekap Sewa Kamar</h3>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">No. Invoice</th>
+                        <th class="py-3 px-4">Nama Tamu</th>
+                        <th class="py-3 px-4">Kamar</th>
+                        <th class="py-3 px-4 text-center">Durasi</th>
+                        <th class="py-3 px-4 text-right">Subtotal</th>
+                        <th class="py-3 px-4 text-right">Total Tagihan</th>
+                        <th class="py-3 px-4 text-center">Status Bayar</th>
+                        <th class="py-3 px-4 text-center">Waktu Pelunasan</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for inv in invoices %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-mono font-bold text-slate-800">{{ inv.invoice_number }}</td>
+                        <td class="py-3 px-4 font-semibold text-slate-800">{{ inv.reservation.guest_name }}</td>
+                        <td class="py-3 px-4 font-bold text-blue-600">{{ inv.reservation.room.key }}</td>
+                        <td class="py-3 px-4 text-center">{{ inv.night_count }} Malam</td>
+                        <td class="py-3 px-4 text-right">Rp {{ inv.subtotal|floatformat:0 }}</td>
+                        <td class="py-3 px-4 text-right font-bold text-slate-900">Rp {{ inv.total_due|floatformat:0 }}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if inv.paid_status == 'Lunas' %}bg-emerald-100 text-emerald-700{% else %}bg-rose-100 text-rose-700{% endif %}">
+                                {{ inv.paid_status }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-center text-slate-500">{{ inv.paid_at|date:"d/m/Y H:i"|default:"-" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-6 text-slate-400">Belum ada data rekap sewa.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

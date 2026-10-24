@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block title %}Riwayat Kamar - SADEWA{% endblock %}
+{% block header_title %}Riwayat Perubahan & Penempatan Kamar (F-DK-4){% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="p-4 border-b border-slate-100 bg-slate-50">
+        <h3 class="font-bold text-sm text-slate-800">Catatan Log Riwayat Kamar</h3>
+        <p class="text-xs text-slate-500">Aktivitas check-in, check-out, perpindahan, dan perubahan status kamar</p>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                <tr>
+                    <th class="py-3 px-4">Waktu</th>
+                    <th class="py-3 px-4">Kamar</th>
+                    <th class="py-3 px-4">Bed</th>
+                    <th class="py-3 px-4">Nama Penghuni</th>
+                    <th class="py-3 px-4">Aksi / Aktivitas</th>
+                    <th class="py-3 px-4">Petugas Pencatat</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for h in histories %}
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3 px-4 text-slate-400 font-mono">{{ h.created_at|date:"d/m/Y H:i:s" }}</td>
+                    <td class="py-3 px-4 font-bold text-blue-600">{{ h.room.key }}</td>
+                    <td class="py-3 px-4">Bed {{ h.bed.code|default:"-" }}</td>
+                    <td class="py-3 px-4 font-semibold text-slate-800">{{ h.occupant_name }}</td>
+                    <td class="py-3 px-4">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">
+                            {{ h.action }}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-slate-500">{{ h.by_user.username|default:"Sistem" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center py-6 text-slate-400">Belum ada riwayat aktivitas kamar.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

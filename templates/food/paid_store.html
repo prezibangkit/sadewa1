@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+
+{% block title %}Makanan Berbayar - SADEWA{% endblock %}
+{% block header_title %}Kantin & Makanan Berbayar Asrama (F-MK-4, B11){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Filter Kategori (B11) -->
+    <div class="flex items-center space-x-2 text-xs overflow-x-auto pb-1">
+        <a href="{% url 'paid_food' %}" class="px-3 py-1.5 rounded-lg font-semibold transition {% if not selected_category %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
+            Semua Produk
+        </a>
+        <a href="{% url 'paid_food' %}?category=Makanan" class="px-3 py-1.5 rounded-lg font-semibold transition {% if selected_category == 'Makanan' %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
+            Makanan
+        </a>
+        <a href="{% url 'paid_food' %}?category=Minuman" class="px-3 py-1.5 rounded-lg font-semibold transition {% if selected_category == 'Minuman' %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
+            Minuman
+        </a>
+        <a href="{% url 'paid_food' %}?category=Snack" class="px-3 py-1.5 rounded-lg font-semibold transition {% if selected_category == 'Snack' %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
+            Snack
+        </a>
+        <a href="{% url 'paid_food' %}?category=Oleh-Oleh" class="px-3 py-1.5 rounded-lg font-semibold transition {% if selected_category == 'Oleh-Oleh' %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
+            Oleh-Oleh
+        </a>
+        <a href="{% url 'paid_food_orders' %}" class="ml-auto px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold shadow-sm transition">
+            <i class="fa-solid fa-receipt mr-1"></i> Pesanan Saya / Masuk
+        </a>
+    </div>
+
+    <!-- Grid Produk Makanan Berbayar -->
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        {% for item in items %}
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between p-4 space-y-3">
+            <div class="space-y-2">
+                <div class="h-28 bg-slate-100 rounded-lg flex items-center justify-center text-slate-400 text-3xl overflow-hidden">
+                    {% if item.photo %}
+                        <img src="{{ item.photo.url }}" class="w-full h-full object-cover">
+                    {% else %}
+                        <i class="fa-solid fa-bowl-food"></i>
+                    {% endif %}
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">{{ item.category }}</span>
+                    <span class="font-black text-sm text-blue-600">Rp {{ item.price|floatformat:0 }}</span>
+                </div>
+                <h4 class="font-bold text-sm text-slate-800 leading-tight">{{ item.name }}</h4>
+                <p class="text-xs text-slate-500 line-clamp-2">{{ item.description|default:"Produk segar siap santap." }}</p>
+            </div>
+
+            <button onclick="orderItemModal({{ item.id }}, '{{ item.name }}', {{ item.price }})" class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs shadow-sm transition">
+                <i class="fa-solid fa-cart-plus mr-1"></i> Pesan Sekarang
+            </button>
+        </div>
+        {% empty %}
+        <div class="col-span-full text-center py-12 text-slate-400 text-xs">
+            Tidak ada produk makanan berbayar yang tersedia pada kategori ini.
+        </div>
+        {% endfor %}
+    </div>
+
+</div>
+
+<!-- Modal Pesan Makanan & QRIS -->
+<div id="orderModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-sm text-slate-800">Pesan Makanan & Bayar QRIS</h3>
+            <button onclick="closeOrderModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+        </div>
+
+        <div class="bg-slate-50 p-3 rounded-lg text-xs space-y-1">
+            <p id="orderItemName" class="font-bold text-slate-800"></p>
+            <p id="orderItemPrice" class="text-blue-600 font-bold"></p>
+        </div>
+
+        <!-- QRIS Info -->
+        <div class="text-center p-3 bg-blue-50 border border-blue-200 rounded-xl space-y-2">
+            <p class="text-[11px] font-bold text-blue-900">Scan QRIS Resmi BP3 Curug</p>
+            <div class="w-32 h-32 bg-white rounded-lg mx-auto flex items-center justify-center border border-slate-300 text-slate-400">
+                <i class="fa-solid fa-qrcode text-5xl text-slate-700"></i>
+            </div>
+            <p class="text-[10px] text-blue-700">Scan via GoPay, OVO, Dana, BCA, atau Mobile Banking</p>
+        </div>
+
+        <form onsubmit="submitOrder(event)" class="space-y-3 text-xs">
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Jumlah Porsi *</label>
+                <input type="number" id="orderQty" min="1" max="50" value="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Kamar / Lokasi Pengantaran *</label>
+                <input type="text" id="orderRoom" required placeholder="Misal: Arjuna-102" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-2">
+                <button type="button" onclick="closeOrderModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
+                <button type="submit" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">Kirim Pesanan</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let activeItemId = null;
+    let activeItemPrice = 0;
+
+    function orderItemModal(id, name, price) {
+        activeItemId = id;
+        activeItemPrice = price;
+        document.getElementById('orderItemName').innerText = name;
+        document.getElementById('orderItemPrice').innerText = `Harga: Rp ${price.toLocaleString('id-ID')}`;
+        document.getElementById('orderModal').classList.remove('hidden');
+    }
+
+    function closeOrderModal() {
+        document.getElementById('orderModal').classList.add('hidden');
+    }
+
+    function submitOrder(e) {
+        e.preventDefault();
+        alert('Pesanan berhasil dibuat! Penjual akan segera memproses pesanan Anda.');
+        closeOrderModal();
+        window.location.href = "{% url 'paid_food_orders' %}";
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invoice {{ invoice.invoice_number }} - BP3 Curug</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white !important; padding: 0 !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 py-8 px-4 font-sans text-slate-800">
+    <div class="max-w-2xl mx-auto bg-white p-8 rounded-xl shadow-lg border border-slate-200">
+        <!-- Action Buttons -->
+        <div class="no-print flex justify-end space-x-2 mb-6">
+            <button onclick="window.print()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold">
+                Cetak Dokumen
+            </button>
+            <button onclick="window.close()" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-xs">
+                Tutup
+            </button>
+        </div>
+
+        <!-- Header Kop Surat -->
+        <div class="flex items-center justify-between border-b-2 border-slate-900 pb-4 mb-6">
+            <div>
+                <h1 class="text-xl font-black text-slate-900 uppercase">ASRAMA BP3 CURUG</h1>
+                <p class="text-xs text-slate-600">Balai Pendidikan dan Pelatihan Penerbang Curug</p>
+                <p class="text-[10px] text-slate-400">Jl. Raya PLP Curug, Serpong, Tangerang, Banten</p>
+            </div>
+            <div class="text-right">
+                <h2 class="text-lg font-bold text-blue-600">INVOICE SEWA</h2>
+                <p class="font-mono text-xs font-bold text-slate-700">{{ invoice.invoice_number }}</p>
+                <p class="text-[10px] text-slate-500">{{ invoice.created_at|date:"d F Y" }}</p>
+            </div>
+        </div>
+
+        <!-- Detail Tagihan & Tamu -->
+        <div class="grid grid-cols-2 gap-4 text-xs mb-6 bg-slate-50 p-4 rounded-lg">
+            <div>
+                <p class="text-slate-400 font-semibold uppercase text-[10px]">Ditagihkan Kepada:</p>
+                <p class="font-bold text-sm text-slate-800 mt-0.5">{{ invoice.reservation.guest_name }}</p>
+                <p class="text-slate-600">{{ invoice.reservation.institution|default:"Penyewa Umum" }}</p>
+                <p class="text-slate-500">{{ invoice.reservation.guest_wa }}</p>
+            </div>
+            <div class="text-right">
+                <p class="text-slate-400 font-semibold uppercase text-[10px]">Rincian Reservasi:</p>
+                <p class="font-semibold text-slate-800 mt-0.5">Kamar: {{ invoice.reservation.room.key }} (Bed {{ invoice.reservation.bed.code }})</p>
+                <p class="text-slate-600">Tipe: {{ invoice.reservation.room_type }}</p>
+                <p class="text-slate-500">Periode: {{ invoice.reservation.check_in|date:"d/m/Y" }} - {{ invoice.reservation.check_out|date:"d/m/Y" }}</p>
+            </div>
+        </div>
+
+        <!-- Tabel Rincian Biaya -->
+        <table class="w-full text-left text-xs mb-6 border-collapse">
+            <thead>
+                <tr class="border-b border-slate-300 font-bold uppercase text-[10px] text-slate-600">
+                    <th class="py-2">Deskripsi Layanan</th>
+                    <th class="py-2 text-center">Durasi / Jml</th>
+                    <th class="py-2 text-right">Tarif Satuan</th>
+                    <th class="py-2 text-right">Subtotal</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+                <tr>
+                    <td class="py-3 font-medium">Sewa Kamar {{ invoice.reservation.room_type }} ({{ invoice.reservation.room.key }})</td>
+                    <td class="py-3 text-center">{{ invoice.night_count }} Malam</td>
+                    <td class="py-3 text-right">Rp {{ invoice.room_rate|floatformat:0 }}</td>
+                    <td class="py-3 text-right font-medium">Rp {{ invoice.subtotal|floatformat:0 }}</td>
+                </tr>
+                {% if invoice.extra_bed_count > 0 %}
+                <tr>
+                    <td class="py-3 font-medium">Layanan Tambahan Extra Bed</td>
+                    <td class="py-3 text-center">{{ invoice.extra_bed_count }} Bed ({{ invoice.night_count }} Malam)</td>
+                    <td class="py-3 text-right">Rp {{ invoice.extra_bed_price|floatformat:0 }}</td>
+                    <td class="py-3 text-right font-medium">Rp {{ invoice.extra_bed_price|floatformat:0 }}</td>
+                </tr>
+                {% endif %}
+            </tbody>
+            <tfoot>
+                <tr class="border-t-2 border-slate-300">
+                    <td colspan="3" class="py-2 font-bold text-right">Subtotal:</td>
+                    <td class="py-2 font-bold text-right">Rp {{ invoice.subtotal|floatformat:0 }}</td>
+                </tr>
+                <tr>
+                    <td colspan="3" class="py-1 text-slate-500 text-right">Uang Muka / Deposit:</td>
+                    <td class="py-1 text-slate-500 text-right">- Rp {{ invoice.deposit|floatformat:0 }}</td>
+                </tr>
+                <tr class="border-t border-slate-300 text-sm font-black text-slate-900">
+                    <td colspan="3" class="py-2 text-right">Total Tagihan Bersih:</td>
+                    <td class="py-2 text-right text-blue-600">Rp {{ invoice.total_due|floatformat:0 }}</td>
+                </tr>
+                <tr>
+                    <td colspan="4" class="py-2 text-center">
+                        <span class="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase {% if invoice.paid_status == 'Lunas' %}bg-emerald-100 text-emerald-800 border border-emerald-300{% else %}bg-rose-100 text-rose-800 border border-rose-300{% endif %}">
+                            STATUS: {{ invoice.paid_status }}
+                        </span>
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+
+        <!-- Signature Box & Footnote (F-IV-2) -->
+        <div class="grid grid-cols-2 gap-4 text-xs mt-12 pt-6 border-t border-slate-200">
+            <div class="text-slate-500 text-[10px]">
+                <p class="font-bold text-slate-700 mb-1">Catatan Pembayaran:</p>
+                <p>Pembayaran dapat ditransfer ke rekening resmi BP3 Curug atau melalui QRIS resmi.</p>
+                <p class="mt-2 text-slate-400">Dicetak secara digital oleh Sistem Administrasi SADEWA.</p>
+            </div>
+            <div class="text-center ml-auto w-48">
+                <p class="text-slate-500">Tangerang, {{ invoice.created_at|date:"d F Y" }}</p>
+                <p class="font-semibold text-slate-700 mt-1">Petugas Administrasi Asrama,</p>
+                <div class="h-16 flex items-center justify-center">
+                    <span class="text-slate-300 font-serif italic text-xs">[ Tanda Tangan Digital ]</span>
+                </div>
+                <p class="font-bold text-slate-900 border-t border-slate-400 pt-1">BP3 CURUG</p>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

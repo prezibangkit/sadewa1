@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+
+{% block title %}Polling Makanan - SADEWA{% endblock %}
+{% block header_title %}Polling Menu Makanan Harian (F-MK-2){% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Card Vote Menu -->
+    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div>
+            <h3 class="font-bold text-sm text-slate-800">Berikan Suara Menu Pilihan Anda</h3>
+            <p class="text-xs text-slate-500">Satu pengguna hanya dapat memilih 1 menu per hari</p>
+        </div>
+
+        {% if my_vote %}
+        <div class="bg-amber-50 p-4 rounded-xl border border-amber-200 text-xs space-y-1">
+            <p class="font-bold text-amber-900">Pilihan Anda Hari Ini:</p>
+            <p class="text-sm font-black text-amber-700">{{ my_vote.menu.name }}</p>
+            <p class="text-[10px] text-amber-600 mt-1">Anda dapat mengubah pilihan dengan memilih menu lain di bawah ini.</p>
+        </div>
+        {% endif %}
+
+        <div class="space-y-2">
+            {% for m in menus %}
+            <button onclick="voteMenu({{ m.id }})" class="w-full p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/50 flex items-center justify-between text-left transition group">
+                <span class="font-semibold text-xs text-slate-700 group-hover:text-amber-700">{{ m.name }}</span>
+                <span class="text-xs text-slate-400 group-hover:text-amber-600 font-bold">Pilih &rarr;</span>
+            </button>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Hasil Polling Hari Ini -->
+    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50">
+            <h3 class="font-bold text-sm text-slate-800">Hasil Pemungutan Suara Menu Hari Ini</h3>
+        </div>
+
+        <div class="p-6 space-y-4">
+            {% for r in poll_results %}
+            <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold text-slate-800">{{ r.menu.name }}</span>
+                    <span class="font-bold text-amber-600">{{ r.votes }} Suara</span>
+                </div>
+                <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                    <div class="bg-amber-500 h-2 rounded-full" style="width: {% if r.votes > 0 %}{{ r.votes }}0%{% else %}0%{% endif %}"></div>
+                </div>
+            </div>
+            {% empty %}
+            <p class="text-center py-6 text-xs text-slate-400">Belum ada pemungutan suara hari ini.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    async function voteMenu(menuId) {
+        try {
+            const res = await fetch('/api/food/poll/vote/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ menu_id: menuId })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message);
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch(e) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+{% endblock %}

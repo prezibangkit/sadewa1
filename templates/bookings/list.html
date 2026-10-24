@@ -1,0 +1,252 @@
+{% extends 'base.html' %}
+
+{% block title %}Daftar Pemesanan Kamar - SADEWA{% endblock %}
+{% block header_title %}Manajemen Pemesanan & Reservasi Kamar (F-PK-1 - F-PK-4){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Permohonan Pemesanan Eksternal (Menunggu Konfirmasi) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-amber-50/50">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Permohonan Pemesanan Masuk (Eksternal / Tamu)</h3>
+                <p class="text-xs text-slate-500">Pemesanan yang berstatus 'Menunggu' dan perlu dikonfirmasi alokasi kamarnya</p>
+            </div>
+            <a href="{% url 'public_booking' %}" target="_blank" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
+                <i class="fa-solid fa-plus mr-1"></i> Input Pemesanan Baru
+            </a>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Kode</th>
+                        <th class="py-3 px-4">Nama Pemohon</th>
+                        <th class="py-3 px-4">WhatsApp</th>
+                        <th class="py-3 px-4">Instansi</th>
+                        <th class="py-3 px-4 text-center">Jumlah Kamar</th>
+                        <th class="py-3 px-4">Tipe Diinginkan</th>
+                        <th class="py-3 px-4">Periode Menginap</th>
+                        <th class="py-3 px-4 text-center">Status</th>
+                        <th class="py-3 px-4 text-center">Aksi Konfirmasi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for req in requests %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-mono font-bold text-blue-600">{{ req.code }}</td>
+                        <td class="py-3 px-4 font-semibold text-slate-800">{{ req.requester_name }}</td>
+                        <td class="py-3 px-4">{{ req.requester_wa }}</td>
+                        <td class="py-3 px-4">{{ req.institution_address|default:"-" }}</td>
+                        <td class="py-3 px-4 text-center font-bold">{{ req.rooms_requested }}</td>
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded text-[10px] {% if req.room_type_preference == 'Executive' %}bg-purple-100 text-purple-700 font-semibold{% else %}bg-slate-100 text-slate-700{% endif %}">
+                                {{ req.room_type_preference }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-slate-700">
+                            {{ req.check_in|date:"d/m/Y" }} s.d {{ req.check_out|date:"d/m/Y" }}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if req.status == 'Sudah Dikonfirmasi' %}bg-emerald-100 text-emerald-700{% elif req.status == 'Menunggu' %}bg-amber-100 text-amber-700{% else %}bg-rose-100 text-rose-700{% endif %}">
+                                {{ req.status }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            {% if req.status == 'Menunggu' %}
+                            <button onclick="openConfirmModal('{{ req.id }}', '{{ req.requester_name }}', '{{ req.check_in|date:'Y-m-d' }}', '{{ req.check_out|date:'Y-m-d' }}', '{{ req.room_type_preference }}')"
+                                class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded text-[11px] shadow-sm transition">
+                                <i class="fa-solid fa-bed mr-1"></i> Alokasikan Kamar
+                            </button>
+                            {% else %}
+                            <span class="text-slate-400 text-[11px]">Selesai</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="9" class="text-center py-6 text-slate-400">Tidak ada permohonan pemesanan kamar baru saat ini.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Reservasi Kamar Aktif / Terkonfirmasi -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Daftar Reservasi Kamar Aktif</h3>
+                <p class="text-xs text-slate-500">Tamu yang sudah dijadwalkan menempati kamar dan bed tertentu</p>
+            </div>
+            <a href="{% url 'actual_checkout' %}" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
+                <i class="fa-solid fa-right-from-bracket mr-1"></i> Form Checkout Tamu
+            </a>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">ID Reservasi</th>
+                        <th class="py-3 px-4">Nama Tamu</th>
+                        <th class="py-3 px-4">Kamar & Bed</th>
+                        <th class="py-3 px-4">Gedung / Tipe</th>
+                        <th class="py-3 px-4">Check-In</th>
+                        <th class="py-3 px-4">Check-Out</th>
+                        <th class="py-3 px-4 text-center">Extra Bed</th>
+                        <th class="py-3 px-4 text-center">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for rsv in reservations %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-mono font-bold text-slate-800">{{ rsv.code }}</td>
+                        <td class="py-3 px-4 font-semibold text-slate-800">{{ rsv.guest_name }}</td>
+                        <td class="py-3 px-4">
+                            <span class="font-bold text-blue-600">{{ rsv.room.key }}</span> (Bed {{ rsv.bed.code }})
+                        </td>
+                        <td class="py-3 px-4">{{ rsv.room.building.name }} ({{ rsv.room_type }})</td>
+                        <td class="py-3 px-4">{{ rsv.check_in|date:"d/m/Y" }}</td>
+                        <td class="py-3 px-4">{{ rsv.check_out|date:"d/m/Y" }}</td>
+                        <td class="py-3 px-4 text-center">
+                            {% if rsv.extra_bed %}
+                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-100 text-amber-700 font-bold">Ya</span>
+                            {% else %}-{% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if rsv.status == 'Sudah Dikonfirmasi' %}bg-emerald-100 text-emerald-700{% elif rsv.status == 'Selesai' %}bg-slate-100 text-slate-600{% else %}bg-amber-100 text-amber-700{% endif %}">
+                                {{ rsv.status }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-6 text-slate-400">Belum ada reservasi aktif.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Konfirmasi Kamar -->
+<div id="confirmModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-sm text-slate-800">Alokasikan Kamar & Bed (Bebas Bentrok)</h3>
+            <button onclick="closeConfirmModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+        </div>
+
+        <p class="text-xs text-slate-600" id="modalBookingInfo"></p>
+
+        <form id="confirmForm" class="space-y-4 text-xs">
+            <input type="hidden" id="modalBookingId">
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Pilih Bed yang Tersedia:</label>
+                <select id="modalBedSelect" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    <option value="">Memuat ketersediaan bed...</option>
+                </select>
+            </div>
+
+            <div class="flex items-center space-x-2">
+                <input type="checkbox" id="modalExtraBed" class="rounded border-slate-300 text-blue-600">
+                <label for="modalExtraBed" class="font-medium text-slate-700 cursor-pointer">Tambahkan Extra Bed</label>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeConfirmModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
+                <button type="submit" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">Konfirmasi Reservasi</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    async function openConfirmModal(bookingId, guestName, checkIn, checkOut, roomType) {
+        document.getElementById('modalBookingId').value = bookingId;
+        document.getElementById('modalBookingInfo').innerText = `Tamu: ${guestName} · Periode: ${checkIn} s.d ${checkOut} (Tipe: ${roomType})`;
+        document.getElementById('confirmModal').classList.remove('hidden');
+
+        const select = document.getElementById('modalBedSelect');
+        select.innerHTML = '<option value="">Sedang mencari kamar/bed yang tersedia...</option>';
+
+        try {
+            const res = await fetch(`/api/availability/?from=${checkIn}&to=${checkOut}&room_type=${roomType}`);
+            const data = await res.json();
+            if (data.beds && data.beds.length > 0) {
+                let opts = '<option value="">-- Pilih Kamar & Bed --</option>';
+                data.beds.forEach(b => {
+                    opts += `<option value="${b.bed_id}">${b.building} - Kamar ${b.room_key} (Bed ${b.bed_code}) [${b.room_type}]</option>`;
+                });
+                select.innerHTML = opts;
+            } else {
+                select.innerHTML = '<option value="">Tidak ada bed yang tersedia untuk rentang tanggal tersebut</option>';
+            }
+        } catch (e) {
+            select.innerHTML = '<option value="">Gagal memuat ketersediaan kamar</option>';
+        }
+    }
+
+    function closeConfirmModal() {
+        document.getElementById('confirmModal').classList.add('hidden');
+    }
+
+    document.getElementById('confirmForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const bookingId = document.getElementById('modalBookingId').value;
+        const bedId = document.getElementById('modalBedSelect').value;
+        const extraBed = document.getElementById('modalExtraBed').checked;
+
+        if (!bedId) {
+            alert('Silakan pilih kamar & bed terlebih dahulu.');
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/bookings/${bookingId}/confirm/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({
+                    bed_id: bedId,
+                    extra_bed: extraBed
+                })
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                alert(data.message);
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server.');
+        }
+    });
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+{% endblock %}

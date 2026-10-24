@@ -1,0 +1,102 @@
+{% extends 'base.html' %}
+
+{% block title %}Lembar Kerja - SADEWA{% endblock %}
+{% block header_title %}Lembar Kerja Harian Petugas (F-KR-4){% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Form Isian Lembar Kerja -->
+    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div>
+            <h3 class="font-bold text-sm text-slate-800">Isian Lembar Kerja Harian</h3>
+            <p class="text-xs text-slate-500">Pekerjaan operasional kamar & kebersihan</p>
+        </div>
+
+        <form method="POST" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Shift Tugas *</label>
+                <select name="shift" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    <option value="Pagi">Pagi</option>
+                    <option value="Siang">Siang</option>
+                    <option value="Malam">Malam</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Pilih Gedung</label>
+                <select name="building_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    <option value="">-- Pilih Gedung --</option>
+                    {% for b in buildings %}
+                        <option value="{{ b.id }}">{{ b.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Pilih Kamar (Opsional)</label>
+                <select name="room_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    <option value="">-- Area Umum / Semua Kamar --</option>
+                    {% for r in rooms %}
+                        <option value="{{ r.id }}">{{ r.key }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Uraian Pekerjaan / Checklist *</label>
+                <textarea name="notes" rows="3" required placeholder="Contoh: Pembersihan sprei, cek kran air, pembuangan sampah kamar..."
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500"></textarea>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-check mr-1"></i> Simpan Isian Lembar Kerja
+            </button>
+        </form>
+    </div>
+
+    <!-- Riwayat Lembar Kerja Hari Ini -->
+    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50">
+            <h3 class="font-bold text-sm text-slate-800">Isian Lembar Kerja Hari Ini ({{ today|date:"d F Y" }})</h3>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Petugas</th>
+                        <th class="py-3 px-4">Shift</th>
+                        <th class="py-3 px-4">Lokasi</th>
+                        <th class="py-3 px-4">Uraian Tugas</th>
+                        <th class="py-3 px-4 text-center">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for e in entries %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-semibold text-slate-800">{{ e.officer.username }}</td>
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700">{{ e.shift }}</span>
+                        </td>
+                        <td class="py-3 px-4 font-bold text-blue-600">
+                            {% if e.room %}{{ e.room.key }}{% elif e.building %}Gedung {{ e.building.name }}{% else %}Area Umum{% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-slate-700">{{ e.notes }}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">{{ e.status }}</span>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center py-6 text-slate-400">Belum ada isian lembar kerja hari ini.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

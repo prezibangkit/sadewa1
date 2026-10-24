@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Display Layar Asrama BP3 Curug - SADEWA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background-color: #0b1329; color: #f8fafc; font-family: ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
+        .slide-frame { display: none; width: 100vw; height: calc(100vh - 60px); }
+        .slide-frame.active { display: block; animation: fadeIn 0.4s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-between select-none">
+
+    <!-- Top Display Header -->
+    <header class="h-14 bg-slate-950/90 border-b border-slate-800 px-6 flex items-center justify-between z-50">
+        <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 rounded bg-blue-600 flex items-center justify-center font-bold text-white shadow">
+                <i class="fa-solid fa-hotel text-sm"></i>
+            </div>
+            <div>
+                <h1 class="font-extrabold text-sm tracking-wider text-white">SADEWA DISPLAY</h1>
+                <p class="text-[10px] text-slate-400">Asrama BP3 Curug · Monitor Informasi Operasional</p>
+            </div>
+        </div>
+        <div class="flex items-center space-x-6 text-xs">
+            <div class="flex items-center space-x-2 text-slate-400 bg-slate-900 px-3 py-1 rounded-full border border-slate-800">
+                <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span id="displaySyncStatus">Live Sync: Aktif</span>
+            </div>
+            <div id="displayClock" class="font-mono text-sm font-bold text-blue-400"></div>
+            <div class="text-[10px] text-slate-500">
+                <span class="bg-slate-800 px-2 py-0.5 rounded border border-slate-700">Spasi: Jeda</span>
+                <span class="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 ml-1">Esc: Keluar</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Slide Container -->
+    <main class="flex-1 relative overflow-hidden">
+        <!-- Slide 1: Okupansi Dashboard -->
+        <div id="slide-dashboard" class="slide-frame p-6 overflow-y-auto">
+            <h2 class="text-xl font-bold mb-4 text-white flex items-center space-x-2">
+                <i class="fa-solid fa-gauge-high text-blue-400"></i>
+                <span>Status Okupansi Kamar Asrama</span>
+            </h2>
+            <div class="grid grid-cols-5 gap-4 mb-6">
+                <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-800 text-center">
+                    <p class="text-xs text-slate-400 uppercase">Okupansi Keseluruhan</p>
+                    <h3 id="disp-okupansi" class="text-3xl font-black text-blue-400 mt-1">0%</h3>
+                </div>
+                <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-800 text-center">
+                    <p class="text-xs text-slate-400 uppercase">Kamar Tersedia</p>
+                    <h3 id="disp-tersedia" class="text-3xl font-black text-emerald-400 mt-1">0</h3>
+                </div>
+                <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-800 text-center">
+                    <p class="text-xs text-slate-400 uppercase">Kamar Terisi</p>
+                    <h3 id="disp-terisi" class="text-3xl font-black text-sky-400 mt-1">0</h3>
+                </div>
+                <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-800 text-center">
+                    <p class="text-xs text-slate-400 uppercase">Kamar Hold</p>
+                    <h3 id="disp-hold" class="text-3xl font-black text-amber-400 mt-1">0</h3>
+                </div>
+                <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-800 text-center">
+                    <p class="text-xs text-slate-400 uppercase">Kamar Rusak</p>
+                    <h3 id="disp-rusak" class="text-3xl font-black text-rose-500 mt-1">0</h3>
+                </div>
+            </div>
+
+            <!-- Tabel Gedung -->
+            <div class="bg-slate-900/90 rounded-xl border border-slate-800 overflow-hidden">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-950 text-slate-400 uppercase text-xs border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4">Gedung</th>
+                            <th class="py-3 px-4">Tipe</th>
+                            <th class="py-3 px-4 text-center">Kamar</th>
+                            <th class="py-3 px-4 text-center text-emerald-400">Tersedia</th>
+                            <th class="py-3 px-4 text-center text-sky-400">Terisi</th>
+                            <th class="py-3 px-4 text-center text-amber-400">Hold</th>
+                            <th class="py-3 px-4 text-center text-rose-400">Rusak</th>
+                            <th class="py-3 px-4 text-center">Bed Terisi / Total</th>
+                            <th class="py-3 px-4 text-center">Okupansi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dispBuildingTable" class="divide-y divide-slate-800/60 font-medium">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Slide 2: Diagram Analytics -->
+        <div id="slide-analytics" class="slide-frame p-6">
+            <h2 class="text-xl font-bold mb-4 text-white flex items-center space-x-2">
+                <i class="fa-solid fa-chart-pie text-indigo-400"></i>
+                <span>Diagram Capaian & Kinerja Operasional</span>
+            </h2>
+            <div class="grid grid-cols-2 gap-6 h-[80%]">
+                <div class="bg-slate-900/80 p-5 rounded-xl border border-slate-800 flex flex-col items-center justify-center">
+                    <h4 class="text-sm font-semibold text-slate-300 mb-2">Proporsi Status Kamar</h4>
+                    <div class="h-64 w-full">
+                        <canvas id="dispChartStatus"></canvas>
+                    </div>
+                </div>
+                <div class="bg-slate-900/80 p-5 rounded-xl border border-slate-800 flex flex-col items-center justify-center">
+                    <h4 class="text-sm font-semibold text-slate-300 mb-2">Okupansi Tiap Gedung (%)</h4>
+                    <div class="h-64 w-full">
+                        <canvas id="dispChartOkupansi"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 3: Menu Hari Ini -->
+        <div id="slide-today_menu" class="slide-frame p-6 flex flex-col items-center justify-center text-center">
+            <div class="max-w-xl w-full bg-slate-900/90 p-8 rounded-2xl border border-slate-800 shadow-xl">
+                <div class="w-16 h-16 rounded-full bg-amber-500/20 text-amber-400 mx-auto flex items-center justify-center text-3xl mb-4">
+                    <i class="fa-solid fa-utensils"></i>
+                </div>
+                <h2 class="text-2xl font-black text-white">Menu Makanan Hari Ini</h2>
+                <p class="text-sm text-slate-400 mt-1">Dapur Asrama BP3 Curug</p>
+                <div class="mt-6 border-t border-slate-800 pt-6 space-y-4 text-left">
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
+                        <span class="text-sm font-bold text-amber-400">Sarapan Pagi</span>
+                        <span class="text-sm text-slate-200">Nasi Goreng Spesial + Telur Dadar + Buah Segar</span>
+                    </div>
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
+                        <span class="text-sm font-bold text-amber-400">Makan Siang</span>
+                        <span class="text-sm text-slate-200">Ayam Bakar Madu + Sayur Asem + Tempe Goreng + Sambal</span>
+                    </div>
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
+                        <span class="text-sm font-bold text-amber-400">Makan Malam</span>
+                        <span class="text-sm text-slate-200">Sop Daging Sapi + Perkedel Kentang + Kerupuk</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Bottom Progress Bar -->
+    <div class="h-1 bg-slate-900 w-full overflow-hidden">
+        <div id="slideProgress" class="h-full bg-blue-500 transition-all duration-100 ease-linear" style="width: 0%"></div>
+    </div>
+
+    <!-- Display Controller Script -->
+    <script>
+        const slides = [
+            { id: 'dashboard', duration: 15 },
+            { id: 'analytics', duration: 15 },
+            { id: 'today_menu', duration: 10 }
+        ];
+
+        let currentSlideIdx = 0;
+        let isPaused = false;
+        let timer = null;
+        let elapsed = 0;
+        let lastLiveVersions = {};
+
+        function showSlide(idx) {
+            document.querySelectorAll('.slide-frame').forEach(el => el.classList.remove('active'));
+            const s = slides[idx];
+            const targetEl = document.getElementById(`slide-${s.id}`);
+            if (targetEl) targetEl.classList.add('active');
+
+            if (s.id === 'dashboard') loadDashboardData();
+            if (s.id === 'analytics') loadAnalyticsData();
+        }
+
+        function nextSlide() {
+            if (isPaused) return;
+            currentSlideIdx = (currentSlideIdx + 1) % slides.length;
+            showSlide(currentSlideIdx);
+            elapsed = 0;
+        }
+
+        // Timer Tick (100ms)
+        setInterval(() => {
+            if (isPaused) return;
+            const currentDur = slides[currentSlideIdx].duration * 1000;
+            elapsed += 100;
+            const pct = (elapsed / currentDur) * 100;
+            document.getElementById('slideProgress').style.width = `${Math.min(100, pct)}%`;
+
+            if (elapsed >= currentDur) {
+                nextSlide();
+            }
+        }, 100);
+
+        // Keyboard Controls
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                isPaused = !isPaused;
+                document.getElementById('displaySyncStatus').innerText = isPaused ? 'Jeda (Paused)' : 'Live Sync: Aktif';
+            } else if (e.code === 'Escape') {
+                window.close();
+                window.location.href = '/';
+            }
+        });
+
+        // Polling ChangeStamps Live Sync (Bab 21.1) setiap 3 detik
+        async function checkLiveSync() {
+            try {
+                const res = await fetch('/api/display/live/');
+                if (res.status === 200) {
+                    const data = await res.json();
+                    const v = data.versions;
+                    if (lastLiveVersions.sync && lastLiveVersions.sync !== v.sync) {
+                        loadDashboardData();
+                    }
+                    if (lastLiveVersions.analytics && lastLiveVersions.analytics !== v.analytics) {
+                        loadAnalyticsData();
+                    }
+                    lastLiveVersions = v;
+                }
+            } catch(e) {}
+        }
+        setInterval(checkLiveSync, 3000);
+
+        // Fetch Dashboard Data
+        async function loadDashboardData() {
+            try {
+                const res = await fetch('/api/rooms/summary/');
+                const data = await res.json();
+                document.getElementById('disp-okupansi').innerText = data.totals.okupansi_pct + '%';
+                document.getElementById('disp-tersedia').innerText = data.totals.tersedia;
+                document.getElementById('disp-terisi').innerText = data.totals.terisi;
+                document.getElementById('disp-hold').innerText = data.totals.hold;
+                document.getElementById('disp-rusak').innerText = data.totals.rusak;
+
+                const tbody = document.getElementById('dispBuildingTable');
+                let html = '';
+                data.buildings.forEach(b => {
+                    html += `
+                        <tr class="hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-bold text-white">${b.gedung}</td>
+                            <td class="py-3 px-4 text-slate-400">${b.jenis}</td>
+                            <td class="py-3 px-4 text-center font-bold">${b.kamar}</td>
+                            <td class="py-3 px-4 text-center text-emerald-400 font-bold">${b.tersedia}</td>
+                            <td class="py-3 px-4 text-center text-sky-400 font-bold">${b.terisi}</td>
+                            <td class="py-3 px-4 text-center text-amber-400 font-bold">${b.hold}</td>
+                            <td class="py-3 px-4 text-center text-rose-500 font-bold">${b.rusak}</td>
+                            <td class="py-3 px-4 text-center">${b.bed_terisi} / ${b.bed}</td>
+                            <td class="py-3 px-4 text-center font-black ${b.okupansi >= 80 ? 'text-emerald-400' : 'text-amber-400'}">${b.okupansi}%</td>
+                        </tr>
+                    `;
+                });
+                tbody.innerHTML = html;
+            } catch (e) {}
+        }
+
+        // Fetch Analytics Data
+        let chartStatus = null;
+        let chartOkupansi = null;
+        async function loadAnalyticsData() {
+            try {
+                const res = await fetch('/api/analytics/summary/');
+                const data = await res.json();
+
+                if (chartStatus) chartStatus.destroy();
+                const ctxS = document.getElementById('dispChartStatus').getContext('2d');
+                chartStatus = new Chart(ctxS, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Tersedia', 'Terisi', 'Hold', 'Rusak'],
+                        datasets: [{
+                            data: [
+                                data.proportions.room_status.tersedia,
+                                data.proportions.room_status.terisi,
+                                data.proportions.room_status.hold,
+                                data.proportions.room_status.rusak,
+                            ],
+                            backgroundColor: ['#10b981', '#0ea5e9', '#f59e0b', '#f43f5e']
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false }
+                });
+
+                if (chartOkupansi) chartOkupansi.destroy();
+                const ctxO = document.getElementById('dispChartOkupansi').getContext('2d');
+                chartOkupansi = new Chart(ctxO, {
+                    type: 'bar',
+                    data: {
+                        labels: data.building_occupancy.map(b => b.building),
+                        datasets: [{
+                            label: 'Okupansi (%)',
+                            data: data.building_occupancy.map(b => b.occupancy_pct),
+                            backgroundColor: '#3b82f6',
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: { y: { beginAtZero: true, max: 100 } }
+                    }
+                });
+            } catch(e) {}
+        }
+
+        // Clock
+        function updateClock() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('id-ID', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' WIB';
+            document.getElementById('displayClock').innerText = timeStr;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        showSlide(0);
+    </script>
+</body>
+</html>

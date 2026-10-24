@@ -1,0 +1,225 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard Okupansi - SADEWA{% endblock %}
+{% block header_title %}Dashboard Okupansi Asrama BP3 Curug{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Top Summary Cards (F-DK-1) -->
+    <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        <!-- Okupansi Overall -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-xl font-bold">
+                <i class="fa-solid fa-percent"></i>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500 font-medium">Okupansi Bed</p>
+                <h3 id="card-okupansi" class="text-xl font-bold text-slate-800">0%</h3>
+            </div>
+        </div>
+
+        <!-- Kamar Tersedia -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-door-open"></i>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500 font-medium">Tersedia</p>
+                <h3 id="card-tersedia" class="text-xl font-bold text-emerald-600">0</h3>
+            </div>
+        </div>
+
+        <!-- Kamar Terisi -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-user-check"></i>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500 font-medium">Terisi</p>
+                <h3 id="card-terisi" class="text-xl font-bold text-sky-600">0</h3>
+            </div>
+        </div>
+
+        <!-- Kamar Hold / Dibersihkan -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-hand"></i>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500 font-medium">Hold / Bersih</p>
+                <h3 id="card-hold" class="text-xl font-bold text-amber-600">0</h3>
+            </div>
+        </div>
+
+        <!-- Kamar Rusak -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500 font-medium">Rusak</p>
+                <h3 id="card-rusak" class="text-xl font-bold text-rose-600">0</h3>
+            </div>
+        </div>
+
+        <!-- Total Kamar & Bed -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-bed"></i>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500 font-medium">Total Kamar / Bed</p>
+                <h3 id="card-total" class="text-base font-bold text-slate-800">0 / 0</h3>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabel Ringkasan Okupansi Gedung (F-DK-2) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Ringkasan Okupansi per Gedung</h3>
+                <p class="text-xs text-slate-500">Data live keterisian kamar dan bed asrama</p>
+            </div>
+            <div class="flex items-center space-x-2">
+                <label class="text-xs text-slate-600 flex items-center space-x-1.5 cursor-pointer mr-2">
+                    <input type="checkbox" id="toggleHiddenBuildings" class="rounded border-slate-300 text-blue-600">
+                    <span>Tampilkan Gedung Tersembunyi</span>
+                </label>
+                <button onclick="loadDashboardData()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium flex items-center space-x-1.5 transition">
+                    <i class="fa-solid fa-rotate mr-1"></i> Perbarui
+                </button>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Nama Gedung</th>
+                        <th class="py-3 px-4">Tipe</th>
+                        <th class="py-3 px-4 text-center">Total Kamar</th>
+                        <th class="py-3 px-4 text-center text-emerald-600">Tersedia</th>
+                        <th class="py-3 px-4 text-center text-sky-600">Terisi</th>
+                        <th class="py-3 px-4 text-center text-amber-600">Hold</th>
+                        <th class="py-3 px-4 text-center text-rose-600">Rusak</th>
+                        <th class="py-3 px-4 text-center">Total Bed</th>
+                        <th class="py-3 px-4 text-center">Bed Terisi</th>
+                        <th class="py-3 px-4 text-center">Okupansi (%)</th>
+                        <th class="py-3 px-4 text-center">Visibilitas</th>
+                    </tr>
+                </thead>
+                <tbody id="occupancyTableBody" class="divide-y divide-slate-100">
+                    <tr>
+                        <td colspan="11" class="text-center py-8 text-slate-400">
+                            <i class="fa-solid fa-spinner fa-spin text-lg mb-2"></i>
+                            <p>Memuat data ringkasan gedung...</p>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    async function loadDashboardData() {
+        const includeHidden = document.getElementById('toggleHiddenBuildings').checked;
+        try {
+            const res = await fetch(`/api/rooms/summary/?include_hidden=${includeHidden}`);
+            const data = await res.json();
+
+            // Update Cards
+            document.getElementById('card-okupansi').innerText = data.totals.okupansi_pct + '%';
+            document.getElementById('card-tersedia').innerText = data.totals.tersedia;
+            document.getElementById('card-terisi').innerText = data.totals.terisi;
+            document.getElementById('card-hold').innerText = data.totals.hold;
+            document.getElementById('card-rusak').innerText = data.totals.rusak;
+            document.getElementById('card-total').innerText = `${data.totals.total_kamar} / ${data.totals.total_bed}`;
+
+            // Update Table
+            const tbody = document.getElementById('occupancyTableBody');
+            if (!data.buildings || data.buildings.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="11" class="text-center py-6 text-slate-400">Belum ada data gedung yang terdaftar.</td></tr>';
+                return;
+            }
+
+            let html = '';
+            data.buildings.forEach(b => {
+                const badgeType = b.jenis === 'Executive' 
+                    ? '<span class="px-2 py-0.5 rounded text-[10px] bg-purple-100 text-purple-700 font-semibold">Executive</span>'
+                    : '<span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 font-medium">Standard</span>';
+
+                const visBadge = b.visibilitas 
+                    ? `<button onclick="toggleVisibility(${b.id})" class="px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-700 font-medium hover:bg-emerald-200 transition"><i class="fa-solid fa-eye mr-1"></i> Tampil</button>`
+                    : `<button onclick="toggleVisibility(${b.id})" class="px-2 py-0.5 rounded text-[10px] bg-slate-200 text-slate-600 font-medium hover:bg-slate-300 transition"><i class="fa-solid fa-eye-slash mr-1"></i> Sembunyi</button>`;
+
+                html += `
+                    <tr class="hover:bg-slate-50/70 transition">
+                        <td class="py-3 px-4 font-semibold text-slate-800">${b.gedung}</td>
+                        <td class="py-3 px-4">${badgeType}</td>
+                        <td class="py-3 px-4 text-center font-medium">${b.kamar}</td>
+                        <td class="py-3 px-4 text-center font-semibold text-emerald-600">${b.tersedia}</td>
+                        <td class="py-3 px-4 text-center font-semibold text-sky-600">${b.terisi}</td>
+                        <td class="py-3 px-4 text-center font-semibold text-amber-600">${b.hold}</td>
+                        <td class="py-3 px-4 text-center font-semibold text-rose-600">${b.rusak}</td>
+                        <td class="py-3 px-4 text-center font-medium">${b.bed}</td>
+                        <td class="py-3 px-4 text-center font-semibold text-slate-800">${b.bed_terisi}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="inline-block px-2 py-0.5 rounded font-bold ${b.okupansi >= 80 ? 'bg-emerald-100 text-emerald-700' : (b.okupansi >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-700')}">
+                                ${b.okupansi}%
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-center">${visBadge}</td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        } catch (e) {
+            console.error('Gagal memuat data:', e);
+        }
+    }
+
+    async function toggleVisibility(buildingId) {
+        try {
+            const res = await fetch(`/api/buildings/${buildingId}/visibility/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCookie('csrftoken'),
+                    'Content-Type': 'application/json'
+                }
+            });
+            if (res.ok) {
+                loadDashboardData();
+            } else {
+                alert('Hanya Admin yang dapat mengubah visibilitas gedung.');
+            }
+        } catch(e) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    document.getElementById('toggleHiddenBuildings').addEventListener('change', loadDashboardData);
+    loadDashboardData();
+    // Auto-refresh interval 5 detik
+    setInterval(loadDashboardData, 5000);
+</script>
+{% endblock %}

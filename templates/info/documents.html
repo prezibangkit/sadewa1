@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+
+{% block title %}Dokumen & SOP - SADEWA{% endblock %}
+{% block header_title %}Arsip Dokumen, SK & SOP Asrama (F-IN-1){% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="p-4 border-b border-slate-100 bg-slate-50">
+        <h3 class="font-bold text-sm text-slate-800">Daftar Dokumen Resmi & Standar Operasional Prosedur</h3>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                <tr>
+                    <th class="py-3 px-4">Judul Dokumen</th>
+                    <th class="py-3 px-4">Kategori</th>
+                    <th class="py-3 px-4">Tanggal Diunggah</th>
+                    <th class="py-3 px-4 text-center">Berkas</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for doc in documents %}
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3 px-4 font-semibold text-slate-800">{{ doc.title }}</td>
+                    <td class="py-3 px-4">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">{{ doc.category }}</span>
+                    </td>
+                    <td class="py-3 px-4 text-slate-400">{{ doc.uploaded_at|date:"d/m/Y H:i" }}</td>
+                    <td class="py-3 px-4 text-center">
+                        {% if doc.file %}
+                        <a href="{{ doc.file.url }}" target="_blank" class="px-2.5 py-1 bg-blue-50 text-blue-700 font-medium rounded border border-blue-200 hover:bg-blue-100 transition">
+                            <i class="fa-solid fa-download mr-1"></i> Unduh
+                        </a>
+                        {% else %}-{% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4" class="text-center py-6 text-slate-400">Belum ada dokumen yang diunggah.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+
+{% block title %}Status Perbaikan - SADEWA{% endblock %}
+{% block header_title %}Antrean & Status Perbaikan Kerusakan (F-KR-2){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Daftar Antrean & Progres Perbaikan</h3>
+                <p class="text-xs text-slate-500">Teknisi dapat menandai selesai dan mengunggah foto perbaikan</p>
+            </div>
+            <a href="{% url 'damage_report' %}" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
+                <i class="fa-solid fa-plus mr-1"></i> Buat Laporan Baru
+            </a>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Kode</th>
+                        <th class="py-3 px-4">Lokasi</th>
+                        <th class="py-3 px-4">Uraian Kerusakan</th>
+                        <th class="py-3 px-4">Pelapor</th>
+                        <th class="py-3 px-4">Waktu Lapor</th>
+                        <th class="py-3 px-4 text-center">Status</th>
+                        <th class="py-3 px-4 text-center">Aksi Teknisi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for d in damages %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-mono font-bold text-slate-800">{{ d.code }}</td>
+                        <td class="py-3 px-4 font-semibold text-blue-600">{{ d.location_name }}</td>
+                        <td class="py-3 px-4 max-w-xs truncate">{{ d.description }}</td>
+                        <td class="py-3 px-4">{{ d.reporter_name }}</td>
+                        <td class="py-3 px-4 text-slate-400">{{ d.reported_at|date:"d/m/Y H:i" }}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if d.progress == 'selesai' %}bg-emerald-100 text-emerald-700{% elif d.progress == 'on_process' %}bg-sky-100 text-sky-700{% else %}bg-amber-100 text-amber-700{% endif %}">
+                                {{ d.get_progress_display }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            {% if d.progress != 'selesai' %}
+                            <button onclick="openCompleteModal({{ d.id }}, '{{ d.code }}', '{{ d.location_name }}')" class="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-[11px] font-medium shadow-sm transition">
+                                Selesaikan
+                            </button>
+                            {% else %}
+                            <span class="text-slate-400 text-[11px]">Tuntas ({{ d.completed_at|date:"d/m H:i" }})</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-6 text-slate-400">Tidak ada laporan kerusakan saat ini.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- Modal Selesaikan Perbaikan -->
+<div id="completeModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-sm text-slate-800">Selesaikan Perbaikan Kerusakan</h3>
+            <button onclick="closeCompleteModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+        </div>
+
+        <p class="text-xs text-slate-600" id="completeModalInfo"></p>
+
+        <form id="completeForm" class="space-y-4 text-xs">
+            <input type="hidden" id="completeReportId">
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Tindakan Perbaikan yang Dilakukan *</label>
+                <textarea id="completeActionTaken" rows="3" required placeholder="Jelaskan tindakan teknis perbaikan..."
+                    class="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-teal-500"></textarea>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeCompleteModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
+                <button type="submit" class="px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-lg shadow-sm">Tandai Selesai</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function openCompleteModal(id, code, loc) {
+        document.getElementById('completeReportId').value = id;
+        document.getElementById('completeModalInfo').innerText = `Laporan ${code} (${loc})`;
+        document.getElementById('completeModal').classList.remove('hidden');
+    }
+
+    function closeCompleteModal() {
+        document.getElementById('completeModal').classList.add('hidden');
+    }
+
+    document.getElementById('completeForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('completeReportId').value;
+        const actionTaken = document.getElementById('completeActionTaken').value;
+
+        try {
+            const res = await fetch(`/api/damage-reports/${id}/complete/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ action_taken: actionTaken })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message);
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch(e) {
+            alert('Gagal menghubungi server.');
+        }
+    });
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+{% endblock %}

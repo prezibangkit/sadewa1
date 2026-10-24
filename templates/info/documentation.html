@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+
+{% block title %}Dokumentasi Asrama - SADEWA{% endblock %}
+{% block header_title %}Dokumentasi Kegiatan Asrama BP3 Curug (F-IN-1){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+        <div class="border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-sm text-slate-800">Galeri & Dokumentasi Kegiatan</h3>
+            <p class="text-xs text-slate-500">Arsip foto kegiatan operasional dan kunjungan asrama</p>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {% for doc in docs %}
+            <div class="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden p-3 space-y-2">
+                <div class="h-32 bg-slate-200 rounded-lg flex items-center justify-center text-slate-400 text-3xl overflow-hidden">
+                    {% if doc.photo %}
+                        <img src="{{ doc.photo.url }}" class="w-full h-full object-cover">
+                    {% else %}
+                        <i class="fa-solid fa-image"></i>
+                    {% endif %}
+                </div>
+                <h4 class="font-bold text-xs text-slate-800 truncate">{{ doc.title }}</h4>
+                <p class="text-[11px] text-slate-500 line-clamp-2">{{ doc.description|default:"Dokumentasi kegiatan." }}</p>
+            </div>
+            {% empty %}
+            <div class="col-span-full text-center py-8 text-slate-400 text-xs">
+                Belum ada berkas dokumentasi foto.
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+
+{% block title %}Pengaturan Hak Akses - SADEWA{% endblock %}
+{% block header_title %}Pengaturan Hak Akses Menu per Peran (F-IN-3, Bab 7 & 18){% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div>
+            <h3 class="font-bold text-sm text-slate-800">Matriks Hak Akses Menu</h3>
+            <p class="text-xs text-slate-500">Centang kotak untuk membuka hak akses menu bagi role yang bersangkutan.</p>
+        </div>
+        <button form="matrixForm" type="submit" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs shadow-sm transition">
+            <i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Matriks Hak Akses
+        </button>
+    </div>
+
+    <form id="matrixForm" method="POST">
+        {% csrf_token %}
+        <input type="hidden" name="action_type" value="update_menu_permissions">
+        <div class="overflow-x-auto max-h-[70vh]">
+            <table class="w-full text-left text-xs text-slate-600 border-collapse">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider sticky top-0 z-10 border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4 bg-slate-100">Kunci Menu (Menu Key)</th>
+                        {% for role in roles %}
+                        <th class="py-3 px-3 text-center bg-slate-100">{{ role }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for menu in menu_keys %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-2.5 px-4 font-mono font-medium text-slate-800 bg-slate-50/50">
+                            {{ menu }}
+                        </td>
+                        {% for role in roles %}
+                        <td class="py-2.5 px-3 text-center">
+                            {% if role == 'Admin' %}
+                                <i class="fa-solid fa-check text-emerald-600" title="Admin selalu memiliki akses penuh (B17)"></i>
+                            {% else %}
+                                <input type="checkbox" name="perm_{{ role }}_{{ menu }}"
+                                    class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer w-4 h-4"
+                                    {% if role == 'Petugas' or role == 'UPU' %}
+                                        checked
+                                    {% endif %}>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+</div>
+{% endblock %}

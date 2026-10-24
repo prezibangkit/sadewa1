@@ -1,0 +1,138 @@
+{% extends 'base.html' %}
+
+{% block title %}Presensi Petugas - SADEWA{% endblock %}
+{% block header_title %}Presensi Petugas Jaga Asrama (F-PR-1){% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Card Form Presensi Hari Ini -->
+    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div>
+            <h3 class="font-bold text-sm text-slate-800">Presensi Shift Hari Ini</h3>
+            <p class="text-xs text-slate-500">{{ today|date:"l, d F Y" }}</p>
+        </div>
+
+        {% if not current_session or not current_session.departure_at %}
+        <!-- Form Presensi Masuk -->
+        <form method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action_type" value="check_in">
+            <input type="hidden" name="gps" id="geoInput">
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Shift Jaga *</label>
+                <select name="shift" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    <option value="Pagi">Pagi (07:00 - 15:00)</option>
+                    <option value="Siang">Siang (15:00 - 23:00)</option>
+                    <option value="Malam">Malam (23:00 - 07:00)</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Foto Bukti Kehadiran (Masuk) *</label>
+                <input type="file" name="photo" accept="image/*" capture="user" required
+                    class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Catatan Tugas Masuk</label>
+                <textarea name="notes" rows="2" placeholder="Kondisi awal pos jaga / serah terima tugas"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500"></textarea>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-camera mr-1"></i> Presensi Masuk (Berangkat)
+            </button>
+        </form>
+        {% elif not current_session.return_at %}
+        <!-- Form Presensi Pulang -->
+        <div class="bg-blue-50 p-4 rounded-xl border border-blue-200 text-xs space-y-2">
+            <p class="font-bold text-blue-900">Shift Berjalan: {{ current_session.shift }}</p>
+            <p class="text-blue-700">Masuk pada: <strong>{{ current_session.departure_at|date:"H:i:s" }} WIB</strong></p>
+        </div>
+
+        <form method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action_type" value="check_out">
+            <input type="hidden" name="gps" id="geoInput">
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Foto Selesai Tugas (Pulang) *</label>
+                <input type="file" name="photo" accept="image/*" capture="user" required
+                    class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-rose-50 file:text-rose-700 hover:file:bg-rose-100">
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Laporan Singkat Serah Terima</label>
+                <textarea name="notes" rows="2" placeholder="Situasi akhir sebelum pulang"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-rose-500"></textarea>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-right-from-bracket mr-1"></i> Presensi Pulang (Selesai Tugas)
+            </button>
+        </form>
+        {% else %}
+        <!-- Selesai Keduanya -->
+        <div class="bg-emerald-50 p-5 rounded-xl border border-emerald-200 text-center space-y-2">
+            <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl mx-auto">
+                <i class="fa-solid fa-check"></i>
+            </div>
+            <h4 class="font-bold text-sm text-emerald-900">Tugas Shift Hari Ini Selesai</h4>
+            <p class="text-xs text-emerald-700">Terima kasih atas dedikasi pelayanan Anda.</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Riwayat Presensi Saya -->
+    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50">
+            <h3 class="font-bold text-sm text-slate-800">Riwayat Presensi Saya Terakhir</h3>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Tanggal</th>
+                        <th class="py-3 px-4">Shift</th>
+                        <th class="py-3 px-4">Waktu Masuk</th>
+                        <th class="py-3 px-4">Waktu Pulang</th>
+                        <th class="py-3 px-4">Catatan</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for s in my_attendances %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-semibold text-slate-800">{{ s.work_date|date:"d/m/Y" }}</td>
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">{{ s.shift }}</span>
+                        </td>
+                        <td class="py-3 px-4 text-emerald-600 font-medium">{{ s.departure_at|date:"H:i:s"|default:"-" }}</td>
+                        <td class="py-3 px-4 text-rose-600 font-medium">{{ s.return_at|date:"H:i:s"|default:"-" }}</td>
+                        <td class="py-3 px-4 text-slate-500">{{ s.notes|default:"-" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center py-6 text-slate-400">Belum ada riwayat presensi.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(pos => {
+            const el = document.getElementById('geoInput');
+            if (el) el.value = `${pos.coords.latitude},${pos.coords.longitude}`;
+        });
+    }
+</script>
+{% endblock %}

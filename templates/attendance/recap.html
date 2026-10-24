@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block title %}Rekap Kehadiran - SADEWA{% endblock %}
+{% block header_title %}Rekap Kehadiran Petugas Jaga Asrama (F-PR-2){% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="p-4 border-b border-slate-100 bg-slate-50">
+        <h3 class="font-bold text-sm text-slate-800">Daftar Sesi Kerja & Shift Petugas</h3>
+        <p class="text-xs text-slate-500">Mencakup jam masuk, jam pulang, dan shift operasional</p>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                <tr>
+                    <th class="py-3 px-4">Nama Petugas</th>
+                    <th class="py-3 px-4">Tanggal</th>
+                    <th class="py-3 px-4">Shift</th>
+                    <th class="py-3 px-4">Masuk</th>
+                    <th class="py-3 px-4">Pulang</th>
+                    <th class="py-3 px-4">Catatan</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for att in attendances %}
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3 px-4 font-semibold text-slate-800">
+                        {{ att.officer.full_name|default:att.officer.username }}
+                    </td>
+                    <td class="py-3 px-4">{{ att.work_date|date:"d/m/Y" }}</td>
+                    <td class="py-3 px-4">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">{{ att.shift }}</span>
+                    </td>
+                    <td class="py-3 px-4 text-emerald-600 font-medium">{{ att.departure_at|date:"H:i:s"|default:"-" }}</td>
+                    <td class="py-3 px-4 text-rose-600 font-medium">{{ att.return_at|date:"H:i:s"|default:"-" }}</td>
+                    <td class="py-3 px-4 text-slate-500">{{ att.notes|default:"-" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center py-6 text-slate-400">Belum ada data presensi.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

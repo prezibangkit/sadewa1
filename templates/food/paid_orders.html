@@ -1,0 +1,147 @@
+{% extends 'base.html' %}
+
+{% block title %}Pesanan Makanan - SADEWA{% endblock %}
+{% block header_title %}Pesanan Masuk & Chat Penjual/Pembeli (F-MK-4){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50">
+            <h3 class="font-bold text-sm text-slate-800">Daftar Transaksi Pesanan Makanan Berbayar</h3>
+            <p class="text-xs text-slate-500">Pantau status pesanan dan komunikasi langsung dua arah</p>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Kode Pesanan</th>
+                        <th class="py-3 px-4">Pembeli</th>
+                        <th class="py-3 px-4">Lokasi Antar</th>
+                        <th class="py-3 px-4 text-right">Total Bayar</th>
+                        <th class="py-3 px-4 text-center">Status Pesanan</th>
+                        <th class="py-3 px-4">Waktu</th>
+                        <th class="py-3 px-4 text-center">Chat</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for ord in orders %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-mono font-bold text-blue-600">{{ ord.order_code }}</td>
+                        <td class="py-3 px-4 font-semibold text-slate-800">{{ ord.buyer_name }}</td>
+                        <td class="py-3 px-4">{{ ord.room_info|default:"Ambil di Kantin" }}</td>
+                        <td class="py-3 px-4 text-right font-bold text-slate-900">Rp {{ ord.total_price|floatformat:0 }}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if ord.status == 'Selesai' %}bg-emerald-100 text-emerald-700{% elif ord.status == 'Menunggu' %}bg-amber-100 text-amber-700{% elif ord.status == 'Batal' %}bg-rose-100 text-rose-700{% else %}bg-sky-100 text-sky-700{% endif %}">
+                                {{ ord.status }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-slate-400">{{ ord.created_at|date:"d/m H:i" }}</td>
+                        <td class="py-3 px-4 text-center">
+                            <button onclick="openChatModal({{ ord.id }}, '{{ ord.order_code }}')" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium rounded text-[11px] border border-blue-200 transition">
+                                <i class="fa-regular fa-comment-dots mr-1"></i> Chat ({{ ord.chats.count }})
+                            </button>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-6 text-slate-400">Belum ada pesanan makanan berbayar.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- Modal Chat Dua Arah -->
+<div id="chatModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full h-[500px] flex flex-col shadow-2xl overflow-hidden">
+        <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
+            <div>
+                <h3 class="font-bold text-sm" id="chatTitle">Chat Pesanan</h3>
+                <p class="text-[10px] text-slate-400">Komunikasi langsung penjual dan pembeli</p>
+            </div>
+            <button onclick="closeChatModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+        </div>
+
+        <div id="chatMessages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
+            <p class="text-center text-slate-400 text-[11px]">Memuat percakapan...</p>
+        </div>
+
+        <div class="p-3 bg-white border-t border-slate-200 flex items-center space-x-2">
+            <input type="text" id="chatInput" placeholder="Ketik pesan..."
+                class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs focus:outline-none focus:border-blue-500">
+            <button onclick="sendChatMessage()" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition">
+                <i class="fa-solid fa-paper-plane"></i>
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let activeChatOrderId = null;
+
+    function openChatModal(orderId, orderCode) {
+        activeChatOrderId = orderId;
+        document.getElementById('chatTitle').innerText = `Chat Pesanan ${orderCode}`;
+        document.getElementById('chatModal').classList.remove('hidden');
+        document.getElementById('chatMessages').innerHTML = `
+            <div class="bg-blue-100 text-blue-900 p-2.5 rounded-xl max-w-[80%]">
+                <p class="font-semibold text-[10px] text-blue-700">Penjual Kantin</p>
+                <p>Halo, pesanan Anda sedang kami siapkan ya. Mohon ditunggu.</p>
+            </div>
+        `;
+    }
+
+    function closeChatModal() {
+        document.getElementById('chatModal').classList.add('hidden');
+    }
+
+    async function sendChatMessage() {
+        const input = document.getElementById('chatInput');
+        const text = input.value.trim();
+        if (!text || !activeChatOrderId) return;
+
+        const container = document.getElementById('chatMessages');
+        container.innerHTML += `
+            <div class="bg-slate-200 text-slate-800 p-2.5 rounded-xl max-w-[80%] ml-auto text-right">
+                <p class="font-semibold text-[10px] text-slate-600">Saya</p>
+                <p>${text}</p>
+            </div>
+        `;
+        input.value = '';
+        container.scrollTop = container.scrollHeight;
+
+        try {
+            await fetch(`/api/food/orders/${activeChatOrderId}/chat/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ message: text })
+            });
+        } catch(e) {}
+    }
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+{% endblock %}

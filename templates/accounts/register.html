@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pendaftaran Akun - SADEWA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-900 text-slate-100 flex items-center justify-center min-h-screen p-4 font-sans">
+    <div class="max-w-lg w-full bg-slate-950 border border-slate-800 rounded-2xl shadow-2xl p-8 space-y-6">
+        <div class="text-center space-y-2">
+            <h1 class="text-2xl font-bold tracking-tight text-white">Pendaftaran Akun Baru</h1>
+            <p class="text-xs text-slate-400">Akun baru akan berstatus menunggu persetujuan dari Super Admin</p>
+        </div>
+
+
+        {% if messages %}
+        <div class="space-y-2">
+            {% for message in messages %}
+            <div class="p-3 text-xs rounded-lg bg-rose-950/80 text-rose-300 border border-rose-800">
+                {{ message }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <form method="POST" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <div>
+                <label class="block font-medium text-slate-300 mb-1">Nama Lengkap *</label>
+                <input type="text" name="full_name" required placeholder="Nama lengkap Anda"
+                    class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-300 mb-1">Username *</label>
+                <input type="text" name="username" required placeholder="Username untuk masuk sistem"
+                    class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-medium text-slate-300 mb-1">NIK (KTP)</label>
+                    <input type="text" name="nik" placeholder="Nomor KTP"
+                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block font-medium text-slate-300 mb-1">No. WhatsApp *</label>
+                    <input type="text" name="phone_wa" required placeholder="08xxxxxxxx"
+                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-300 mb-1">Kata Sandi *</label>
+                <input type="password" name="password" minlength="6" required placeholder="Minimal 6 karakter"
+                    class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+            </div>
+
+            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-600/30 transition">
+                Kirim Permohonan Pendaftaran
+            </button>
+        </form>
+
+        <div class="text-center pt-4 border-t border-slate-800 text-xs text-slate-400">
+            Sudah memiliki akun? <a href="{% url 'login' %}" class="text-blue-400 hover:underline">Masuk di sini</a>
+        </div>
+    </div>
+</body>
+</html>

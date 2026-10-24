@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+
+{% block title %}Perawatan Fasilitas - SADEWA{% endblock %}
+{% block header_title %}Pemeriksaan & Perawatan Fasilitas Asrama (F-KR-3){% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Form Pemeriksaan Titik Fasilitas -->
+    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div>
+            <h3 class="font-bold text-sm text-slate-800">Catat Hasil Perawatan Fasilitas</h3>
+            <p class="text-xs text-slate-500">Pemeriksaan rutin berkala titik fasilitas</p>
+        </div>
+
+        <form method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Pilih Titik Perawatan Fasilitas *</label>
+                <select name="state_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-pink-500">
+                    <option value="">-- Pilih Titik Fasilitas --</option>
+                    {% for s in states %}
+                        <option value="{{ s.id }}">[{{ s.template.category }}] {{ s.template.title }} @ {% if s.room %}{{ s.room.key }}{% else %}{{ s.building.name }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Kondisi Hasil Pemeriksaan *</label>
+                <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-pink-500">
+                    <option value="Baik">Kondisi Baik / Berfungsi Normal</option>
+                    <option value="Perlu Perbaikan">Perlu Perbaikan / Pembersihan</option>
+                    <option value="Rusak">Rusak / Tidak Berfungsi</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Catatan Tindakan / Uraian</label>
+                <textarea name="notes" rows="2" placeholder="Tindakan yang telah dilakukan atau temuan teknis..."
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-pink-500"></textarea>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Foto Bukti Dokumentasi</label>
+                <input type="file" name="photo" accept="image/*"
+                    class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-pink-50 file:text-pink-700 hover:file:bg-pink-100">
+            </div>
+
+            <button type="submit" class="w-full py-2.5 bg-pink-600 hover:bg-pink-700 text-white font-bold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-spray-can-sparkles mr-1"></i> Simpan Laporan Perawatan
+            </button>
+        </form>
+    </div>
+
+    <!-- Riwayat Perawatan Hari Ini -->
+    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50">
+            <h3 class="font-bold text-sm text-slate-800">Laporan Perawatan Hari Ini ({{ today|date:"d F Y" }})</h3>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Titik Fasilitas</th>
+                        <th class="py-3 px-4">Kategori</th>
+                        <th class="py-3 px-4">Petugas</th>
+                        <th class="py-3 px-4 text-center">Kondisi</th>
+                        <th class="py-3 px-4">Catatan</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for rep in reports %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-bold text-slate-800">
+                            {{ rep.care_state.template.title }}
+                            <span class="block text-[10px] text-blue-600 font-normal">
+                                @ {% if rep.care_state.room %}{{ rep.care_state.room.key }}{% else %}Gedung {{ rep.care_state.building.name }}{% endif %}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700">
+                                {{ rep.care_state.template.category }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-slate-500">{{ rep.officer.username }}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if rep.status == 'Baik' %}bg-emerald-100 text-emerald-700{% elif rep.status == 'Rusak' %}bg-rose-100 text-rose-700{% else %}bg-amber-100 text-amber-700{% endif %}">
+                                {{ rep.status }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-slate-600">{{ rep.notes|default:"-" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center py-6 text-slate-400">Belum ada pemeriksaan fasilitas hari ini.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

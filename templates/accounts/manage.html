@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+
+{% block title %}Manajemen Akun - SADEWA{% endblock %}
+{% block header_title %}Manajemen Akun & Penetapan Role oleh Super Admin (F-IN-2){% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div>
+            <h3 class="font-bold text-sm text-slate-800">Daftar Pengguna & Penetapan Role</h3>
+            <p class="text-xs text-slate-500">Super Admin memiliki hak eksklusif untuk menyetujui akun dan menetapkan role pengguna (Default: Viewer)</p>
+        </div>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                <tr>
+                    <th class="py-3 px-4">Pengguna</th>
+                    <th class="py-3 px-4">NIK</th>
+                    <th class="py-3 px-4">WhatsApp</th>
+                    <th class="py-3 px-4 text-center">Status</th>
+                    <th class="py-3 px-4">Peran Saat Ini</th>
+                    <th class="py-3 px-4">Penetapan Peran (Super Admin)</th>
+                    <th class="py-3 px-4 text-center">Aksi</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for u in users %}
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3 px-4 font-semibold text-slate-800">
+                        {{ u.username }}
+                        <span class="block text-[11px] font-normal text-slate-500">{{ u.full_name }}</span>
+                    </td>
+                    <td class="py-3 px-4 font-mono">{{ u.nik|default:"-" }}</td>
+                    <td class="py-3 px-4">{{ u.phone_wa|default:"-" }}</td>
+                    <td class="py-3 px-4 text-center">
+                        {% if u.status == 'active' %}
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">Aktif</span>
+                        {% elif u.status == 'pending' %}
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700">Menunggu</span>
+                        {% else %}
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">Nonaktif</span>
+                        {% endif %}
+                    </td>
+                    <td class="py-3 px-4">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if u.role == 'Admin' %}bg-purple-100 text-purple-700{% elif u.role == 'Petugas' %}bg-blue-100 text-blue-700{% elif u.role == 'Viewer' %}bg-slate-100 text-slate-600{% else %}bg-sky-100 text-sky-700{% endif %}">
+                            {{ u.get_role_display }}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4">
+                        <form id="form-user-{{ u.id }}" method="POST" class="flex items-center space-x-2">
+                            {% csrf_token %}
+                            <input type="hidden" name="user_id" value="{{ u.id }}">
+                            <select name="role" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500">
+                                {% for code, name in role_choices %}
+                                    <option value="{{ code }}" {% if u.role == code %}selected{% endif %}>{{ name }}</option>
+                                {% endfor %}
+                            </select>
+                        </form>
+                    </td>
+                    <td class="py-3 px-4 text-center">
+                        <div class="inline-flex items-center space-x-1">
+                            {% if u.status == 'pending' %}
+                            <button form="form-user-{{ u.id }}" type="submit" name="action" value="approve"
+                                class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded text-[11px] shadow-sm transition">
+                                <i class="fa-solid fa-check mr-1"></i> Setujui & Tetapkan
+                            </button>
+                            {% elif u.status == 'active' %}
+                            <button form="form-user-{{ u.id }}" type="submit" name="action" value="update_role"
+                                class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded text-[11px] shadow-sm transition" title="Perbarui Role">
+                                <i class="fa-solid fa-pen-to-square mr-1"></i> Ubah Role
+                            </button>
+                            {% if not u.is_superuser %}
+                            <button form="form-user-{{ u.id }}" type="submit" name="action" value="deactivate"
+                                class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium rounded text-[11px] border border-rose-200 transition" title="Nonaktifkan Akun">
+                                <i class="fa-solid fa-ban"></i>
+                            </button>
+                            {% endif %}
+                            {% else %}
+                            <button form="form-user-{{ u.id }}" type="submit" name="action" value="approve"
+                                class="px-2.5 py-1 bg-slate-600 hover:bg-slate-700 text-white font-medium rounded text-[11px] transition">
+                                Aktifkan Kembali
+                            </button>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

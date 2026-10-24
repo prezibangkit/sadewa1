@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}SADEWA - Asrama BP3 Curug{% endblock %}</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#1e3a8a',
+                        secondary: '#0284c7',
+                        accent: '#f59e0b',
+                        dark: '#0f172a',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        [x-cloak] { display: none !important; }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-slate-100 text-slate-800 flex h-screen overflow-hidden font-sans">
+
+    <!-- Sidebar Navigasi -->
+    <aside class="w-64 bg-slate-900 text-slate-200 flex flex-col flex-shrink-0 border-r border-slate-800 transition-all duration-300 select-none">
+        <!-- Logo & Brand Header -->
+        <div class="h-16 flex items-center px-4 bg-slate-950 border-b border-slate-800 space-x-3">
+            <div class="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white text-lg shadow-md">
+                <i class="fa-solid fa-hotel"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-base leading-tight text-white tracking-wide">SADEWA</h1>
+                <p class="text-[11px] text-slate-400">Asrama BP3 Curug</p>
+            </div>
+        </div>
+
+        <!-- Menu Navigation List -->
+        <nav class="flex-1 overflow-y-auto p-3 space-y-6 text-xs">
+            <!-- Group 1: Dashboard -->
+            <div>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Utama</p>
+                <div class="space-y-0.5">
+                    <a href="{% url 'dashboard' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-gauge-high w-5 text-blue-400"></i>
+                        <span>Dashboard</span>
+                    </a>
+                    {% if user_perms.analytics %}
+                    <a href="{% url 'analytics_diagram' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-chart-pie w-5 text-indigo-400"></i>
+                        <span>Diagram Keseluruhan</span>
+                    </a>
+                    {% endif %}
+                    <a href="{% url 'display_fullscreen' %}" target="_blank" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-amber-400 hover:text-amber-300 transition">
+                        <i class="fa-solid fa-tv w-5"></i>
+                        <span>Layar Display Live</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Group 2: Kamar & Hunian -->
+            <div>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Kamar & Hunian</p>
+                <div class="space-y-0.5">
+                    <a href="{% url 'mapping_room' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-bed w-5 text-emerald-400"></i>
+                        <span>Mapping Room</span>
+                    </a>
+                    <a href="{% url 'room_history' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-clock-rotate-left w-5 text-cyan-400"></i>
+                        <span>Riwayat Kamar</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Group 3: Pemesanan -->
+            <div>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Pemesanan</p>
+                <div class="space-y-0.5">
+                    <a href="{% url 'booking_list' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-calendar-check w-5 text-sky-400"></i>
+                        <span>Daftar Pemesanan</span>
+                    </a>
+                    <a href="{% url 'actual_checkout' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-right-from-bracket w-5 text-rose-400"></i>
+                        <span>Checkout Aktual</span>
+                    </a>
+                    <a href="{% url 'public_booking' %}" target="_blank" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white transition">
+                        <i class="fa-solid fa-globe w-5 text-amber-400"></i>
+                        <span>Tautan Publik</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Group 4: Keuangan -->
+            {% if user_perms.invoices or user_perms.rent_recap %}
+            <div>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Keuangan</p>
+                <div class="space-y-0.5">
+                    {% if user_perms.invoices %}
+                    <a href="{% url 'invoices' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-file-invoice-dollar w-5 text-green-400"></i>
+                        <span>Invoice & Kwitansi</span>
+                    </a>
+                    {% endif %}
+                    {% if user_perms.rent_recap %}
+                    <a href="{% url 'rent_recap' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-receipt w-5 text-teal-400"></i>
+                        <span>Rekap Sewa</span>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Group 5: Kehadiran -->
+            <div>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Presensi</p>
+                <div class="space-y-0.5">
+                    <a href="{% url 'attendance' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-user-check w-5 text-violet-400"></i>
+                        <span>Presensi Petugas</span>
+                    </a>
+                    {% if user_perms.attendance_recap %}
+                    <a href="{% url 'attendance_recap' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-clipboard-user w-5 text-purple-400"></i>
+                        <span>Rekap Kehadiran</span>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Group 6: Pemeliharaan -->
+            <div>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Pemeliharaan</p>
+                <div class="space-y-0.5">
+                    <a href="{% url 'damage_report' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-triangle-exclamation w-5 text-amber-500"></i>
+                        <span>Lapor Kerusakan</span>
+                    </a>
+                    <a href="{% url 'repair_status' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-wrench w-5 text-orange-400"></i>
+                        <span>Status Perbaikan</span>
+                    </a>
+                    <a href="{% url 'workorders' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-list-check w-5 text-blue-400"></i>
+                        <span>Lembar Kerja</span>
+                    </a>
+                    <a href="{% url 'facility_care' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-spray-can-sparkles w-5 text-pink-400"></i>
+                        <span>Perawatan Fasilitas</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Group 7: Makanan -->
+            <div>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Konsumsi</p>
+                <div class="space-y-0.5">
+                    <a href="{% url 'food_menu' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-utensils w-5 text-yellow-400"></i>
+                        <span>Menu Makanan</span>
+                    </a>
+                    <a href="{% url 'food_poll' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-square-poll-vertical w-5 text-lime-400"></i>
+                        <span>Polling Makanan</span>
+                    </a>
+                    <a href="{% url 'food_allergies' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-shield-halved w-5 text-rose-400"></i>
+                        <span>Data Alergi</span>
+                    </a>
+                    <a href="{% url 'paid_food' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-store w-5 text-emerald-400"></i>
+                        <span>Makanan Berbayar</span>
+                    </a>
+                    <a href="{% url 'paid_food_orders' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-bag-shopping w-5 text-teal-400"></i>
+                        <span>Pesanan Masuk</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Group 8: Informasi -->
+            <div>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Informasi</p>
+                <div class="space-y-0.5">
+                    <a href="{% url 'facilities' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-building-circle-check w-5 text-blue-400"></i>
+                        <span>Fasilitas Asrama</span>
+                    </a>
+                    <a href="{% url 'documentation' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-images w-5 text-purple-400"></i>
+                        <span>Dokumentasi</span>
+                    </a>
+                    <a href="{% url 'documents' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-folder-open w-5 text-amber-400"></i>
+                        <span>Dokumen & SOP</span>
+                    </a>
+                    <a href="{% url 'inventory' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-boxes-stacked w-5 text-indigo-400"></i>
+                        <span>Inventaris</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Group 9: Administrasi (Admin Only) -->
+            {% if request.user.role == 'Admin' or request.user.is_superuser %}
+            <div>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Administrasi</p>
+                <div class="space-y-0.5">
+                    <a href="{% url 'account_management' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-users-gear w-5 text-blue-400"></i>
+                        <span>Manajemen Akun</span>
+                    </a>
+                    <a href="{% url 'access_settings' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-user-shield w-5 text-rose-400"></i>
+                        <span>Pengaturan Hak Akses</span>
+                    </a>
+                    <a href="/admin/" target="_blank" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-database w-5 text-emerald-400"></i>
+                        <span>Django Admin Panel</span>
+                    </a>
+                </div>
+            </div>
+            {% endif %}
+        </nav>
+
+        <!-- Sidebar User Footer -->
+        <div class="p-3 bg-slate-950 border-t border-slate-800 flex items-center justify-between text-xs">
+            <div class="flex items-center space-x-2 truncate">
+                <div class="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
+                    {{ request.user.username|make_list|first|upper }}
+                </div>
+                <div class="truncate">
+                    <p class="font-semibold text-white truncate">{{ request.user.full_name|default:request.user.username }}</p>
+                    <span class="inline-block px-1.5 py-0.5 rounded text-[10px] bg-blue-900/60 text-blue-300 font-medium">
+                        {{ request.user.get_role_display|default:request.user.role }}
+                    </span>
+                </div>
+            </div>
+            <a href="{% url 'logout' %}" title="Keluar" class="text-slate-400 hover:text-red-400 p-2 transition">
+                <i class="fa-solid fa-power-off text-sm"></i>
+            </a>
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 flex flex-col overflow-hidden">
+        <!-- Top Navbar -->
+        <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 flex-shrink-0 shadow-sm z-10">
+            <div class="flex items-center space-x-4">
+                <h2 class="text-lg font-bold text-slate-800">{% block header_title %}SADEWA BP3 Curug{% endblock %}</h2>
+            </div>
+            <div class="flex items-center space-x-4 text-xs text-slate-600">
+                <div class="flex items-center space-x-1.5 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
+                    <i class="fa-regular fa-clock text-blue-600"></i>
+                    <span id="liveClock" class="font-medium text-slate-700">WIB</span>
+                </div>
+                <a href="{% url 'change_password' %}" class="text-slate-500 hover:text-blue-600 font-medium transition">
+                    <i class="fa-solid fa-key mr-1"></i> Ganti Sandi
+                </a>
+            </div>
+        </header>
+
+        <!-- Flash Messages -->
+        {% if messages %}
+        <div class="px-6 pt-4 space-y-2">
+            {% for message in messages %}
+            <div class="p-3 text-xs rounded-lg flex items-center justify-between {% if message.tags == 'error' %}bg-red-50 text-red-700 border border-red-200{% elif message.tags == 'success' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-blue-50 text-blue-700 border border-blue-200{% endif %}">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid {% if message.tags == 'error' %}fa-circle-xmark{% elif message.tags == 'success' %}fa-circle-check{% else %}fa-circle-info{% endif %} text-sm"></i>
+                    <span>{{ message }}</span>
+                </div>
+                <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Body Content -->
+        <main class="flex-1 overflow-y-auto p-6 bg-slate-50">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Live Clock Script -->
+    <script>
+        function updateClock() {
+            const now = new Date();
+            const options = { timeZone: 'Asia/Jakarta', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: 'short', year: 'numeric' };
+            const timeStr = now.toLocaleDateString('id-ID', options) + ' WIB';
+            const clockEl = document.getElementById('liveClock');
+            if (clockEl) clockEl.innerText = timeStr;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+    </script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

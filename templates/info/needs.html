@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+
+{% block title %}Laporan Kebutuhan - SADEWA{% endblock %}
+{% block header_title %}Laporan Usulan Pengadaan & Kebutuhan Fasilitas{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Form Usulan Kebutuhan -->
+    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div>
+            <h3 class="font-bold text-sm text-slate-800">Usulan Barang / Kebutuhan</h3>
+            <p class="text-xs text-slate-500">Kebutuhan logistik kamar dan fasilitas operasional</p>
+        </div>
+
+        <form method="POST" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Nama Barang / Pengadaan *</label>
+                <input type="text" name="item_name" required placeholder="Misal: Sprei Standar, Lampu LED 15W, Sapu Lantai"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Jumlah *</label>
+                    <input type="number" name="quantity" min="1" value="1" required
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Tingkat Urgensi</label>
+                    <select name="urgency" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                        <option value="Biasa">Biasa</option>
+                        <option value="Penting">Penting</option>
+                        <option value="Darurat">Darurat</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Alasan Kebutuhan *</label>
+                <textarea name="reason" rows="3" required placeholder="Jelaskan dasar kebutuhan..."
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500"></textarea>
+            </div>
+
+            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-plus mr-1"></i> Kirim Usulan Kebutuhan
+            </button>
+        </form>
+    </div>
+
+    <!-- Daftar Usulan Kebutuhan -->
+    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50">
+            <h3 class="font-bold text-sm text-slate-800">Daftar Usulan Kebutuhan Sarana</h3>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Nama Barang</th>
+                        <th class="py-3 px-4 text-center">Jumlah</th>
+                        <th class="py-3 px-4 text-center">Urgensi</th>
+                        <th class="py-3 px-4">Alasan</th>
+                        <th class="py-3 px-4">Pengusul</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for n in reports %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-bold text-slate-800">{{ n.item_name }}</td>
+                        <td class="py-3 px-4 text-center font-semibold">{{ n.quantity }} unit</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if n.urgency == 'Darurat' %}bg-rose-100 text-rose-700{% elif n.urgency == 'Penting' %}bg-amber-100 text-amber-700{% else %}bg-slate-100 text-slate-700{% endif %}">
+                                {{ n.urgency }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-slate-600">{{ n.reason }}</td>
+                        <td class="py-3 px-4 text-slate-500">{{ n.officer.username }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center py-6 text-slate-400">Belum ada usulan kebutuhan.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
