@@ -149,6 +149,18 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                <!-- Pengaturan Ukuran Halaman -->
+                <div class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 shadow-sm text-xs">
+                    <span class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">Tampilkan:</span>
+                    <select id="recapPageSizeSelect" onchange="changeRecapPageSize(this.value)" class="text-xs font-bold text-slate-700 bg-transparent border-0 focus:ring-0 cursor-pointer pr-1">
+                        <option value="10" selected>10 baris</option>
+                        <option value="20">20 baris</option>
+                        <option value="50">50 baris</option>
+                        <option value="100">100 baris</option>
+                        <option value="all">Semua</option>
+                    </select>
+                </div>
+
                 <!-- Tombol Export PDF & Excel -->
                 <button type="button" onclick="openRecapExportModal('pdf')"
                     class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
@@ -311,6 +323,18 @@
                 </tbody>
             </table>
         </div>
+
+        <!-- Pagination Controls Bar -->
+        <div id="recapPaginationContainer" class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 select-none">
+            <div id="recapPaginationInfo">
+                Menampilkan <strong id="recapPageStart" class="text-slate-800 font-bold">0</strong> sampai <strong id="recapPageEnd" class="text-slate-800 font-bold">0</strong> dari <strong id="recapPageTotal" class="text-slate-800 font-bold">{{ total_count }}</strong> transaksi
+            </div>
+
+            <!-- Page Buttons Navigation -->
+            <div class="flex items-center gap-1" id="recapPaginationNav">
+                <!-- Dynamically rendered via JavaScript -->
+            </div>
+        </div>
     </div>
 
 </div>
@@ -465,6 +489,168 @@
 <script>
     let currentExportFormat = 'excel';
     const totalRecapRows = {{ total_count }};
+    let recapCurrentPage = 1;
+    let recapPageSize = 10;
+    let allRecapRows = [];
+
+    // Inisialisasi Pagination Tabel Rekapitulasi
+    function initRecapPagination() {
+        allRecapRows = Array.from(document.querySelectorAll('.recap-row-item'));
+        applyRecapPagination();
+    }
+
+    function changeRecapPageSize(size) {
+        recapPageSize = size === 'all' ? 'all' : parseInt(size, 10);
+        recapCurrentPage = 1;
+        applyRecapPagination();
+    }
+
+    function goToRecapPage(page) {
+        recapCurrentPage = page;
+        applyRecapPagination();
+    }
+
+    function applyRecapPagination() {
+        const total = allRecapRows.length;
+        const pageTotalEl = document.getElementById('recapPageTotal');
+        const pageStartEl = document.getElementById('recapPageStart');
+        const pageEndEl = document.getElementById('recapPageEnd');
+        const navEl = document.getElementById('recapPaginationNav');
+
+        if (pageTotalEl) pageTotalEl.innerText = total;
+
+        if (total === 0) {
+            if (pageStartEl) pageStartEl.innerText = '0';
+            if (pageEndEl) pageEndEl.innerText = '0';
+            if (navEl) navEl.innerHTML = '';
+            updateMasterCheckboxState();
+            return;
+        }
+
+        let totalPages = 1;
+        let start = 0;
+        let end = total;
+
+        if (recapPageSize === 'all') {
+            totalPages = 1;
+            recapCurrentPage = 1;
+            allRecapRows.forEach(row => row.style.display = '');
+            start = 1;
+            end = total;
+        } else {
+            const pageSizeNum = parseInt(recapPageSize, 10);
+            totalPages = Math.ceil(total / pageSizeNum);
+            if (recapCurrentPage > totalPages) recapCurrentPage = totalPages;
+            if (recapCurrentPage < 1) recapCurrentPage = 1;
+
+            const startIndex = (recapCurrentPage - 1) * pageSizeNum;
+            const endIndex = Math.min(startIndex + pageSizeNum, total);
+
+            allRecapRows.forEach((row, idx) => {
+                if (idx >= startIndex && idx < endIndex) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+
+            start = startIndex + 1;
+            end = endIndex;
+        }
+
+        if (pageStartEl) pageStartEl.innerText = start;
+        if (pageEndEl) pageEndEl.innerText = end;
+
+        renderRecapPaginationButtons(totalPages);
+        updateMasterCheckboxState();
+    }
+
+    function renderRecapPaginationButtons(totalPages) {
+        const nav = document.getElementById('recapPaginationNav');
+        if (!nav) return;
+        nav.innerHTML = '';
+
+        if (totalPages <= 1) {
+            return;
+        }
+
+        // Tombol Sebelumnya
+        const btnPrev = document.createElement('button');
+        btnPrev.type = 'button';
+        btnPrev.className = `px-2 py-1 rounded border text-xs font-medium transition ${recapCurrentPage === 1 ? 'border-slate-200 text-slate-300 cursor-not-allowed' : 'border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer'}`;
+        btnPrev.innerHTML = '<i class="fa-solid fa-chevron-left text-[10px]"></i>';
+        btnPrev.disabled = recapCurrentPage === 1;
+        btnPrev.title = 'Halaman Sebelumnya';
+        btnPrev.onclick = () => goToRecapPage(recapCurrentPage - 1);
+        nav.appendChild(btnPrev);
+
+        // Halaman yang ditampilkan (dengan smart ellipsis)
+        const pagesToShow = [];
+        for (let i = 1; i <= totalPages; i++) {
+            if (i === 1 || i === totalPages || (i >= recapCurrentPage - 2 && i <= recapCurrentPage + 2)) {
+                pagesToShow.push(i);
+            }
+        }
+
+        let lastPage = 0;
+        pagesToShow.forEach(p => {
+            if (lastPage && p - lastPage > 1) {
+                const ellipsis = document.createElement('span');
+                ellipsis.className = 'px-1.5 py-1 text-slate-400 text-xs';
+                ellipsis.innerText = '...';
+                nav.appendChild(ellipsis);
+            }
+
+            const btnPage = document.createElement('button');
+            btnPage.type = 'button';
+            btnPage.className = `px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer ${p === recapCurrentPage ? 'bg-indigo-600 text-white shadow-sm' : 'border border-slate-200 text-slate-600 hover:bg-slate-100'}`;
+            btnPage.innerText = p;
+            btnPage.onclick = () => goToRecapPage(p);
+            nav.appendChild(btnPage);
+
+            lastPage = p;
+        });
+
+        // Tombol Berikutnya
+        const btnNext = document.createElement('button');
+        btnNext.type = 'button';
+        btnNext.className = `px-2 py-1 rounded border text-xs font-medium transition ${recapCurrentPage === totalPages ? 'border-slate-200 text-slate-300 cursor-not-allowed' : 'border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer'}`;
+        btnNext.innerHTML = '<i class="fa-solid fa-chevron-right text-[10px]"></i>';
+        btnNext.disabled = recapCurrentPage === totalPages;
+        btnNext.title = 'Halaman Berikutnya';
+        btnNext.onclick = () => goToRecapPage(recapCurrentPage + 1);
+        nav.appendChild(btnNext);
+    }
+
+    function updateMasterCheckboxState() {
+        const master = document.getElementById('chkAllRecapRows');
+        if (!master) return;
+
+        // Ambil baris yang sedang aktif / tampil di halaman saat ini
+        const visibleRows = allRecapRows.filter(r => r.style.display !== 'none');
+        if (visibleRows.length === 0) {
+            master.checked = false;
+            master.indeterminate = false;
+            return;
+        }
+
+        let checkedCount = 0;
+        visibleRows.forEach(r => {
+            const cb = r.querySelector('.recap-row-chk');
+            if (cb && cb.checked) checkedCount++;
+        });
+
+        if (checkedCount === 0) {
+            master.checked = false;
+            master.indeterminate = false;
+        } else if (checkedCount === visibleRows.length) {
+            master.checked = true;
+            master.indeterminate = false;
+        } else {
+            master.checked = false;
+            master.indeterminate = true;
+        }
+    }
 
     function updateRecapSelectedCount() {
         const chks = document.querySelectorAll('.recap-row-chk');
@@ -479,7 +665,7 @@
             tableBadge.innerText = `${selected} Dipilih`;
             if (selected > 0 && selected < chks.length) {
                 tableBadge.classList.remove('hidden');
-            } else if (selected === chks.length) {
+            } else if (selected === chks.length && chks.length > 0) {
                 tableBadge.innerText = `Semua (${selected}) Dipilih`;
                 tableBadge.classList.remove('hidden');
             } else {
@@ -492,18 +678,27 @@
         if (modalBadge) {
             modalBadge.innerText = `${selected} dari ${chks.length} Terpilih`;
         }
+
+        updateMasterCheckboxState();
     }
 
     function toggleSelectAllRecapRows(masterEl) {
         const checkState = masterEl ? masterEl.checked : true;
-        const chks = document.querySelectorAll('.recap-row-chk');
-        chks.forEach(c => c.checked = checkState);
+        // Centang/uncentang baris yang terlihat di halaman aktif
+        const visibleRows = allRecapRows.filter(r => r.style.display !== 'none');
+        visibleRows.forEach(r => {
+            const cb = r.querySelector('.recap-row-chk');
+            if (cb) cb.checked = checkState;
+        });
         updateRecapSelectedCount();
     }
 
     function selectAllRecapModalRows(checkState) {
         const master = document.getElementById('chkAllRecapRows');
-        if (master) master.checked = checkState;
+        if (master) {
+            master.checked = checkState;
+            master.indeterminate = false;
+        }
         const chks = document.querySelectorAll('.recap-row-chk');
         chks.forEach(c => c.checked = checkState);
         updateRecapSelectedCount();
@@ -619,8 +814,9 @@
         closeRecapExportModal();
     }
 
-    // Inisialisasi status terpilih saat halaman selesai dimuat
+    // Inisialisasi status pagination & checklist saat halaman selesai dimuat
     document.addEventListener('DOMContentLoaded', () => {
+        initRecapPagination();
         updateRecapSelectedCount();
     });
 </script>

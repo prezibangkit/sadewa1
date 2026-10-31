@@ -92,6 +92,13 @@ class RentRecapTests(TestCase):
         self.assertContains(response, 'Arjuna-101 Bed A')
         self.assertContains(response, '20/10/2026')
         self.assertContains(response, '23/10/2026')
+        # Verifikasi kontrol pagination / pengaturan halaman
+        self.assertContains(response, 'id="recapPageSizeSelect"')
+        self.assertContains(response, 'id="recapPaginationContainer"')
+        self.assertContains(response, 'id="recapPaginationNav"')
+        self.assertContains(response, 'id="recapPaginationInfo"')
+        self.assertContains(response, 'initRecapPagination')
+        self.assertContains(response, 'changeRecapPageSize')
 
     def test_rent_recap_view_filtering(self):
         # Filter nama yang cocok
