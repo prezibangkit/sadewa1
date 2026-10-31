@@ -7,18 +7,21 @@
 <div class="space-y-6">
 
     <!-- Header Banner & Action Bar -->
-    <div class="bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+    <div
+        class="bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
         <div class="absolute -right-8 -bottom-8 w-44 h-44 rounded-full bg-white/10 pointer-events-none blur-xl"></div>
         <div class="absolute right-24 -top-8 w-32 h-32 rounded-full bg-amber-400/20 pointer-events-none blur-lg"></div>
 
         <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
-                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold mb-2">
+                <div
+                    class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold mb-2">
                     <i class="fa-solid fa-utensils"></i> Manajemen Konsumsi & Catering
                 </div>
-                <h1 class="text-xl md:text-2xl font-black tracking-tight">Katalog Menu Makanan Asrama</h1>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Katalog Menu Makanan Asrama BP3 Curug</h1>
                 <p class="text-xs md:text-sm text-amber-100 max-w-2xl mt-1">
-                    Kelola daftar hidangan makanan, foto menu, nama makanan, dan keterangan penyajian harian untuk peserta diklat BP3 Curug.
+                    Kelola daftar hidangan makanan, foto menu, nama makanan, dan keterangan penyajian harian untuk
+                    peserta diklat BP3 Curug.
                 </p>
             </div>
 
@@ -62,7 +65,8 @@
                 {% endif %}
                 <span>{{ message }}</span>
             </div>
-            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+            <button type="button" onclick="this.parentElement.remove()"
+                class="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <i class="fa-solid fa-xmark"></i>
             </button>
         </div>
@@ -77,11 +81,13 @@
                 <div class="flex items-center gap-2">
                     <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
                     <h2 class="font-extrabold text-base text-slate-800 tracking-tight">Sajian Menu Hari Ini</h2>
-                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold border border-slate-200">
+                    <span
+                        class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold border border-slate-200">
                         {{ today|date:"l, d F Y" }}
                     </span>
                 </div>
-                <p class="text-xs text-slate-500 mt-1">Jadwal hidangan makanan yang disajikan untuk penghuni asrama hari ini.</p>
+                <p class="text-xs text-slate-500 mt-1">Jadwal hidangan makanan yang disajikan untuk penghuni asrama hari
+                    ini.</p>
             </div>
 
             {% if can_manage_food %}
@@ -96,12 +102,14 @@
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
             {% for sess in today_sessions %}
-            <div class="rounded-xl border {{ sess.border_color }} bg-gradient-to-b from-white to-slate-50/50 p-4 space-y-3.5 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between">
+            <div
+                class="rounded-xl border {{ sess.border_color }} bg-gradient-to-b from-white to-slate-50/50 p-4 space-y-3.5 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between">
                 <div>
                     <!-- Header Sesi -->
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
                         <div class="flex items-center gap-2">
-                            <span class="w-8 h-8 rounded-lg {{ sess.badge_bg }} {{ sess.badge_text }} flex items-center justify-center text-sm shadow-2xs">
+                            <span
+                                class="w-8 h-8 rounded-lg {{ sess.badge_bg }} {{ sess.badge_text }} flex items-center justify-center text-sm shadow-2xs">
                                 <i class="{{ sess.icon }}"></i>
                             </span>
                             <div>
@@ -122,49 +130,54 @@
                     <!-- Daftar Item Menu Disajikan -->
                     <div class="mt-3 space-y-2">
                         {% if sess.entry and sess.entry.menus.all %}
-                            <div class="space-y-1.5">
-                                {% for item in sess.entry.menus.all %}
-                                <div class="flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-white hover:shadow-2xs transition group border border-transparent hover:border-slate-100">
-                                    {% if item.photo %}
-                                    <img src="{{ item.photo.url }}" alt="{{ item.name }}"
-                                        onclick="openDetailMenuModal('{{ item.id }}', '{{ item.name|escapejs }}', '{{ item.description|escapejs }}', '{{ item.photo.url }}', '{{ item.is_active }}')"
-                                        class="w-10 h-10 rounded-lg object-cover border border-slate-200 cursor-pointer flex-shrink-0 group-hover:scale-105 transition">
-                                    {% else %}
-                                    <div class="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200/60 text-amber-600 flex items-center justify-center text-xs flex-shrink-0">
-                                        <i class="fa-solid fa-utensils"></i>
-                                    </div>
-                                    {% endif %}
-                                    <div class="min-w-0 flex-1">
-                                        <h4 class="text-xs font-bold text-slate-800 truncate cursor-pointer hover:text-amber-700 transition"
-                                            onclick="openDetailMenuModal('{{ item.id }}', '{{ item.name|escapejs }}', '{{ item.description|escapejs }}', '{% if item.photo %}{{ item.photo.url }}{% endif %}', '{{ item.is_active }}')">
-                                            {{ item.name }}
-                                        </h4>
-                                        <p class="text-[10px] text-slate-500 truncate">
-                                            {{ item.description|default:"Menu Standar Dapur" }}
-                                        </p>
-                                    </div>
+                        <div class="space-y-1.5">
+                            {% for item in sess.entry.menus.all %}
+                            <div
+                                class="flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-white hover:shadow-2xs transition group border border-transparent hover:border-slate-100">
+                                {% if item.photo %}
+                                <img src="{{ item.photo.url }}" alt="{{ item.name }}"
+                                    onclick="openDetailMenuModal('{{ item.id }}', '{{ item.name|escapejs }}', '{{ item.description|escapejs }}', '{{ item.photo.url }}', '{{ item.is_active }}')"
+                                    class="w-10 h-10 rounded-lg object-cover border border-slate-200 cursor-pointer flex-shrink-0 group-hover:scale-105 transition">
+                                {% else %}
+                                <div
+                                    class="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200/60 text-amber-600 flex items-center justify-center text-xs flex-shrink-0">
+                                    <i class="fa-solid fa-utensils"></i>
                                 </div>
-                                {% endfor %}
-                            </div>
-                        {% else %}
-                            <div class="text-center py-6 px-2 bg-slate-50/60 rounded-xl border border-dashed border-slate-200 text-slate-400">
-                                <i class="fa-solid fa-bowl-food text-xl text-slate-300 mb-1 block"></i>
-                                <p class="text-xs font-medium">Belum ada menu disetel</p>
-                                {% if can_manage_food %}
-                                <button type="button" onclick="openSetTodayModal('{{ sess.key }}')"
-                                    class="mt-2 text-[11px] font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
-                                    + Atur Menu Sesi Ini
-                                </button>
                                 {% endif %}
+                                <div class="min-w-0 flex-1">
+                                    <h4 class="text-xs font-bold text-slate-800 truncate cursor-pointer hover:text-amber-700 transition"
+                                        onclick="openDetailMenuModal('{{ item.id }}', '{{ item.name|escapejs }}', '{{ item.description|escapejs }}', '{% if item.photo %}{{ item.photo.url }}{% endif %}', '{{ item.is_active }}')">
+                                        {{ item.name }}
+                                    </h4>
+                                    <p class="text-[10px] text-slate-500 truncate">
+                                        {{ item.description|default:"Menu Standar Dapur" }}
+                                    </p>
+                                </div>
                             </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <div
+                            class="text-center py-6 px-2 bg-slate-50/60 rounded-xl border border-dashed border-slate-200 text-slate-400">
+                            <i class="fa-solid fa-bowl-food text-xl text-slate-300 mb-1 block"></i>
+                            <p class="text-xs font-medium">Belum ada menu disetel</p>
+                            {% if can_manage_food %}
+                            <button type="button" onclick="openSetTodayModal('{{ sess.key }}')"
+                                class="mt-2 text-[11px] font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                                + Atur Menu Sesi Ini
+                            </button>
+                            {% endif %}
+                        </div>
                         {% endif %}
                     </div>
                 </div>
 
                 <!-- Footer Sesi -->
                 {% if sess.entry and sess.entry.set_by %}
-                <div class="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
-                    <span class="truncate">Disetel oleh: <strong>{{ sess.entry.set_by.full_name|default:sess.entry.set_by.username }}</strong></span>
+                <div
+                    class="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <span class="truncate">Disetel oleh: <strong>{{
+                            sess.entry.set_by.full_name|default:sess.entry.set_by.username }}</strong></span>
                 </div>
                 {% endif %}
             </div>
@@ -179,24 +192,29 @@
             <div>
                 <div class="flex items-center gap-2.5">
                     <h2 class="font-extrabold text-base text-slate-800 tracking-tight">Katalog Menu Makanan Asrama</h2>
-                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold" id="totalMenuBadge">
+                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold"
+                        id="totalMenuBadge">
                         {{ total_count }} Menu
                     </span>
                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold">
                         {{ active_count }} Aktif
                     </span>
                 </div>
-                <p class="text-xs text-slate-500 mt-1">Daftar seluruh hidangan makanan yang terdaftar dalam inventaris dapur asrama.</p>
+                <p class="text-xs text-slate-500 mt-1">Daftar seluruh hidangan makanan yang terdaftar dalam inventaris
+                    dapur asrama.</p>
             </div>
 
             <!-- Search & Actions -->
             <div class="flex flex-wrap items-center gap-2.5">
                 <!-- Search input -->
                 <div class="relative w-full sm:w-64">
-                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                    <input type="text" id="foodMenuSearchInput" onkeyup="filterFoodMenus()" placeholder="Cari nama makanan atau keterangan..."
+                    <i
+                        class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="foodMenuSearchInput" onkeyup="filterFoodMenus()"
+                        placeholder="Cari nama makanan atau keterangan..."
                         class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition">
-                    <button type="button" id="clearSearchBtn" onclick="clearFoodSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
+                    <button type="button" id="clearSearchBtn" onclick="clearFoodSearch()"
+                        class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
@@ -233,8 +251,7 @@
         <div id="foodMenuGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
             {% for m in all_menus %}
             <div class="food-menu-card bg-white rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition-all duration-300 overflow-hidden flex flex-col justify-between group"
-                data-name="{{ m.name|lower }}"
-                data-desc="{{ m.description|lower }}"
+                data-name="{{ m.name|lower }}" data-desc="{{ m.description|lower }}"
                 data-status="{% if m.is_active %}active{% else %}inactive{% endif %}">
 
                 <!-- Bagian Atas: Gambar Menu & Badge -->
@@ -245,8 +262,10 @@
                             onclick="openDetailMenuModal('{{ m.id }}', '{{ m.name|escapejs }}', '{{ m.description|escapejs }}', '{{ m.photo.url }}', '{{ m.is_active }}')"
                             class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 cursor-pointer">
                         {% else %}
-                        <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-amber-50 to-orange-100/60 text-amber-500">
-                            <span class="w-14 h-14 rounded-2xl bg-white/80 shadow-2xs flex items-center justify-center text-2xl mb-2 text-amber-600">
+                        <div
+                            class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-amber-50 to-orange-100/60 text-amber-500">
+                            <span
+                                class="w-14 h-14 rounded-2xl bg-white/80 shadow-2xs flex items-center justify-center text-2xl mb-2 text-amber-600">
                                 <i class="fa-solid fa-utensils"></i>
                             </span>
                             <span class="text-[11px] font-semibold text-amber-800/60">Foto Belum Diunggah</span>
@@ -256,11 +275,13 @@
                         <!-- Status Badge Overlay -->
                         <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                             {% if m.is_active %}
-                            <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/90 text-white backdrop-blur-xs shadow-xs flex items-center gap-1">
+                            <span
+                                class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/90 text-white backdrop-blur-xs shadow-xs flex items-center gap-1">
                                 <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span> Aktif
                             </span>
                             {% else %}
-                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-600/90 text-white backdrop-blur-xs shadow-xs">
+                            <span
+                                class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-600/90 text-white backdrop-blur-xs shadow-xs">
                                 Nonaktif
                             </span>
                             {% endif %}
@@ -285,9 +306,9 @@
 
                         <p class="text-xs text-slate-500 line-clamp-2 leading-relaxed min-h-[32px]">
                             {% if m.description %}
-                                {{ m.description }}
+                            {{ m.description }}
                             {% else %}
-                                <span class="italic text-slate-400">Tidak ada keterangan tambahan.</span>
+                            <span class="italic text-slate-400">Tidak ada keterangan tambahan.</span>
                             {% endif %}
                         </p>
                     </div>
@@ -314,8 +335,7 @@
                         {% endif %}
 
                         {% if can_delete_food %}
-                        <button type="button"
-                            onclick="openDeleteMenuModal('{{ m.id }}', '{{ m.name|escapejs }}')"
+                        <button type="button" onclick="openDeleteMenuModal('{{ m.id }}', '{{ m.name|escapejs }}')"
                             title="Hapus Menu"
                             class="w-7 h-7 rounded-lg bg-slate-50 hover:bg-rose-100 text-slate-400 hover:text-rose-700 text-xs border border-slate-200 hover:border-rose-300 transition flex items-center justify-center cursor-pointer">
                             <i class="fa-regular fa-trash-can"></i>
@@ -327,13 +347,16 @@
 
             </div>
             {% empty %}
-            <div class="col-span-full py-16 text-center space-y-3 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                <div class="w-16 h-16 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-2xl mx-auto shadow-2xs">
+            <div
+                class="col-span-full py-16 text-center space-y-3 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                <div
+                    class="w-16 h-16 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-2xl mx-auto shadow-2xs">
                     <i class="fa-solid fa-bowl-food"></i>
                 </div>
                 <h4 class="font-bold text-sm text-slate-700">Belum Ada Katalog Menu Makanan</h4>
                 <p class="text-xs text-slate-500 max-w-sm mx-auto">
-                    Katalog makanan asrama masih kosong. Silakan tambahkan menu makanan baru beserta foto dan keterangannya.
+                    Katalog makanan asrama masih kosong. Silakan tambahkan menu makanan baru beserta foto dan
+                    keterangannya.
                 </p>
                 {% if can_manage_food %}
                 <button type="button" onclick="openAddMenuModal()"
@@ -346,11 +369,13 @@
         </div>
 
         <!-- Empty Search Result -->
-        <div id="noSearchMenuResult" class="hidden py-14 text-center space-y-2 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+        <div id="noSearchMenuResult"
+            class="hidden py-14 text-center space-y-2 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
             <i class="fa-solid fa-magnifying-glass text-2xl text-slate-300"></i>
             <h4 class="font-bold text-xs text-slate-700">Menu makanan tidak ditemukan</h4>
             <p class="text-[11px] text-slate-400">Tidak ada hidangan yang cocok dengan kata kunci pencarian Anda.</p>
-            <button type="button" onclick="clearFoodSearch()" class="text-xs text-amber-600 hover:underline font-bold mt-1 cursor-pointer">
+            <button type="button" onclick="clearFoodSearch()"
+                class="text-xs text-amber-600 hover:underline font-bold mt-1 cursor-pointer">
                 Tampilkan Semua Menu
             </button>
         </div>
@@ -362,17 +387,22 @@
 <!-- MODAL 1: TAMBAH MENU MAKANAN (ADD FOOD MENU)                             -->
 <!-- ========================================================================= -->
 {% if can_manage_food %}
-<div id="modalAddMenu" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="relative bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+<div id="modalAddMenu"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div
+        class="relative bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
         <!-- Header -->
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-amber-50 to-orange-50">
+        <div
+            class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-amber-50 to-orange-50">
             <div class="flex items-center gap-3">
-                <span class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center text-lg shadow-sm">
+                <span
+                    class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center text-lg shadow-sm">
                     <i class="fa-solid fa-bowl-food"></i>
                 </span>
                 <div>
                     <h3 class="font-extrabold text-sm text-slate-800">Tambah Menu Makanan Baru</h3>
-                    <p class="text-xs text-slate-500">Lengkapi data nama makanan, foto/gambar, dan keterangan hidangan.</p>
+                    <p class="text-xs text-slate-500">Lengkapi data nama makanan, foto/gambar, dan keterangan hidangan.
+                    </p>
                 </div>
             </div>
             <button type="button" onclick="closeAddMenuModal()"
@@ -389,7 +419,8 @@
                 <label class="block text-xs font-bold text-slate-700">
                     Nama Makanan <span class="text-rose-500">*</span>
                 </label>
-                <input type="text" name="name" required placeholder="Contoh: Ayam Bakar Madu, Nasi Goreng Spesial, Sup Iga..."
+                <input type="text" name="name" required
+                    placeholder="Contoh: Ayam Bakar Madu, Nasi Goreng Spesial, Sup Iga..."
                     class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition">
             </div>
 
@@ -398,20 +429,24 @@
                 <label class="block text-xs font-bold text-slate-700">
                     Gambar Menu Makanan
                 </label>
-                
+
                 <!-- Upload Dropzone / Button -->
                 <div id="addPhotoDropzone" onclick="document.getElementById('addPhotoInput').click()"
                     class="border-2 border-dashed border-amber-300 hover:border-amber-500 bg-amber-50/40 hover:bg-amber-50/80 rounded-xl p-4 text-center cursor-pointer transition group">
-                    <i class="fa-solid fa-cloud-arrow-up text-2xl text-amber-500 group-hover:scale-110 transition mb-1"></i>
+                    <i
+                        class="fa-solid fa-cloud-arrow-up text-2xl text-amber-500 group-hover:scale-110 transition mb-1"></i>
                     <p class="text-xs font-bold text-amber-900">Klik untuk memilih foto menu</p>
                     <p class="text-[10px] text-amber-700/70 mt-0.5">Format: JPG, PNG, WEBP (Maksimal 8 MB)</p>
                 </div>
-                <input type="file" name="photo" id="addPhotoInput" accept="image/png, image/jpeg, image/jpg, image/webp" class="hidden" onchange="handleAddPhotoChange(event)">
+                <input type="file" name="photo" id="addPhotoInput" accept="image/png, image/jpeg, image/jpg, image/webp"
+                    class="hidden" onchange="handleAddPhotoChange(event)">
 
                 <!-- Pratinjau Foto Langsung -->
-                <div id="addPhotoPreviewContainer" class="hidden relative rounded-xl border border-slate-200 overflow-hidden bg-slate-100 mt-2">
+                <div id="addPhotoPreviewContainer"
+                    class="hidden relative rounded-xl border border-slate-200 overflow-hidden bg-slate-100 mt-2">
                     <img id="addPhotoPreviewImg" src="" alt="Pratinjau Foto Menu" class="w-full h-44 object-cover">
-                    <div class="absolute inset-0 bg-slate-900/40 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                    <div
+                        class="absolute inset-0 bg-slate-900/40 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                         <button type="button" onclick="document.getElementById('addPhotoInput').click()"
                             class="px-3 py-1.5 bg-white text-slate-800 font-bold text-xs rounded-lg shadow-sm hover:bg-slate-100 transition cursor-pointer">
                             <i class="fa-solid fa-arrow-rotate-right mr-1"></i> Ganti
@@ -429,7 +464,8 @@
                 <label class="block text-xs font-bold text-slate-700">
                     Keterangan / Deskripsi Hidangan
                 </label>
-                <textarea name="description" rows="3" placeholder="Informasi pendukung seperti komposisi, lauk pendamping, rasa gurih/pedas, alergen, atau cara penyajian..."
+                <textarea name="description" rows="3"
+                    placeholder="Informasi pendukung seperti komposisi, lauk pendamping, rasa gurih/pedas, alergen, atau cara penyajian..."
                     class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"></textarea>
             </div>
 
@@ -441,7 +477,9 @@
                 </div>
                 <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" name="is_active" value="1" checked class="sr-only peer">
-                    <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                    <div
+                        class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600">
+                    </div>
                 </label>
             </div>
 
@@ -451,18 +489,22 @@
                     <i class="fa-solid fa-calendar-plus text-amber-600 text-xs"></i>
                     <label class="text-xs font-bold text-amber-900">Sajikan untuk Menu Hari Ini? (Opsional)</label>
                 </div>
-                <p class="text-[10px] text-amber-800/80">Pilih waktu makan jika menu ini ingin langsung dijadwalkan untuk hari ini:</p>
+                <p class="text-[10px] text-amber-800/80">Pilih waktu makan jika menu ini ingin langsung dijadwalkan
+                    untuk hari ini:</p>
                 <div class="flex flex-wrap items-center gap-3 pt-1">
                     <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 font-medium cursor-pointer">
-                        <input type="checkbox" name="serve_today" value="Pagi" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
+                        <input type="checkbox" name="serve_today" value="Pagi"
+                            class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
                         <span>Sarapan Pagi</span>
                     </label>
                     <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 font-medium cursor-pointer">
-                        <input type="checkbox" name="serve_today" value="Siang" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
+                        <input type="checkbox" name="serve_today" value="Siang"
+                            class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
                         <span>Makan Siang</span>
                     </label>
                     <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 font-medium cursor-pointer">
-                        <input type="checkbox" name="serve_today" value="Malam" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
+                        <input type="checkbox" name="serve_today" value="Malam"
+                            class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
                         <span>Makan Malam</span>
                     </label>
                 </div>
@@ -489,12 +531,16 @@
 <!-- MODAL 2: UBAH MENU MAKANAN (EDIT FOOD MENU)                              -->
 <!-- ========================================================================= -->
 {% if can_edit_food %}
-<div id="modalEditMenu" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="relative bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+<div id="modalEditMenu"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div
+        class="relative bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
         <!-- Header -->
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-amber-50/60">
+        <div
+            class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-amber-50/60">
             <div class="flex items-center gap-3">
-                <span class="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center text-base shadow-sm">
+                <span
+                    class="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center text-base shadow-sm">
                     <i class="fa-solid fa-pen-to-square"></i>
                 </span>
                 <div>
@@ -529,12 +575,15 @@
                 </label>
 
                 <!-- Current Photo Preview if exists -->
-                <div id="editCurrentPhotoBox" class="hidden p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
+                <div id="editCurrentPhotoBox"
+                    class="hidden p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
-                        <img id="editCurrentPhotoImg" src="" alt="Foto Saat Ini" class="w-14 h-14 rounded-lg object-cover border border-slate-200 flex-shrink-0">
+                        <img id="editCurrentPhotoImg" src="" alt="Foto Saat Ini"
+                            class="w-14 h-14 rounded-lg object-cover border border-slate-200 flex-shrink-0">
                         <div class="min-w-0">
                             <span class="text-[10px] uppercase font-bold text-slate-400 block">Foto Saat Ini</span>
-                            <span class="text-xs text-slate-700 font-medium truncate block">Foto aktif menu makanan</span>
+                            <span class="text-xs text-slate-700 font-medium truncate block">Foto aktif menu
+                                makanan</span>
                         </div>
                     </div>
                     <button type="button" onclick="setEditRemovePhoto()"
@@ -544,9 +593,11 @@
                 </div>
 
                 <!-- Notice Foto akan Dihapus -->
-                <div id="editPhotoRemovedNotice" class="hidden p-3 bg-rose-50 text-rose-700 rounded-xl border border-rose-200 text-xs flex items-center justify-between">
+                <div id="editPhotoRemovedNotice"
+                    class="hidden p-3 bg-rose-50 text-rose-700 rounded-xl border border-rose-200 text-xs flex items-center justify-between">
                     <span><i class="fa-solid fa-circle-info mr-1"></i> Foto akan dihapus saat disimpan.</span>
-                    <button type="button" onclick="cancelEditRemovePhoto()" class="font-bold underline cursor-pointer">Batal</button>
+                    <button type="button" onclick="cancelEditRemovePhoto()"
+                        class="font-bold underline cursor-pointer">Batal</button>
                 </div>
 
                 <!-- Upload New Photo / Replacement -->
@@ -556,14 +607,18 @@
                         <i class="fa-solid fa-camera text-amber-600"></i>
                         <span id="editUploadBtnLabel">Pilih / Ganti Foto Menu Baru</span>
                     </button>
-                    <input type="file" name="photo" id="editPhotoInput" accept="image/png, image/jpeg, image/jpg, image/webp" class="hidden" onchange="handleEditPhotoChange(event)">
+                    <input type="file" name="photo" id="editPhotoInput"
+                        accept="image/png, image/jpeg, image/jpg, image/webp" class="hidden"
+                        onchange="handleEditPhotoChange(event)">
                 </div>
 
                 <!-- Preview New Selected Photo -->
-                <div id="editNewPhotoPreviewContainer" class="hidden relative rounded-xl border border-slate-200 overflow-hidden bg-slate-100 mt-2">
+                <div id="editNewPhotoPreviewContainer"
+                    class="hidden relative rounded-xl border border-slate-200 overflow-hidden bg-slate-100 mt-2">
                     <img id="editNewPhotoPreviewImg" src="" alt="Pratinjau Foto Baru" class="w-full h-40 object-cover">
                     <div class="absolute bottom-2 right-2">
-                        <button type="button" onclick="clearEditNewPhoto()" class="px-2.5 py-1 bg-rose-600 text-white font-bold text-xs rounded-lg shadow-sm hover:bg-rose-700 transition cursor-pointer">
+                        <button type="button" onclick="clearEditNewPhoto()"
+                            class="px-2.5 py-1 bg-rose-600 text-white font-bold text-xs rounded-lg shadow-sm hover:bg-rose-700 transition cursor-pointer">
                             <i class="fa-solid fa-xmark mr-1"></i> Batal Foto Baru
                         </button>
                     </div>
@@ -583,11 +638,14 @@
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
                 <div>
                     <label class="text-xs font-bold text-slate-800 block">Status Menu</label>
-                    <p class="text-[10px] text-slate-500">Menu nonaktif tidak muncul dalam daftar sajian dan polling.</p>
+                    <p class="text-[10px] text-slate-500">Menu nonaktif tidak muncul dalam daftar sajian dan polling.
+                    </p>
                 </div>
                 <label class="relative inline-flex items-center cursor-pointer">
                     <input type="checkbox" name="is_active" id="editMenuIsActive" value="1" class="sr-only peer">
-                    <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                    <div
+                        class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600">
+                    </div>
                 </label>
             </div>
 
@@ -612,21 +670,25 @@
 <!-- MODAL 3: HAPUS MENU MAKANAN (DELETE CONFIRMATION)                        -->
 <!-- ========================================================================= -->
 {% if can_delete_food %}
-<div id="modalDeleteMenu" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-    <div class="relative bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
+<div id="modalDeleteMenu"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div
+        class="relative bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
         <form method="POST" action="{% url 'food_menu' %}" class="p-6 text-center space-y-4">
             {% csrf_token %}
             <input type="hidden" name="action" value="delete_menu">
             <input type="hidden" name="menu_id" id="deleteMenuId">
 
-            <div class="w-14 h-14 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto shadow-2xs">
+            <div
+                class="w-14 h-14 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto shadow-2xs">
                 <i class="fa-solid fa-trash-can"></i>
             </div>
 
             <div class="space-y-1">
                 <h3 class="font-extrabold text-base text-slate-800">Hapus Menu Makanan?</h3>
                 <p class="text-xs text-slate-500">
-                    Menu makanan <span id="deleteMenuNameDisplay" class="font-bold text-slate-800">-</span> akan dihapus dari katalog asrama.
+                    Menu makanan <span id="deleteMenuNameDisplay" class="font-bold text-slate-800">-</span> akan dihapus
+                    dari katalog asrama.
                 </p>
                 <p class="text-[11px] text-rose-600 font-medium">Tindakan ini tidak dapat dibatalkan.</p>
             </div>
@@ -650,17 +712,22 @@
 <!-- MODAL 4: ATUR SAJIAN HARI INI (SET TODAY'S MEAL)                         -->
 <!-- ========================================================================= -->
 {% if can_manage_food %}
-<div id="modalSetTodayMenu" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="relative bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+<div id="modalSetTodayMenu"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div
+        class="relative bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
         <!-- Header -->
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-amber-50 to-orange-50">
+        <div
+            class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-amber-50 to-orange-50">
             <div class="flex items-center gap-3">
-                <span class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center text-lg shadow-sm">
+                <span
+                    class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center text-lg shadow-sm">
                     <i class="fa-solid fa-calendar-check"></i>
                 </span>
                 <div>
                     <h3 class="font-extrabold text-sm text-slate-800">Atur Sajian Menu Hari Ini</h3>
-                    <p class="text-xs text-slate-500">{{ today|date:"l, d F Y" }} - Tentukan menu untuk tiap sesi makan.</p>
+                    <p class="text-xs text-slate-500">{{ today|date:"l, d F Y" }} - Tentukan menu untuk tiap sesi makan.
+                    </p>
                 </div>
             </div>
             <button type="button" onclick="closeSetTodayModal()"
@@ -677,24 +744,33 @@
                 <label class="block text-xs font-bold text-slate-700">Waktu Makan / Sesi</label>
                 <div class="grid grid-cols-3 gap-2">
                     <label class="cursor-pointer">
-                        <input type="radio" name="meal_time" value="Pagi" id="radioMealPagi" onchange="syncMealCheckboxes('Pagi')" class="peer sr-only">
-                        <div class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-amber-500 peer-checked:bg-amber-50 text-center transition">
+                        <input type="radio" name="meal_time" value="Pagi" id="radioMealPagi"
+                            onchange="syncMealCheckboxes('Pagi')" class="peer sr-only">
+                        <div
+                            class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-amber-500 peer-checked:bg-amber-50 text-center transition">
                             <i class="fa-solid fa-mug-hot text-amber-600 block text-sm mb-1"></i>
-                            <span class="text-xs font-bold text-slate-700 peer-checked:text-amber-800">Sarapan Pagi</span>
+                            <span class="text-xs font-bold text-slate-700 peer-checked:text-amber-800">Sarapan
+                                Pagi</span>
                         </div>
                     </label>
                     <label class="cursor-pointer">
-                        <input type="radio" name="meal_time" value="Siang" id="radioMealSiang" onchange="syncMealCheckboxes('Siang')" class="peer sr-only">
-                        <div class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-emerald-500 peer-checked:bg-emerald-50 text-center transition">
+                        <input type="radio" name="meal_time" value="Siang" id="radioMealSiang"
+                            onchange="syncMealCheckboxes('Siang')" class="peer sr-only">
+                        <div
+                            class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-emerald-500 peer-checked:bg-emerald-50 text-center transition">
                             <i class="fa-solid fa-utensils text-emerald-600 block text-sm mb-1"></i>
-                            <span class="text-xs font-bold text-slate-700 peer-checked:text-emerald-800">Makan Siang</span>
+                            <span class="text-xs font-bold text-slate-700 peer-checked:text-emerald-800">Makan
+                                Siang</span>
                         </div>
                     </label>
                     <label class="cursor-pointer">
-                        <input type="radio" name="meal_time" value="Malam" id="radioMealMalam" onchange="syncMealCheckboxes('Malam')" class="peer sr-only">
-                        <div class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-indigo-500 peer-checked:bg-indigo-50 text-center transition">
+                        <input type="radio" name="meal_time" value="Malam" id="radioMealMalam"
+                            onchange="syncMealCheckboxes('Malam')" class="peer sr-only">
+                        <div
+                            class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-indigo-500 peer-checked:bg-indigo-50 text-center transition">
                             <i class="fa-solid fa-bowl-food text-indigo-600 block text-sm mb-1"></i>
-                            <span class="text-xs font-bold text-slate-700 peer-checked:text-indigo-800">Makan Malam</span>
+                            <span class="text-xs font-bold text-slate-700 peer-checked:text-indigo-800">Makan
+                                Malam</span>
                         </div>
                     </label>
                 </div>
@@ -705,26 +781,35 @@
                 <div class="flex items-center justify-between">
                     <label class="text-xs font-bold text-slate-700">Pilih Hidangan yang Disajikan</label>
                     <div class="flex items-center gap-2 text-[11px]">
-                        <button type="button" onclick="checkAllTodayMenu(true)" class="text-amber-700 hover:underline font-semibold cursor-pointer">Pilih Semua</button>
+                        <button type="button" onclick="checkAllTodayMenu(true)"
+                            class="text-amber-700 hover:underline font-semibold cursor-pointer">Pilih Semua</button>
                         <span class="text-slate-300">|</span>
-                        <button type="button" onclick="checkAllTodayMenu(false)" class="text-slate-500 hover:underline cursor-pointer">Kosongkan</button>
+                        <button type="button" onclick="checkAllTodayMenu(false)"
+                            class="text-slate-500 hover:underline cursor-pointer">Kosongkan</button>
                     </div>
                 </div>
 
-                <div class="max-h-60 overflow-y-auto border border-slate-200 rounded-xl p-2.5 space-y-1.5 bg-slate-50/50">
+                <div
+                    class="max-h-60 overflow-y-auto border border-slate-200 rounded-xl p-2.5 space-y-1.5 bg-slate-50/50">
                     {% for m in active_menus %}
-                    <label class="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-100 hover:border-amber-300 hover:bg-amber-50/40 transition cursor-pointer">
-                        <input type="checkbox" name="menu_ids" value="{{ m.id }}" class="today-menu-checkbox w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
+                    <label
+                        class="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-100 hover:border-amber-300 hover:bg-amber-50/40 transition cursor-pointer">
+                        <input type="checkbox" name="menu_ids" value="{{ m.id }}"
+                            class="today-menu-checkbox w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
                         {% if m.photo %}
-                        <img src="{{ m.photo.url }}" class="w-8 h-8 rounded-md object-cover border border-slate-200 flex-shrink-0" alt="{{ m.name }}">
+                        <img src="{{ m.photo.url }}"
+                            class="w-8 h-8 rounded-md object-cover border border-slate-200 flex-shrink-0"
+                            alt="{{ m.name }}">
                         {% else %}
-                        <div class="w-8 h-8 rounded-md bg-amber-100 text-amber-600 flex items-center justify-center text-xs flex-shrink-0">
+                        <div
+                            class="w-8 h-8 rounded-md bg-amber-100 text-amber-600 flex items-center justify-center text-xs flex-shrink-0">
                             <i class="fa-solid fa-utensils"></i>
                         </div>
                         {% endif %}
                         <div class="min-w-0 flex-1">
                             <span class="text-xs font-bold text-slate-800 block truncate">{{ m.name }}</span>
-                            <span class="text-[10px] text-slate-400 block truncate">{{ m.description|default:"Menu Standar Dapur" }}</span>
+                            <span class="text-[10px] text-slate-400 block truncate">{{ m.description|default:"Menu
+                                Standar Dapur" }}</span>
                         </div>
                     </label>
                     {% empty %}
@@ -755,8 +840,10 @@
 <!-- ========================================================================= -->
 <!-- MODAL 5: DETAIL PRATINJAU MENU MAKANAN (DETAIL VIEW)                     -->
 <!-- ========================================================================= -->
-<div id="modalDetailMenu" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="relative bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+<div id="modalDetailMenu"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div
+        class="relative bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
         <!-- Close button floating -->
         <button type="button" onclick="closeDetailMenuModal()"
             class="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-slate-900/60 hover:bg-slate-900 text-white flex items-center justify-center text-sm transition cursor-pointer">
@@ -766,8 +853,10 @@
         <!-- Big Photo Container -->
         <div id="detailPhotoContainer" class="w-full h-56 bg-slate-100 relative">
             <img id="detailPhotoImg" src="" alt="Foto Menu" class="w-full h-full object-cover hidden">
-            <div id="detailNoPhotoPlaceholder" class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-amber-50 to-orange-100 text-amber-500">
-                <span class="w-16 h-16 rounded-2xl bg-white/80 shadow-2xs flex items-center justify-center text-3xl mb-2 text-amber-600">
+            <div id="detailNoPhotoPlaceholder"
+                class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-amber-50 to-orange-100 text-amber-500">
+                <span
+                    class="w-16 h-16 rounded-2xl bg-white/80 shadow-2xs flex items-center justify-center text-3xl mb-2 text-amber-600">
                     <i class="fa-solid fa-utensils"></i>
                 </span>
                 <span class="text-xs font-semibold text-amber-800/60">Tidak Ada Foto</span>
@@ -778,7 +867,8 @@
         <div class="p-6 space-y-4">
             <div class="space-y-1">
                 <div class="flex items-center gap-2">
-                    <span id="detailStatusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">
+                    <span id="detailStatusBadge"
+                        class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">
                         Aktif
                     </span>
                 </div>
@@ -786,7 +876,8 @@
             </div>
 
             <div class="space-y-1.5 bg-slate-50 p-4 rounded-xl border border-slate-100">
-                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Keterangan / Deskripsi</span>
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Keterangan /
+                    Deskripsi</span>
                 <p id="detailMenuDesc" class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">-</p>
             </div>
 
@@ -807,8 +898,8 @@
     // Data sajian menu hari ini per sesi untuk sinkronisasi checkbox di modal
     const todayServedMenus = {
         {% for sess in today_sessions %}
-        '{{ sess.key }}': [{% if sess.entry %}{% for item in sess.entry.menus.all %}{{ item.id }},{% endfor %}{% endif %}],
-        {% endfor %}
+    '{{ sess.key }}': [{% if sess.entry %}{% for item in sess.entry.menus.all %} { { item.id } }, {% endfor %} {% endif %}],
+    {% endfor %}
     };
 
     // -------------------------------------------------------------------------
@@ -830,7 +921,7 @@
         if (!file) return;
 
         const reader = new FileReader();
-        reader.onload = function(e) {
+        reader.onload = function (e) {
             document.getElementById('addPhotoPreviewImg').src = e.target.result;
             document.getElementById('addPhotoPreviewContainer').classList.remove('hidden');
             document.getElementById('addPhotoDropzone').classList.add('hidden');
@@ -900,7 +991,7 @@
         if (!file) return;
 
         const reader = new FileReader();
-        reader.onload = function(e) {
+        reader.onload = function (e) {
             document.getElementById('editNewPhotoPreviewImg').src = e.target.result;
             document.getElementById('editNewPhotoPreviewContainer').classList.remove('hidden');
             document.getElementById('editUploadBtnLabel').textContent = 'Ganti Foto Baru yang Dipilih';
@@ -1071,7 +1162,7 @@
     }
 
     // Shortcut ESC untuk menutup semua modal yang terbuka
-    document.addEventListener('keydown', function(e) {
+    document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
             closeAddMenuModal();
             closeEditMenuModal();
