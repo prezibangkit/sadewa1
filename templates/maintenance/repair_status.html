@@ -1,135 +1,1180 @@
 {% extends 'base.html' %}
 
-{% block title %}Status Perbaikan - SADEWA{% endblock %}
-{% block header_title %}Antrean & Status Perbaikan Kerusakan (F-KR-2){% endblock %}
+{% block title %}Laporan & Status Perbaikan - SADEWA{% endblock %}
+{% block header_title %}Laporan & Status Perbaikan Kerusakan{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
 
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+    <!-- Stat Cards & Quick Filters -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div onclick="filterStatus('all')" class="cursor-pointer bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-slate-400 transition flex items-center justify-between">
             <div>
-                <h3 class="font-bold text-sm text-slate-800">Daftar Antrean & Progres Perbaikan</h3>
-                <p class="text-xs text-slate-500">Teknisi dapat menandai selesai dan mengunggah foto perbaikan</p>
+                <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Laporan</p>
+                <h4 class="text-2xl font-black text-slate-800 mt-1">{{ stats.total|default:0 }}</h4>
             </div>
-            <a href="{% url 'damage_report' %}" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
-                <i class="fa-solid fa-plus mr-1"></i> Buat Laporan Baru
-            </a>
+            <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-clipboard-list"></i>
+            </div>
         </div>
 
+        <div onclick="filterStatus('menunggu')" class="cursor-pointer bg-white p-4 rounded-xl border border-amber-200 bg-amber-50/20 shadow-sm hover:border-amber-400 transition flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">Menunggu</p>
+                <h4 class="text-2xl font-black text-amber-700 mt-1">{{ stats.menunggu|default:0 }}</h4>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-clock"></i>
+            </div>
+        </div>
+
+        <div onclick="filterStatus('on_process')" class="cursor-pointer bg-white p-4 rounded-xl border border-sky-200 bg-sky-50/20 shadow-sm hover:border-sky-400 transition flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-semibold text-sky-700 uppercase tracking-wider">Sedang Dikerjakan</p>
+                <h4 class="text-2xl font-black text-sky-700 mt-1">{{ stats.process|default:0 }}</h4>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-screwdriver-wrench"></i>
+            </div>
+        </div>
+
+        <div onclick="filterStatus('selesai')" class="cursor-pointer bg-white p-4 rounded-xl border border-emerald-200 bg-emerald-50/20 shadow-sm hover:border-emerald-400 transition flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Selesai Diperbaiki</p>
+                <h4 class="text-2xl font-black text-emerald-700 mt-1">{{ stats.selesai|default:0 }}</h4>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-circle-check"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Table Container -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Top Toolbar -->
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-slate-50">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-tools text-teal-600"></i>
+                    Daftar Antrean & Laporan Status Perbaikan
+                </h3>
+                <p class="text-xs text-slate-500">Laporkan tindakan perbaikan fasilitas berdasarkan laporan kerusakan yang masuk</p>
+            </div>
+            
+            <div class="flex items-center gap-2 flex-wrap">
+                <!-- Tombol Hapus Masal (Khusus Admin / Superuser) -->
+                {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                <button type="button" id="btnBulkDelete" onclick="confirmBulkDeleteDamages()" disabled 
+                    class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+                    title="Ceklist baris di bawah lalu klik tombol ini untuk menghapus">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Hapus Terpilih (<span id="selectedCountText">0</span>)</span>
+                </button>
+                {% endif %}
+
+                <!-- Tombol Laporkan Perbaikan -->
+                <button type="button" onclick="openRepairModal()" 
+                    class="px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-wrench"></i>
+                    <span>+ Laporkan Perbaikan</span>
+                </button>
+
+                <!-- Tombol Lapor Kerusakan Baru -->
+                <a href="{% url 'damage_report' %}" 
+                    class="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <span>+ Lapor Kerusakan</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Filter, Search, and Page Size Toolbar -->
+        <div class="px-4 py-3 bg-white border-b border-slate-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 flex-wrap flex-1">
+                <!-- Live Search -->
+                <div class="relative w-full sm:w-64">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                    </span>
+                    <input type="text" id="searchInput" onkeyup="onFilterChange()" placeholder="Cari kode, kamar, pelapor..." 
+                        class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-slate-700">
+                </div>
+
+                <!-- Status Filter -->
+                <select id="statusFilterSelect" onchange="filterStatus(this.value)" class="text-xs px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    <option value="all">Semua Status</option>
+                    <option value="menunggu">Menunggu Penanganan</option>
+                    <option value="on_process">Sedang Dikerjakan</option>
+                    <option value="selesai">Selesai Diperbaiki</option>
+                </select>
+
+                <!-- Page Size Selector -->
+                <div class="flex items-center gap-1.5">
+                    <span class="text-[11px] text-slate-500 whitespace-nowrap">Tampilkan:</span>
+                    <select id="pageSizeSelect" onchange="changePageSize(this.value)" class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        <option value="10" selected>10 baris</option>
+                        <option value="25">25 baris</option>
+                        <option value="50">50 baris</option>
+                        <option value="100">100 baris</option>
+                        <option value="all">Semua baris</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Total counter -->
+            <div class="text-[11px] text-slate-500 text-right shrink-0">
+                Total: <span id="visibleRowCount" class="font-bold text-slate-800">{{ damages|length }}</span> laporan
+            </div>
+        </div>
+
+        <!-- Data Table -->
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-600">
-                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+            <table class="w-full text-left text-xs text-slate-600" id="repairTable">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200 select-none">
                     <tr>
+                        <!-- Checkbox Kolom Khusus Admin -->
+                        {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                        <th class="py-3 px-3 w-10 text-center">
+                            <input type="checkbox" id="checkAllDamages" onchange="toggleSelectAllDamages(this)" 
+                                title="Pilih Semua di Halaman Ini" 
+                                class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                        </th>
+                        {% endif %}
                         <th class="py-3 px-4">Kode</th>
                         <th class="py-3 px-4">Lokasi</th>
-                        <th class="py-3 px-4">Uraian Kerusakan</th>
+                        <th class="py-3 px-4">Kerusakan & Bukti Awal</th>
                         <th class="py-3 px-4">Pelapor</th>
-                        <th class="py-3 px-4">Waktu Lapor</th>
                         <th class="py-3 px-4 text-center">Status</th>
-                        <th class="py-3 px-4 text-center">Aksi Teknisi</th>
+                        <th class="py-3 px-4">Petugas Perbaikan (Nama Akun)</th>
+                        <th class="py-3 px-4 text-center">Aksi</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-slate-100" id="repairTableBody">
                     {% for d in damages %}
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="py-3 px-4 font-mono font-bold text-slate-800">{{ d.code }}</td>
-                        <td class="py-3 px-4 font-semibold text-blue-600">{{ d.location_name }}</td>
-                        <td class="py-3 px-4 max-w-xs truncate">{{ d.description }}</td>
-                        <td class="py-3 px-4">{{ d.reporter_name }}</td>
-                        <td class="py-3 px-4 text-slate-400">{{ d.reported_at|date:"d/m/Y H:i" }}</td>
+                    <tr class="hover:bg-slate-50 transition damage-row" id="damage-row-{{ d.id }}" data-id="{{ d.id }}" data-status="{{ d.progress }}" data-code="{{ d.code }}" data-location="{{ d.location_name }}" data-reporter="{{ d.reporter_name }}" data-officer="{{ d.repair_officer_name }}">
+                        <!-- Checkbox Baris (Admin / Superuser) -->
+                        {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                        <td class="py-3 px-3 text-center">
+                            <input type="checkbox" class="damage-row-chk rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer" 
+                                value="{{ d.id }}" data-code="{{ d.code }}" data-location="{{ d.location_name }}"
+                                onchange="onRowCheckboxChange(this)">
+                        </td>
+                        {% endif %}
+
+                        <!-- Kode -->
+                        <td class="py-3 px-4">
+                            <span class="font-mono font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{{ d.code }}</span>
+                        </td>
+
+                        <!-- Lokasi -->
+                        <td class="py-3 px-4">
+                            <div class="font-bold text-slate-800 flex items-center gap-1.5">
+                                {% if d.room %}
+                                <i class="fa-solid fa-bed text-blue-600"></i>
+                                <span>{{ d.room.key }}</span>
+                                {% else %}
+                                <i class="fa-solid fa-location-dot text-rose-500"></i>
+                                <span>{{ d.other_area|default:"Area Umum" }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+
+                        <!-- Uraian Kerusakan & Foto Awal -->
+                        <td class="py-3 px-4 max-w-xs">
+                            <div class="flex items-start gap-2.5">
+                                {% if d.damage_photo %}
+                                <button type="button" onclick="viewPhoto('{{ d.damage_photo.url }}', 'Foto Kerusakan: {{ d.code }}')" 
+                                    class="shrink-0 relative group cursor-pointer focus:outline-none" title="Klik untuk memperbesar foto kerusakan">
+                                    <img src="{{ d.damage_photo.url }}" alt="Kerusakan" class="w-11 h-11 object-cover rounded-lg border border-slate-200 group-hover:border-amber-400 group-hover:shadow transition">
+                                    <span class="absolute inset-0 bg-black/30 rounded-lg flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition text-[10px]">
+                                        <i class="fa-solid fa-magnifying-glass-plus"></i>
+                                    </span>
+                                </button>
+                                {% endif %}
+                                <div class="space-y-0.5">
+                                    <p class="text-slate-800 font-medium line-clamp-2" title="{{ d.description }}">{{ d.description }}</p>
+                                    <p class="text-[10px] text-slate-400">Lapor: {{ d.reported_at|date:"d/m/Y H:i" }}</p>
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Pelapor -->
+                        <td class="py-3 px-4">
+                            <div class="font-medium text-slate-800">{{ d.reporter_name }}</div>
+                            {% if d.reporter %}
+                            <div class="text-[10px] text-slate-400 font-mono">@{{ d.reporter.username }}</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Status -->
                         <td class="py-3 px-4 text-center">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if d.progress == 'selesai' %}bg-emerald-100 text-emerald-700{% elif d.progress == 'on_process' %}bg-sky-100 text-sky-700{% else %}bg-amber-100 text-amber-700{% endif %}">
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border inline-flex items-center gap-1
+                                {% if d.progress == 'selesai' %}bg-emerald-50 text-emerald-700 border-emerald-200
+                                {% elif d.progress == 'on_process' %}bg-sky-50 text-sky-700 border-sky-200
+                                {% else %}bg-amber-50 text-amber-700 border-amber-200{% endif %}">
+                                {% if d.progress == 'selesai' %}<i class="fa-solid fa-check"></i>
+                                {% elif d.progress == 'on_process' %}<i class="fa-solid fa-wrench"></i>
+                                {% else %}<i class="fa-solid fa-clock"></i>{% endif %}
                                 {{ d.get_progress_display }}
                             </span>
                         </td>
-                        <td class="py-3 px-4 text-center">
-                            {% if d.progress != 'selesai' %}
-                            <button onclick="openCompleteModal({{ d.id }}, '{{ d.code }}', '{{ d.location_name }}')" class="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-[11px] font-medium shadow-sm transition">
-                                Selesaikan
-                            </button>
+
+                        <!-- Petugas Perbaikan (Nama Akun) -->
+                        <td class="py-3 px-4">
+                            {% if d.progress == 'selesai' %}
+                            <div class="flex items-center gap-2">
+                                {% if d.repair_photo %}
+                                <button type="button" onclick="viewPhoto('{{ d.repair_photo.url }}', 'Bukti Foto Perbaikan: {{ d.code }}')" 
+                                    class="shrink-0 relative group cursor-pointer focus:outline-none" title="Klik untuk memperbesar foto perbaikan">
+                                    <img src="{{ d.repair_photo.url }}" alt="Hasil Perbaikan" class="w-11 h-11 object-cover rounded-lg border border-emerald-300 group-hover:border-emerald-500 group-hover:shadow transition">
+                                    <span class="absolute inset-0 bg-emerald-900/30 rounded-lg flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition text-[10px]">
+                                        <i class="fa-solid fa-magnifying-glass-plus"></i>
+                                    </span>
+                                </button>
+                                {% endif %}
+                                <div class="space-y-0.5">
+                                    <div class="font-bold text-slate-800 flex items-center gap-1 text-[11px]">
+                                        <i class="fa-solid fa-user-shield text-teal-600 text-[10px]"></i>
+                                        <span>{{ d.repair_officer_name|default:"Petugas" }}</span>
+                                    </div>
+                                    {% if d.repair_officer %}
+                                    <p class="text-[10px] text-slate-500 font-mono">@{{ d.repair_officer.username }}</p>
+                                    {% endif %}
+                                    <p class="text-[10px] text-emerald-700">Selesai: {{ d.completed_at|date:"d/m/Y H:i" }}</p>
+                                </div>
+                            </div>
                             {% else %}
-                            <span class="text-slate-400 text-[11px]">Tuntas ({{ d.completed_at|date:"d/m H:i" }})</span>
+                            <span class="text-slate-400 italic text-[11px] flex items-center gap-1">
+                                <i class="fa-regular fa-clock text-slate-300"></i> Menunggu pengerjaan
+                            </span>
                             {% endif %}
+                        </td>
+
+                        <!-- Aksi -->
+                        <td class="py-3 px-4 text-center">
+                            <div class="inline-flex items-center gap-1.5">
+                                {% if d.progress != 'selesai' %}
+                                <button type="button" onclick="openRepairModal({{ d.id }})" 
+                                    class="px-2.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-[11px] font-semibold shadow-sm transition inline-flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-wrench"></i>
+                                    <span>Laporkan Perbaikan</span>
+                                </button>
+                                {% else %}
+                                <button type="button" onclick="openDetailModal({{ d.id }})" 
+                                    class="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[11px] font-semibold transition inline-flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-eye"></i>
+                                    <span>Detail</span>
+                                </button>
+                                {% endif %}
+
+                                <!-- Tombol Hapus Baris Satuan (Khusus Admin / Superuser) -->
+                                {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                                <button type="button" onclick="confirmSingleDeleteDamage({{ d.id }}, '{{ d.code|escapejs }}', '{{ d.location_name|escapejs }}')" 
+                                    class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" 
+                                    title="Hapus laporan ini">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                                {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% empty %}
-                    <tr>
-                        <td colspan="7" class="text-center py-6 text-slate-400">Tidak ada laporan kerusakan saat ini.</td>
+                    <tr id="emptyTableRow">
+                        <td colspan="{% if request.user.role == 'Admin' or request.user.is_superuser %}8{% else %}7{% endif %}" class="text-center py-10 text-slate-400">
+                            <i class="fa-regular fa-folder-open text-3xl mb-2 text-slate-300 block"></i>
+                            Belum ada laporan kerusakan yang tercatat.
+                        </td>
                     </tr>
                     {% endfor %}
+                    <tr id="noMatchRow" class="hidden">
+                        <td colspan="{% if request.user.role == 'Admin' or request.user.is_superuser %}8{% else %}7{% endif %}" class="text-center py-8 text-slate-400 italic">
+                            Tidak ada data yang sesuai dengan filter atau kata kunci pencarian.
+                        </td>
+                    </tr>
                 </tbody>
             </table>
+        </div>
+
+        <!-- Pagination Controls Bar -->
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 select-none">
+            <div id="paginationInfo">
+                Menampilkan <strong id="pageStart" class="text-slate-800">0</strong> sampai <strong id="pageEnd" class="text-slate-800">0</strong> dari <strong id="pageTotal" class="text-slate-800">{{ damages|length }}</strong> laporan
+            </div>
+
+            <!-- Page Buttons Navigation -->
+            <div class="flex items-center gap-1" id="paginationNav">
+                <!-- Dynamically rendered via JavaScript -->
+            </div>
         </div>
     </div>
 
 </div>
 
-<!-- Modal Selesaikan Perbaikan -->
-<div id="completeModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 class="font-bold text-sm text-slate-800">Selesaikan Perbaikan Kerusakan</h3>
-            <button onclick="closeCompleteModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+<!-- ============================================================== -->
+<!-- MODAL: KONFIRMASI HAPUS (SINGLE & BULK DELETE)                -->
+<!-- ============================================================== -->
+<div id="deleteConfirmModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 my-8">
+        <div class="flex items-center gap-3 border-b border-slate-100 pb-3">
+            <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-lg font-bold shrink-0">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Konfirmasi Hapus Laporan</h3>
+                <p class="text-[11px] text-slate-500" id="deleteConfirmSubtitle">Tindakan ini tidak dapat dibatalkan</p>
+            </div>
         </div>
 
-        <p class="text-xs text-slate-600" id="completeModalInfo"></p>
-
-        <form id="completeForm" class="space-y-4 text-xs">
-            <input type="hidden" id="completeReportId">
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Tindakan Perbaikan yang Dilakukan *</label>
-                <textarea id="completeActionTaken" rows="3" required placeholder="Jelaskan tindakan teknis perbaikan..."
-                    class="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-teal-500"></textarea>
+        <div class="space-y-3 text-xs text-slate-600">
+            <p id="deleteConfirmPrompt" class="font-medium text-slate-700"></p>
+            
+            <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 max-h-36 overflow-y-auto">
+                <ul id="deleteItemsList" class="space-y-1 font-mono text-[11px] text-slate-700"></ul>
             </div>
 
-            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
-                <button type="button" onclick="closeCompleteModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
-                <button type="submit" class="px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-lg shadow-sm">Tandai Selesai</button>
+            <div class="p-2.5 bg-amber-50 rounded-lg border border-amber-200 text-amber-800 text-[11px] flex items-start gap-2">
+                <i class="fa-solid fa-circle-info text-amber-600 text-xs mt-0.5 shrink-0"></i>
+                <span>Jika laporan yang dihapus terkait kamar yang berstatus rusak, status kamar otomatis dievaluasi dan dipulihkan kembali ke <strong>Tersedia</strong> apabila tidak ada laporan aktif lain.</span>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="closeDeleteConfirmModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold rounded-lg transition">
+                Batal
+            </button>
+            <button type="button" id="btnConfirmExecuteDelete" onclick="executeDelete()" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-trash-can"></i>
+                <span id="btnConfirmDeleteText">Ya, Hapus Sekarang</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- MODAL: LAPORKAN PERBAIKAN BERDASARKAN KERUSAKAN MASUK          -->
+<!-- ============================================================== -->
+<div id="repairModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 my-8">
+        <!-- Modal Header -->
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-teal-100 text-teal-700 flex items-center justify-center text-sm font-bold">
+                    <i class="fa-solid fa-wrench"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-sm text-slate-800">Laporkan Perbaikan Fasilitas</h3>
+                    <p class="text-[11px] text-slate-500">Pilih laporan kerusakan yang masuk, isi keterangan dan lampirkan bukti foto</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeRepairModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold p-1 leading-none">&times;</button>
+        </div>
+
+        <form id="repairForm" enctype="multipart/form-data" class="space-y-4 text-xs" onsubmit="submitRepairReport(event)">
+            {% csrf_token %}
+            
+            <!-- 1. Dropdown Pilihan Laporan Kerusakan yang Masuk -->
+            <div>
+                <label for="repairReportSelect" class="block font-bold text-slate-700 mb-1">
+                    Pilih Laporan Kerusakan yang Masuk <span class="text-rose-500">*</span>
+                </label>
+                <select id="repairReportSelect" name="report_id" required onchange="onReportSelectChange()"
+                    class="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500">
+                    <option value="">-- Pilih Kerusakan yang Masuk --</option>
+                    {% for p in pending_damages %}
+                    <option value="{{ p.id }}" 
+                        data-code="{{ p.code }}" 
+                        data-location="{{ p.location_name }}" 
+                        data-desc="{{ p.description|escapejs }}" 
+                        data-reporter="{{ p.reporter_name|escapejs }}" 
+                        data-time="{{ p.reported_at|date:'d/m/Y H:i' }}" 
+                        data-photo="{% if p.damage_photo %}{{ p.damage_photo.url }}{% endif %}">
+                        [{{ p.code }}] {{ p.location_name }} - {{ p.description|truncatechars:40 }} ({{ p.reported_at|date:'d/m/Y' }})
+                    </option>
+                    {% empty %}
+                    <option value="" disabled>(Tidak ada laporan kerusakan yang menunggu penanganan)</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Preview Ringkasan Kerusakan Terpilih -->
+            <div id="selectedDamageCard" class="hidden p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2">
+                <div class="flex items-center justify-between">
+                    <span id="summaryCodeBadge" class="font-mono font-bold text-[11px] text-amber-900 bg-amber-200/70 px-2 py-0.5 rounded"></span>
+                    <span id="summaryLocationBadge" class="font-bold text-xs text-blue-700 flex items-center gap-1"></span>
+                </div>
+                <div class="flex items-start gap-3 pt-1">
+                    <div id="summaryPhotoContainer" class="hidden shrink-0">
+                        <img id="summaryPhotoImg" src="" alt="Foto Kerusakan" class="w-14 h-14 object-cover rounded-lg border border-amber-300 cursor-pointer shadow-sm" onclick="viewPhoto(this.src, 'Foto Kerusakan Awal')">
+                    </div>
+                    <div class="space-y-1 flex-1">
+                        <p class="text-slate-700 font-medium text-xs" id="summaryDescription"></p>
+                        <p class="text-[10px] text-slate-500" id="summaryReporterInfo"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Petugas Perbaikan (Sesuai Akun Login) -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">
+                    Petugas Perbaikan <span class="text-slate-400 font-normal">(Sesuai Akun Login)</span>
+                </label>
+                <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-full bg-teal-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                        <i class="fa-solid fa-user-check"></i>
+                    </div>
+                    <div class="flex-1">
+                        <p class="font-bold text-slate-800 text-xs">
+                            {{ request.user.full_name|default:request.user.username }}
+                            <span class="text-slate-500 font-mono font-normal">(@{{ request.user.username }})</span>
+                        </p>
+                        <p class="text-[10px] text-teal-700 font-medium">
+                            Peran: {{ request.user.get_role_display }} &bull; Tercatat otomatis sebagai penanggung jawab perbaikan
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Keterangan / Tindakan Perbaikan -->
+            <div>
+                <label for="repairActionTaken" class="block font-bold text-slate-700 mb-1">
+                    Keterangan / Tindakan Perbaikan yang Dilakukan <span class="text-rose-500">*</span>
+                </label>
+                <textarea id="repairActionTaken" name="action_taken" rows="3" required
+                    placeholder="Jelaskan tindakan teknis perbaikan yang telah dilakukan secara detail..."
+                    class="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"></textarea>
+            </div>
+
+            <!-- 4. Bukti Foto Hasil Perbaikan -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">
+                    Bukti Foto Hasil Perbaikan <span class="text-slate-400 font-normal">(Opsional / Dianjurkan)</span>
+                </label>
+                <div class="border-2 border-dashed border-slate-300 hover:border-teal-400 rounded-xl p-4 text-center cursor-pointer transition bg-slate-50/50 hover:bg-slate-50" onclick="document.getElementById('repairPhotoInput').click()">
+                    <input type="file" id="repairPhotoInput" name="repair_photo" accept="image/*" class="hidden" onchange="previewRepairPhoto(this)">
+                    <div id="photoUploadPlaceholder" class="space-y-1">
+                        <i class="fa-solid fa-camera text-slate-400 text-2xl"></i>
+                        <p class="text-slate-600 font-medium">Klik untuk memilih atau mengambil foto bukti perbaikan</p>
+                        <p class="text-[10px] text-slate-400">Format gambar: JPG, PNG, WEBP</p>
+                    </div>
+                    <div id="photoPreviewContainer" class="hidden flex items-center justify-between p-2 bg-white rounded-lg border border-teal-200">
+                        <div class="flex items-center gap-2">
+                            <img id="photoPreviewImg" src="" alt="Preview" class="w-12 h-12 object-cover rounded border border-slate-200">
+                            <div class="text-left">
+                                <p class="font-medium text-slate-700 text-xs truncate max-w-[180px]" id="photoFileName"></p>
+                                <p class="text-[10px] text-slate-400" id="photoFileSize"></p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="removePhotoPreview(event)" class="text-rose-500 hover:text-rose-700 font-bold p-1 text-xs">
+                            <i class="fa-solid fa-trash-can mr-1"></i> Hapus
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeRepairModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold rounded-lg transition">
+                    Batal
+                </button>
+                <button type="submit" id="btnSubmitRepair" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-circle-check"></i>
+                    <span>Simpan & Selesaikan Perbaikan</span>
+                </button>
             </div>
         </form>
     </div>
 </div>
+
+<!-- ============================================================== -->
+<!-- MODAL: DETAIL PERBAIKAN                                        -->
+<!-- ============================================================== -->
+<div id="detailModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 my-8">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm font-bold">
+                    <i class="fa-solid fa-clipboard-check"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-sm text-slate-800">Detail Laporan & Perbaikan</h3>
+                    <p class="text-[11px] text-slate-500" id="detailModalSubtitle"></p>
+                </div>
+            </div>
+            <button type="button" onclick="closeDetailModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold p-1 leading-none">&times;</button>
+        </div>
+
+        <div class="space-y-4 text-xs">
+            <!-- Header Badges -->
+            <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <div>
+                    <span class="text-[10px] text-slate-400 font-semibold uppercase">Kode Laporan</span>
+                    <p class="font-mono font-bold text-slate-800 text-sm" id="detailCode"></p>
+                </div>
+                <div>
+                    <span class="text-[10px] text-slate-400 font-semibold uppercase">Lokasi</span>
+                    <p class="font-bold text-blue-600 text-sm" id="detailLocation"></p>
+                </div>
+                <div>
+                    <span class="text-[10px] text-slate-400 font-semibold uppercase">Status</span>
+                    <p><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-300">Selesai Diperbaiki</span></p>
+                </div>
+            </div>
+
+            <!-- Two Cards: Kerusakan vs Perbaikan -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <!-- Card Kerusakan -->
+                <div class="p-3 bg-amber-50/50 border border-amber-200 rounded-xl space-y-2">
+                    <h4 class="font-bold text-amber-900 flex items-center gap-1.5">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
+                        Laporan Kerusakan Awal
+                    </h4>
+                    <div id="detailDamagePhotoBox" class="hidden">
+                        <img id="detailDamagePhotoImg" src="" alt="Kerusakan" class="w-full h-36 object-cover rounded-lg border border-amber-300 cursor-pointer shadow-sm hover:scale-[1.01] transition" onclick="viewPhoto(this.src, 'Foto Kerusakan Awal')">
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-slate-500 font-semibold">Uraian Kerusakan:</span>
+                        <p class="text-slate-800 font-medium mt-0.5 bg-white p-2 rounded border border-amber-100" id="detailDamageDesc"></p>
+                    </div>
+                    <div class="text-[10px] text-slate-500 border-t border-amber-200/60 pt-2 space-y-0.5">
+                        <p><span class="font-medium">Pelapor:</span> <span id="detailReporterName"></span></p>
+                        <p><span class="font-medium">Waktu Lapor:</span> <span id="detailReportedAt"></span></p>
+                    </div>
+                </div>
+
+                <!-- Card Perbaikan -->
+                <div class="p-3 bg-teal-50/50 border border-teal-200 rounded-xl space-y-2">
+                    <h4 class="font-bold text-teal-900 flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-check text-teal-600"></i>
+                        Hasil & Tindakan Perbaikan
+                    </h4>
+                    <div id="detailRepairPhotoBox" class="hidden">
+                        <img id="detailRepairPhotoImg" src="" alt="Bukti Perbaikan" class="w-full h-36 object-cover rounded-lg border border-teal-300 cursor-pointer shadow-sm hover:scale-[1.01] transition" onclick="viewPhoto(this.src, 'Bukti Foto Hasil Perbaikan')">
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-slate-500 font-semibold">Tindakan Dilakukan:</span>
+                        <p class="text-slate-800 font-medium mt-0.5 bg-white p-2 rounded border border-teal-100" id="detailActionTaken"></p>
+                    </div>
+                    <div class="text-[10px] text-slate-500 border-t border-teal-200/60 pt-2 space-y-0.5">
+                        <p><span class="font-medium">Petugas:</span> <span id="detailRepairOfficer" class="font-bold text-teal-800"></span></p>
+                        <p><span class="font-medium">Waktu Selesai:</span> <span id="detailCompletedAt"></span></p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-end pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeDetailModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold rounded-lg transition">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- MODAL: IMAGE VIEWER (FULLSCREEN ZOOM)                          -->
+<!-- ============================================================== -->
+<div id="imageViewerModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" onclick="closeImageViewer()">
+    <div class="relative max-w-3xl max-h-[90vh] bg-transparent" onclick="event.stopPropagation()">
+        <button type="button" onclick="closeImageViewer()" class="absolute -top-10 right-0 text-white text-2xl font-bold hover:text-amber-400 transition">&times; Tutup</button>
+        <img id="imageViewerImg" src="" alt="Zoom" class="max-w-full max-h-[80vh] rounded-xl shadow-2xl object-contain border-2 border-white/20">
+        <p id="imageViewerCaption" class="text-center text-white text-xs mt-2 font-medium"></p>
+    </div>
+</div>
+
+<!-- Database records serialized for instant modal display -->
+<script>
+    const DAMAGE_RECORDS = {
+        {% for d in damages %}
+        "{{ d.id }}": {
+            id: {{ d.id }},
+            code: "{{ d.code|escapejs }}",
+            location: "{{ d.location_name|escapejs }}",
+            is_room: {% if d.room %}true{% else %}false{% endif %},
+            description: "{{ d.description|escapejs }}",
+            reporter_name: "{{ d.reporter_name|escapejs }}",
+            reporter_username: "{% if d.reporter %}{{ d.reporter.username|escapejs }}{% endif %}",
+            reported_at: "{{ d.reported_at|date:'d/m/Y H:i' }}",
+            progress: "{{ d.progress }}",
+            progress_display: "{{ d.get_progress_display|escapejs }}",
+            completed_at: "{% if d.completed_at %}{{ d.completed_at|date:'d/m/Y H:i' }}{% endif %}",
+            action_taken: "{{ d.action_taken|default:''|escapejs }}",
+            repair_officer: "{{ d.repair_officer_name|escapejs }}",
+            repair_officer_username: "{% if d.repair_officer %}{{ d.repair_officer.username|escapejs }}{% endif %}",
+            damage_photo: "{% if d.damage_photo %}{{ d.damage_photo.url }}{% endif %}",
+            repair_photo: "{% if d.repair_photo %}{{ d.repair_photo.url }}{% endif %}"
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    };
+</script>
+
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
-    function openCompleteModal(id, code, loc) {
-        document.getElementById('completeReportId').value = id;
-        document.getElementById('completeModalInfo').innerText = `Laporan ${code} (${loc})`;
-        document.getElementById('completeModal').classList.remove('hidden');
+    // -------------------------------------------------------------
+    // STATE MANAGEMENT: SELEKSI CHECKLIST & PAGINASI
+    // -------------------------------------------------------------
+    const selectedIds = new Set();
+    let currentStatusFilter = 'all';
+    let currentPage = 1;
+    let pageSize = 10; // Default 10 baris per halaman
+    let currentFilteredRows = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        initPagination();
+    });
+
+    function initPagination() {
+        const select = document.getElementById('pageSizeSelect');
+        if (select) {
+            pageSize = select.value === 'all' ? 999999 : parseInt(select.value, 10);
+        }
+        applyFiltersAndPagination();
     }
 
-    function closeCompleteModal() {
-        document.getElementById('completeModal').classList.add('hidden');
+    function changePageSize(val) {
+        pageSize = val === 'all' ? 999999 : parseInt(val, 10);
+        currentPage = 1;
+        applyFiltersAndPagination();
     }
 
-    document.getElementById('completeForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const id = document.getElementById('completeReportId').value;
-        const actionTaken = document.getElementById('completeActionTaken').value;
+    function goToPage(page) {
+        const totalPages = Math.max(1, Math.ceil(currentFilteredRows.length / pageSize));
+        if (page < 1) page = 1;
+        if (page > totalPages) page = totalPages;
+        currentPage = page;
+        renderPaginationView();
+    }
+
+    function filterStatus(status) {
+        currentStatusFilter = status;
+        const select = document.getElementById('statusFilterSelect');
+        if (select) select.value = status;
+        currentPage = 1;
+        applyFiltersAndPagination();
+    }
+
+    function onFilterChange() {
+        currentPage = 1;
+        applyFiltersAndPagination();
+    }
+
+    function applyFiltersAndPagination() {
+        const query = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+        const allRows = Array.from(document.querySelectorAll('.damage-row'));
+        currentFilteredRows = [];
+
+        allRows.forEach(row => {
+            const status = row.getAttribute('data-status');
+            const code = (row.getAttribute('data-code') || '').toLowerCase();
+            const location = (row.getAttribute('data-location') || '').toLowerCase();
+            const reporter = (row.getAttribute('data-reporter') || '').toLowerCase();
+            const officer = (row.getAttribute('data-officer') || '').toLowerCase();
+            const textContent = row.textContent.toLowerCase();
+
+            const statusMatches = (currentStatusFilter === 'all') || (status === currentStatusFilter);
+            const queryMatches = !query || code.includes(query) || location.includes(query) || reporter.includes(query) || officer.includes(query) || textContent.includes(query);
+
+            if (statusMatches && queryMatches) {
+                currentFilteredRows.push(row);
+            } else {
+                row.style.display = 'none';
+            }
+        });
+
+        const totalFiltered = currentFilteredRows.length;
+        const countEl = document.getElementById('visibleRowCount');
+        if (countEl) countEl.innerText = totalFiltered;
+
+        const emptyRow = document.getElementById('emptyTableRow');
+        const noMatchRow = document.getElementById('noMatchRow');
+        if (noMatchRow) {
+            if (totalFiltered === 0 && allRows.length > 0) {
+                noMatchRow.classList.remove('hidden');
+            } else {
+                noMatchRow.classList.add('hidden');
+            }
+        }
+
+        renderPaginationView();
+    }
+
+    function renderPaginationView() {
+        const total = currentFilteredRows.length;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        const startIndex = (currentPage - 1) * pageSize;
+        const endIndex = Math.min(startIndex + pageSize, total);
+
+        // Tampilkan hanya baris pada halaman aktif
+        currentFilteredRows.forEach((row, idx) => {
+            if (idx >= startIndex && idx < endIndex) {
+                row.style.display = '';
+            } else {
+                row.style.display = 'none';
+            }
+        });
+
+        // Sinkronisasi status checklist baris dengan set selectedIds
+        document.querySelectorAll('.damage-row-chk').forEach(cb => {
+            cb.checked = selectedIds.has(cb.value);
+            const row = cb.closest('tr');
+            if (row) {
+                if (cb.checked) {
+                    row.classList.add('bg-rose-50/40');
+                } else {
+                    row.classList.remove('bg-rose-50/40');
+                }
+            }
+        });
+
+        // Update info teks
+        const pageStartEl = document.getElementById('pageStart');
+        const pageEndEl = document.getElementById('pageEnd');
+        const pageTotalEl = document.getElementById('pageTotal');
+        if (pageStartEl) pageStartEl.innerText = total === 0 ? 0 : (startIndex + 1);
+        if (pageEndEl) pageEndEl.innerText = endIndex;
+        if (pageTotalEl) pageTotalEl.innerText = total;
+
+        // Render tombol navigasi halaman
+        renderPaginationButtons(totalPages);
+        updateMasterCheckboxState();
+        updateSelectedCounterUI();
+    }
+
+    function renderPaginationButtons(totalPages) {
+        const nav = document.getElementById('paginationNav');
+        if (!nav) return;
+        nav.innerHTML = '';
+
+        if (totalPages <= 1) {
+            return; // Tidak perlu tombol jika hanya 1 halaman
+        }
+
+        // Tombol First & Prev
+        const btnPrev = document.createElement('button');
+        btnPrev.type = 'button';
+        btnPrev.className = `px-2 py-1 rounded border text-xs font-medium transition ${currentPage === 1 ? 'border-slate-200 text-slate-300 cursor-not-allowed' : 'border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer'}`;
+        btnPrev.innerHTML = '<i class="fa-solid fa-chevron-left text-[10px]"></i>';
+        btnPrev.disabled = currentPage === 1;
+        btnPrev.onclick = () => goToPage(currentPage - 1);
+        nav.appendChild(btnPrev);
+
+        // Halaman yang ditampilkan (dengan ellipsis pintar)
+        const pagesToShow = [];
+        for (let i = 1; i <= totalPages; i++) {
+            if (i === 1 || i === totalPages || (i >= currentPage - 2 && i <= currentPage + 2)) {
+                pagesToShow.push(i);
+            }
+        }
+
+        let lastPage = 0;
+        pagesToShow.forEach(p => {
+            if (lastPage && p - lastPage > 1) {
+                const ellipsis = document.createElement('span');
+                ellipsis.className = 'px-1.5 py-1 text-slate-400 text-xs';
+                ellipsis.innerText = '...';
+                nav.appendChild(ellipsis);
+            }
+
+            const btnPage = document.createElement('button');
+            btnPage.type = 'button';
+            btnPage.className = `px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer ${p === currentPage ? 'bg-teal-600 text-white shadow-sm' : 'border border-slate-200 text-slate-600 hover:bg-slate-100'}`;
+            btnPage.innerText = p;
+            btnPage.onclick = () => goToPage(p);
+            nav.appendChild(btnPage);
+
+            lastPage = p;
+        });
+
+        // Tombol Next
+        const btnNext = document.createElement('button');
+        btnNext.type = 'button';
+        btnNext.className = `px-2 py-1 rounded border text-xs font-medium transition ${currentPage === totalPages ? 'border-slate-200 text-slate-300 cursor-not-allowed' : 'border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer'}`;
+        btnNext.innerHTML = '<i class="fa-solid fa-chevron-right text-[10px]"></i>';
+        btnNext.disabled = currentPage === totalPages;
+        btnNext.onclick = () => goToPage(currentPage + 1);
+        nav.appendChild(btnNext);
+    }
+
+    // -------------------------------------------------------------
+    // CHECKLIST & SELEKSI MASAL (ADMIN / SUPERUSER)
+    // -------------------------------------------------------------
+    function onRowCheckboxChange(cb) {
+        if (cb.checked) {
+            selectedIds.add(cb.value);
+            const row = cb.closest('tr');
+            if (row) row.classList.add('bg-rose-50/40');
+        } else {
+            selectedIds.delete(cb.value);
+            const row = cb.closest('tr');
+            if (row) row.classList.remove('bg-rose-50/40');
+        }
+        updateMasterCheckboxState();
+        updateSelectedCounterUI();
+    }
+
+    function toggleSelectAllDamages(masterCb) {
+        // Ceklist/unceklist semua baris yang sedang tampil di halaman aktif
+        const total = currentFilteredRows.length;
+        const startIndex = (currentPage - 1) * pageSize;
+        const endIndex = Math.min(startIndex + pageSize, total);
+        const visibleSlice = currentFilteredRows.slice(startIndex, endIndex);
+
+        visibleSlice.forEach(row => {
+            const cb = row.querySelector('.damage-row-chk');
+            if (cb) {
+                cb.checked = masterCb.checked;
+                if (masterCb.checked) {
+                    selectedIds.add(cb.value);
+                    row.classList.add('bg-rose-50/40');
+                } else {
+                    selectedIds.delete(cb.value);
+                    row.classList.remove('bg-rose-50/40');
+                }
+            }
+        });
+
+        updateSelectedCounterUI();
+    }
+
+    function updateMasterCheckboxState() {
+        const masterCb = document.getElementById('checkAllDamages');
+        if (!masterCb) return;
+
+        const total = currentFilteredRows.length;
+        const startIndex = (currentPage - 1) * pageSize;
+        const endIndex = Math.min(startIndex + pageSize, total);
+        const visibleSlice = currentFilteredRows.slice(startIndex, endIndex);
+
+        if (visibleSlice.length === 0) {
+            masterCb.checked = false;
+            masterCb.indeterminate = false;
+            return;
+        }
+
+        let checkedCount = 0;
+        visibleSlice.forEach(row => {
+            const cb = row.querySelector('.damage-row-chk');
+            if (cb && cb.checked) checkedCount++;
+        });
+
+        if (checkedCount === visibleSlice.length) {
+            masterCb.checked = true;
+            masterCb.indeterminate = false;
+        } else if (checkedCount > 0) {
+            masterCb.checked = false;
+            masterCb.indeterminate = true;
+        } else {
+            masterCb.checked = false;
+            masterCb.indeterminate = false;
+        }
+    }
+
+    function updateSelectedCounterUI() {
+        const count = selectedIds.size;
+        const counterText = document.getElementById('selectedCountText');
+        if (counterText) counterText.innerText = count;
+
+        const btnBulk = document.getElementById('btnBulkDelete');
+        if (btnBulk) {
+            btnBulk.disabled = count === 0;
+        }
+    }
+
+    // -------------------------------------------------------------
+    // MODAL KONFIRMASI HAPUS & EKSEKUSI PENGHAPUSAN
+    // -------------------------------------------------------------
+    let pendingDeleteIds = [];
+
+    function confirmSingleDeleteDamage(id, code, location) {
+        pendingDeleteIds = [id];
+        document.getElementById('deleteConfirmSubtitle').innerText = `Menghapus 1 laporan kerusakan`;
+        document.getElementById('deleteConfirmPrompt').innerText = `Apakah Anda yakin ingin menghapus laporan kerusakan berikut?`;
+        
+        const list = document.getElementById('deleteItemsList');
+        list.innerHTML = `<li>&bull; <strong class="text-rose-600">[${code}]</strong> ${location}</li>`;
+        
+        document.getElementById('btnConfirmDeleteText').innerText = 'Ya, Hapus Laporan';
+        document.getElementById('deleteConfirmModal').classList.remove('hidden');
+    }
+
+    function confirmBulkDeleteDamages() {
+        if (selectedIds.size === 0) {
+            alert('Silakan checklist minimal satu baris laporan kerusakan yang ingin dihapus.');
+            return;
+        }
+
+        pendingDeleteIds = Array.from(selectedIds).map(id => parseInt(id, 10));
+        document.getElementById('deleteConfirmSubtitle').innerText = `Menghapus ${pendingDeleteIds.length} laporan kerusakan`;
+        document.getElementById('deleteConfirmPrompt').innerText = `Apakah Anda yakin ingin menghapus ${pendingDeleteIds.length} laporan kerusakan terpilih ini secara masal?`;
+
+        const list = document.getElementById('deleteItemsList');
+        list.innerHTML = '';
+        
+        pendingDeleteIds.forEach(id => {
+            const data = DAMAGE_RECORDS[id];
+            const li = document.createElement('li');
+            if (data) {
+                li.innerHTML = `&bull; <strong class="text-rose-600">[${data.code}]</strong> ${data.location}`;
+            } else {
+                li.innerHTML = `&bull; Laporan ID #${id}`;
+            }
+            list.appendChild(li);
+        });
+
+        document.getElementById('btnConfirmDeleteText').innerText = `Ya, Hapus (${pendingDeleteIds.length}) Terpilih`;
+        document.getElementById('deleteConfirmModal').classList.remove('hidden');
+    }
+
+    function closeDeleteConfirmModal() {
+        document.getElementById('deleteConfirmModal').classList.add('hidden');
+        pendingDeleteIds = [];
+    }
+
+    async function executeDelete() {
+        if (!pendingDeleteIds || pendingDeleteIds.length === 0) return;
+
+        const btn = document.getElementById('btnConfirmExecuteDelete');
+        const originalContent = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menghapus...';
 
         try {
-            const res = await fetch(`/api/damage-reports/${id}/complete/`, {
+            const res = await fetch('/api/damage-reports/delete/', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': getCookie('csrftoken'),
                 },
-                body: JSON.stringify({ action_taken: actionTaken })
+                body: JSON.stringify({ ids: pendingDeleteIds })
             });
+
             const data = await res.json();
-            if (res.ok) {
-                alert(data.message);
+            if (res.ok && data.success) {
+                alert(data.message || 'Laporan kerusakan berhasil dihapus.');
+                closeDeleteConfirmModal();
                 window.location.reload();
             } else {
-                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus laporan.'));
+                btn.disabled = false;
+                btn.innerHTML = originalContent;
             }
-        } catch(e) {
-            alert('Gagal menghubungi server.');
+        } catch (err) {
+            alert('Gagal menghubungi server. Silakan coba beberapa saat lagi.');
+            btn.disabled = false;
+            btn.innerHTML = originalContent;
         }
-    });
+    }
 
+    // -------------------------------------------------------------
+    // MODAL LAPORKAN PERBAIKAN
+    // -------------------------------------------------------------
+    function openRepairModal(reportId = null) {
+        const select = document.getElementById('repairReportSelect');
+        
+        // Reset form input
+        document.getElementById('repairActionTaken').value = '';
+        removePhotoPreview();
+
+        if (reportId) {
+            select.value = String(reportId);
+        } else {
+            // Default ke pilihan pertama jika belum dipilih
+            if (!select.value && select.options.length > 1 && !select.options[1].disabled) {
+                select.selectedIndex = 1;
+            }
+        }
+
+        onReportSelectChange();
+        document.getElementById('repairModal').classList.remove('hidden');
+    }
+
+    function closeRepairModal() {
+        document.getElementById('repairModal').classList.add('hidden');
+    }
+
+    function onReportSelectChange() {
+        const select = document.getElementById('repairReportSelect');
+        const selectedId = select.value;
+        const card = document.getElementById('selectedDamageCard');
+
+        if (!selectedId || !DAMAGE_RECORDS[selectedId]) {
+            card.classList.add('hidden');
+            return;
+        }
+
+        const data = DAMAGE_RECORDS[selectedId];
+        document.getElementById('summaryCodeBadge').innerText = data.code;
+        document.getElementById('summaryLocationBadge').innerHTML = data.is_room 
+            ? `<i class="fa-solid fa-bed text-blue-600 mr-1"></i> ${data.location}`
+            : `<i class="fa-solid fa-location-dot text-rose-500 mr-1"></i> ${data.location}`;
+        document.getElementById('summaryDescription').innerText = data.description;
+        document.getElementById('summaryReporterInfo').innerText = `Dilaporkan oleh: ${data.reporter_name} (${data.reported_at})`;
+
+        const photoContainer = document.getElementById('summaryPhotoContainer');
+        const photoImg = document.getElementById('summaryPhotoImg');
+        if (data.damage_photo) {
+            photoImg.src = data.damage_photo;
+            photoContainer.classList.remove('hidden');
+        } else {
+            photoContainer.classList.add('hidden');
+        }
+
+        card.classList.remove('hidden');
+    }
+
+    // -------------------------------------------------------------
+    // PHOTO UPLOAD & LIVE PREVIEW
+    // -------------------------------------------------------------
+    function previewRepairPhoto(input) {
+        if (input.files && input.files[0]) {
+            const file = input.files[0];
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                document.getElementById('photoPreviewImg').src = e.target.result;
+                document.getElementById('photoFileName').innerText = file.name;
+                document.getElementById('photoFileSize').innerText = (file.size / 1024).toFixed(1) + ' KB';
+                document.getElementById('photoUploadPlaceholder').classList.add('hidden');
+                document.getElementById('photoPreviewContainer').classList.remove('hidden');
+            };
+
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function removePhotoPreview(e) {
+        if (e) e.stopPropagation();
+        const input = document.getElementById('repairPhotoInput');
+        if (input) input.value = '';
+        document.getElementById('photoPreviewImg').src = '';
+        document.getElementById('photoPreviewContainer').classList.add('hidden');
+        document.getElementById('photoUploadPlaceholder').classList.remove('hidden');
+    }
+
+    // -------------------------------------------------------------
+    // SUBMIT PERBAIKAN (MULTIPART FORM DATA)
+    // -------------------------------------------------------------
+    async function submitRepairReport(e) {
+        e.preventDefault();
+        const select = document.getElementById('repairReportSelect');
+        const reportId = select.value;
+        const actionTaken = document.getElementById('repairActionTaken').value.trim();
+        const photoInput = document.getElementById('repairPhotoInput');
+        const btnSubmit = document.getElementById('btnSubmitRepair');
+
+        if (!reportId) {
+            alert('Silakan pilih laporan kerusakan yang akan diperbaiki.');
+            return;
+        }
+
+        if (!actionTaken) {
+            alert('Keterangan / tindakan perbaikan wajib diisi.');
+            document.getElementById('repairActionTaken').focus();
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('report_id', reportId);
+        formData.append('action_taken', actionTaken);
+        if (photoInput.files && photoInput.files[0]) {
+            formData.append('repair_photo', photoInput.files[0]);
+        }
+
+        btnSubmit.disabled = true;
+        btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Menyimpan...';
+
+        try {
+            const res = await fetch(`/api/damage-reports/${reportId}/complete/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: formData
+            });
+
+            const data = await res.json();
+            if (res.ok && (data.success || data.message)) {
+                alert(data.message || 'Laporan perbaikan berhasil disimpan!');
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan sistem.'));
+                btnSubmit.disabled = false;
+                btnSubmit.innerHTML = '<i class="fa-solid fa-circle-check"></i> Simpan & Selesaikan Perbaikan';
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server. Silakan coba kembali.');
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = '<i class="fa-solid fa-circle-check"></i> Simpan & Selesaikan Perbaikan';
+        }
+    }
+
+    // -------------------------------------------------------------
+    // MODAL DETAIL PERBAIKAN
+    // -------------------------------------------------------------
+    function openDetailModal(reportId) {
+        const data = DAMAGE_RECORDS[reportId];
+        if (!data) return;
+
+        document.getElementById('detailModalSubtitle').innerText = `${data.code} - ${data.location}`;
+        document.getElementById('detailCode').innerText = data.code;
+        document.getElementById('detailLocation').innerText = data.location;
+
+        document.getElementById('detailDamageDesc').innerText = data.description;
+        document.getElementById('detailReporterName').innerText = data.reporter_username ? `${data.reporter_name} (@${data.reporter_username})` : data.reporter_name;
+        document.getElementById('detailReportedAt').innerText = data.reported_at;
+
+        const damageBox = document.getElementById('detailDamagePhotoBox');
+        const damageImg = document.getElementById('detailDamagePhotoImg');
+        if (data.damage_photo) {
+            damageImg.src = data.damage_photo;
+            damageBox.classList.remove('hidden');
+        } else {
+            damageBox.classList.add('hidden');
+        }
+
+        document.getElementById('detailActionTaken').innerText = data.action_taken || '(Tidak ada keterangan)';
+        const officerText = data.repair_officer_username 
+            ? `${data.repair_officer} (@${data.repair_officer_username})` 
+            : (data.repair_officer || '-');
+        document.getElementById('detailRepairOfficer').innerText = officerText;
+        document.getElementById('detailCompletedAt').innerText = data.completed_at || '-';
+
+        const repairBox = document.getElementById('detailRepairPhotoBox');
+        const repairImg = document.getElementById('detailRepairPhotoImg');
+        if (data.repair_photo) {
+            repairImg.src = data.repair_photo;
+            repairBox.classList.remove('hidden');
+        } else {
+            repairBox.classList.add('hidden');
+        }
+
+        document.getElementById('detailModal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+        document.getElementById('detailModal').classList.add('hidden');
+    }
+
+    // -------------------------------------------------------------
+    // MODAL IMAGE VIEWER
+    // -------------------------------------------------------------
+    function viewPhoto(url, caption = '') {
+        document.getElementById('imageViewerImg').src = url;
+        document.getElementById('imageViewerCaption').innerText = caption;
+        document.getElementById('imageViewerModal').classList.remove('hidden');
+    }
+
+    function closeImageViewer() {
+        document.getElementById('imageViewerModal').classList.add('hidden');
+    }
+
+    // -------------------------------------------------------------
+    // CSRF COOKIE HELPER
+    // -------------------------------------------------------------
     function getCookie(name) {
         let cookieValue = null;
         if (document.cookie && document.cookie !== '') {
@@ -144,5 +1189,15 @@
         }
         return cookieValue;
     }
+
+    // Close modals on Escape key
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeRepairModal();
+            closeDetailModal();
+            closeImageViewer();
+            closeDeleteConfirmModal();
+        }
+    });
 </script>
 {% endblock %}

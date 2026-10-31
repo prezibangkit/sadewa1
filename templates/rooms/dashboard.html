@@ -1,10 +1,40 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Dashboard Okupansi - SADEWA{% endblock %}
-{% block header_title %}Dashboard Okupansi Asrama BP3 Curug{% endblock %}
+{% block header_title %}Sistem Administrasi dan Sewa Asrama BP3 Curug{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
+
+    <!-- Banner Sambutan SADEWA -->
+    <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-900 via-blue-700 to-indigo-900 p-4 sm:p-6 shadow-md border border-blue-500/30 text-white">
+        <!-- Subtle Decorative Background Glows -->
+        <div class="absolute -right-10 -bottom-10 w-44 h-44 bg-blue-400/10 rounded-full blur-2xl pointer-events-none"></div>
+        <div class="absolute -left-10 -top-10 w-44 h-44 bg-indigo-400/10 rounded-full blur-2xl pointer-events-none"></div>
+
+        <div class="relative z-10 flex items-center justify-between gap-3 sm:gap-6">
+            <!-- Left Logo: logo1 -->
+            <div class="flex-shrink-0 flex items-center justify-center">
+                <img src="{% static 'image/logo1.png' %}" alt="Logo 1" class="h-18 w-18 sm:h-20 sm:w-20 md:h-24 md:w-24 object-contain drop-shadow">
+            </div>
+
+            <!-- Center Text -->
+            <div class="flex-1 text-center">
+                <h2 class="text-base sm:text-2xl md:text-3xl font-extrabold tracking-wide uppercase text-white drop-shadow">
+                    SELAMAT DATANG DI PORTAL SADEWA
+                </h2>
+                <p class="text-xs sm:text-sm md:text-base font-medium text-blue-100 mt-1 sm:mt-1.5 tracking-normal drop-shadow-sm">
+                    Sistem Administrasi dan Sewa Asrama BP3 Curug
+                </p>
+            </div>
+
+            <!-- Right Logo: logo2 -->
+            <div class="flex-shrink-0 flex items-center justify-center">
+                <img src="{% static 'image/logo2.png' %}" alt="Logo 2" class="h-18 w-18 sm:h-20 sm:w-20 md:h-24 md:w-24 object-contain drop-shadow">
+            </div>
+        </div>
+    </div>
 
     <!-- Top Summary Cards (F-DK-1) -->
     <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
@@ -83,15 +113,36 @@
                 <p class="text-xs text-slate-500">Data live keterisian kamar dan bed asrama</p>
             </div>
             <div class="flex items-center space-x-2">
-                <label class="text-xs text-slate-600 flex items-center space-x-1.5 cursor-pointer mr-2">
-                    <input type="checkbox" id="toggleHiddenBuildings" class="rounded border-slate-300 text-blue-600">
-                    <span>Tampilkan Gedung Tersembunyi</span>
-                </label>
+                {% if not is_admin %}
+                <span class="text-xs text-slate-500 italic"><i class="fa-solid fa-lock mr-1"></i>Visibilitas dikontrol oleh Admin</span>
+                {% endif %}
                 <button onclick="loadDashboardData()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium flex items-center space-x-1.5 transition">
                     <i class="fa-solid fa-rotate mr-1"></i> Perbarui
                 </button>
             </div>
         </div>
+
+        {% if is_admin %}
+        <div class="p-3.5 bg-gradient-to-r from-blue-50/90 to-indigo-50/70 border-b border-blue-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-2.5">
+                <span class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </span>
+                <div>
+                    <span class="font-bold text-blue-900">Kontrol Visibilitas Gedung (Admin):</span>
+                    <span class="text-slate-600">Klik tombol pada kolom <strong>Visibilitas</strong> untuk menyembunyikan atau menampilkan gedung. Gedung yang <strong>Disembunyikan</strong> otomatis hilang dari seluruh menu/submenu (Mapping Kamar, Lapor PA, Inventaris, Kerusakan, Pemesanan).</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-blue-200 rounded-lg text-slate-700 font-semibold cursor-pointer shadow-xs hover:border-blue-400 transition">
+                    <input type="checkbox" id="toggleHiddenBuildings" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" checked>
+                    <span>Sertakan Gedung Tersembunyi</span>
+                </label>
+            </div>
+        </div>
+        {% else %}
+        <input type="checkbox" id="toggleHiddenBuildings" class="hidden">
+        {% endif %}
 
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs text-slate-600">
@@ -127,12 +178,13 @@
 {% block extra_scripts %}
 <script>
     async function loadDashboardData() {
-        const includeHidden = document.getElementById('toggleHiddenBuildings').checked;
+        const toggleEl = document.getElementById('toggleHiddenBuildings');
+        const includeHidden = toggleEl ? toggleEl.checked : false;
         try {
             const res = await fetch(`/api/rooms/summary/?include_hidden=${includeHidden}`);
             const data = await res.json();
 
-            // Update Cards
+            // Update Cards (Hanya dari gedung aktif/visible)
             document.getElementById('card-okupansi').innerText = data.totals.okupansi_pct + '%';
             document.getElementById('card-tersedia').innerText = data.totals.tersedia;
             document.getElementById('card-terisi').innerText = data.totals.terisi;
@@ -153,13 +205,29 @@
                     ? '<span class="px-2 py-0.5 rounded text-[10px] bg-purple-100 text-purple-700 font-semibold">Executive</span>'
                     : '<span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 font-medium">Standard</span>';
 
-                const visBadge = b.visibilitas 
-                    ? `<button onclick="toggleVisibility(${b.id})" class="px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-700 font-medium hover:bg-emerald-200 transition"><i class="fa-solid fa-eye mr-1"></i> Tampil</button>`
-                    : `<button onclick="toggleVisibility(${b.id})" class="px-2 py-0.5 rounded text-[10px] bg-slate-200 text-slate-600 font-medium hover:bg-slate-300 transition"><i class="fa-solid fa-eye-slash mr-1"></i> Sembunyi</button>`;
+                let visBadge = '';
+                if (data.is_admin) {
+                    if (b.visibilitas) {
+                        visBadge = `<button onclick="toggleVisibility(${b.id}, false)" class="group inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 hover:bg-rose-100 hover:text-rose-700 border border-emerald-300 hover:border-rose-300 transition-all cursor-pointer shadow-xs" title="Klik untuk Sembunyikan Gedung ini dari semua menu"><i class="fa-solid fa-eye text-emerald-600 group-hover:hidden"></i><i class="fa-solid fa-eye-slash text-rose-600 hidden group-hover:inline"></i><span class="group-hover:hidden">Tampil</span><span class="hidden group-hover:inline">Sembunyikan</span></button>`;
+                    } else {
+                        visBadge = `<button onclick="toggleVisibility(${b.id}, true)" class="group inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 hover:bg-emerald-100 hover:text-emerald-800 border border-rose-300 hover:border-emerald-300 transition-all cursor-pointer shadow-xs" title="Klik untuk Tampilkan Gedung ini di semua menu"><i class="fa-solid fa-eye-slash text-rose-600 group-hover:hidden"></i><i class="fa-solid fa-eye text-emerald-600 hidden group-hover:inline"></i><span class="group-hover:hidden">Disembunyikan</span><span class="hidden group-hover:inline">Tampilkan</span></button>`;
+                    }
+                } else {
+                    visBadge = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-eye text-emerald-600"></i><span>Tampil</span></span>`;
+                }
+
+                const isHidden = !b.visibilitas;
+                const rowClass = isHidden 
+                    ? 'bg-rose-50/30 opacity-75 hover:opacity-100 hover:bg-rose-50/60 transition'
+                    : 'hover:bg-slate-50/70 transition';
+
+                const bldgName = isHidden 
+                    ? `<div class="flex items-center gap-2"><span class="font-semibold text-slate-600">${b.gedung}</span><span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">Disembunyikan</span></div>`
+                    : `<span class="font-semibold text-slate-800">${b.gedung}</span>`;
 
                 html += `
-                    <tr class="hover:bg-slate-50/70 transition">
-                        <td class="py-3 px-4 font-semibold text-slate-800">${b.gedung}</td>
+                    <tr class="${rowClass}">
+                        <td class="py-3 px-4">${bldgName}</td>
                         <td class="py-3 px-4">${badgeType}</td>
                         <td class="py-3 px-4 text-center font-medium">${b.kamar}</td>
                         <td class="py-3 px-4 text-center font-semibold text-emerald-600">${b.tersedia}</td>
@@ -183,19 +251,22 @@
         }
     }
 
-    async function toggleVisibility(buildingId) {
+    async function toggleVisibility(buildingId, targetState) {
         try {
+            const body = (typeof targetState === 'boolean') ? JSON.stringify({ visible: targetState }) : JSON.stringify({});
             const res = await fetch(`/api/buildings/${buildingId}/visibility/`, {
                 method: 'POST',
                 headers: {
                     'X-CSRFToken': getCookie('csrftoken'),
                     'Content-Type': 'application/json'
-                }
+                },
+                body: body
             });
+            const data = await res.json();
             if (res.ok) {
                 loadDashboardData();
             } else {
-                alert('Hanya Admin yang dapat mengubah visibilitas gedung.');
+                alert(data.error || 'Hanya Admin yang dapat mengubah visibilitas gedung.');
             }
         } catch(e) {
             alert('Gagal menghubungi server.');
@@ -217,7 +288,10 @@
         return cookieValue;
     }
 
-    document.getElementById('toggleHiddenBuildings').addEventListener('change', loadDashboardData);
+    const toggleEl = document.getElementById('toggleHiddenBuildings');
+    if (toggleEl) {
+        toggleEl.addEventListener('change', loadDashboardData);
+    }
     loadDashboardData();
     // Auto-refresh interval 5 detik
     setInterval(loadDashboardData, 5000);

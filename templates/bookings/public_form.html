@@ -14,105 +14,354 @@
                 <i class="fa-solid fa-hotel"></i>
             </div>
             <h1 class="text-2xl font-black text-white tracking-wide">Pemesanan Sewa Kamar Asrama</h1>
-            <p class="text-xs text-slate-400">Balai Pendidikan dan Pelatihan Penerbang (BP3) Curug</p>
+            <p class="text-xs text-slate-400">Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug</p>
+
+            <!-- Tombol Navigasi Tab: Form Pemesanan vs Cek Status Pemesanan -->
+            <div class="pt-3 flex items-center justify-center gap-2">
+                <button type="button" id="btnTabForm" onclick="switchPublicTab('form')"
+                    class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-md shadow-blue-600/20 transition">
+                    <i class="fa-solid fa-pen-to-square mr-1.5"></i> Form Pemesanan Kamar
+                </button>
+                <button type="button" id="btnTabStatus" onclick="switchPublicTab('status')"
+                    class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition">
+                    <i class="fa-solid fa-magnifying-glass mr-1.5 text-amber-400"></i> Cek Status Pemesanan
+                </button>
+            </div>
         </div>
 
-        <div id="bookingAlert" class="hidden p-4 rounded-xl text-xs font-medium"></div>
+        <!-- PANEL 1: FORM PEMESANAN KAMAR -->
+        <div id="sectionBookingForm" class="space-y-5">
+            <div id="bookingAlert" class="hidden p-4 rounded-xl text-xs font-medium"></div>
 
-        <form id="publicBookingForm" class="space-y-4 text-xs">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block font-medium text-slate-300 mb-1">Nama Lengkap Pemohon *</label>
-                    <input type="text" id="req_name" required placeholder="Nama lengkap Anda"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+            <form id="publicBookingForm" class="space-y-4 text-xs">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block font-medium text-slate-300 mb-1">Nama Lengkap Pemohon *</label>
+                        <input type="text" id="req_name" required placeholder="Nama lengkap Anda"
+                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block font-medium text-slate-300 mb-1">Nomor WhatsApp Aktif *</label>
+                        <input type="text" id="req_wa" required placeholder="08xxxxxxxxxx" inputmode="numeric"
+                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                        <p class="text-[10px] text-slate-500 mt-0.5">Notifikasi status dikirim via WhatsApp (Aturan B5)</p>
+                    </div>
                 </div>
-                <div>
-                    <label class="block font-medium text-slate-300 mb-1">Nomor WhatsApp Aktif *</label>
-                    <input type="text" id="req_wa" required placeholder="08xxxxxxxxxx"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
-                    <p class="text-[10px] text-slate-500 mt-0.5">Notifikasi status dikirim via WhatsApp (Aturan B5)</p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block font-medium text-slate-300">NIK (Nomor KTP - 16 Digit) *</label>
+                            <span id="nikCounter" class="text-[10px] font-mono text-slate-500">0/16 digit</span>
+                        </div>
+                        <input type="text" id="req_nik" required minlength="16" maxlength="16" pattern="\d{16}" inputmode="numeric"
+                            placeholder="Masukkan 16 digit Nomor KTP"
+                            title="Nomor KTP (NIK) wajib berisi tepat 16 digit angka"
+                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono tracking-wider">
+                        <p id="nikHelper" class="text-[10px] text-slate-500 mt-0.5">Wajib 16 digit angka sesuai KTP</p>
+                    </div>
+                    <div>
+                        <label class="block font-medium text-slate-300 mb-1">Instansi / Alamat Lembaga</label>
+                        <input type="text" id="req_instansi" placeholder="Nama instansi atau asal kota"
+                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                    </div>
                 </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block font-medium text-slate-300 mb-1">Tanggal Check-In *</label>
+                        <input type="date" id="req_check_in" required
+                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block font-medium text-slate-300 mb-1">Tanggal Check-Out *</label>
+                        <input type="date" id="req_check_out" required
+                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block font-medium text-slate-300 mb-1">Jenis Kamar yang Diinginkan *</label>
+                        <select id="req_room_type" required class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-blue-500">
+                            <option value="">-- Pilih Jenis Kamar --</option>
+                            <option value="Standard">Standard Room</option>
+                            <option value="Executive">Executive Room</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-medium text-slate-300 mb-1">Jumlah Kamar *</label>
+                        <input type="number" id="req_rooms_count" min="1" max="50" value="1" required
+                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <!-- Informasi Ketersediaan Kamar (Tanpa Pemilihan Nomor Kamar) -->
+                <div id="availabilityBox" class="p-4 bg-slate-900/90 border border-slate-800 rounded-xl flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div id="availIcon" class="w-9 h-9 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center text-base flex-shrink-0">
+                            <i class="fa-solid fa-calendar-check"></i>
+                        </div>
+                        <div>
+                            <p class="font-bold text-slate-200 text-xs" id="availTitle">Informasi Ketersediaan Kamar</p>
+                            <p class="text-[11px] text-slate-400" id="availDesc">
+                                Tentukan periode tanggal menginap (Check-In & Check-Out) dan jenis kamar (Standard atau Executive) untuk melihat jumlah kamar yang tersedia.
+                            </p>
+                        </div>
+                    </div>
+                    <div id="availCountPill" class="hidden px-3 py-1.5 rounded-xl font-black text-xs whitespace-nowrap border"></div>
+                </div>
+
+                <div>
+                    <label class="block font-medium text-slate-300 mb-1">Catatan Tambahan</label>
+                    <textarea id="req_note" rows="2" placeholder="Keperluan diklat, rombongan, atau catatan khusus"
+                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"></textarea>
+                </div>
+
+                <button type="submit" id="btnSubmitBooking" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-600/30 transition text-sm">
+                    <i class="fa-solid fa-paper-plane mr-2"></i> Kirim Permohonan Pemesanan
+                </button>
+            </form>
+        </div>
+
+        <!-- PANEL 2: CEK STATUS PEMESANAN & UNDUH INVOICE -->
+        <div id="sectionCheckStatus" class="hidden space-y-5 text-xs">
+            <div class="p-4 bg-slate-900/80 border border-slate-800 rounded-xl space-y-3">
+                <div>
+                    <h2 class="font-bold text-sm text-white flex items-center gap-2">
+                        <i class="fa-solid fa-magnifying-glass text-amber-400"></i> Cek Status Pemesanan & Tagihan
+                    </h2>
+                    <p class="text-[11px] text-slate-400 mt-0.5">
+                        Masukkan <strong>Kode Pemesanan / Kode Reservasi</strong> (contoh: <span class="font-mono text-slate-300">BK-XXXXXXXX</span> atau <span class="font-mono text-slate-300">RSV-XXXXXXXX</span>) atau <strong>16 Digit NIK (Nomor KTP)</strong> Anda.
+                    </p>
+                </div>
+
+                <form id="checkStatusForm" class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="statusQueryInput" required
+                        placeholder="Masukkan Kode Pemesanan / Kode Reservasi atau 16 Digit NIK"
+                        class="flex-1 px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 font-mono">
+                    <button type="submit" id="btnCheckStatus"
+                        class="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl shadow-lg shadow-amber-500/20 transition whitespace-nowrap">
+                        <i class="fa-solid fa-search mr-1.5"></i> Cek Status
+                    </button>
+                </form>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block font-medium text-slate-300 mb-1">NIK (KTP)</label>
-                    <input type="text" id="req_nik" placeholder="Nomor KTP"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
-                </div>
-                <div>
-                    <label class="block font-medium text-slate-300 mb-1">Instansi / Alamat Lembaga</label>
-                    <input type="text" id="req_instansi" placeholder="Nama instansi atau asal kota"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500">
-                </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block font-medium text-slate-300 mb-1">Tanggal Check-In *</label>
-                    <input type="date" id="req_check_in" required
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-blue-500">
-                </div>
-                <div>
-                    <label class="block font-medium text-slate-300 mb-1">Tanggal Check-Out *</label>
-                    <input type="date" id="req_check_out" required
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-blue-500">
-                </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block font-medium text-slate-300 mb-1">Tipe Kamar yang Diinginkan</label>
-                    <select id="req_room_type" class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-blue-500">
-                        <option value="Standard">Standard Room</option>
-                        <option value="Executive">Executive Room (Gedung Arjuna, Kresna, Janoko, Abimanyu)</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block font-medium text-slate-300 mb-1">Jumlah Kamar</label>
-                    <input type="number" id="req_rooms_count" min="1" max="50" value="1"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white focus:outline-none focus:border-blue-500">
-                </div>
-            </div>
-
-            <div>
-                <label class="block font-medium text-slate-300 mb-1">Catatan Tambahan</label>
-                <textarea id="req_note" rows="2" placeholder="Keperluan diklat, rombongan, atau catatan khusus"
-                    class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"></textarea>
-            </div>
-
-            <button type="submit" id="btnSubmitBooking" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-600/30 transition text-sm">
-                <i class="fa-solid fa-paper-plane mr-2"></i> Kirim Permohonan Pemesanan
-            </button>
-        </form>
+            <div id="statusResultContainer" class="space-y-4"></div>
+        </div>
     </div>
 
     <script>
         const form = document.getElementById('publicBookingForm');
         const alertBox = document.getElementById('bookingAlert');
+        const nikInput = document.getElementById('req_nik');
+        const nikCounter = document.getElementById('nikCounter');
+        const nikHelper = document.getElementById('nikHelper');
+        const checkInInput = document.getElementById('req_check_in');
+        const checkOutInput = document.getElementById('req_check_out');
+        const roomTypeSelect = document.getElementById('req_room_type');
+        const roomsCountInput = document.getElementById('req_rooms_count');
+
+        const availabilityBox = document.getElementById('availabilityBox');
+        const availIcon = document.getElementById('availIcon');
+        const availTitle = document.getElementById('availTitle');
+        const availDesc = document.getElementById('availDesc');
+        const availCountPill = document.getElementById('availCountPill');
+
+        let latestAvailableRooms = null;
+
+        function switchPublicTab(tab) {
+            const secForm = document.getElementById('sectionBookingForm');
+            const secStatus = document.getElementById('sectionCheckStatus');
+            const btnForm = document.getElementById('btnTabForm');
+            const btnStatus = document.getElementById('btnTabStatus');
+
+            if (tab === 'status') {
+                secForm.classList.add('hidden');
+                secStatus.classList.remove('hidden');
+                btnStatus.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20 transition';
+                btnForm.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition';
+            } else {
+                secStatus.classList.add('hidden');
+                secForm.classList.remove('hidden');
+                btnForm.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-md shadow-blue-600/20 transition';
+                btnStatus.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition';
+            }
+        }
+
+        function checkBookingDirect(code) {
+            switchPublicTab('status');
+            const input = document.getElementById('statusQueryInput');
+            input.value = code;
+            document.getElementById('checkStatusForm').dispatchEvent(new Event('submit'));
+        }
+
+        function formatRupiah(num) {
+            return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+        }
+
+        // Validasi real-time NIK 16 digit angka
+        nikInput.addEventListener('input', () => {
+            const digitsOnly = nikInput.value.replace(/\D/g, '').slice(0, 16);
+            if (nikInput.value !== digitsOnly) {
+                nikInput.value = digitsOnly;
+            }
+            const len = digitsOnly.length;
+            nikCounter.innerText = `${len}/16 digit`;
+            if (len === 16) {
+                nikCounter.className = 'text-[10px] font-mono font-bold text-emerald-400';
+                nikHelper.className = 'text-[10px] text-emerald-400 mt-0.5';
+                nikHelper.innerText = '✓ Format NIK 16 digit valid';
+            } else if (len > 0) {
+                nikCounter.className = 'text-[10px] font-mono font-bold text-amber-400';
+                nikHelper.className = 'text-[10px] text-amber-400 mt-0.5';
+                nikHelper.innerText = `Kurang ${16 - len} digit angka lagi (wajib 16 digit)`;
+            } else {
+                nikCounter.className = 'text-[10px] font-mono text-slate-500';
+                nikHelper.className = 'text-[10px] text-slate-500 mt-0.5';
+                nikHelper.innerText = 'Wajib 16 digit angka sesuai KTP';
+            }
+        });
+
+        async function updateAvailabilityInfo() {
+            const fromDate = checkInInput.value;
+            const toDate = checkOutInput.value;
+            const roomType = roomTypeSelect.value;
+
+            if (!fromDate || !toDate || !roomType) {
+                latestAvailableRooms = null;
+                availabilityBox.className = 'p-4 bg-slate-900/90 border border-slate-800 rounded-xl flex items-center justify-between gap-3';
+                availIcon.className = 'w-9 h-9 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center text-base flex-shrink-0';
+                availTitle.className = 'font-bold text-slate-200 text-xs';
+                availTitle.innerText = 'Informasi Ketersediaan Kamar';
+                availDesc.innerText = 'Tentukan periode tanggal menginap (Check-In & Check-Out) dan jenis kamar (Standard atau Executive) untuk melihat jumlah kamar yang tersedia.';
+                availCountPill.classList.add('hidden');
+                return;
+            }
+
+            if (fromDate >= toDate) {
+                latestAvailableRooms = 0;
+                availabilityBox.className = 'p-4 bg-rose-950/40 border border-rose-800/80 rounded-xl flex items-center justify-between gap-3';
+                availIcon.className = 'w-9 h-9 rounded-xl bg-rose-900/60 text-rose-300 flex items-center justify-center text-base flex-shrink-0';
+                availTitle.className = 'font-bold text-rose-300 text-xs';
+                availTitle.innerText = 'Periode Tanggal Tidak Valid';
+                availDesc.innerText = 'Tanggal Check-Out harus setelah Tanggal Check-In.';
+                availCountPill.classList.add('hidden');
+                return;
+            }
+
+            availTitle.innerText = 'Mengecek Ketersediaan Kamar...';
+            availDesc.innerText = `Memeriksa ketersediaan kamar jenis ${roomType}...`;
+
+            try {
+                const res = await fetch(`/api/availability/?from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}&room_type=${encodeURIComponent(roomType)}`);
+                const data = await res.json();
+                const roomCount = typeof data.available_rooms_count === 'number'
+                    ? data.available_rooms_count
+                    : (data.available_count || 0);
+                const bedCount = data.available_count || 0;
+                latestAvailableRooms = roomCount;
+
+                if (roomCount > 0) {
+                    availabilityBox.className = 'p-4 bg-emerald-950/30 border border-emerald-800/70 rounded-xl flex items-center justify-between gap-3';
+                    availIcon.className = 'w-9 h-9 rounded-xl bg-emerald-900/60 text-emerald-300 flex items-center justify-center text-base flex-shrink-0';
+                    availTitle.className = 'font-bold text-emerald-300 text-xs';
+                    availTitle.innerText = `Kamar ${roomType} Tersedia`;
+                    availDesc.innerText = `Terdapat ${roomCount} kamar (${bedCount} bed) yang tersedia pada periode ${fromDate} s.d ${toDate}.`;
+                    availCountPill.className = 'px-3 py-1.5 rounded-xl font-black text-xs whitespace-nowrap bg-emerald-950 text-emerald-300 border border-emerald-700';
+                    availCountPill.innerText = `${roomCount} Kamar Tersedia`;
+                    availCountPill.classList.remove('hidden');
+                    roomsCountInput.max = roomCount;
+                } else {
+                    availabilityBox.className = 'p-4 bg-rose-950/40 border border-rose-800/80 rounded-xl flex items-center justify-between gap-3';
+                    availIcon.className = 'w-9 h-9 rounded-xl bg-rose-900/60 text-rose-300 flex items-center justify-center text-base flex-shrink-0';
+                    availTitle.className = 'font-bold text-rose-300 text-xs';
+                    availTitle.innerText = `Kamar ${roomType} Penuh`;
+                    availDesc.innerText = `Tidak ada kamar jenis ${roomType} yang tersedia pada periode ${fromDate} s.d ${toDate}.`;
+                    availCountPill.className = 'px-3 py-1.5 rounded-xl font-black text-xs whitespace-nowrap bg-rose-950 text-rose-300 border border-rose-700';
+                    availCountPill.innerText = '0 Kamar Tersedia';
+                    availCountPill.classList.remove('hidden');
+                }
+            } catch (e) {
+                availTitle.innerText = 'Informasi Ketersediaan Kamar';
+                availDesc.innerText = 'Gagal memuat jumlah ketersediaan kamar.';
+                availCountPill.classList.add('hidden');
+            }
+        }
+
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        checkInInput.addEventListener('change', updateAvailabilityInfo);
+        checkOutInput.addEventListener('change', updateAvailabilityInfo);
+        roomTypeSelect.addEventListener('change', updateAvailabilityInfo);
 
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
+
+            const nikVal = nikInput.value.trim();
+            if (!/^\d{16}$/.test(nikVal)) {
+                alertBox.className = 'p-4 rounded-xl text-xs font-medium bg-rose-950 text-rose-300 border border-rose-800';
+                alertBox.innerText = 'Nomor KTP (NIK) wajib terdiri dari tepat 16 digit angka.';
+                alertBox.classList.remove('hidden');
+                nikInput.focus();
+                return;
+            }
+
+            if (!roomTypeSelect.value) {
+                alertBox.className = 'p-4 rounded-xl text-xs font-medium bg-rose-950 text-rose-300 border border-rose-800';
+                alertBox.innerText = 'Silakan pilih jenis kamar (Standard atau Executive) terlebih dahulu.';
+                alertBox.classList.remove('hidden');
+                roomTypeSelect.focus();
+                return;
+            }
+
+            if (latestAvailableRooms === 0) {
+                alertBox.className = 'p-4 rounded-xl text-xs font-medium bg-rose-950 text-rose-300 border border-rose-800';
+                alertBox.innerText = 'Mohon maaf, kamar untuk jenis dan periode tanggal yang dipilih sedang penuh.';
+                alertBox.classList.remove('hidden');
+                return;
+            }
+
             const btn = document.getElementById('btnSubmitBooking');
             btn.disabled = true;
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Mengirim data...';
 
+            const csrfInput = document.querySelector('[name=csrfmiddlewaretoken]');
+            const csrfToken = (csrfInput && csrfInput.value) || getCookie('csrftoken') || '';
+
             const payload = {
                 requester_name: document.getElementById('req_name').value,
                 requester_wa: document.getElementById('req_wa').value,
-                requester_nik: document.getElementById('req_nik').value,
+                requester_nik: nikVal,
                 institution_address: document.getElementById('req_instansi').value,
-                check_in: document.getElementById('req_check_in').value,
-                check_out: document.getElementById('req_check_out').value,
-                room_type_preference: document.getElementById('req_room_type').value,
-                rooms_requested: document.getElementById('req_rooms_count').value,
+                check_in: checkInInput.value,
+                check_out: checkOutInput.value,
+                room_type_preference: roomTypeSelect.value,
+                rooms_requested: roomsCountInput.value,
                 note: document.getElementById('req_note').value,
             };
 
             try {
                 const res = await fetch('/api/bookings/public/', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken,
+                    },
                     body: JSON.stringify(payload)
                 });
                 const data = await res.json();
@@ -120,17 +369,28 @@
                 if (res.ok) {
                     alertBox.className = 'p-4 rounded-xl text-xs font-medium bg-emerald-950 text-emerald-300 border border-emerald-800';
                     alertBox.innerHTML = `
-                        <div class="space-y-1">
-                            <p class="font-bold text-sm">✅ Pemesanan Berhasil Diterima!</p>
+                        <div class="space-y-2">
+                            <p class="font-bold text-sm">✅ Permohonan Pemesanan Berhasil Dikirim!</p>
                             <p>${data.message}</p>
-                            <p class="font-mono text-xs text-emerald-400">Kode Pemesanan Anda: <strong>${data.booking_code}</strong></p>
+                            <p class="font-mono text-xs text-emerald-400">Kode Pemesanan: <strong>${data.booking_code}</strong> · Status: <span class="px-1.5 py-0.5 rounded bg-amber-900/80 text-amber-300 font-bold">${data.status || 'Menunggu'}</span></p>
+                            <div class="pt-1">
+                                <button type="button" onclick="checkBookingDirect('${data.booking_code}')"
+                                    class="inline-flex items-center px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-[11px] transition">
+                                    <i class="fa-solid fa-magnifying-glass mr-1.5"></i> Cek Status Pemesanan Ini
+                                </button>
+                            </div>
                         </div>
                     `;
                     alertBox.classList.remove('hidden');
                     form.reset();
+                    nikCounter.innerText = '0/16 digit';
+                    nikCounter.className = 'text-[10px] font-mono text-slate-500';
+                    nikHelper.className = 'text-[10px] text-slate-500 mt-0.5';
+                    nikHelper.innerText = 'Wajib 16 digit angka sesuai KTP';
+                    await updateAvailabilityInfo();
                 } else {
                     alertBox.className = 'p-4 rounded-xl text-xs font-medium bg-rose-950 text-rose-300 border border-rose-800';
-                    alertBox.innerText = data.error || 'Terjadi kesalahan saat memproses data.';
+                    alertBox.innerText = data.error || data.detail || 'Terjadi kesalahan saat memproses data.';
                     alertBox.classList.remove('hidden');
                 }
             } catch (err) {
@@ -140,6 +400,141 @@
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fa-solid fa-paper-plane mr-2"></i> Kirim Permohonan Pemesanan';
+            }
+        });
+
+        // PENCARIAN CEK STATUS PEMESANAN (KODE RESERVASI / KODE PEMESANAN / NIK)
+        document.getElementById('checkStatusForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const q = document.getElementById('statusQueryInput').value.trim();
+            const container = document.getElementById('statusResultContainer');
+            const btn = document.getElementById('btnCheckStatus');
+
+            if (!q) return;
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Mencari...';
+            container.innerHTML = '<div class="p-4 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 text-center">Mencari data pemesanan...</div>';
+
+            try {
+                const res = await fetch(`/api/bookings/public/status/?q=${encodeURIComponent(q)}`);
+                const data = await res.json();
+
+                if (!res.ok) {
+                    container.innerHTML = `
+                        <div class="p-4 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 font-medium">
+                            <i class="fa-solid fa-circle-exclamation mr-1.5"></i> ${data.error || 'Data pemesanan tidak ditemukan.'}
+                        </div>
+                    `;
+                    return;
+                }
+
+                const items = data.results || [];
+                let html = '';
+
+                items.forEach(item => {
+                    let statusBadge = '';
+                    if (item.status === 'Sudah Dikonfirmasi') {
+                        statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-900/80 text-emerald-300 border border-emerald-700">✅ Sudah Dikonfirmasi</span>`;
+                    } else if (item.status === 'Menunggu') {
+                        statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-900/80 text-amber-300 border border-amber-700">⏳ Menunggu Konfirmasi Petugas</span>`;
+                    } else {
+                        statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-900/80 text-rose-300 border border-rose-700">${item.status}</span>`;
+                    }
+
+                    let confirmedSection = '';
+                    if (item.is_confirmed) {
+                        const roomsRows = (item.allocated_rooms || []).map(r => `
+                            <div class="flex items-center justify-between py-1.5 border-b border-slate-800/80 last:border-0">
+                                <div>
+                                    <span class="font-bold text-emerald-300">Gedung ${r.building} - Kamar No. ${r.room_number} (Bed ${r.bed_code})</span>
+                                    <span class="text-[10px] text-slate-400 ml-1">[${r.room_type} · Kode Reservasi: <strong class="font-mono text-slate-200">${r.reservation_code}</strong>]</span>
+                                </div>
+                                <span class="font-semibold text-slate-200">${formatRupiah(r.subtotal)}</span>
+                            </div>
+                        `).join('');
+
+                        confirmedSection = `
+                            <div class="mt-4 pt-4 border-t border-slate-800 space-y-3">
+                                <div class="p-3 bg-slate-950/90 border border-slate-800 rounded-xl space-y-1">
+                                    <p class="text-[11px] font-bold text-slate-300 mb-1">
+                                        <i class="fa-solid fa-bed text-emerald-400 mr-1"></i> Rincian Alokasi Kamar & Bed:
+                                    </p>
+                                    ${roomsRows}
+                                </div>
+
+                                <!-- Kotak Jumlah Total Tagihan & Tombol Unduh INVOICE -->
+                                <div class="p-4 bg-emerald-950/40 border border-emerald-700/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                    <div>
+                                        <p class="text-[11px] text-emerald-300/90 font-semibold uppercase tracking-wider">Jumlah Total Tagihan Sewa Kamar</p>
+                                        <p class="text-2xl font-black text-white mt-0.5">${formatRupiah(item.total_tagihan)}</p>
+                                        <p class="text-[10px] text-slate-400 mt-0.5">
+                                            No. Invoice: <span class="font-mono text-slate-300">${(item.invoice_numbers || []).join(', ')}</span>
+                                            · Status Bayar: <strong class="text-amber-300">${item.paid_status}</strong>
+                                        </p>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <a href="${item.invoice_download_url}" target="_blank"
+                                            class="inline-flex items-center px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs shadow-lg shadow-blue-600/30 transition">
+                                            <i class="fa-solid fa-file-arrow-down mr-2"></i> Unduh INVOICE
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    } else if (item.status === 'Menunggu') {
+                        confirmedSection = `
+                            <div class="mt-3 p-3 bg-amber-950/30 border border-amber-800/60 rounded-xl text-amber-200/90 text-[11px]">
+                                <i class="fa-solid fa-clock mr-1.5"></i> Permohonan pemesanan Anda sedang diverifikasi oleh Admin/Petugas. Rincian nomor kamar, jumlah total tagihan, dan tombol <strong>Unduh INVOICE</strong> akan otomatis muncul di sini setelah pesanan dikonfirmasi.
+                            </div>
+                        `;
+                    }
+
+                    html += `
+                        <div class="p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3 shadow-lg">
+                            <div class="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono font-black text-sm text-blue-400">${item.booking_code}</span>
+                                        ${item.reservation_codes && item.reservation_codes.length > 0 ? `<span class="font-mono text-xs text-slate-400">(${item.reservation_codes.join(', ')})</span>` : ''}
+                                    </div>
+                                    <p class="font-bold text-white text-sm mt-0.5">${item.requester_name}</p>
+                                    <p class="text-[11px] text-slate-400 font-mono">NIK: ${item.requester_nik || '-'} · Instansi: ${item.institution_address}</p>
+                                </div>
+                                <div>${statusBadge}</div>
+                            </div>
+
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[11px]">
+                                <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800/80">
+                                    <span class="text-slate-500 block">Periode Menginap</span>
+                                    <strong class="text-slate-200">${item.check_in} - ${item.check_out}</strong>
+                                    <span class="text-[10px] text-slate-400 block">(${item.night_count} Malam)</span>
+                                </div>
+                                <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800/80">
+                                    <span class="text-slate-500 block">Jenis Kamar</span>
+                                    <strong class="text-slate-200">${item.room_type_preference}</strong>
+                                </div>
+                                <div class="p-2.5 bg-slate-950 rounded-xl border border-slate-800/80">
+                                    <span class="text-slate-500 block">Jumlah Kamar Dipesan</span>
+                                    <strong class="text-slate-200">${item.rooms_requested} Kamar</strong>
+                                </div>
+                            </div>
+
+                            ${confirmedSection}
+                        </div>
+                    `;
+                });
+
+                container.innerHTML = html;
+            } catch (err) {
+                container.innerHTML = `
+                    <div class="p-4 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 font-medium">
+                        Gagal menghubungi server saat memeriksa status pemesanan.
+                    </div>
+                `;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-search mr-1.5"></i> Cek Status';
             }
         });
     </script>

@@ -1,0 +1,882 @@
+{% extends 'base.html' %}
+
+{% block title %}Barang Rumah Tangga - SADEWA{% endblock %}
+{% block header_title %}Inventaris Asrama - Barang Rumah Tangga{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Top Submenu Navigation Tabs -->
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div class="flex items-center space-x-2">
+            <a href="{% url 'inventory_rooms' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-medium text-xs border border-slate-200 shadow-sm transition">
+                <i class="fa-solid fa-door-open text-indigo-600"></i>
+                <span>Daftar Inventaris Ruangan</span>
+            </a>
+            <a href="{% url 'inventory_household' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white font-medium text-xs shadow-sm transition">
+                <i class="fa-solid fa-boxes-packing"></i>
+                <span>Barang Rumah Tangga</span>
+            </a>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="openNewItemModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-plus-circle"></i>
+                <span>+ Tambah Barang Baru</span>
+            </button>
+            <button type="button" onclick="openRestockModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-arrow-down"></i>
+                <span>Input Barang Masuk</span>
+            </button>
+            <button type="button" onclick="openStockOutModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-hand-holding-hand"></i>
+                <span>Form Pengambilan Barang</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- KPI Summary Cards (Stok Aktual, Menipis, Habis) -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <!-- Total Jenis Barang -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Katalog Barang</p>
+                <p class="text-2xl font-bold text-slate-800 mt-0.5">{{ total_items }} <span class="text-xs font-normal text-slate-500">jenis</span></p>
+            </div>
+            <div class="w-11 h-11 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-boxes-stacked"></i>
+            </div>
+        </div>
+
+        <!-- Stok Aktual -->
+        <div class="bg-white p-4 rounded-xl border border-emerald-200 bg-gradient-to-br from-white to-emerald-50/40 shadow-sm flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Stok Aktual</span>
+                </p>
+                <p class="text-2xl font-extrabold text-emerald-700 mt-0.5">{{ total_actual_stock }} <span class="text-xs font-normal text-slate-500">unit</span></p>
+                <p class="text-[10px] text-slate-500 mt-0.5">{{ count_aman }} barang dalam stok aman</p>
+            </div>
+            <div class="w-11 h-11 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-cubes-stacked"></i>
+            </div>
+        </div>
+
+        <!-- Stok Menipis -->
+        <div class="bg-white p-4 rounded-xl border border-amber-200 bg-gradient-to-br from-white to-amber-50/40 shadow-sm flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-500 text-xs"></i>
+                    <span>Stok Menipis</span>
+                </p>
+                <p class="text-2xl font-extrabold text-amber-600 mt-0.5">{{ count_menipis }} <span class="text-xs font-normal text-slate-500">item</span></p>
+                <p class="text-[10px] text-slate-500 mt-0.5">&le; batas minimum stok</p>
+            </div>
+            <div class="w-11 h-11 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-battery-quarter"></i>
+            </div>
+        </div>
+
+        <!-- Stok Habis -->
+        <div class="bg-white p-4 rounded-xl border border-rose-200 bg-gradient-to-br from-white to-rose-50/40 shadow-sm flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <i class="fa-solid fa-circle-xmark text-rose-500 text-xs"></i>
+                    <span>Stok Habis</span>
+                </p>
+                <p class="text-2xl font-extrabold text-rose-600 mt-0.5">{{ count_habis }} <span class="text-xs font-normal text-slate-500">item</span></p>
+                <p class="text-[10px] text-rose-500 mt-0.5 font-medium">Perlu segera restock</p>
+            </div>
+            <div class="w-11 h-11 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-battery-empty"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Form Pengambilan Barang Banner / Card -->
+    <div class="bg-gradient-to-r from-emerald-900 to-teal-900 text-white rounded-xl shadow-md p-5 border border-emerald-800/80">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                        Form Pengambilan Barang Multi-Input
+                    </span>
+                    <span class="text-xs text-emerald-200">&bull; Validasi Sesuai Stok Aktual</span>
+                </div>
+                <h3 class="text-base font-bold mt-1 text-white">Catat Pengambilan Perlengkapan & Bahan Habis Pakai Asrama</h3>
+                <p class="text-xs text-emerald-100/80 mt-0.5">
+                    Bisa mengambil beberapa barang sekaligus dalam satu transaksi formulir (Alokasi & Pengambil).
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openNewItemModal()" class="px-3.5 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs rounded-lg shadow-sm transition inline-flex items-center gap-2">
+                    <i class="fa-solid fa-plus-circle"></i>
+                    <span>+ Tambah Barang Baru</span>
+                </button>
+                <button type="button" onclick="openStockOutModal()" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-lg shadow-sm transition inline-flex items-center gap-2">
+                    <i class="fa-solid fa-pencil"></i>
+                    <span>Buka Form Pengambilan Multi-Input</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Stock Table Section -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Filter Tabs & Controls -->
+        <div class="p-4 border-b border-slate-100 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <!-- Status Filter Pills -->
+                <div class="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                    <a href="?status=all{% if category_filter %}&category={{ category_filter }}{% endif %}{% if search_query %}&q={{ search_query }}{% endif %}" class="px-3 py-1.5 rounded-lg transition {% if status_filter == 'all' %}bg-slate-900 text-white{% else %}bg-slate-100 hover:bg-slate-200 text-slate-600{% endif %}">
+                        Semua Barang <span class="ml-1 text-[10px] px-1.5 py-0.2 rounded-full {% if status_filter == 'all' %}bg-slate-700 text-white{% else %}bg-slate-200 text-slate-700{% endif %}">{{ total_items }}</span>
+                    </a>
+                    <a href="?status=aman{% if category_filter %}&category={{ category_filter }}{% endif %}{% if search_query %}&q={{ search_query }}{% endif %}" class="px-3 py-1.5 rounded-lg transition {% if status_filter == 'aman' %}bg-emerald-600 text-white{% else %}bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200{% endif %}">
+                        <i class="fa-solid fa-circle-check text-[10px] mr-1"></i> Stok Aman <span class="ml-1 text-[10px] px-1.5 py-0.2 rounded-full {% if status_filter == 'aman' %}bg-emerald-700 text-white{% else %}bg-emerald-200 text-emerald-800{% endif %}">{{ count_aman }}</span>
+                    </a>
+                    <a href="?status=menipis{% if category_filter %}&category={{ category_filter }}{% endif %}{% if search_query %}&q={{ search_query }}{% endif %}" class="px-3 py-1.5 rounded-lg transition {% if status_filter == 'menipis' %}bg-amber-500 text-white{% else %}bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200{% endif %}">
+                        <i class="fa-solid fa-triangle-exclamation text-[10px] mr-1"></i> Stok Menipis <span class="ml-1 text-[10px] px-1.5 py-0.2 rounded-full {% if status_filter == 'menipis' %}bg-amber-600 text-white{% else %}bg-amber-200 text-amber-800{% endif %}">{{ count_menipis }}</span>
+                    </a>
+                    <a href="?status=habis{% if category_filter %}&category={{ category_filter }}{% endif %}{% if search_query %}&q={{ search_query }}{% endif %}" class="px-3 py-1.5 rounded-lg transition {% if status_filter == 'habis' %}bg-rose-600 text-white{% else %}bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200{% endif %}">
+                        <i class="fa-solid fa-circle-xmark text-[10px] mr-1"></i> Stok Habis <span class="ml-1 text-[10px] px-1.5 py-0.2 rounded-full {% if status_filter == 'habis' %}bg-rose-700 text-white{% else %}bg-rose-200 text-rose-800{% endif %}">{{ count_habis }}</span>
+                    </a>
+                </div>
+
+                <!-- Search & Category Filter Form -->
+                <form method="get" class="flex flex-wrap items-center gap-2 text-xs">
+                    <input type="hidden" name="status" value="{{ status_filter }}">
+                    <select name="category" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none text-xs">
+                        <option value="">Semua Kategori</option>
+                        {% for cat_val, cat_label in categories %}
+                        <option value="{{ cat_val }}" {% if category_filter == cat_val %}selected{% endif %}>{{ cat_label }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="relative">
+                        <input type="text" name="q" value="{{ search_query }}" placeholder="Cari nama barang..." class="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none text-xs w-44 sm:w-56">
+                        <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        </span>
+                    </div>
+                    <button type="submit" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium transition">
+                        Cari
+                    </button>
+                    {% if search_query or category_filter or status_filter != 'all' %}
+                    <a href="{% url 'inventory_household' %}" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition" title="Reset Filter">
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </a>
+                    {% endif %}
+                </form>
+            </div>
+        </div>
+
+        <!-- Table -->
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4 w-12 text-center">No</th>
+                        <th class="py-3 px-4">Nama Barang Rumah Tangga</th>
+                        <th class="py-3 px-4">Kategori</th>
+                        <th class="py-3 px-4 text-center">Satuan</th>
+                        <th class="py-3 px-4 text-center">Min. Stok</th>
+                        <th class="py-3 px-4 text-center text-blue-700">Total Masuk</th>
+                        <th class="py-3 px-4 text-center text-amber-700">Total Keluar</th>
+                        <th class="py-3 px-4 text-center bg-slate-50 font-bold">Stok Aktual</th>
+                        <th class="py-3 px-4 text-center">Status Stok</th>
+                        <th class="py-3 px-4 text-center w-36">Aksi Cepat</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for row in items %}
+                    <tr class="hover:bg-slate-50 transition {% if row.stock_status == 'Habis' %}bg-rose-50/20{% elif row.stock_status == 'Menipis' %}bg-amber-50/20{% endif %}">
+                        <td class="py-3 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
+                        <td class="py-3 px-4">
+                            <span class="font-bold text-slate-800 text-xs block">{{ row.obj.name }}</span>
+                            {% if row.obj.description %}
+                            <span class="text-[10px] text-slate-400 block mt-0.5">{{ row.obj.description|truncatechars:45 }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">
+                                {{ row.obj.get_category_display|default:row.obj.category }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-center font-bold text-indigo-700 bg-indigo-50/40 rounded px-1.5 py-0.5">{{ row.obj.unit }}</td>
+                        <td class="py-3 px-4 text-center text-slate-500 font-medium">{{ row.obj.min_stock }} {{ row.obj.unit }}</td>
+                        <td class="py-3 px-4 text-center font-semibold text-blue-600">+{{ row.total_in }}</td>
+                        <td class="py-3 px-4 text-center font-semibold text-amber-600">-{{ row.total_out }}</td>
+                        <td class="py-3 px-4 text-center bg-slate-50/60 font-extrabold text-sm {% if row.stock_status == 'Habis' %}text-rose-600{% elif row.stock_status == 'Menipis' %}text-amber-600{% else %}text-emerald-700{% endif %}">
+                            {{ row.current_stock }} <span class="text-[10px] font-normal text-slate-500">{{ row.obj.unit }}</span>
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            {% if row.stock_status == 'Habis' %}
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 inline-flex items-center gap-1 border border-rose-200">
+                                <i class="fa-solid fa-circle-xmark text-[9px]"></i> Stok Habis
+                            </span>
+                            {% elif row.stock_status == 'Menipis' %}
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 inline-flex items-center gap-1 border border-amber-200">
+                                <i class="fa-solid fa-triangle-exclamation text-[9px]"></i> Stok Menipis
+                            </span>
+                            {% else %}
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 inline-flex items-center gap-1 border border-emerald-200">
+                                <i class="fa-solid fa-circle-check text-[9px]"></i> Stok Aman
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <div class="flex items-center justify-center gap-1">
+                                {% if row.current_stock > 0 %}
+                                <button type="button" onclick="quickStockOut('{{ row.obj.id }}')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold rounded shadow-sm transition inline-flex items-center gap-1" title="Form Pengambilan Barang">
+                                    <i class="fa-solid fa-minus text-[9px]"></i> Ambil
+                                </button>
+                                {% else %}
+                                <button type="button" disabled class="px-2 py-1 bg-slate-200 text-slate-400 text-[11px] font-semibold rounded cursor-not-allowed inline-flex items-center gap-1" title="Stok Habis">
+                                    <i class="fa-solid fa-ban text-[9px]"></i> Habis
+                                </button>
+                                {% endif %}
+                                <button type="button" onclick="quickStockIn('{{ row.obj.id }}')" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-semibold rounded transition inline-flex items-center gap-1" title="Restock Masuk">
+                                    <i class="fa-solid fa-plus text-[9px]"></i> Masuk
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="10" class="text-center py-10 text-slate-400">
+                            <i class="fa-solid fa-boxes-packing text-3xl mb-2 text-slate-300 block"></i>
+                            Tidak ada barang rumah tangga yang sesuai kriteria pencarian/filter.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Riwayat Transaksi Mutasi Barang (Tab: Riwayat Pengambilan & Riwayat Masuk) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-clock-rotate-left text-slate-600"></i>
+                <h3 class="font-bold text-sm text-slate-800">Riwayat Mutasi & Pengambilan Barang</h3>
+            </div>
+            <!-- Tab Buttons (Pure Vanilla JS) -->
+            <div class="flex items-center space-x-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+                <button type="button" id="historyBtnOut" onclick="switchHistoryTab('out')" class="px-3 py-1.5 rounded-md transition flex items-center gap-1.5 bg-white text-emerald-700 shadow-sm">
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                    <span>Riwayat Pengambilan (Keluar)</span>
+                    <span class="px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">{{ stock_out_list|length }}</span>
+                </button>
+                <button type="button" id="historyBtnIn" onclick="switchHistoryTab('in')" class="px-3 py-1.5 rounded-md transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                    <i class="fa-solid fa-arrow-down-left-and-up-right-to-center text-[10px]"></i>
+                    <span>Riwayat Barang Masuk</span>
+                    <span class="px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">{{ stock_in_list|length }}</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Panel 1: Riwayat Pengambilan Keluar -->
+        <div id="historyPanelOut" class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4 w-12 text-center">No</th>
+                        <th class="py-3 px-4">Tanggal</th>
+                        <th class="py-3 px-4">Nama Barang</th>
+                        <th class="py-3 px-4 text-center">Jumlah Keluar</th>
+                        <th class="py-3 px-4 font-bold text-emerald-800">Alokasi Penempatan</th>
+                        <th class="py-3 px-4 font-bold text-slate-800">Nama Pengambil Barang</th>
+                        <th class="py-3 px-4">Petugas Pencatat</th>
+                        <th class="py-3 px-4">Keterangan / Keperluan</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for rec in stock_out_list %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-2.5 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
+                        <td class="py-2.5 px-4 font-medium text-slate-700 whitespace-nowrap">{{ rec.date|date:"d M Y" }}</td>
+                        <td class="py-2.5 px-4 font-bold text-slate-800">{{ rec.item.name }}</td>
+                        <td class="py-2.5 px-4 text-center font-bold text-amber-600 whitespace-nowrap">-{{ rec.quantity }} {{ rec.item.unit }}</td>
+                        <td class="py-2.5 px-4">
+                            <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                {{ rec.allocation }}
+                            </span>
+                        </td>
+                        <td class="py-2.5 px-4 font-semibold text-slate-800 flex items-center gap-1.5">
+                            <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px] flex items-center justify-center">
+                                {{ rec.recipient_name|make_list|first|upper }}
+                            </div>
+                            <span>{{ rec.recipient_name }}</span>
+                        </td>
+                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.recorded_by.full_name|default:rec.recorded_by.username|default:"-" }}</td>
+                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.notes|default:"-" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-8 text-slate-400">
+                            Belum ada catatan pengambilan barang keluar.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Panel 2: Riwayat Barang Masuk -->
+        <div id="historyPanelIn" class="overflow-x-auto hidden">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4 w-12 text-center">No</th>
+                        <th class="py-3 px-4">Tanggal Masuk</th>
+                        <th class="py-3 px-4">Nama Barang</th>
+                        <th class="py-3 px-4 text-center">Jumlah Masuk</th>
+                        <th class="py-3 px-4">Sumber / Asal Pengadaan</th>
+                        <th class="py-3 px-4">Petugas Pencatat</th>
+                        <th class="py-3 px-4">Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for rec in stock_in_list %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-2.5 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
+                        <td class="py-2.5 px-4 font-medium text-slate-700 whitespace-nowrap">{{ rec.date|date:"d M Y" }}</td>
+                        <td class="py-2.5 px-4 font-bold text-slate-800">{{ rec.item.name }}</td>
+                        <td class="py-2.5 px-4 text-center font-bold text-blue-600 whitespace-nowrap">+{{ rec.quantity }} {{ rec.item.unit }}</td>
+                        <td class="py-2.5 px-4 text-slate-700">{{ rec.source_origin|default:"Pengadaan Internal" }}</td>
+                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.recorded_by.full_name|default:rec.recorded_by.username|default:"-" }}</td>
+                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.notes|default:"-" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-8 text-slate-400">
+                            Belum ada catatan barang masuk.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- MODAL: FORM PENGAMBILAN BARANG (MULTI-INPUT) -->
+<!-- ============================================================== -->
+<div id="stockOutModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-emerald-50/70 flex-shrink-0">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-sm shadow-sm">
+                    <i class="fa-solid fa-hand-holding-hand"></i>
+                </div>
+                <div>
+                    <h4 class="font-bold text-sm text-slate-800">Form Pengambilan Barang (Multi-Input)</h4>
+                    <p class="text-[11px] text-emerald-700">Dapat mengambil beberapa barang sekaligus sesuai stok aktual</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeStockOutModal()" class="text-slate-400 hover:text-slate-600 transition">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form method="post" action="{% url 'household_stock_out' %}" class="flex-1 overflow-y-auto p-5 space-y-4">
+            {% csrf_token %}
+            
+            <!-- Header: Alokasi, Nama Pengambil, Tanggal -->
+            <div class="bg-slate-50 p-3.5 rounded-lg border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-800 mb-1">
+                        Alokasi / Penempatan <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" name="allocation" required placeholder="Contoh: Kamar Arjuna 101, Dapur Utama, Pos Satpam..." class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-800 mb-1">
+                        Nama Pengambil Barang <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" name="recipient_name" required placeholder="Nama lengkap petugas penerima..." class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-800 mb-1">
+                        Tanggal Pengambilan <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="date" name="date" value="{{ today }}" required class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan / Keperluan (Opsional)</label>
+                    <input type="text" name="notes" placeholder="Catatan keperluan pengambilan..." class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                </div>
+            </div>
+
+            <!-- Dynamic Rows: Daftar Barang yang Diambil -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-list-check text-emerald-600"></i>
+                        <span>Daftar Barang yang Diambil</span>
+                    </label>
+                    <button type="button" onclick="addStockOutRow()" class="px-2.5 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold rounded transition inline-flex items-center gap-1">
+                        <i class="fa-solid fa-plus text-[10px]"></i> Tambah Baris Barang
+                    </button>
+                </div>
+
+                <div class="border border-slate-200 rounded-lg overflow-hidden">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-100 text-slate-700 font-semibold text-[11px] border-b border-slate-200">
+                            <tr>
+                                <th class="py-2 px-3">Nama Barang (Katalog Master)</th>
+                                <th class="py-2 px-3 w-32 text-center">Jumlah Diambil</th>
+                                <th class="py-2 px-2 w-10 text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stockOutRowsContainer" class="divide-y divide-slate-100 bg-white">
+                            <!-- Row Template 1 (Default) -->
+                            <tr class="stock-out-row">
+                                <td class="py-2 px-3">
+                                    <select name="item_id[]" required onchange="handleStockOutSelectChange(this)" class="stock-out-select w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                                        <option value="">-- Pilih Nama Barang --</option>
+                                        {% for row in dropdown_items %}
+                                        <option value="{{ row.obj.id }}" data-stock="{{ row.current_stock }}" data-unit="{{ row.obj.unit }}" {% if row.current_stock <= 0 %}disabled class="text-slate-300 bg-slate-50"{% endif %}>
+                                            {{ row.obj.name }} &mdash; [Stok: {{ row.current_stock }} {{ row.obj.unit }}] {% if row.current_stock <= 0 %}(HABIS){% endif %}
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+                                    <div class="row-stock-info mt-1 text-[10px] text-slate-500 hidden"></div>
+                                </td>
+                                <td class="py-2 px-3 align-top">
+                                    <input type="number" name="quantity[]" min="1" value="1" required class="stock-out-qty w-full px-2 py-1.5 text-xs rounded-md border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none text-center">
+                                    <span class="row-qty-hint text-[9px] text-slate-400 block text-center mt-0.5">Kuantitas</span>
+                                </td>
+                                <td class="py-2 px-2 text-center align-top pt-2.5">
+                                    <button type="button" onclick="removeStockOutRow(this)" class="text-slate-400 hover:text-rose-600 transition p-1" title="Hapus baris">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2 flex-shrink-0">
+                <button type="button" onclick="closeStockOutModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg transition">Batal</button>
+                <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Simpan Pengambilan Barang</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- MODAL: INPUT BARANG MASUK & TAMBAH BARANG BARU (MULTI-INPUT) -->
+<!-- ============================================================== -->
+<div id="stockInModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-blue-50/70 flex-shrink-0">
+            <div class="flex items-center gap-2.5">
+                <div id="modalHeaderIcon" class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-sm shadow-sm">
+                    <i class="fa-solid fa-plus-circle"></i>
+                </div>
+                <div>
+                    <h4 id="modalHeaderTitle" class="font-bold text-sm text-slate-800">Tambah Barang Rumah Tangga Baru (Multi-Input)</h4>
+                    <p id="modalHeaderSubtitle" class="text-[11px] text-blue-700">Mendaftarkan item baru ke katalog dengan opsi satuan: pcs, dus, pack</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeStockInModal()" class="text-slate-400 hover:text-slate-600 transition">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form method="post" action="{% url 'household_stock_in' %}" class="flex-1 overflow-y-auto p-5 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="mode" id="stockInModeInput" value="new">
+            
+            <!-- Mode Toggle Tabs (Vanilla JS) -->
+            <div>
+                <label class="block text-xs font-bold text-slate-800 mb-1.5">Pilih Aksi Input</label>
+                <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-lg">
+                    <button type="button" id="tabNewItemBtn" onclick="switchStockInMode('new')" class="py-1.5 text-xs rounded-md transition text-center bg-white text-indigo-700 shadow-sm font-bold border border-indigo-200">
+                        <i class="fa-solid fa-plus-circle mr-1"></i> + Tambah Barang Baru (Multi-Input)
+                    </button>
+                    <button type="button" id="tabExistingItemBtn" onclick="switchStockInMode('existing')" class="py-1.5 text-xs rounded-md transition text-center text-slate-600 font-medium hover:text-slate-900">
+                        <i class="fa-solid fa-arrow-down mr-1"></i> Restock Barang Terdaftar (Multi-Input)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Common Information: Tanggal & Sumber / Vendor -->
+            <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-800 mb-1">
+                        Tanggal Masuk <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="date" name="date" value="{{ today }}" required class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Sumber / Vendor Pengadaan</label>
+                    <input type="text" name="source_origin" placeholder="Contoh: Pengadaan Rutin BP3 Curug..." class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
+                    <input type="text" name="notes" placeholder="No. surat jalan / faktur..." class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                </div>
+            </div>
+
+            <!-- Mode 1: Multi-Input Tambah Barang Baru -->
+            <div id="panelNewItem" class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-layer-group text-indigo-600"></i>
+                        <span>Daftar Barang Baru yang Didaftarkan</span>
+                    </label>
+                    <button type="button" onclick="addNewItemRow()" class="px-2.5 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[11px] font-bold rounded transition inline-flex items-center gap-1">
+                        <i class="fa-solid fa-plus text-[10px]"></i> Tambah Baris Barang Baru
+                    </button>
+                </div>
+
+                <div class="border border-slate-200 rounded-lg overflow-x-auto">
+                    <table class="w-full text-left text-xs min-w-[620px]">
+                        <thead class="bg-indigo-50 text-indigo-900 font-semibold text-[11px] border-b border-indigo-100">
+                            <tr>
+                                <th class="py-2 px-3">Nama Barang Baru <span class="text-rose-500">*</span></th>
+                                <th class="py-2 px-2 w-32">Kategori</th>
+                                <th class="py-2 px-2 w-28 text-center">Satuan <span class="text-rose-500">*</span></th>
+                                <th class="py-2 px-2 w-24 text-center">Min Stok</th>
+                                <th class="py-2 px-2 w-24 text-center">Stok Awal</th>
+                                <th class="py-2 px-2 w-10 text-center">Hapus</th>
+                            </tr>
+                        </thead>
+                        <tbody id="newItemRowsContainer" class="divide-y divide-slate-100 bg-white">
+                            <!-- New Item Row 1 (Default) -->
+                            <tr class="new-item-row">
+                                <td class="py-2 px-3">
+                                    <input type="text" name="new_name[]" required placeholder="Contoh: Sabun Cuci Tangan..." class="w-full px-2 py-1 text-xs rounded border border-slate-300 focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                                </td>
+                                <td class="py-2 px-2">
+                                    <select name="new_category[]" class="w-full px-2 py-1 text-xs rounded border border-slate-300 focus:ring-1 focus:ring-indigo-500 focus:outline-none bg-white">
+                                        {% for cat_val, cat_label in categories %}
+                                        <option value="{{ cat_val }}">{{ cat_label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </td>
+                                <td class="py-2 px-2 text-center">
+                                    <!-- Satuan Dropdown: pcs, dus, pack -->
+                                    <select name="new_unit[]" class="w-full px-2 py-1 text-xs font-semibold rounded border border-indigo-300 bg-indigo-50/50 text-indigo-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                                        <option value="pcs" selected>pcs</option>
+                                        <option value="dus">dus</option>
+                                        <option value="pack">pack</option>
+                                    </select>
+                                </td>
+                                <td class="py-2 px-2 text-center">
+                                    <input type="number" name="new_min_stock[]" value="5" min="1" class="w-full px-2 py-1 text-xs rounded border border-slate-300 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-center">
+                                </td>
+                                <td class="py-2 px-2 text-center">
+                                    <input type="number" name="new_quantity[]" value="0" min="0" placeholder="0" class="w-full px-2 py-1 text-xs rounded border border-slate-300 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-center font-bold text-blue-700">
+                                </td>
+                                <td class="py-2 px-2 text-center">
+                                    <button type="button" onclick="removeNewItemRow(this)" class="text-slate-400 hover:text-rose-600 transition p-1" title="Hapus baris">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="text-[11px] text-slate-500 italic">* Satuan tersedia dalam pilihan dropdown: <b>pcs</b>, <b>dus</b>, dan <b>pack</b>. Stok awal bisa diisi 0 jika barang baru didaftarkan ke katalog.</p>
+            </div>
+
+            <!-- Mode 2: Multi-Input Restock Barang Terdaftar -->
+            <div id="panelExistingItem" class="hidden space-y-3">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-boxes-packing text-blue-600"></i>
+                        <span>Daftar Barang yang Direstock</span>
+                    </label>
+                    <button type="button" onclick="addRestockRow()" class="px-2.5 py-1 bg-blue-100 hover:bg-blue-200 text-blue-800 text-[11px] font-bold rounded transition inline-flex items-center gap-1">
+                        <i class="fa-solid fa-plus text-[10px]"></i> Tambah Baris Restock
+                    </button>
+                </div>
+
+                <div class="border border-slate-200 rounded-lg overflow-hidden">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-blue-50 text-blue-900 font-semibold text-[11px] border-b border-blue-100">
+                            <tr>
+                                <th class="py-2 px-3">Nama Barang Terdaftar</th>
+                                <th class="py-2 px-3 w-36 text-center">Jumlah Masuk</th>
+                                <th class="py-2 px-2 w-10 text-center">Hapus</th>
+                            </tr>
+                        </thead>
+                        <tbody id="restockRowsContainer" class="divide-y divide-slate-100 bg-white">
+                            <!-- Restock Row 1 (Default) -->
+                            <tr class="restock-row">
+                                <td class="py-2 px-3">
+                                    <select name="restock_item_id[]" class="restock-select w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                                        <option value="">-- Pilih Barang Terdaftar --</option>
+                                        {% for row in dropdown_items %}
+                                        <option value="{{ row.obj.id }}">
+                                            {{ row.obj.name }} (Stok saat ini: {{ row.current_stock }} {{ row.obj.unit }})
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+                                </td>
+                                <td class="py-2 px-3">
+                                    <input type="number" name="restock_quantity[]" min="1" value="1" class="w-full px-2 py-1.5 text-xs rounded-md border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-center font-bold text-blue-700">
+                                </td>
+                                <td class="py-2 px-2 text-center">
+                                    <button type="button" onclick="removeRestockRow(this)" class="text-slate-400 hover:text-rose-600 transition p-1" title="Hapus baris">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2 flex-shrink-0">
+                <button type="button" onclick="closeStockInModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg transition">Batal</button>
+                <button type="submit" id="submitStockInBtn" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-check"></i>
+                    <span id="submitStockInText">Simpan Barang Baru</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+// ==============================================================
+// 1. Form Pengambilan Barang (Multi-Input Stock Out)
+// ==============================================================
+function openStockOutModal() {
+    document.getElementById('stockOutModal').classList.remove('hidden');
+}
+
+function closeStockOutModal() {
+    document.getElementById('stockOutModal').classList.add('hidden');
+}
+
+function handleStockOutSelectChange(selectElem) {
+    const selected = selectElem.options[selectElem.selectedIndex];
+    const stock = selected.getAttribute('data-stock');
+    const unit = selected.getAttribute('data-unit');
+    const row = selectElem.closest('tr');
+    const infoDiv = row.querySelector('.row-stock-info');
+    const qtyInput = row.querySelector('.stock-out-qty');
+    const hintSpan = row.querySelector('.row-qty-hint');
+
+    if (stock !== null && stock !== undefined && selected.value) {
+        const numStock = parseInt(stock, 10);
+        infoDiv.classList.remove('hidden');
+        if (numStock <= 0) {
+            infoDiv.innerHTML = '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">Stok Habis (0 ' + unit + ')</span>';
+            qtyInput.max = 0;
+            hintSpan.textContent = 'Stok habis';
+            hintSpan.className = 'row-qty-hint text-[9px] text-rose-600 font-bold block text-center mt-0.5';
+        } else {
+            infoDiv.innerHTML = '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">Tersedia: ' + numStock + ' ' + unit + '</span>';
+            qtyInput.max = numStock;
+            hintSpan.textContent = 'Maks: ' + numStock + ' ' + unit;
+            hintSpan.className = 'row-qty-hint text-[9px] text-emerald-700 font-semibold block text-center mt-0.5';
+        }
+    } else {
+        infoDiv.classList.add('hidden');
+        qtyInput.removeAttribute('max');
+        hintSpan.textContent = 'Kuantitas';
+        hintSpan.className = 'row-qty-hint text-[9px] text-slate-400 block text-center mt-0.5';
+    }
+}
+
+function addStockOutRow() {
+    const container = document.getElementById('stockOutRowsContainer');
+    const firstRow = container.querySelector('.stock-out-row');
+    if (!firstRow) return;
+
+    const newRow = firstRow.cloneNode(true);
+    const select = newRow.querySelector('.stock-out-select');
+    const qty = newRow.querySelector('.stock-out-qty');
+    const info = newRow.querySelector('.row-stock-info');
+    const hint = newRow.querySelector('.row-qty-hint');
+
+    select.value = '';
+    qty.value = '1';
+    qty.removeAttribute('max');
+    info.classList.add('hidden');
+    info.innerHTML = '';
+    hint.textContent = 'Kuantitas';
+    hint.className = 'row-qty-hint text-[9px] text-slate-400 block text-center mt-0.5';
+
+    container.appendChild(newRow);
+}
+
+function removeStockOutRow(btn) {
+    const container = document.getElementById('stockOutRowsContainer');
+    const rows = container.querySelectorAll('.stock-out-row');
+    if (rows.length > 1) {
+        btn.closest('tr').remove();
+    } else {
+        alert('Minimal harus ada satu baris barang yang diambil.');
+    }
+}
+
+function quickStockOut(itemId) {
+    openStockOutModal();
+    const container = document.getElementById('stockOutRowsContainer');
+    const rows = container.querySelectorAll('.stock-out-row');
+    // Remove extra rows if any
+    for (let i = 1; i < rows.length; i++) {
+        rows[i].remove();
+    }
+    const select = container.querySelector('.stock-out-select');
+    if (select) {
+        select.value = itemId;
+        handleStockOutSelectChange(select);
+    }
+}
+
+// ==============================================================
+// 2. Input Barang Masuk & Tambah Barang Baru (Multi-Input)
+// ==============================================================
+function openNewItemModal() {
+    document.getElementById('stockInModal').classList.remove('hidden');
+    switchStockInMode('new');
+}
+
+function openRestockModal() {
+    document.getElementById('stockInModal').classList.remove('hidden');
+    switchStockInMode('existing');
+}
+
+function closeStockInModal() {
+    document.getElementById('stockInModal').classList.add('hidden');
+}
+
+function switchStockInMode(mode) {
+    const modeInput = document.getElementById('stockInModeInput');
+    const tabNew = document.getElementById('tabNewItemBtn');
+    const tabExisting = document.getElementById('tabExistingItemBtn');
+    const panelNew = document.getElementById('panelNewItem');
+    const panelExisting = document.getElementById('panelExistingItem');
+    const submitBtn = document.getElementById('submitStockInBtn');
+    const submitText = document.getElementById('submitStockInText');
+    const headerTitle = document.getElementById('modalHeaderTitle');
+    const headerSubtitle = document.getElementById('modalHeaderSubtitle');
+    const headerIcon = document.getElementById('modalHeaderIcon');
+
+    modeInput.value = mode;
+
+    if (mode === 'new') {
+        tabNew.className = 'py-1.5 text-xs rounded-md transition text-center bg-white text-indigo-700 shadow-sm font-bold border border-indigo-200';
+        tabExisting.className = 'py-1.5 text-xs rounded-md transition text-center text-slate-600 font-medium hover:text-slate-900';
+        panelNew.classList.remove('hidden');
+        panelExisting.classList.add('hidden');
+
+        headerTitle.textContent = 'Tambah Barang Rumah Tangga Baru (Multi-Input)';
+        headerSubtitle.textContent = 'Mendaftarkan item baru ke katalog dengan opsi satuan: pcs, dus, pack';
+        headerIcon.className = 'w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-sm shadow-sm';
+        submitBtn.className = 'px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5';
+        submitText.textContent = 'Simpan Semua Barang Baru';
+    } else {
+        tabExisting.className = 'py-1.5 text-xs rounded-md transition text-center bg-white text-blue-700 shadow-sm font-bold border border-blue-200';
+        tabNew.className = 'py-1.5 text-xs rounded-md transition text-center text-slate-600 font-medium hover:text-slate-900';
+        panelExisting.classList.remove('hidden');
+        panelNew.classList.add('hidden');
+
+        headerTitle.textContent = 'Restock Barang Terdaftar (Multi-Input)';
+        headerSubtitle.textContent = 'Pencatatan penambahan stok masuk untuk barang yang sudah terdaftar';
+        headerIcon.className = 'w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center text-sm shadow-sm';
+        submitBtn.className = 'px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5';
+        submitText.textContent = 'Simpan Semua Restock Masuk';
+    }
+}
+
+// Dynamic row addition for New Items
+function addNewItemRow() {
+    const container = document.getElementById('newItemRowsContainer');
+    const firstRow = container.querySelector('.new-item-row');
+    if (!firstRow) return;
+
+    const newRow = firstRow.cloneNode(true);
+    const nameInput = newRow.querySelector('input[name="new_name[]"]');
+    const qtyInput = newRow.querySelector('input[name="new_quantity[]"]');
+    nameInput.value = '';
+    qtyInput.value = '0';
+
+    container.appendChild(newRow);
+    nameInput.focus();
+}
+
+function removeNewItemRow(btn) {
+    const container = document.getElementById('newItemRowsContainer');
+    const rows = container.querySelectorAll('.new-item-row');
+    if (rows.length > 1) {
+        btn.closest('tr').remove();
+    } else {
+        alert('Minimal harus ada satu baris barang baru.');
+    }
+}
+
+// Dynamic row addition for Restock
+function addRestockRow() {
+    const container = document.getElementById('restockRowsContainer');
+    const firstRow = container.querySelector('.restock-row');
+    if (!firstRow) return;
+
+    const newRow = firstRow.cloneNode(true);
+    const select = newRow.querySelector('.restock-select');
+    const qty = newRow.querySelector('input[name="restock_quantity[]"]');
+    select.value = '';
+    qty.value = '1';
+
+    container.appendChild(newRow);
+}
+
+function removeRestockRow(btn) {
+    const container = document.getElementById('restockRowsContainer');
+    const rows = container.querySelectorAll('.restock-row');
+    if (rows.length > 1) {
+        btn.closest('tr').remove();
+    } else {
+        alert('Minimal harus ada satu baris restock.');
+    }
+}
+
+function quickStockIn(itemId) {
+    openRestockModal();
+    const container = document.getElementById('restockRowsContainer');
+    const rows = container.querySelectorAll('.restock-row');
+    for (let i = 1; i < rows.length; i++) {
+        rows[i].remove();
+    }
+    const select = container.querySelector('.restock-select');
+    if (select) {
+        select.value = itemId;
+    }
+}
+
+// ==============================================================
+// 3. Tab Switcher Riwayat Mutasi (Vanilla JS)
+// ==============================================================
+function switchHistoryTab(tab) {
+    const panelOut = document.getElementById('historyPanelOut');
+    const panelIn = document.getElementById('historyPanelIn');
+    const btnOut = document.getElementById('historyBtnOut');
+    const btnIn = document.getElementById('historyBtnIn');
+
+    if (tab === 'out') {
+        panelOut.classList.remove('hidden');
+        panelIn.classList.add('hidden');
+        btnOut.className = 'px-3 py-1.5 rounded-md transition flex items-center gap-1.5 bg-white text-emerald-700 shadow-sm';
+        btnIn.className = 'px-3 py-1.5 rounded-md transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+    } else {
+        panelIn.classList.remove('hidden');
+        panelOut.classList.add('hidden');
+        btnIn.className = 'px-3 py-1.5 rounded-md transition flex items-center gap-1.5 bg-white text-blue-700 shadow-sm';
+        btnOut.className = 'px-3 py-1.5 rounded-md transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+    }
+}
+</script>
+{% endblock %}

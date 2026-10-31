@@ -6,32 +6,1480 @@
 {% block content %}
 <div class="space-y-6">
 
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-        <div class="border-b border-slate-100 pb-3">
-            <h3 class="font-bold text-sm text-slate-800">Galeri & Dokumentasi Kegiatan</h3>
-            <p class="text-xs text-slate-500">Arsip foto kegiatan operasional dan kunjungan asrama</p>
-        </div>
+    <!-- Header Banner & Action Bar -->
+    <div class="bg-gradient-to-r from-violet-700 via-purple-700 to-indigo-800 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+        <div class="absolute -right-8 -bottom-8 w-44 h-44 rounded-full bg-white/10 pointer-events-none blur-xl"></div>
+        <div class="absolute right-28 -top-8 w-32 h-32 rounded-full bg-fuchsia-400/20 pointer-events-none blur-lg"></div>
 
-        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {% for doc in docs %}
-            <div class="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden p-3 space-y-2">
-                <div class="h-32 bg-slate-200 rounded-lg flex items-center justify-center text-slate-400 text-3xl overflow-hidden">
-                    {% if doc.photo %}
-                        <img src="{{ doc.photo.url }}" class="w-full h-full object-cover">
-                    {% else %}
-                        <i class="fa-solid fa-image"></i>
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-camera-retro"></i> Galeri Kegiatan & Kunjungan
+                </div>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Dokumentasi Kegiatan Asrama BP3 Curug</h1>
+                <p class="text-xs md:text-sm text-purple-100 max-w-2xl mt-1">
+                    Arsip foto dokumentasi operasional, diklat, dan kunjungan asrama. Foto dapat di-drag & drop serta dapat ditarik ukurannya ke samping dan atas-bawah secara manual.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-2 md:pt-0">
+                {% if can_manage_doc %}
+                <button type="button" onclick="openAddDocModal()"
+                    class="px-4 py-2.5 bg-white hover:bg-purple-50 text-purple-900 rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fa-solid fa-circle-plus text-purple-600 text-sm"></i>
+                    <span>Tambah Dokumentasi Baru</span>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Django Notification Messages -->
+    {% if messages %}
+    <div class="space-y-2">
+        {% for message in messages %}
+        <div class="p-4 rounded-xl text-xs font-medium flex items-center justify-between shadow-xs transition-all
+            {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+            {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+            {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+            <div class="flex items-center gap-2.5">
+                {% if message.tags == 'success' %}
+                <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
+                {% elif message.tags == 'error' %}
+                <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm"></i>
+                {% else %}
+                <i class="fa-solid fa-circle-info text-blue-600 text-sm"></i>
+                {% endif %}
+                <span>{{ message }}</span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Toast Notification untuk Drag and Drop Reorder & Resize -->
+    <div id="docToast" class="hidden fixed bottom-6 right-6 z-50 bg-slate-900/90 backdrop-blur-md text-white px-4 py-3 rounded-xl shadow-2xl text-xs flex items-center gap-3 border border-slate-700 animate-slideUp">
+        <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-check"></i>
+        </span>
+        <span id="docToastMsg">Perubahan berhasil disimpan.</span>
+    </div>
+
+    <!-- Toolbar & Filter -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 pb-4">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <h2 class="font-extrabold text-base text-slate-800 tracking-tight">Galeri & Dokumentasi Kegiatan</h2>
+                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 font-extrabold" id="totalDocBadge">
+                        {{ total_count }} Berkas Foto
+                    </span>
+                </div>
+                <div class="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
+                    <span>Koleksi dokumentasi foto operasional dan aktivitas asrama.</span>
+                    {% if can_edit_doc %}
+                    <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
+                        <i class="fa-solid fa-arrows-up-down-left-right text-[10px]"></i> Geser kartu untuk susunan (Drag & Drop) &amp; Tarik tepi foto untuk ubah ukuran manual
+                    </span>
                     {% endif %}
                 </div>
-                <h4 class="font-bold text-xs text-slate-800 truncate">{{ doc.title }}</h4>
-                <p class="text-[11px] text-slate-500 line-clamp-2">{{ doc.description|default:"Dokumentasi kegiatan." }}</p>
+            </div>
+
+            <!-- Search input -->
+            <div class="flex items-center gap-2.5">
+                <div class="relative w-full sm:w-72">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="docSearchInput" onkeyup="filterDocs()" placeholder="Cari judul dokumentasi atau keterangan..."
+                        class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition">
+                    <button type="button" id="clearDocSearchBtn" onclick="clearDocSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                {% if can_manage_doc %}
+                <button type="button" onclick="openAddDocModal()"
+                    class="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-xs hover:shadow-sm transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Tambah</span>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Grid Cards Dokumentasi dengan Drag & Drop Reorder dan Tarik Ukuran Manual -->
+        <div id="docGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {% for doc in docs %}
+            <div class="doc-card bg-white rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition-all duration-300 flex flex-col justify-between overflow-hidden group select-none relative
+                {% if can_edit_doc %}cursor-grab active:cursor-grabbing{% endif %}"
+                data-id="{{ doc.id }}"
+                data-order="{{ doc.order }}"
+                data-title="{{ doc.title|lower }}"
+                data-desc="{{ doc.description|lower }}"
+                {% if can_edit_doc %}draggable="true"{% endif %}>
+
+                <!-- Bagian Atas: Drag Handle & Dimensi Info -->
+                <div>
+                    <!-- Header Kartu -->
+                    <div class="px-4 py-2 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                        <div class="flex items-center gap-2">
+                            {% if can_edit_doc %}
+                            <span class="text-slate-400 hover:text-purple-600 cursor-grab active:cursor-grabbing p-1" title="Geser untuk memindahkan urutan">
+                                <i class="fa-solid fa-grip-vertical"></i>
+                            </span>
+                            {% endif %}
+                            <span class="font-bold text-slate-700">Urutan #<span class="order-number-display">{{ doc.order }}</span></span>
+                        </div>
+
+                        <!-- Ukuran Foto Tag (Live Badge) -->
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold text-slate-600 shadow-2xs doc-size-badge"
+                            id="cardBadge_{{ doc.id }}"
+                            title="Dimensi foto (Lebar × Tinggi). Tarik tepi foto untuk mengubah ukuran manual.">
+                            <i class="fa-regular fa-image mr-0.5 text-purple-500"></i>
+                            <span class="badge-width-text">{% if doc.photo_width > 0 %}{{ doc.photo_width }}px{% else %}Auto (100%){% endif %}</span>
+                            ×
+                            <span class="badge-height-text">{{ doc.photo_height|default:240 }}px</span>
+                        </span>
+                    </div>
+
+                    <!-- Wadah Foto yang Dapat Ditarik Ukurannya (Manual Resize: Samping & Atas-Bawah) -->
+                    <div class="p-3 bg-slate-50/40 flex items-center justify-center">
+                        <div id="cardPhotoWrapper_{{ doc.id }}"
+                            class="doc-photo-resizable relative overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 flex items-center justify-center shadow-2xs transition-all mx-auto group/box"
+                            style="{% if doc.photo_width > 0 %}max-width: {{ doc.photo_width }}px; width: 100%;{% else %}width: 100%;{% endif %} height: {{ doc.photo_height|default:240 }}px;"
+                            data-doc-id="{{ doc.id }}"
+                            data-initial-width="{{ doc.photo_width|default:0 }}"
+                            data-initial-height="{{ doc.photo_height|default:240 }}">
+
+                            {% if doc.photo %}
+                            <img src="{{ doc.photo.url }}" alt="{{ doc.title }}"
+                                onclick="openDetailDocModal('{{ doc.id }}', '{{ doc.title|escapejs }}', '{{ doc.description|escapejs }}', '{{ doc.photo.url }}', '{{ doc.photo_width }}', '{{ doc.photo_height }}', '{{ doc.photo_fit }}')"
+                                class="w-full h-full object-{{ doc.photo_fit|default:'cover' }} cursor-pointer group-hover:scale-105 transition-transform duration-500 pointer-events-auto">
+                            {% else %}
+                            <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-purple-50 to-indigo-100 text-purple-500">
+                                <span class="w-14 h-14 rounded-2xl bg-white/80 shadow-2xs flex items-center justify-center text-2xl mb-2 text-purple-600">
+                                    <i class="fa-solid fa-image"></i>
+                                </span>
+                                <span class="text-[11px] font-semibold text-purple-800/60">Foto Belum Diunggah</span>
+                            </div>
+                            {% endif %}
+
+                            <!-- Tombol Pratinjau Cepat Floating -->
+                            <button type="button"
+                                onclick="openDetailDocModal('{{ doc.id }}', '{{ doc.title|escapejs }}', '{{ doc.description|escapejs }}', '{% if doc.photo %}{{ doc.photo.url }}{% endif %}', '{{ doc.photo_width }}', '{{ doc.photo_height }}', '{{ doc.photo_fit }}')"
+                                title="Lihat Pratinjau Penuh"
+                                class="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-sm flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-all cursor-pointer hover:scale-110 z-10">
+                                <i class="fa-solid fa-magnifying-glass-plus"></i>
+                            </button>
+
+                            <!-- ============================================================= -->
+                            <!-- HANDLE TARIK UKURAN MANUAL (RESIZE HANDLES: KANAN, BAWAH, SUDUT)-->
+                            <!-- ============================================================= -->
+                            {% if can_edit_doc %}
+                            <!-- Handle Kanan (Tarik ke Samping) -->
+                            <div class="resize-handle-e absolute top-0 right-0 w-2.5 h-full cursor-ew-resize hover:bg-purple-500/50 transition-colors z-20 flex items-center justify-center group-hover/box:bg-purple-500/20"
+                                title="Tarik ke samping (kiri/kanan) untuk mengubah lebar foto"
+                                onmousedown="startCardManualResize(event, '{{ doc.id }}', 'e')">
+                                <span class="w-0.5 h-8 bg-purple-600/70 rounded-full opacity-0 group-hover/box:opacity-100 transition-opacity"></span>
+                            </div>
+
+                            <!-- Handle Bawah (Tarik ke Atas/Bawah) -->
+                            <div class="resize-handle-s absolute bottom-0 left-0 w-full h-2.5 cursor-ns-resize hover:bg-purple-500/50 transition-colors z-20 flex items-center justify-center group-hover/box:bg-purple-500/20"
+                                title="Tarik ke atas/bawah untuk mengubah tinggi foto"
+                                onmousedown="startCardManualResize(event, '{{ doc.id }}', 's')">
+                                <span class="h-0.5 w-8 bg-purple-600/70 rounded-full opacity-0 group-hover/box:opacity-100 transition-opacity"></span>
+                            </div>
+
+                            <!-- Handle Sudut Kanan-Bawah (Tarik Samping & Bawah Sekaligus) -->
+                            <div class="resize-handle-se absolute bottom-0 right-0 w-5 h-5 cursor-nwse-resize hover:bg-purple-600 bg-purple-500/70 text-white rounded-tl-lg shadow-sm z-30 flex items-center justify-center opacity-0 group-hover/box:opacity-100 transition-opacity"
+                                title="Tarik sudut untuk mengubah lebar & tinggi sekaligus"
+                                onmousedown="startCardManualResize(event, '{{ doc.id }}', 'se')">
+                                <i class="fa-solid fa-up-right-and-down-left-from-center text-[8px] transform rotate-90 pointer-events-none"></i>
+                            </div>
+                            {% endif %}
+
+                        </div>
+                    </div>
+
+                    <!-- Informasi Judul & Keterangan Dokumentasi -->
+                    <div class="p-4 space-y-2">
+                        <h3 class="font-extrabold text-sm text-slate-800 hover:text-purple-700 transition cursor-pointer line-clamp-1"
+                            title="{{ doc.title }}"
+                            onclick="openDetailDocModal('{{ doc.id }}', '{{ doc.title|escapejs }}', '{{ doc.description|escapejs }}', '{% if doc.photo %}{{ doc.photo.url }}{% endif %}', '{{ doc.photo_width }}', '{{ doc.photo_height }}', '{{ doc.photo_fit }}')">
+                            {{ doc.title }}
+                        </h3>
+
+                        <p class="text-xs text-slate-500 line-clamp-3 leading-relaxed min-h-[44px]">
+                            {% if doc.description %}
+                                {{ doc.description }}
+                            {% else %}
+                                <span class="italic text-slate-400">Tidak ada keterangan tambahan.</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Bagian Bawah: Aksi (Detail, Ubah, Hapus) -->
+                <div class="p-4 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 bg-slate-50/30">
+                    <button type="button"
+                        onclick="openDetailDocModal('{{ doc.id }}', '{{ doc.title|escapejs }}', '{{ doc.description|escapejs }}', '{% if doc.photo %}{{ doc.photo.url }}{% endif %}', '{{ doc.photo_width }}', '{{ doc.photo_height }}', '{{ doc.photo_fit }}')"
+                        class="text-xs font-semibold text-slate-600 hover:text-purple-700 hover:bg-purple-50 px-2.5 py-1.5 rounded-lg transition flex items-center gap-1 cursor-pointer">
+                        <i class="fa-regular fa-eye"></i> Detail
+                    </button>
+
+                    {% if can_manage_doc %}
+                    <div class="flex items-center gap-1.5">
+                        {% if can_edit_doc %}
+                        <button type="button"
+                            onclick="openEditDocModal('{{ doc.id }}', '{{ doc.title|escapejs }}', '{{ doc.description|escapejs }}', '{% if doc.photo %}{{ doc.photo.url }}{% endif %}', '{{ doc.photo_width }}', '{{ doc.photo_height }}', '{{ doc.photo_fit }}', '{{ doc.order }}')"
+                            title="Ubah Data Dokumentasi"
+                            class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-purple-50 text-slate-700 hover:text-purple-700 text-xs font-semibold border border-slate-200 hover:border-purple-300 transition flex items-center gap-1 cursor-pointer shadow-2xs">
+                            <i class="fa-solid fa-pen text-[10px]"></i>
+                            <span>Ubah</span>
+                        </button>
+                        {% endif %}
+
+                        {% if can_delete_doc %}
+                        <button type="button"
+                            onclick="openDeleteDocModal('{{ doc.id }}', '{{ doc.title|escapejs }}')"
+                            title="Hapus Dokumentasi"
+                            class="w-7 h-7 rounded-lg bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 text-xs border border-slate-200 hover:border-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs">
+                            <i class="fa-regular fa-trash-can"></i>
+                        </button>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+
             </div>
             {% empty %}
-            <div class="col-span-full text-center py-8 text-slate-400 text-xs">
-                Belum ada berkas dokumentasi foto.
+            <div class="col-span-full py-16 text-center space-y-3 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                <div class="w-16 h-16 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center text-2xl mx-auto shadow-2xs">
+                    <i class="fa-solid fa-camera-retro"></i>
+                </div>
+                <h4 class="font-bold text-sm text-slate-700">Belum Ada Dokumentasi Kegiatan</h4>
+                <p class="text-xs text-slate-500 max-w-sm mx-auto">
+                    Katalog foto dokumentasi masih kosong. Silakan tambahkan berkas foto baru dengan drag & drop dan atur ukuran foto secara manual.
+                </p>
+                {% if can_manage_doc %}
+                <button type="button" onclick="openAddDocModal()"
+                    class="mt-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-xs transition inline-flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-circle-plus"></i> Tambah Dokumentasi Baru
+                </button>
+                {% endif %}
             </div>
             {% endfor %}
+        </div>
+
+        <!-- Empty Search Result -->
+        <div id="noSearchDocResult" class="hidden py-14 text-center space-y-2 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            <i class="fa-solid fa-magnifying-glass text-2xl text-slate-300"></i>
+            <h4 class="font-bold text-xs text-slate-700">Dokumentasi tidak ditemukan</h4>
+            <p class="text-[11px] text-slate-400">Tidak ada berkas dokumentasi yang cocok dengan kata kunci pencarian Anda.</p>
+            <button type="button" onclick="clearDocSearch()" class="text-xs text-purple-600 hover:underline font-bold mt-1 cursor-pointer">
+                Tampilkan Semua Dokumentasi
+            </button>
         </div>
     </div>
 
 </div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 1: TAMBAH DOKUMENTASI (DENGAN DRAG & DROP FOTO & RESIZE MANUAL)     -->
+<!-- ========================================================================= -->
+{% if can_manage_doc %}
+<div id="modalAddDoc" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="relative bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+        <!-- Header -->
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-purple-50 to-indigo-50">
+            <div class="flex items-center gap-3">
+                <span class="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center text-lg shadow-sm">
+                    <i class="fa-solid fa-camera-retro"></i>
+                </span>
+                <div>
+                    <h3 class="font-extrabold text-sm text-slate-800">Tambah Dokumentasi Baru</h3>
+                    <p class="text-xs text-slate-500">Unggah foto (drag & drop), atur ukuran foto secara manual, serta lengkapi keterangan.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeAddDocModal()"
+                class="w-8 h-8 rounded-lg bg-white/80 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center text-lg leading-none transition cursor-pointer">&times;</button>
+        </div>
+
+        <!-- Form Tambah Dokumentasi -->
+        <form method="POST" action="{% url 'documentation' %}" enctype="multipart/form-data" class="p-6 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add">
+
+            <!-- 1. Judul / Nama Dokumentasi -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Judul Kegiatan / Nama Dokumentasi <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" name="title" required placeholder="Contoh: Kunjungan Peserta Diklat Aviasi, Pembersihan Asrama, Apel Pagi..."
+                    class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition">
+            </div>
+
+            <!-- 2. Foto Dokumentasi dengan Drag and Drop Zone -->
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs font-bold text-slate-700">
+                        Foto Dokumentasi (Drag & Drop)
+                    </label>
+                    <span class="text-[10px] text-slate-400">JPG, PNG, WEBP (Maks 10 MB)</span>
+                </div>
+
+                <!-- Dropzone Interaktif -->
+                <div id="addDocDropzone"
+                    ondragover="handleDocDropzoneDragOver(event, 'addDocDropzone')"
+                    ondragleave="handleDocDropzoneDragLeave(event, 'addDocDropzone')"
+                    ondrop="handleDocDropzoneFileDrop(event, 'addDocPhotoInput', 'addDocPhotoPreviewImg', 'addDocPhotoPreviewWrapper', 'addDocDropzone', updateAddDocPreviewDimensions)"
+                    onclick="document.getElementById('addDocPhotoInput').click()"
+                    class="border-2 border-dashed border-purple-300 hover:border-purple-500 bg-purple-50/40 hover:bg-purple-50/80 rounded-xl p-5 text-center cursor-pointer transition-all group">
+                    <i class="fa-solid fa-cloud-arrow-up text-3xl text-purple-500 group-hover:scale-110 transition-transform mb-1"></i>
+                    <p class="text-xs font-bold text-purple-900">Seret & Lepas (Drag and Drop) Foto ke Sini</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">atau <span class="text-purple-600 underline font-semibold">klik untuk memilih dari komputer</span></p>
+                </div>
+                <input type="file" name="photo" id="addDocPhotoInput" accept="image/png, image/jpeg, image/jpg, image/webp" class="hidden"
+                    onchange="handleDocFileInputChange(event, 'addDocPhotoPreviewImg', 'addDocPhotoPreviewWrapper', 'addDocDropzone', updateAddDocPreviewDimensions)">
+
+                <!-- Pratinjau Foto Langsung dengan Fitur Tarik Manual Samping & Atas-Bawah -->
+                <div id="addDocPhotoPreviewWrapper" class="hidden space-y-2 mt-2">
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col items-center justify-center overflow-hidden">
+                        
+                        <div class="text-[11px] text-slate-500 mb-2 font-medium flex items-center gap-1.5">
+                            <i class="fa-solid fa-arrows-up-down-left-right text-purple-600"></i>
+                            <span>Tarik tepi kanan untuk lebar, atau tarik tepi bawah untuk tinggi foto:</span>
+                        </div>
+
+                        <!-- Kotak Pratinjau yang Dapat Ditarik Langsung dengan Mouse -->
+                        <div id="addDocLivePreviewBox" class="relative overflow-hidden rounded-lg border-2 border-dashed border-purple-400 bg-slate-200 transition-all flex items-center justify-center group/modalbox select-none"
+                            style="width: 100%; height: 240px;">
+                            <img id="addDocPhotoPreviewImg" src="" alt="Pratinjau Foto Dokumentasi" class="w-full h-full object-cover pointer-events-none">
+
+                            <!-- Badge Ukuran Dinamis -->
+                            <div class="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 text-white font-mono text-[10px] pointer-events-none z-10" id="addDocSizeBadge">
+                                100% × 240px
+                            </div>
+
+                            <!-- Tombol Ganti / Hapus Foto -->
+                            <div class="absolute top-2 right-2 flex items-center gap-1.5 z-10">
+                                <button type="button" onclick="document.getElementById('addDocPhotoInput').click()"
+                                    class="px-2.5 py-1 bg-white/90 hover:bg-white text-slate-800 font-bold text-[11px] rounded-lg shadow-sm transition cursor-pointer">
+                                    <i class="fa-solid fa-camera mr-1"></i> Ganti
+                                </button>
+                                <button type="button" onclick="clearAddDocPhoto()"
+                                    class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] rounded-lg shadow-sm transition cursor-pointer">
+                                    <i class="fa-solid fa-trash mr-1"></i> Hapus
+                                </button>
+                            </div>
+
+                            <!-- Handle Tarik Kanan (Samping) -->
+                            <div class="absolute top-0 right-0 w-3 h-full cursor-ew-resize hover:bg-purple-600/60 bg-purple-500/30 transition-colors z-20 flex items-center justify-center"
+                                title="Tarik ke samping untuk mengubah lebar"
+                                onmousedown="startModalManualResize(event, 'addDocLivePreviewBox', 'addDocPhotoWidth', 'addDocPhotoHeight', 'addDocWidthDisplay', 'addDocHeightDisplay', 'addDocSizeBadge', 'e')">
+                                <span class="w-1 h-8 bg-white rounded-full shadow-sm"></span>
+                            </div>
+
+                            <!-- Handle Tarik Bawah (Atas-Bawah) -->
+                            <div class="absolute bottom-0 left-0 w-full h-3 cursor-ns-resize hover:bg-purple-600/60 bg-purple-500/30 transition-colors z-20 flex items-center justify-center"
+                                title="Tarik ke atas-bawah untuk mengubah tinggi"
+                                onmousedown="startModalManualResize(event, 'addDocLivePreviewBox', 'addDocPhotoWidth', 'addDocPhotoHeight', 'addDocWidthDisplay', 'addDocHeightDisplay', 'addDocSizeBadge', 's')">
+                                <span class="h-1 w-8 bg-white rounded-full shadow-sm"></span>
+                            </div>
+
+                            <!-- Handle Sudut (Samping & Bawah Sekaligus) -->
+                            <div class="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize bg-purple-600 hover:bg-purple-700 text-white rounded-tl-lg shadow-md z-30 flex items-center justify-center"
+                                title="Tarik sudut untuk mengubah lebar & tinggi sekaligus"
+                                onmousedown="startModalManualResize(event, 'addDocLivePreviewBox', 'addDocPhotoWidth', 'addDocPhotoHeight', 'addDocWidthDisplay', 'addDocHeightDisplay', 'addDocSizeBadge', 'se')">
+                                <i class="fa-solid fa-arrows-up-down-left-right text-[9px] pointer-events-none"></i>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Kontrol Ukuran Foto (Input Angka & Preset Cepat) -->
+            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3.5">
+                <div class="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-maximize text-purple-600 text-xs"></i>
+                        <label class="text-xs font-bold text-slate-800">Atur Ukuran Foto Manual (Lebar & Tinggi)</label>
+                    </div>
+                    <span class="text-[10px] text-slate-500">Bisa ditarik langsung atau input angka</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Lebar Foto -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[11px] font-bold text-slate-700">Lebar Foto (Width)</label>
+                            <span class="text-[10px] font-extrabold text-purple-700 bg-purple-100 px-2 py-0.5 rounded" id="addDocWidthDisplay">Auto (100%)</span>
+                        </div>
+                        <input type="number" name="photo_width" id="addDocPhotoWidth" value="0" min="0" max="1200" step="10"
+                            oninput="updateAddDocPreviewDimensions()"
+                            class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        <!-- Preset Lebar Cepat -->
+                        <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button type="button" onclick="setAddDocWidth(0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">100% (Auto)</button>
+                            <button type="button" onclick="setAddDocWidth(240)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">240px</button>
+                            <button type="button" onclick="setAddDocWidth(320)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">320px</button>
+                            <button type="button" onclick="setAddDocWidth(480)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">480px</button>
+                        </div>
+                    </div>
+
+                    <!-- Tinggi Foto -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[11px] font-bold text-slate-700">Tinggi Foto (Height)</label>
+                            <span class="text-[10px] font-extrabold text-purple-700 bg-purple-100 px-2 py-0.5 rounded" id="addDocHeightDisplay">240 px</span>
+                        </div>
+                        <input type="number" name="photo_height" id="addDocPhotoHeight" value="240" min="100" max="800" step="10"
+                            oninput="updateAddDocPreviewDimensions()"
+                            class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        <!-- Preset Tinggi Cepat -->
+                        <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button type="button" onclick="setAddDocHeight(180)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">180px</button>
+                            <button type="button" onclick="setAddDocHeight(240)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">240px</button>
+                            <button type="button" onclick="setAddDocHeight(320)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">320px</button>
+                            <button type="button" onclick="setAddDocHeight(400)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">400px</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Penyesuaian Foto (Object Fit) -->
+                <div class="pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs">
+                    <span class="font-bold text-slate-700 text-[11px]">Kerapihan Tampilan (Fit):</span>
+                    <div class="flex items-center gap-3">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="photo_fit" value="cover" checked onchange="updateAddDocPreviewDimensions()" class="w-3.5 h-3.5 text-purple-600">
+                            <span class="text-[11px] text-slate-700">Cover (Penuh Proporsional)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="photo_fit" value="contain" onchange="updateAddDocPreviewDimensions()" class="w-3.5 h-3.5 text-purple-600">
+                            <span class="text-[11px] text-slate-700">Contain (Tampil Utuh)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Keterangan Dokumentasi -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Keterangan Kegiatan / Catatan Dokumentasi
+                </label>
+                <textarea name="description" rows="3" placeholder="Informasi tanggal kegiatan, deskripsi peristiwa, nama peserta atau tamu diklat, serta catatan pendukung..."
+                    class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition"></textarea>
+            </div>
+
+            <!-- 5. Urutan Penayangan -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Nomor Urut Tampilan (Order)
+                </label>
+                <input type="number" name="order" value="{{ docs|length|add:1 }}" min="0"
+                    class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                <p class="text-[10px] text-slate-400">Urutan juga dapat disesuaikan langsung dengan cara drag & drop kartu pada halaman galeri.</p>
+            </div>
+
+            <!-- Footer / Buttons -->
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button type="button" onclick="closeAddDocModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Dokumentasi</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- MODAL 2: UBAH DOKUMENTASI (EDIT, RESIZE MANUAL & GANTI FOTO)              -->
+<!-- ========================================================================= -->
+{% if can_edit_doc %}
+<div id="modalEditDoc" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="relative bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+        <!-- Header -->
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-purple-50/60">
+            <div class="flex items-center gap-3">
+                <span class="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center text-base shadow-sm">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                </span>
+                <div>
+                    <h3 class="font-extrabold text-sm text-slate-800">Ubah Data Dokumentasi</h3>
+                    <p class="text-xs text-slate-500">Perbarui judul, keterangan, ukuran foto (tarik manual), atau ganti berkas foto.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeEditDocModal()"
+                class="w-8 h-8 rounded-lg bg-white hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center text-lg leading-none transition cursor-pointer">&times;</button>
+        </div>
+
+        <!-- Form Edit Dokumentasi -->
+        <form method="POST" action="{% url 'documentation' %}" enctype="multipart/form-data" class="p-6 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="edit">
+            <input type="hidden" name="doc_id" id="editDocId">
+            <input type="hidden" name="clear_photo" id="editDocClearPhotoFlag" value="0">
+
+            <!-- 1. Judul Kegiatan -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Judul Kegiatan / Nama Dokumentasi <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" name="title" id="editDocTitle" required
+                    class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition">
+            </div>
+
+            <!-- 2. Foto Dokumentasi Saat Ini & Upload Baru -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Foto Dokumentasi
+                </label>
+
+                <!-- Box Foto Saat Ini -->
+                <div id="editDocCurrentPhotoBox" class="hidden p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img id="editDocCurrentPhotoImg" src="" alt="Foto Saat Ini" class="w-14 h-14 rounded-lg object-cover border border-slate-200 flex-shrink-0">
+                        <div class="min-w-0">
+                            <span class="text-[10px] uppercase font-bold text-slate-400 block">Foto Saat Ini</span>
+                            <span class="text-xs text-slate-700 font-medium truncate block">Foto aktif dokumentasi kegiatan</span>
+                        </div>
+                    </div>
+                    <button type="button" onclick="setEditRemoveDocPhoto()"
+                        class="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 font-bold px-2.5 py-1.5 rounded-lg border border-rose-200 transition cursor-pointer">
+                        <i class="fa-solid fa-trash-can mr-1"></i> Hapus Foto
+                    </button>
+                </div>
+
+                <!-- Notifikasi Foto akan dihapus -->
+                <div id="editDocPhotoRemovedNotice" class="hidden p-3 bg-rose-50 text-rose-700 rounded-xl border border-rose-200 text-xs flex items-center justify-between">
+                    <span><i class="fa-solid fa-circle-info mr-1"></i> Foto akan dihapus saat disimpan.</span>
+                    <button type="button" onclick="cancelEditRemoveDocPhoto()" class="font-bold underline cursor-pointer">Batal</button>
+                </div>
+
+                <!-- Dropzone Upload Ganti Foto (Drag & Drop) -->
+                <div id="editDocDropzone"
+                    ondragover="handleDocDropzoneDragOver(event, 'editDocDropzone')"
+                    ondragleave="handleDocDropzoneDragLeave(event, 'editDocDropzone')"
+                    ondrop="handleDocDropzoneFileDrop(event, 'editDocPhotoInput', 'editDocNewPhotoPreviewImg', 'editDocNewPhotoPreviewWrapper', 'editDocDropzone', updateEditDocPreviewDimensions)"
+                    onclick="document.getElementById('editDocPhotoInput').click()"
+                    class="border-2 border-dashed border-slate-300 hover:border-purple-500 bg-slate-50/60 hover:bg-purple-50/50 rounded-xl p-3.5 text-center cursor-pointer transition group">
+                    <i class="fa-solid fa-cloud-arrow-up text-xl text-purple-500 mb-0.5"></i>
+                    <p class="text-xs font-bold text-slate-700" id="editDocUploadBtnLabel">Pilih / Seret (Drag & Drop) Foto Baru</p>
+                    <p class="text-[10px] text-slate-400">Biarkan kosong jika tidak ingin mengganti foto saat ini.</p>
+                </div>
+                <input type="file" name="photo" id="editDocPhotoInput" accept="image/png, image/jpeg, image/jpg, image/webp" class="hidden"
+                    onchange="handleDocFileInputChange(event, 'editDocNewPhotoPreviewImg', 'editDocNewPhotoPreviewWrapper', 'editDocDropzone', updateEditDocPreviewDimensions)">
+
+                <!-- Pratinjau Foto Baru dengan Tarik Manual Samping & Atas-Bawah -->
+                <div id="editDocNewPhotoPreviewWrapper" class="hidden space-y-2 mt-2">
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col items-center justify-center overflow-hidden">
+                        <div class="text-[11px] text-slate-500 mb-2 font-medium flex items-center gap-1.5">
+                            <i class="fa-solid fa-arrows-up-down-left-right text-purple-600"></i>
+                            <span>Tarik tepi kanan untuk lebar, atau tarik tepi bawah untuk tinggi foto:</span>
+                        </div>
+
+                        <div id="editDocLivePreviewBox" class="relative overflow-hidden rounded-lg border-2 border-dashed border-purple-400 bg-slate-200 transition-all flex items-center justify-center group/modalbox select-none"
+                            style="width: 100%; height: 240px;">
+                            <img id="editDocNewPhotoPreviewImg" src="" alt="Pratinjau Foto Baru" class="w-full h-full object-cover pointer-events-none">
+
+                            <div class="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 text-white font-mono text-[10px] pointer-events-none z-10" id="editDocSizeBadge">
+                                100% × 240px
+                            </div>
+
+                            <div class="absolute top-2 right-2">
+                                <button type="button" onclick="clearEditDocNewPhoto()"
+                                    class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] rounded-lg shadow-sm transition cursor-pointer">
+                                    <i class="fa-solid fa-xmark mr-1"></i> Batal Foto Baru
+                                </button>
+                            </div>
+
+                            <!-- Handle Tarik Kanan -->
+                            <div class="absolute top-0 right-0 w-3 h-full cursor-ew-resize hover:bg-purple-600/60 bg-purple-500/30 transition-colors z-20 flex items-center justify-center"
+                                title="Tarik ke samping untuk mengubah lebar"
+                                onmousedown="startModalManualResize(event, 'editDocLivePreviewBox', 'editDocPhotoWidth', 'editDocPhotoHeight', 'editDocWidthDisplay', 'editDocHeightDisplay', 'editDocSizeBadge', 'e')">
+                                <span class="w-1 h-8 bg-white rounded-full shadow-sm"></span>
+                            </div>
+
+                            <!-- Handle Tarik Bawah -->
+                            <div class="absolute bottom-0 left-0 w-full h-3 cursor-ns-resize hover:bg-purple-600/60 bg-purple-500/30 transition-colors z-20 flex items-center justify-center"
+                                title="Tarik ke atas-bawah untuk mengubah tinggi"
+                                onmousedown="startModalManualResize(event, 'editDocLivePreviewBox', 'editDocPhotoWidth', 'editDocPhotoHeight', 'editDocWidthDisplay', 'editDocHeightDisplay', 'editDocSizeBadge', 's')">
+                                <span class="h-1 w-8 bg-white rounded-full shadow-sm"></span>
+                            </div>
+
+                            <!-- Handle Sudut -->
+                            <div class="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize bg-purple-600 hover:bg-purple-700 text-white rounded-tl-lg shadow-md z-30 flex items-center justify-center"
+                                title="Tarik sudut untuk mengubah lebar & tinggi sekaligus"
+                                onmousedown="startModalManualResize(event, 'editDocLivePreviewBox', 'editDocPhotoWidth', 'editDocPhotoHeight', 'editDocWidthDisplay', 'editDocHeightDisplay', 'editDocSizeBadge', 'se')">
+                                <i class="fa-solid fa-arrows-up-down-left-right text-[9px] pointer-events-none"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Kontrol Ukuran Foto Manual -->
+            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3.5">
+                <div class="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-maximize text-purple-600 text-xs"></i>
+                        <label class="text-xs font-bold text-slate-800">Atur Ukuran Foto Manual (Lebar & Tinggi)</label>
+                    </div>
+                    <span class="text-[10px] text-slate-500">Sesuaikan tampilan kartu galeri</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Lebar Foto -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[11px] font-bold text-slate-700">Lebar Foto (Width)</label>
+                            <span class="text-[10px] font-extrabold text-purple-700 bg-purple-100 px-2 py-0.5 rounded" id="editDocWidthDisplay">Auto (100%)</span>
+                        </div>
+                        <input type="number" name="photo_width" id="editDocPhotoWidth" value="0" min="0" max="1200" step="10"
+                            oninput="updateEditDocPreviewDimensions()"
+                            class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        <!-- Preset Lebar Cepat -->
+                        <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button type="button" onclick="setEditDocWidth(0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">100% (Auto)</button>
+                            <button type="button" onclick="setEditDocWidth(240)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">240px</button>
+                            <button type="button" onclick="setEditDocWidth(320)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">320px</button>
+                            <button type="button" onclick="setEditDocWidth(480)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">480px</button>
+                        </div>
+                    </div>
+
+                    <!-- Tinggi Foto -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[11px] font-bold text-slate-700">Tinggi Foto (Height)</label>
+                            <span class="text-[10px] font-extrabold text-purple-700 bg-purple-100 px-2 py-0.5 rounded" id="editDocHeightDisplay">240 px</span>
+                        </div>
+                        <input type="number" name="photo_height" id="editDocPhotoHeight" value="240" min="100" max="800" step="10"
+                            oninput="updateEditDocPreviewDimensions()"
+                            class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        <!-- Preset Tinggi Cepat -->
+                        <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button type="button" onclick="setEditDocHeight(180)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">180px</button>
+                            <button type="button" onclick="setEditDocHeight(240)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">240px</button>
+                            <button type="button" onclick="setEditDocHeight(320)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">320px</button>
+                            <button type="button" onclick="setEditDocHeight(400)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-purple-50 text-slate-700 cursor-pointer">400px</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Penyesuaian Foto (Object Fit) -->
+                <div class="pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs">
+                    <span class="font-bold text-slate-700 text-[11px]">Kerapihan Tampilan (Fit):</span>
+                    <div class="flex items-center gap-3">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="photo_fit" id="editDocPhotoFitCover" value="cover" onchange="updateEditDocPreviewDimensions()" class="w-3.5 h-3.5 text-purple-600">
+                            <span class="text-[11px] text-slate-700">Cover (Penuh Proporsional)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="photo_fit" id="editDocPhotoFitContain" value="contain" onchange="updateEditDocPreviewDimensions()" class="w-3.5 h-3.5 text-purple-600">
+                            <span class="text-[11px] text-slate-700">Contain (Tampil Utuh)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Keterangan Dokumentasi -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Keterangan Kegiatan / Catatan Dokumentasi
+                </label>
+                <textarea name="description" id="editDocDesc" rows="3"
+                    class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition"></textarea>
+            </div>
+
+            <!-- 5. Urutan Penayangan -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Nomor Urut Tampilan (Order)
+                </label>
+                <input type="number" name="order" id="editDocOrder" min="0"
+                    class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500">
+            </div>
+
+            <!-- Footer / Buttons -->
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button type="button" onclick="closeEditDocModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- MODAL 3: HAPUS DOKUMENTASI (DELETE CONFIRMATION)                          -->
+<!-- ========================================================================= -->
+{% if can_delete_doc %}
+<div id="modalDeleteDoc" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="relative bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
+        <form method="POST" action="{% url 'documentation' %}" class="p-6 text-center space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="doc_id" id="deleteDocId">
+
+            <div class="w-14 h-14 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto shadow-2xs">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+
+            <div class="space-y-1">
+                <h3 class="font-extrabold text-base text-slate-800">Hapus Dokumentasi Kegiatan?</h3>
+                <p class="text-xs text-slate-500">
+                    Dokumentasi <span id="deleteDocTitleDisplay" class="font-bold text-slate-800">-</span> beserta fotonya akan dihapus dari galeri asrama.
+                </p>
+                <p class="text-[11px] text-rose-600 font-medium">Tindakan ini tidak dapat dibatalkan.</p>
+            </div>
+
+            <div class="pt-2 flex items-center justify-center gap-2.5">
+                <button type="button" onclick="closeDeleteDocModal()"
+                    class="w-1/2 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="w-1/2 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm hover:shadow transition cursor-pointer">
+                    Ya, Hapus
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- MODAL 4: DETAIL PRATINJAU DOKUMENTASI KEGIATAN                            -->
+<!-- ========================================================================= -->
+<div id="modalDetailDoc" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="relative bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+        <!-- Close button floating -->
+        <button type="button" onclick="closeDetailDocModal()"
+            class="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-slate-900/60 hover:bg-slate-900 text-white flex items-center justify-center text-sm transition cursor-pointer">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+
+        <!-- Big Photo Container -->
+        <div id="detailDocPhotoContainer" class="w-full bg-slate-100 relative flex items-center justify-center overflow-hidden min-h-[240px]">
+            <img id="detailDocPhotoImg" src="" alt="Foto Dokumentasi" class="w-full h-full object-cover hidden">
+            <div id="detailDocNoPhoto" class="w-full h-56 flex flex-col items-center justify-center bg-gradient-to-br from-purple-50 to-indigo-100 text-purple-500">
+                <span class="w-16 h-16 rounded-2xl bg-white/80 shadow-2xs flex items-center justify-center text-3xl mb-2 text-purple-600">
+                    <i class="fa-solid fa-image"></i>
+                </span>
+                <span class="text-xs font-semibold text-purple-800/60">Tidak Ada Foto</span>
+            </div>
+        </div>
+
+        <!-- Body Details -->
+        <div class="p-6 space-y-4">
+            <div class="space-y-1">
+                <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-100 text-purple-800">
+                        Dokumentasi Asrama BP3 Curug
+                    </span>
+                    <span id="detailDocDimensionsTag" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600">
+                        Dimensi Foto: -
+                    </span>
+                </div>
+                <h3 id="detailDocTitle" class="font-extrabold text-lg text-slate-800 leading-snug">-</h3>
+            </div>
+
+            <div class="space-y-1.5 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Keterangan Kegiatan</span>
+                <p id="detailDocDesc" class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">-</p>
+            </div>
+
+            <div class="pt-2 flex items-center justify-end">
+                <button type="button" onclick="closeDetailDocModal()"
+                    class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Tutup Pratinjau
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- JAVASCRIPT: TARIK UKURAN MANUAL, DRAG & DROP FOTO & REORDER KARTU         -->
+<!-- ========================================================================= -->
+<script>
+    // -------------------------------------------------------------------------
+    // 1. TARIK UKURAN MANUAL LANGSUNG PADA KARTU (CARD LIVE RESIZING)
+    // -------------------------------------------------------------------------
+    let activeCardResize = null;
+
+    function startCardManualResize(e, docId, direction) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const wrapper = document.getElementById(`cardPhotoWrapper_${docId}`);
+        if (!wrapper) return;
+
+        const badge = document.getElementById(`cardBadge_${docId}`);
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startWidth = wrapper.offsetWidth;
+        const startHeight = wrapper.offsetHeight;
+
+        activeCardResize = {
+            docId,
+            direction,
+            wrapper,
+            badge,
+            startX,
+            startY,
+            startWidth,
+            startHeight,
+            currentWidth: startWidth,
+            currentHeight: startHeight,
+        };
+
+        document.body.classList.add(direction === 'e' ? 'cursor-ew-resize' : (direction === 's' ? 'cursor-ns-resize' : 'cursor-nwse-resize'));
+        window.addEventListener('mousemove', onCardManualResizeMove);
+        window.addEventListener('mouseup', onCardManualResizeUp);
+    }
+
+    function onCardManualResizeMove(e) {
+        if (!activeCardResize) return;
+
+        const { direction, wrapper, badge, startX, startY, startWidth, startHeight } = activeCardResize;
+        const deltaX = e.clientX - startX;
+        const deltaY = e.clientY - startY;
+
+        let newWidth = startWidth;
+        let newHeight = startHeight;
+
+        // Tarik ke samping (Horizontal / East)
+        if (direction === 'e' || direction === 'se') {
+            newWidth = Math.max(140, Math.min(1000, startWidth + deltaX));
+            wrapper.style.maxWidth = `${newWidth}px`;
+            wrapper.style.width = '100%';
+            activeCardResize.currentWidth = newWidth;
+        }
+
+        // Tarik ke atas-bawah (Vertical / South)
+        if (direction === 's' || direction === 'se') {
+            newHeight = Math.max(100, Math.min(800, startHeight + deltaY));
+            wrapper.style.height = `${newHeight}px`;
+            activeCardResize.currentHeight = newHeight;
+        }
+
+        // Update badge tampilan dimensi
+        if (badge) {
+            const wText = badge.querySelector('.badge-width-text');
+            const hText = badge.querySelector('.badge-height-text');
+            if (wText) wText.textContent = `${Math.round(newWidth)}px`;
+            if (hText) hText.textContent = `${Math.round(newHeight)}px`;
+        }
+    }
+
+    function onCardManualResizeUp(e) {
+        if (!activeCardResize) return;
+
+        const { docId, currentWidth, currentHeight } = activeCardResize;
+        activeCardResize = null;
+
+        document.body.classList.remove('cursor-ew-resize', 'cursor-ns-resize', 'cursor-nwse-resize');
+        window.removeEventListener('mousemove', onCardManualResizeMove);
+        window.removeEventListener('mouseup', onCardManualResizeUp);
+
+        // Simpan ukuran baru secara otomatis melalui AJAX
+        saveCardManualDimensions(docId, Math.round(currentWidth), Math.round(currentHeight));
+    }
+
+    function saveCardManualDimensions(docId, width, height) {
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '{{ csrf_token }}';
+
+        const formData = new FormData();
+        formData.append('action', 'resize');
+        formData.append('csrfmiddlewaretoken', csrfToken);
+        formData.append('doc_id', docId);
+        formData.append('photo_width', width);
+        formData.append('photo_height', height);
+
+        fetch('{% url "documentation" %}', {
+            method: 'POST',
+            body: formData,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(res => res.json())
+        .then(data => {
+            showDocToast(data.message || 'Ukuran foto berhasil disimpan.');
+        })
+        .catch(err => {
+            console.error('Gagal menyimpan ukuran foto:', err);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. TARIK UKURAN MANUAL PADA MODAL TAMBAH & UBAH
+    // -------------------------------------------------------------------------
+    let activeModalResize = null;
+
+    function startModalManualResize(e, boxId, widthInputId, heightInputId, widthDisplayId, heightDisplayId, sizeBadgeId, direction) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const box = document.getElementById(boxId);
+        if (!box) return;
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startWidth = box.offsetWidth;
+        const startHeight = box.offsetHeight;
+
+        activeModalResize = {
+            box,
+            widthInputId,
+            heightInputId,
+            widthDisplayId,
+            heightDisplayId,
+            sizeBadgeId,
+            direction,
+            startX,
+            startY,
+            startWidth,
+            startHeight,
+            currentWidth: startWidth,
+            currentHeight: startHeight,
+        };
+
+        document.body.classList.add(direction === 'e' ? 'cursor-ew-resize' : (direction === 's' ? 'cursor-ns-resize' : 'cursor-nwse-resize'));
+        window.addEventListener('mousemove', onModalManualResizeMove);
+        window.addEventListener('mouseup', onModalManualResizeUp);
+    }
+
+    function onModalManualResizeMove(e) {
+        if (!activeModalResize) return;
+
+        const { box, widthInputId, heightInputId, widthDisplayId, heightDisplayId, sizeBadgeId, direction, startX, startY, startWidth, startHeight } = activeModalResize;
+        const deltaX = e.clientX - startX;
+        const deltaY = e.clientY - startY;
+
+        let newWidth = startWidth;
+        let newHeight = startHeight;
+
+        if (direction === 'e' || direction === 'se') {
+            newWidth = Math.max(140, Math.min(1000, startWidth + deltaX));
+            box.style.maxWidth = `${newWidth}px`;
+            box.style.width = '100%';
+            activeModalResize.currentWidth = newWidth;
+
+            const wInput = document.getElementById(widthInputId);
+            const wDisp = document.getElementById(widthDisplayId);
+            if (wInput) wInput.value = Math.round(newWidth);
+            if (wDisp) wDisp.textContent = `${Math.round(newWidth)} px`;
+        }
+
+        if (direction === 's' || direction === 'se') {
+            newHeight = Math.max(100, Math.min(800, startHeight + deltaY));
+            box.style.height = `${newHeight}px`;
+            activeModalResize.currentHeight = newHeight;
+
+            const hInput = document.getElementById(heightInputId);
+            const hDisp = document.getElementById(heightDisplayId);
+            if (hInput) hInput.value = Math.round(newHeight);
+            if (hDisp) hDisp.textContent = `${Math.round(newHeight)} px`;
+        }
+
+        const sizeBadge = document.getElementById(sizeBadgeId);
+        if (sizeBadge) {
+            sizeBadge.textContent = `${Math.round(newWidth)}px × ${Math.round(newHeight)}px`;
+        }
+    }
+
+    function onModalManualResizeUp() {
+        if (!activeModalResize) return;
+        activeModalResize = null;
+        document.body.classList.remove('cursor-ew-resize', 'cursor-ns-resize', 'cursor-nwse-resize');
+        window.removeEventListener('mousemove', onModalManualResizeMove);
+        window.removeEventListener('mouseup', onModalManualResizeUp);
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. DRAG AND DROP KARTU DOKUMENTASI (REORDER URUTAN TAMPILAN)
+    // -------------------------------------------------------------------------
+    let draggedDocCard = null;
+
+    function initDocCardDragAndDrop() {
+        const grid = document.getElementById('docGrid');
+        if (!grid) return;
+
+        const cards = grid.querySelectorAll('.doc-card');
+
+        cards.forEach(card => {
+            card.addEventListener('dragstart', function(e) {
+                // Jangan picu drag kartu jika pengguna sedang menarik handle resize
+                if (activeCardResize) {
+                    e.preventDefault();
+                    return;
+                }
+                draggedDocCard = card;
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', card.getAttribute('data-id'));
+                card.classList.add('opacity-40', 'scale-95', 'ring-2', 'ring-purple-500');
+            });
+
+            card.addEventListener('dragend', function(e) {
+                card.classList.remove('opacity-40', 'scale-95', 'ring-2', 'ring-purple-500');
+                cards.forEach(c => c.classList.remove('border-purple-500', 'border-dashed', 'bg-purple-50/20'));
+                draggedDocCard = null;
+            });
+
+            card.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (draggedDocCard && draggedDocCard !== card) {
+                    card.classList.add('border-purple-500', 'border-dashed', 'bg-purple-50/20');
+                }
+            });
+
+            card.addEventListener('dragleave', function(e) {
+                card.classList.remove('border-purple-500', 'border-dashed', 'bg-purple-50/20');
+            });
+
+            card.addEventListener('drop', function(e) {
+                e.preventDefault();
+                card.classList.remove('border-purple-500', 'border-dashed', 'bg-purple-50/20');
+
+                if (draggedDocCard && draggedDocCard !== card) {
+                    const rect = card.getBoundingClientRect();
+                    const midpoint = rect.top + rect.height / 2;
+
+                    if (e.clientY < midpoint) {
+                        grid.insertBefore(draggedDocCard, card);
+                    } else {
+                        grid.insertBefore(draggedDocCard, card.nextSibling);
+                    }
+
+                    updateDocCardOrderNumbers();
+                    saveNewDocCardOrder();
+                }
+            });
+        });
+    }
+
+    function updateDocCardOrderNumbers() {
+        const cards = document.querySelectorAll('#docGrid .doc-card');
+        cards.forEach((card, index) => {
+            const numEl = card.querySelector('.order-number-display');
+            if (numEl) numEl.textContent = index + 1;
+            card.setAttribute('data-order', index + 1);
+        });
+    }
+
+    function saveNewDocCardOrder() {
+        const cards = document.querySelectorAll('#docGrid .doc-card');
+        const orderIds = Array.from(cards).map(card => card.getAttribute('data-id'));
+
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '{{ csrf_token }}';
+
+        const formData = new FormData();
+        formData.append('action', 'reorder');
+        formData.append('csrfmiddlewaretoken', csrfToken);
+        orderIds.forEach(id => formData.append('order[]', id));
+
+        fetch('{% url "documentation" %}', {
+            method: 'POST',
+            body: formData,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(res => res.json())
+        .then(data => {
+            showDocToast(data.message || 'Urutan susunan dokumentasi berhasil disimpan.');
+        })
+        .catch(err => {
+            console.error('Gagal menyimpan urutan dokumentasi:', err);
+        });
+    }
+
+    function showDocToast(msg) {
+        const toast = document.getElementById('docToast');
+        const toastMsg = document.getElementById('docToastMsg');
+        if (toast && toastMsg) {
+            toastMsg.textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        initDocCardDragAndDrop();
+    });
+
+    // -------------------------------------------------------------------------
+    // 4. DRAG AND DROP FILE UPLOAD PADA MODAL
+    // -------------------------------------------------------------------------
+    function handleDocDropzoneDragOver(event, dropzoneId) {
+        event.preventDefault();
+        event.stopPropagation();
+        const dropzone = document.getElementById(dropzoneId);
+        if (dropzone) {
+            dropzone.classList.add('border-purple-500', 'bg-purple-100/60', 'scale-[1.01]');
+        }
+    }
+
+    function handleDocDropzoneDragLeave(event, dropzoneId) {
+        event.preventDefault();
+        event.stopPropagation();
+        const dropzone = document.getElementById(dropzoneId);
+        if (dropzone) {
+            dropzone.classList.remove('border-purple-500', 'bg-purple-100/60', 'scale-[1.01]');
+        }
+    }
+
+    function handleDocDropzoneFileDrop(event, inputId, previewImgId, previewWrapperId, dropzoneId, updateCallback) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const dropzone = document.getElementById(dropzoneId);
+        if (dropzone) {
+            dropzone.classList.remove('border-purple-500', 'bg-purple-100/60', 'scale-[1.01]');
+        }
+
+        const files = event.dataTransfer.files;
+        if (!files || files.length === 0) return;
+
+        const file = files[0];
+        if (!file.type.startsWith('image/')) {
+            alert('File yang diunggah harus berupa gambar (JPG, PNG, atau WEBP).');
+            return;
+        }
+
+        const input = document.getElementById(inputId);
+        if (input) {
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(file);
+            input.files = dataTransfer.files;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const previewImg = document.getElementById(previewImgId);
+            const wrapper = document.getElementById(previewWrapperId);
+            if (previewImg) previewImg.src = e.target.result;
+            if (wrapper) wrapper.classList.remove('hidden');
+            if (dropzone) dropzone.classList.add('hidden');
+            if (typeof updateCallback === 'function') updateCallback();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function handleDocFileInputChange(event, previewImgId, previewWrapperId, dropzoneId, updateCallback) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const previewImg = document.getElementById(previewImgId);
+            const wrapper = document.getElementById(previewWrapperId);
+            const dropzone = document.getElementById(dropzoneId);
+
+            if (previewImg) previewImg.src = e.target.result;
+            if (wrapper) wrapper.classList.remove('hidden');
+            if (dropzone) dropzone.classList.add('hidden');
+            if (typeof updateCallback === 'function') updateCallback();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. KONTROL DIMENSI MODAL TAMBAH
+    // -------------------------------------------------------------------------
+    function updateAddDocPreviewDimensions() {
+        const widthVal = parseInt(document.getElementById('addDocPhotoWidth').value, 10) || 0;
+        const heightVal = parseInt(document.getElementById('addDocPhotoHeight').value, 10) || 240;
+        const fitVal = document.querySelector('input[name="photo_fit"]:checked') ? document.querySelector('input[name="photo_fit"]:checked').value : 'cover';
+
+        const box = document.getElementById('addDocLivePreviewBox');
+        const img = document.getElementById('addDocPhotoPreviewImg');
+        const widthDisplay = document.getElementById('addDocWidthDisplay');
+        const heightDisplay = document.getElementById('addDocHeightDisplay');
+        const sizeBadge = document.getElementById('addDocSizeBadge');
+
+        if (widthDisplay) widthDisplay.textContent = (widthVal > 0) ? `${widthVal} px` : 'Auto (100%)';
+        if (heightDisplay) heightDisplay.textContent = `${heightVal} px`;
+        if (sizeBadge) sizeBadge.textContent = `${(widthVal > 0) ? widthVal + 'px' : '100%'} × ${heightVal}px`;
+
+        if (box) {
+            box.style.height = `${heightVal}px`;
+            if (widthVal > 0) {
+                box.style.maxWidth = `${widthVal}px`;
+                box.style.width = '100%';
+            } else {
+                box.style.maxWidth = '100%';
+                box.style.width = '100%';
+            }
+        }
+
+        if (img) {
+            img.style.objectFit = fitVal;
+        }
+    }
+
+    function setAddDocWidth(val) {
+        document.getElementById('addDocPhotoWidth').value = val;
+        updateAddDocPreviewDimensions();
+    }
+
+    function setAddDocHeight(val) {
+        document.getElementById('addDocPhotoHeight').value = val;
+        updateAddDocPreviewDimensions();
+    }
+
+    function openAddDocModal() {
+        const modal = document.getElementById('modalAddDoc');
+        if (modal) modal.classList.remove('hidden');
+        updateAddDocPreviewDimensions();
+    }
+
+    function closeAddDocModal() {
+        const modal = document.getElementById('modalAddDoc');
+        if (modal) modal.classList.add('hidden');
+        clearAddDocPhoto();
+    }
+
+    function clearAddDocPhoto() {
+        const input = document.getElementById('addDocPhotoInput');
+        if (input) input.value = '';
+        const wrapper = document.getElementById('addDocPhotoPreviewWrapper');
+        if (wrapper) wrapper.classList.add('hidden');
+        const img = document.getElementById('addDocPhotoPreviewImg');
+        if (img) img.src = '';
+        const dropzone = document.getElementById('addDocDropzone');
+        if (dropzone) dropzone.classList.remove('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. KONTROL DIMENSI MODAL UBAH
+    // -------------------------------------------------------------------------
+    function updateEditDocPreviewDimensions() {
+        const widthVal = parseInt(document.getElementById('editDocPhotoWidth').value, 10) || 0;
+        const heightVal = parseInt(document.getElementById('editDocPhotoHeight').value, 10) || 240;
+        const fitVal = document.querySelector('input[name="photo_fit"]:checked') ? document.querySelector('input[name="photo_fit"]:checked').value : 'cover';
+
+        const box = document.getElementById('editDocLivePreviewBox');
+        const img = document.getElementById('editDocNewPhotoPreviewImg');
+        const widthDisplay = document.getElementById('editDocWidthDisplay');
+        const heightDisplay = document.getElementById('editDocHeightDisplay');
+        const sizeBadge = document.getElementById('editDocSizeBadge');
+
+        if (widthDisplay) widthDisplay.textContent = (widthVal > 0) ? `${widthVal} px` : 'Auto (100%)';
+        if (heightDisplay) heightDisplay.textContent = `${heightVal} px`;
+        if (sizeBadge) sizeBadge.textContent = `${(widthVal > 0) ? widthVal + 'px' : '100%'} × ${heightVal}px`;
+
+        if (box) {
+            box.style.height = `${heightVal}px`;
+            if (widthVal > 0) {
+                box.style.maxWidth = `${widthVal}px`;
+                box.style.width = '100%';
+            } else {
+                box.style.maxWidth = '100%';
+                box.style.width = '100%';
+            }
+        }
+
+        if (img) {
+            img.style.objectFit = fitVal;
+        }
+    }
+
+    function setEditDocWidth(val) {
+        document.getElementById('editDocPhotoWidth').value = val;
+        updateEditDocPreviewDimensions();
+    }
+
+    function setEditDocHeight(val) {
+        document.getElementById('editDocPhotoHeight').value = val;
+        updateEditDocPreviewDimensions();
+    }
+
+    function openEditDocModal(id, title, desc, photoUrl, photoWidth, photoHeight, photoFit, order) {
+        document.getElementById('editDocId').value = id;
+        document.getElementById('editDocTitle').value = title;
+        document.getElementById('editDocDesc').value = desc;
+        document.getElementById('editDocOrder').value = order || 0;
+
+        const w = parseInt(photoWidth, 10) || 0;
+        const h = parseInt(photoHeight, 10) || 240;
+        document.getElementById('editDocPhotoWidth').value = w;
+        document.getElementById('editDocPhotoHeight').value = h;
+
+        if (photoFit === 'contain') {
+            document.getElementById('editDocPhotoFitContain').checked = true;
+        } else {
+            document.getElementById('editDocPhotoFitCover').checked = true;
+        }
+
+        document.getElementById('editDocClearPhotoFlag').value = '0';
+        document.getElementById('editDocPhotoRemovedNotice').classList.add('hidden');
+        clearEditDocNewPhoto();
+
+        const currentBox = document.getElementById('editDocCurrentPhotoBox');
+        const currentImg = document.getElementById('editDocCurrentPhotoImg');
+        if (photoUrl && photoUrl !== '') {
+            currentImg.src = photoUrl;
+            currentBox.classList.remove('hidden');
+        } else {
+            currentBox.classList.add('hidden');
+            currentImg.src = '';
+        }
+
+        const modal = document.getElementById('modalEditDoc');
+        if (modal) modal.classList.remove('hidden');
+
+        updateEditDocPreviewDimensions();
+    }
+
+    function closeEditDocModal() {
+        const modal = document.getElementById('modalEditDoc');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function setEditRemoveDocPhoto() {
+        document.getElementById('editDocClearPhotoFlag').value = '1';
+        document.getElementById('editDocCurrentPhotoBox').classList.add('hidden');
+        document.getElementById('editDocPhotoRemovedNotice').classList.remove('hidden');
+    }
+
+    function cancelEditRemoveDocPhoto() {
+        document.getElementById('editDocClearPhotoFlag').value = '0';
+        document.getElementById('editDocCurrentPhotoBox').classList.remove('hidden');
+        document.getElementById('editDocPhotoRemovedNotice').classList.add('hidden');
+    }
+
+    function clearEditDocNewPhoto() {
+        const input = document.getElementById('editDocPhotoInput');
+        if (input) input.value = '';
+        const wrapper = document.getElementById('editDocNewPhotoPreviewWrapper');
+        if (wrapper) wrapper.classList.add('hidden');
+        const img = document.getElementById('editDocNewPhotoPreviewImg');
+        if (img) img.src = '';
+        const dropzone = document.getElementById('editDocDropzone');
+        if (dropzone) dropzone.classList.remove('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. MODAL HAPUS DOKUMENTASI
+    // -------------------------------------------------------------------------
+    function openDeleteDocModal(id, title) {
+        document.getElementById('deleteDocId').value = id;
+        document.getElementById('deleteDocTitleDisplay').textContent = `"${title}"`;
+        const modal = document.getElementById('modalDeleteDoc');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeDeleteDocModal() {
+        const modal = document.getElementById('modalDeleteDoc');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. MODAL DETAIL PRATINJAU DOKUMENTASI
+    // -------------------------------------------------------------------------
+    function openDetailDocModal(id, title, desc, photoUrl, width, height, fit) {
+        document.getElementById('detailDocTitle').textContent = title || '-';
+        document.getElementById('detailDocDesc').textContent = desc || 'Tidak ada keterangan tambahan untuk dokumentasi kegiatan ini.';
+
+        const wDisplay = (parseInt(width, 10) > 0) ? `${width}px` : 'Auto (100%)';
+        const hDisplay = `${height || 240}px`;
+        document.getElementById('detailDocDimensionsTag').textContent = `Dimensi Foto: ${wDisplay} × ${hDisplay} (${fit || 'cover'})`;
+
+        const imgEl = document.getElementById('detailDocPhotoImg');
+        const noPhotoEl = document.getElementById('detailDocNoPhoto');
+
+        if (photoUrl && photoUrl !== '') {
+            imgEl.src = photoUrl;
+            imgEl.style.objectFit = fit || 'cover';
+            imgEl.classList.remove('hidden');
+            noPhotoEl.classList.add('hidden');
+        } else {
+            imgEl.src = '';
+            imgEl.classList.add('hidden');
+            noPhotoEl.classList.remove('hidden');
+        }
+
+        const modal = document.getElementById('modalDetailDoc');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeDetailDocModal() {
+        const modal = document.getElementById('modalDetailDoc');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. PENCARIAN LIVE DOKUMENTASI
+    // -------------------------------------------------------------------------
+    function filterDocs() {
+        const query = (document.getElementById('docSearchInput').value || '').toLowerCase().trim();
+        const clearBtn = document.getElementById('clearDocSearchBtn');
+        if (clearBtn) {
+            if (query.length > 0) clearBtn.classList.remove('hidden');
+            else clearBtn.classList.add('hidden');
+        }
+
+        const cards = document.querySelectorAll('.doc-card');
+        let visibleCount = 0;
+
+        cards.forEach(card => {
+            const title = card.getAttribute('data-title') || '';
+            const desc = card.getAttribute('data-desc') || '';
+
+            if (title.includes(query) || desc.includes(query)) {
+                card.classList.remove('hidden');
+                visibleCount++;
+            } else {
+                card.classList.add('hidden');
+            }
+        });
+
+        const noResult = document.getElementById('noSearchDocResult');
+        if (noResult) {
+            if (visibleCount === 0 && cards.length > 0) {
+                noResult.classList.remove('hidden');
+            } else {
+                noResult.classList.add('hidden');
+            }
+        }
+    }
+
+    function clearDocSearch() {
+        const input = document.getElementById('docSearchInput');
+        if (input) input.value = '';
+        filterDocs();
+    }
+
+    // Shortcut ESC untuk menutup semua modal
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeAddDocModal();
+            closeEditDocModal();
+            closeDeleteDocModal();
+            closeDetailDocModal();
+        }
+    });
+</script>
 {% endblock %}

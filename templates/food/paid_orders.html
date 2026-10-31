@@ -1,54 +1,134 @@
 {% extends 'base.html' %}
 
 {% block title %}Pesanan Makanan - SADEWA{% endblock %}
-{% block header_title %}Pesanan Masuk & Chat Penjual/Pembeli (F-MK-4){% endblock %}
+{% block header_title %}Pesanan Masuk & Chat Penjual/Pembeli {% endblock %}
 
 {% block content %}
 <div class="space-y-6">
 
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 bg-slate-50">
-            <h3 class="font-bold text-sm text-slate-800">Daftar Transaksi Pesanan Makanan Berbayar</h3>
-            <p class="text-xs text-slate-500">Pantau status pesanan dan komunikasi langsung dua arah</p>
+    <!-- Header Action Bar -->
+    <div class="bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-800 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-receipt"></i> Riwayat &amp; Pesanan Masuk
+                </div>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Daftar Transaksi Pesanan Makanan Berbayar</h1>
+                <p class="text-xs md:text-sm text-blue-100 max-w-2xl mt-1">
+                    Pantau status pemrosesan hidangan, verifikasi pembayaran, serta komunikasi langsung dua arah antara penjual dan pembeli.
+                </p>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <a href="{% url 'paid_food' %}"
+                    class="px-4 py-2.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold backdrop-blur-xs border border-white/20 transition flex items-center gap-2">
+                    <i class="fa-solid fa-store"></i>
+                    <span>Katalog Makanan Berbayar</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Django Notification Messages -->
+    {% if messages %}
+    <div class="space-y-2">
+        {% for message in messages %}
+        <div class="p-4 rounded-xl text-xs font-medium flex items-center justify-between shadow-xs transition-all
+            {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+            {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+            {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-circle-info text-blue-600 text-sm"></i>
+                <span>{{ message }}</span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Card Tabel Pesanan & Kolom Pencarian -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2">
+                    <h3 class="font-black text-sm text-slate-800">Daftar Transaksi Pesanan</h3>
+                    <span id="orderCountBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-extrabold">
+                        {{ orders|length }} Pesanan
+                    </span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">Filter dan lacak status pesanan secara real-time</p>
+            </div>
+
+            <!-- Kolom Pencarian Submenu Pesanan -->
+            <div class="flex flex-wrap items-center gap-2.5">
+                <div class="relative w-full sm:w-72">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="orderSearchInput" onkeyup="filterOrdersTable()" placeholder="Cari kode pesanan, nama, kamar, status..."
+                        class="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    <button type="button" id="clearOrderSearchBtn" onclick="clearOrderSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-600">
-                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+            <table class="w-full text-left text-xs text-slate-600 border-collapse" id="ordersTable">
+                <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
-                        <th class="py-3 px-4">Kode Pesanan</th>
-                        <th class="py-3 px-4">Pembeli</th>
-                        <th class="py-3 px-4">Lokasi Antar</th>
-                        <th class="py-3 px-4 text-right">Total Bayar</th>
-                        <th class="py-3 px-4 text-center">Status Pesanan</th>
-                        <th class="py-3 px-4">Waktu</th>
-                        <th class="py-3 px-4 text-center">Chat</th>
+                        <th class="py-3.5 px-4">Kode Pesanan</th>
+                        <th class="py-3.5 px-4">Pembeli</th>
+                        <th class="py-3.5 px-4">Lokasi Antar</th>
+                        <th class="py-3.5 px-4 text-right">Total Bayar</th>
+                        <th class="py-3.5 px-4 text-center">Status Pesanan</th>
+                        <th class="py-3.5 px-4">Waktu</th>
+                        <th class="py-3.5 px-4 text-center">Chat</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-slate-100" id="ordersTableBody">
                     {% for ord in orders %}
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="py-3 px-4 font-mono font-bold text-blue-600">{{ ord.order_code }}</td>
-                        <td class="py-3 px-4 font-semibold text-slate-800">{{ ord.buyer_name }}</td>
-                        <td class="py-3 px-4">{{ ord.room_info|default:"Ambil di Kantin" }}</td>
-                        <td class="py-3 px-4 text-right font-bold text-slate-900">Rp {{ ord.total_price|floatformat:0 }}</td>
-                        <td class="py-3 px-4 text-center">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if ord.status == 'Selesai' %}bg-emerald-100 text-emerald-700{% elif ord.status == 'Menunggu' %}bg-amber-100 text-amber-700{% elif ord.status == 'Batal' %}bg-rose-100 text-rose-700{% else %}bg-sky-100 text-sky-700{% endif %}">
+                    <tr class="order-row hover:bg-slate-50 transition"
+                        data-code="{{ ord.order_code|lower }}"
+                        data-buyer="{{ ord.buyer_name|lower }}"
+                        data-room="{{ ord.room_info|default:'ambil di kantin'|lower }}"
+                        data-status="{{ ord.status|lower }}"
+                        data-price="{{ ord.total_price }}">
+                        <td class="py-3.5 px-4 font-mono font-bold text-blue-600">{{ ord.order_code }}</td>
+                        <td class="py-3.5 px-4 font-bold text-slate-800">{{ ord.buyer_name }}</td>
+                        <td class="py-3.5 px-4">{{ ord.room_info|default:"Ambil di Kantin" }}</td>
+                        <td class="py-3.5 px-4 text-right font-black text-slate-900">Rp {{ ord.total_price|floatformat:0 }}</td>
+                        <td class="py-3.5 px-4 text-center">
+                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold {% if ord.status == 'Selesai' %}bg-emerald-100 text-emerald-700 border border-emerald-200{% elif ord.status == 'Menunggu' %}bg-amber-100 text-amber-700 border border-amber-200{% elif ord.status == 'Batal' %}bg-rose-100 text-rose-700 border border-rose-200{% else %}bg-sky-100 text-sky-700 border border-sky-200{% endif %}">
                                 {{ ord.status }}
                             </span>
                         </td>
-                        <td class="py-3 px-4 text-slate-400">{{ ord.created_at|date:"d/m H:i" }}</td>
-                        <td class="py-3 px-4 text-center">
-                            <button onclick="openChatModal({{ ord.id }}, '{{ ord.order_code }}')" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium rounded text-[11px] border border-blue-200 transition">
-                                <i class="fa-regular fa-comment-dots mr-1"></i> Chat ({{ ord.chats.count }})
+                        <td class="py-3.5 px-4 text-slate-400 whitespace-nowrap">{{ ord.created_at|date:"d/m/Y H:i" }}</td>
+                        <td class="py-3.5 px-4 text-center">
+                            <button type="button" onclick="openChatModal({{ ord.id }}, '{{ ord.order_code|escapejs }}')"
+                                class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-xl text-[11px] border border-blue-200 transition cursor-pointer flex items-center gap-1.5 mx-auto">
+                                <i class="fa-regular fa-comment-dots"></i>
+                                <span>Chat ({{ ord.chats.count }})</span>
                             </button>
                         </td>
                     </tr>
                     {% empty %}
-                    <tr>
-                        <td colspan="7" class="text-center py-6 text-slate-400">Belum ada pesanan makanan berbayar.</td>
+                    <tr id="emptyOrdersRow">
+                        <td colspan="7" class="text-center py-12 text-slate-400">
+                            <i class="fa-solid fa-receipt text-3xl mb-2 text-slate-300 block"></i>
+                            <span>Belum ada transaksi pesanan makanan berbayar.</span>
+                        </td>
                     </tr>
                     {% endfor %}
+                    <!-- Baris tidak ditemukan saat filter live -->
+                    <tr id="noOrdersMatchRow" class="hidden">
+                        <td colspan="7" class="text-center py-10 text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-2xl mb-1 text-slate-300 block"></i>
+                            <span class="font-semibold text-xs">Tidak ditemukan pesanan yang sesuai dengan kata kunci pencarian.</span>
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -57,14 +137,19 @@
 </div>
 
 <!-- Modal Chat Dua Arah -->
-<div id="chatModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+<div id="chatModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full h-[500px] flex flex-col shadow-2xl overflow-hidden">
         <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
-            <div>
-                <h3 class="font-bold text-sm" id="chatTitle">Chat Pesanan</h3>
-                <p class="text-[10px] text-slate-400">Komunikasi langsung penjual dan pembeli</p>
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-sm">
+                    <i class="fa-regular fa-comment-dots"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-sm" id="chatTitle">Chat Pesanan</h3>
+                    <p class="text-[10px] text-slate-400">Komunikasi langsung penjual dan pembeli</p>
+                </div>
             </div>
-            <button onclick="closeChatModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+            <button type="button" onclick="closeChatModal()" class="text-slate-400 hover:text-white text-lg cursor-pointer">&times;</button>
         </div>
 
         <div id="chatMessages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
@@ -73,8 +158,9 @@
 
         <div class="p-3 bg-white border-t border-slate-200 flex items-center space-x-2">
             <input type="text" id="chatInput" placeholder="Ketik pesan..."
+                onkeydown="if(event.key === 'Enter') sendChatMessage()"
                 class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs focus:outline-none focus:border-blue-500">
-            <button onclick="sendChatMessage()" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition">
+            <button type="button" onclick="sendChatMessage()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition cursor-pointer">
                 <i class="fa-solid fa-paper-plane"></i>
             </button>
         </div>
@@ -85,6 +171,64 @@
 {% block extra_scripts %}
 <script>
     let activeChatOrderId = null;
+
+    // Filter Live Search Pesanan Masuk
+    function filterOrdersTable() {
+        const query = (document.getElementById('orderSearchInput')?.value || '').toLowerCase().trim();
+        const rows = document.querySelectorAll('.order-row');
+        const clearBtn = document.getElementById('clearOrderSearchBtn');
+        const noMatchRow = document.getElementById('noOrdersMatchRow');
+        const countBadge = document.getElementById('orderCountBadge');
+
+        if (clearBtn) {
+            clearBtn.classList.toggle('hidden', query === '');
+        }
+
+        let visibleCount = 0;
+
+        rows.forEach(row => {
+            const code = row.getAttribute('data-code') || '';
+            const buyer = row.getAttribute('data-buyer') || '';
+            const room = row.getAttribute('data-room') || '';
+            const status = row.getAttribute('data-status') || '';
+            const price = row.getAttribute('data-price') || '';
+
+            const match = !query ||
+                code.includes(query) ||
+                buyer.includes(query) ||
+                room.includes(query) ||
+                status.includes(query) ||
+                price.includes(query);
+
+            if (match) {
+                row.classList.remove('hidden');
+                visibleCount++;
+            } else {
+                row.classList.add('hidden');
+            }
+        });
+
+        if (countBadge) {
+            countBadge.innerText = `${visibleCount} Pesanan`;
+        }
+
+        if (noMatchRow) {
+            if (visibleCount === 0 && rows.length > 0) {
+                noMatchRow.classList.remove('hidden');
+            } else {
+                noMatchRow.classList.add('hidden');
+            }
+        }
+    }
+
+    function clearOrderSearch() {
+        const input = document.getElementById('orderSearchInput');
+        if (input) {
+            input.value = '';
+            filterOrdersTable();
+            input.focus();
+        }
+    }
 
     function openChatModal(orderId, orderCode) {
         activeChatOrderId = orderId;
@@ -109,8 +253,8 @@
 
         const container = document.getElementById('chatMessages');
         container.innerHTML += `
-            <div class="bg-slate-200 text-slate-800 p-2.5 rounded-xl max-w-[80%] ml-auto text-right">
-                <p class="font-semibold text-[10px] text-slate-600">Saya</p>
+            <div class="bg-blue-600 text-white p-2.5 rounded-xl max-w-[80%] ml-auto text-right">
+                <p class="font-semibold text-[10px] text-blue-200">Saya</p>
                 <p>${text}</p>
             </div>
         `;

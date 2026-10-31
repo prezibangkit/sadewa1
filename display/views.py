@@ -1,11 +1,27 @@
+import json
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny
 from rest_framework import status
-from django.shortcuts import render
+from django.shortcuts import render, redirect
+from django.urls import reverse
 from django.http import HttpResponse
-from .models import DisplayConfig, DashboardColumnConfig, ChangeStamp
+from django.contrib.auth.decorators import login_required
+from django.contrib import messages
+from django.utils import timezone
+
+from .models import (
+    DisplayConfig, DashboardColumnConfig, ChangeStamp,
+    SADEWA_MENU_GROUPS, AVAILABLE_SLIDE_TEMPLATES, default_display_slides
+)
 from access.models import DisplayAccess
+from access.permissions import can_do
+from food.models import TodayMenu, PaidFoodItem, FoodAllergy, MenuPoll, FoodQCInspection, FoodMenu, PaidFoodOrder
+from info.models import Facility, Documentation, Document, InventoryItem
+from bookings.models import BookingRequest
+from workorders.models import LaporPAReport
+from rooms.models import RoomHistory, Room, Building
+from facilitycare.models import CareReport
 
 
 class DisplayLiveVersionAPIView(APIView):
@@ -19,7 +35,7 @@ class DisplayLiveVersionAPIView(APIView):
     def get(self, request):
         stamps = ChangeStamp.objects.all()
         versions = {stamp.component: stamp.version for stamp in stamps}
-        
+
         # Buat ETag sederhana dari hash versi
         etag = f'"{hash(frozenset(versions.items()))}"'
         if_none_match = request.headers.get('If-None-Match')
@@ -44,6 +60,10 @@ class DisplayConfigAPIView(APIView):
             config, _ = DisplayConfig.objects.get_or_create(scope='global')
         return Response({
             'scope': config.scope,
+            'control_mode': config.control_mode,
+            'auto_scroll': config.auto_scroll,
+            'default_duration': config.default_duration,
+            'default_transition': config.default_transition,
             'slides': config.slides,
             'version': config.version,
             'updated_at': config.updated_at,
@@ -53,8 +73,8 @@ class DisplayConfigAPIView(APIView):
         if not request.user.is_authenticated:
             return Response({'error': 'Autentikasi diperlukan.'}, status=status.HTTP_401_UNAUTHORIZED)
 
-        is_admin = request.user.is_superuser or request.user.role == 'Admin'
-        user_role = request.user.role
+        is_admin = request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin'
+        user_role = getattr(request.user, 'role', '')
         scope = request.data.get('scope', 'global')
 
         # Cek wewenang
@@ -64,6 +84,19 @@ class DisplayConfigAPIView(APIView):
                 return Response({'error': 'Tidak memiliki hak mengubah konfigurasi Display ini.'}, status=status.HTTP_403_FORBIDDEN)
 
         config, _ = DisplayConfig.objects.get_or_create(scope=scope)
+
+        if 'control_mode' in request.data and is_admin:
+            config.control_mode = request.data.get('control_mode')
+        if 'auto_scroll' in request.data:
+            config.auto_scroll = bool(request.data.get('auto_scroll'))
+        if 'default_duration' in request.data:
+            try:
+                config.default_duration = max(3, min(300, int(request.data.get('default_duration'))))
+            except (ValueError, TypeError):
+                pass
+        if 'default_transition' in request.data:
+            config.default_transition = request.data.get('default_transition')
+
         slides = request.data.get('slides')
         if slides is not None:
             config.slides = slides
@@ -74,6 +107,10 @@ class DisplayConfigAPIView(APIView):
             return Response({
                 'message': 'Konfigurasi Display berhasil disimpan.',
                 'scope': config.scope,
+                'control_mode': config.control_mode,
+                'auto_scroll': config.auto_scroll,
+                'default_duration': config.default_duration,
+                'default_transition': config.default_transition,
                 'slides': config.slides,
                 'version': config.version,
             })
@@ -98,7 +135,7 @@ class DashboardColumnsAPIView(APIView):
         })
 
     def put(self, request):
-        if not (request.user.is_authenticated and (request.user.is_superuser or request.user.role == 'Admin')):
+        if not (request.user.is_authenticated and (request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin')):
             return Response({'error': 'Hanya Admin yang dapat menyimpan konfigurasi kolom.'}, status=status.HTTP_403_FORBIDDEN)
 
         col_config = DashboardColumnConfig.objects.first()
@@ -123,14 +160,325 @@ class DashboardColumnsAPIView(APIView):
 
 def display_fullscreen_view(request):
     """
-    Halaman tayangan layar Display monitor (PRD Bab 6).
+    Halaman tayangan layar Display monitor / Smart TV (PRD Bab 6).
+    Mendukung konfigurasi terpusat atau per-role, auto scroll, arah transisi ke atas/ke samping,
+    serta komponen interaktif real-time.
     """
-    scope = request.GET.get('scope', 'global')
-    config = DisplayConfig.objects.filter(scope=scope).first()
+    global_config = DisplayConfig.objects.filter(scope='global').first()
+    if not global_config:
+        global_config = DisplayConfig.objects.create(scope='global')
+
+    requested_scope = request.GET.get('scope')
+    if not requested_scope:
+        if global_config.control_mode == DisplayConfig.CONTROL_ROLE and request.user.is_authenticated:
+            user_role = getattr(request.user, 'role', '')
+            if user_role and DisplayConfig.objects.filter(scope=user_role).exists():
+                requested_scope = user_role
+            else:
+                requested_scope = 'global'
+        else:
+            requested_scope = 'global'
+
+    config = DisplayConfig.objects.filter(scope=requested_scope).first()
     if not config:
-        config, _ = DisplayConfig.objects.get_or_create(scope='global')
+        config = global_config
+
+    today = timezone.localdate()
+    today_menus_qs = TodayMenu.objects.filter(date=today).prefetch_related('menus')
+    today_menus_dict = {tm.meal_time: tm for tm in today_menus_qs}
+
+    facilities = Facility.objects.all().order_by('order', 'name')[:8]
+    documentations = Documentation.objects.all().order_by('order', '-id')[:8]
+    paid_items = PaidFoodItem.objects.filter(is_available=True).order_by('category', 'name')[:8]
+    allergies = FoodAllergy.objects.all().order_by('-id')[:6]
+    trainings = BookingRequest.objects.filter(status__in=[BookingRequest.STATUS_KONFIRMASI, BookingRequest.STATUS_MENUNGGU]).order_by('-check_in')[:6]
+
+    # Data Polling Makanan Hari Ini
+    active_food_menus = FoodMenu.objects.filter(is_active=True)
+    poll_results = []
+    for m in active_food_menus:
+        cnt = MenuPoll.objects.filter(date=today, menu=m).count()
+        poll_results.append({'menu': m, 'votes': cnt})
+
+    # Data QC Permakanan Hari Ini
+    qc_inspections = FoodQCInspection.objects.filter(date=today).order_by('meal_time')
+
+    # Data Dokumen SOP
+    documents = Document.objects.all().order_by('-updated_at')[:6]
+
+    # Data Lembar Kerja / Lapor PA
+    workorders = LaporPAReport.objects.all().order_by('-created_at')[:6]
+
+    # Data Tambahan Submenu SADEWA
+    room_histories = RoomHistory.objects.select_related('room', 'bed').order_by('-created_at')[:8]
+    paid_orders = PaidFoodOrder.objects.all().order_by('-created_at')[:6]
+    inventory_items = InventoryItem.objects.select_related('room').order_by('-updated_at')[:8]
+    care_reports = CareReport.objects.select_related('care_state__building', 'officer').order_by('-check_date', '-created_at')[:6]
+    from rooms.views import get_mapping_buildings_data
+    mapping_buildings = get_mapping_buildings_data()
+
+    is_admin = request.user.is_authenticated and (request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin')
+    can_manage = is_admin
+    if request.user.is_authenticated and not can_manage:
+        da = DisplayAccess.objects.filter(role=request.user.role).first()
+        if da and da.controls_own:
+            can_manage = True
 
     return render(request, 'display/fullscreen.html', {
-        'scope': scope,
+        'scope': requested_scope,
         'config': config,
+        'global_config': global_config,
+        'slides': config.slides,
+        'slides_json': json.dumps(config.slides),
+        'today': today,
+        'today_menus_dict': today_menus_dict,
+        'facilities': facilities,
+        'documentations': documentations,
+        'paid_items': paid_items,
+        'allergies': allergies,
+        'trainings': trainings,
+        'poll_results': poll_results,
+        'qc_inspections': qc_inspections,
+        'documents': documents,
+        'workorders': workorders,
+        'room_histories': room_histories,
+        'paid_orders': paid_orders,
+        'inventory_items': inventory_items,
+        'care_reports': care_reports,
+        'mapping_buildings': mapping_buildings,
+        'can_manage_display': can_manage,
+    })
+
+
+@login_required
+def display_settings_view(request):
+    """
+    Halaman Pengaturan & Kontrol Layar Display (Smart TV / Monitor).
+    - Kontrol display: Admin (terpusat) atau masing-masing role (mandiri)
+    - Pengaturan pemilihan menu dan sub menu yang dijadikan slide
+    - Pengaturan durasi per slide (3 - 300 detik)
+    - Pengaturan Auto Scroll (on/off)
+    - Pengaturan arah scroll / transisi per slide: Ke Samping (Horizontal) atau Ke Atas (Vertikal)
+    """
+    is_admin = request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin'
+    user_role = getattr(request.user, 'role', '')
+
+    user_display_access = DisplayAccess.objects.filter(role=user_role).first()
+    can_control = is_admin or (user_display_access and user_display_access.controls_own) or can_do(request.user, 'display_settings', 'view')
+
+    if not can_control:
+        messages.error(request, 'Anda tidak memiliki hak akses untuk mengubah pengaturan Display.')
+        return redirect('dashboard')
+
+    ALL_ROLES = ['Admin', 'Petugas', 'Kitchen', 'Penjual', 'UPU', 'Teknisi', 'TO', 'User', 'Tamu', 'Viewer']
+    for r in ALL_ROLES:
+        da, created = DisplayAccess.objects.get_or_create(role=r)
+        if created and r == 'Admin':
+            da.can_open = True
+            da.controls_own = True
+            da.save()
+
+    requested_scope = request.GET.get('scope', 'global')
+    if not is_admin:
+        requested_scope = user_role
+
+    config = DisplayConfig.objects.filter(scope=requested_scope).first()
+    if not config:
+        config = DisplayConfig.objects.create(scope=requested_scope)
+
+    global_config = DisplayConfig.objects.filter(scope='global').first()
+    if not global_config:
+        global_config = DisplayConfig.objects.create(scope='global')
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        # 1. Update Mode Kontrol Display (Admin vs Role)
+        if action == 'update_control_mode':
+            if not is_admin:
+                messages.error(request, 'Hanya Admin yang dapat mengubah mode kontrol display.')
+                return redirect(f"{reverse('display_settings')}?scope={requested_scope}")
+
+            control_mode = request.POST.get('control_mode', DisplayConfig.CONTROL_ADMIN)
+            if control_mode in [DisplayConfig.CONTROL_ADMIN, DisplayConfig.CONTROL_ROLE]:
+                global_config.control_mode = control_mode
+                global_config.save()
+                config.control_mode = control_mode
+                config.save()
+                ChangeStamp.bump('config')
+                label = 'Terpusat oleh Admin' if control_mode == 'admin' else 'Masing-Masing Role'
+                messages.success(request, f"Mode kontrol display berhasil diubah menjadi: {label}.")
+            return redirect(f"{reverse('display_settings')}?scope={requested_scope}")
+
+        # 2. Update Hak Akses Role Display
+        elif action == 'update_role_access':
+            if not is_admin:
+                messages.error(request, 'Hanya Admin yang dapat mengubah hak akses role.')
+                return redirect(f"{reverse('display_settings')}?scope={requested_scope}")
+
+            for r in ALL_ROLES:
+                can_open = request.POST.get(f'can_open_{r}') in ['1', 'on', 'true']
+                controls_own = request.POST.get(f'controls_own_{r}') in ['1', 'on', 'true']
+                if r == 'Admin':
+                    can_open = True
+                    controls_own = True
+                DisplayAccess.objects.update_or_create(
+                    role=r,
+                    defaults={'can_open': can_open, 'controls_own': controls_own}
+                )
+            ChangeStamp.bump('config')
+            messages.success(request, "Pengaturan hak buka dan kontrol mandiri role berhasil disimpan!")
+            return redirect(f"{reverse('display_settings')}?scope={requested_scope}")
+
+        # 3. Update Konfigurasi Slide (Menu, Submenu, Durasi, Auto Scroll, Transisi Arah)
+        elif action == 'update_slides_config':
+            config.auto_scroll = request.POST.get('auto_scroll') in ['1', 'on', 'true']
+            try:
+                def_dur = int(request.POST.get('default_duration', 15) or 15)
+                config.default_duration = max(3, min(300, def_dur))
+            except (ValueError, TypeError):
+                config.default_duration = 15
+
+            def_trans = request.POST.get('default_transition', 'horizontal')
+            if def_trans in ['horizontal', 'vertical', 'fade']:
+                config.default_transition = def_trans
+
+            slides_payload = request.POST.get('slides_json')
+            new_slides = []
+
+            if slides_payload:
+                try:
+                    parsed_slides = json.loads(slides_payload)
+                    seen_ids = set()
+                    for idx, item in enumerate(parsed_slides):
+                        s_id = str(item.get('id', '')).strip()
+                        if not s_id:
+                            s_id = f"slide_{idx+1}"
+
+                        base_id = s_id
+                        counter = 1
+                        while s_id in seen_ids:
+                            s_id = f"{base_id}_{counter}"
+                            counter += 1
+                        seen_ids.add(s_id)
+
+                        s_label = str(item.get('label', s_id))[:100]
+                        try:
+                            s_dur = int(item.get('duration', config.default_duration) or config.default_duration)
+                            s_dur = max(3, min(300, s_dur))
+                        except (ValueError, TypeError):
+                            s_dur = config.default_duration
+
+                        s_trans = item.get('transition', config.default_transition)
+                        if s_trans not in ['horizontal', 'vertical', 'fade']:
+                            s_trans = config.default_transition
+
+                        s_auto = item.get('auto_scroll', True)
+                        if isinstance(s_auto, str):
+                            s_auto = s_auto.lower() in ['1', 'true', 'on']
+
+                        s_enabled = item.get('enabled', True)
+                        if isinstance(s_enabled, str):
+                            s_enabled = s_enabled.lower() in ['1', 'true', 'on']
+
+                        new_slides.append({
+                            'id': s_id,
+                            'label': s_label,
+                            'menu_name': item.get('menu_name', 'Menu Asrama'),
+                            'submenu_name': item.get('submenu_name', s_label),
+                            'enabled': s_enabled,
+                            'duration': s_dur,
+                            'transition': s_trans,
+                            'auto_scroll': s_auto,
+                            'order': idx + 1,
+                        })
+                except Exception:
+                    pass
+
+            # Fallback jika slides_json tidak digunakan
+            if not new_slides:
+                slide_ids = request.POST.getlist('slide_id')
+                seen_ids = set()
+                for idx, s_id in enumerate(slide_ids, 1):
+                    if not s_id:
+                        s_id = f"slide_{idx}"
+                    base_id = s_id
+                    c_idx = 1
+                    while s_id in seen_ids:
+                        s_id = f"{base_id}_{c_idx}"
+                        c_idx += 1
+                    seen_ids.add(s_id)
+
+                    s_label = request.POST.get(f'label_{s_id}', s_id)[:100]
+                    s_enabled = request.POST.get(f'enabled_{s_id}') in ['1', 'on', 'true']
+                    try:
+                        s_dur = int(request.POST.get(f'duration_{s_id}', config.default_duration) or config.default_duration)
+                        s_dur = max(3, min(300, s_dur))
+                    except (ValueError, TypeError):
+                        s_dur = config.default_duration
+
+                    s_trans = request.POST.get(f'transition_{s_id}', config.default_transition)
+                    if s_trans not in ['horizontal', 'vertical', 'fade']:
+                        s_trans = config.default_transition
+
+                    s_auto = request.POST.get(f'auto_scroll_{s_id}') in ['1', 'on', 'true']
+                    m_name = request.POST.get(f'menu_name_{s_id}', 'Menu Asrama')
+                    sm_name = request.POST.get(f'submenu_name_{s_id}', s_label)
+
+                    new_slides.append({
+                        'id': s_id,
+                        'label': s_label,
+                        'menu_name': m_name,
+                        'submenu_name': sm_name,
+                        'enabled': s_enabled,
+                        'duration': s_dur,
+                        'transition': s_trans,
+                        'auto_scroll': s_auto,
+                        'order': idx,
+                    })
+
+            if new_slides:
+                config.slides = new_slides
+
+            try:
+                config.save()
+                ChangeStamp.bump('config')
+                messages.success(request, f"Pengaturan tayangan display ({requested_scope}) berhasil disimpan!")
+            except Exception as e:
+                messages.error(request, f"Gagal menyimpan konfigurasi: {e}")
+
+            return redirect(f"{reverse('display_settings')}?scope={requested_scope}")
+
+        # 4. Reset Slides ke Bawaan
+        elif action == 'reset_slides':
+            config.slides = default_display_slides()
+            config.auto_scroll = True
+            config.default_duration = 15
+            config.default_transition = 'horizontal'
+            config.save()
+            ChangeStamp.bump('config')
+            messages.success(request, f"Daftar slide display ({requested_scope}) berhasil direset ke susunan awal!")
+            return redirect(f"{reverse('display_settings')}?scope={requested_scope}")
+
+    role_access_qs = DisplayAccess.objects.all().order_by('role')
+
+    available_scopes = [{'key': 'global', 'label': 'Global (Seluruh Layar Display)'}]
+    if is_admin or global_config.control_mode == DisplayConfig.CONTROL_ROLE:
+        for r in ALL_ROLES:
+            if r != 'Admin':
+                available_scopes.append({'key': r, 'label': f"Display Khusus Role: {r}"})
+
+    return render(request, 'display/settings.html', {
+        'config': config,
+        'global_config': global_config,
+        'selected_scope': requested_scope,
+        'available_scopes': available_scopes,
+        'role_access_list': role_access_qs,
+        'is_admin': is_admin,
+        'menu_groups': SADEWA_MENU_GROUPS,
+        'menu_groups_json': json.dumps(SADEWA_MENU_GROUPS),
+        'all_submenus': AVAILABLE_SLIDE_TEMPLATES,
+        'all_submenus_json': json.dumps(AVAILABLE_SLIDE_TEMPLATES),
+        'available_slide_templates': json.dumps(AVAILABLE_SLIDE_TEMPLATES),
+        'slides_json': json.dumps(config.slides),
     })

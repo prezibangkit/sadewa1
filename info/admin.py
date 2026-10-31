@@ -1,5 +1,8 @@
 from django.contrib import admin
-from .models import Facility, Documentation, Document, InventoryItem, OvertimeReport, NeedReport
+from .models import (
+    Facility, Documentation, Document, InventoryItem, OvertimeReport, NeedReport,
+    HouseholdItem, HouseholdStockIn, HouseholdStockOut
+)
 
 
 @admin.register(Facility)
@@ -25,6 +28,27 @@ class InventoryItemAdmin(admin.ModelAdmin):
     list_display = ('item_name', 'room', 'quantity', 'condition')
     list_filter = ('condition',)
     search_fields = ('item_name',)
+
+
+@admin.register(HouseholdItem)
+class HouseholdItemAdmin(admin.ModelAdmin):
+    list_display = ('name', 'category', 'unit', 'current_stock', 'min_stock', 'stock_status')
+    list_filter = ('category',)
+    search_fields = ('name',)
+
+
+@admin.register(HouseholdStockIn)
+class HouseholdStockInAdmin(admin.ModelAdmin):
+    list_display = ('item', 'quantity', 'date', 'source_origin', 'recorded_by')
+    list_filter = ('date', 'item')
+    search_fields = ('item__name', 'source_origin')
+
+
+@admin.register(HouseholdStockOut)
+class HouseholdStockOutAdmin(admin.ModelAdmin):
+    list_display = ('item', 'quantity', 'date', 'recipient_name', 'allocation', 'recorded_by')
+    list_filter = ('date', 'item')
+    search_fields = ('item__name', 'recipient_name', 'allocation')
 
 
 @admin.register(OvertimeReport)

@@ -1,0 +1,1084 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}QC Permakanan Peserta Diklat - SADEWA{% endblock %}
+{% block header_title %}Quality Control (QC) Permakanan {% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- ========================================================================= -->
+    <!-- HEADER BANNER QC PERMAKANAN                                               -->
+    <!-- ========================================================================= -->
+    <div class="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
+            <div class="space-y-1">
+                <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 text-blue-200 text-xs font-semibold backdrop-blur-sm">
+                    <i class="fa-solid fa-clipboard-check"></i>
+                    <span>Lembar Inspeksi Mutu &amp; Kualitas Sajian</span>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-black tracking-tight">QUALITY CONTROL PERMAKANAN PESERTA DIKLAT</h2>
+                <p class="text-xs text-blue-100 max-w-2xl">
+                    Balai Pendidikan dan Pelatihan Penerbangan Curug. Dilakukan 3 kali sehari (Pagi, Siang, Sore) untuk memastikan higienitas, cita rasa, dan standar pengemasan makanan.
+                </p>
+            </div>
+
+            <!-- Tombol Aksi Cepat PDF -->
+            <div class="flex flex-wrap items-center gap-2">
+                {% if inspection and inspection.pdf_file %}
+                <a href="{% url 'food_qc_pdf' inspection.id %}" target="_blank"
+                    class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-sm flex items-center space-x-2">
+                    <i class="fa-solid fa-file-pdf text-sm"></i>
+                    <span>Cetak PDF Sesi Ini ({{ selected_sesi }})</span>
+                </a>
+                {% endif %}
+                <a href="#riwayatQCSection" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>Riwayat Arsip QC</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Info Bar Petugas & Sesi Hari Ini -->
+        <div class="mt-4 pt-4 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+                <span class="text-blue-300 text-[11px] block">Petugas QC Login:</span>
+                <span class="font-bold text-white">{{ request.user.full_name|default:request.user.username }}</span>
+            </div>
+            <div>
+                <span class="text-blue-300 text-[11px] block">Tanggal Pemeriksaan:</span>
+                <span class="font-bold text-white">{{ selected_date|date:"l, d F Y" }}</span>
+            </div>
+            <div>
+                <span class="text-blue-300 text-[11px] block">Sesi Terpilih:</span>
+                <span class="font-bold text-amber-300">{{ selected_sesi }}</span>
+            </div>
+            <div>
+                <span class="text-blue-300 text-[11px] block">Status Dokumen PDF:</span>
+                <span class="font-bold {% if inspection and inspection.pdf_file %}text-emerald-300{% else %}text-slate-300{% endif %}">
+                    {% if inspection and inspection.pdf_file %}Tersimpan (Otomatis){% else %}Belum Disimpan{% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- NAVIGASI SESI (PAGI, SIANG, SORE) & FILTER TANGGAL                        -->
+    <!-- ========================================================================= -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <!-- Filter Tanggal -->
+        <form method="GET" class="flex items-center space-x-2">
+            <input type="hidden" name="sesi" value="{{ selected_sesi }}">
+            <label for="filter_tanggal" class="text-xs font-bold text-slate-700 whitespace-nowrap">Pilih Tanggal:</label>
+            <div class="relative">
+                <input type="date" id="filter_tanggal" name="tanggal" value="{{ selected_date|date:'Y-m-d' }}"
+                    onchange="this.form.submit()"
+                    class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm">
+            </div>
+            {% if selected_date != today %}
+            <a href="{% url 'food_qc' %}?sesi={{ selected_sesi }}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold transition" title="Kembali ke Hari Ini">
+                Hari Ini
+            </a>
+            {% endif %}
+        </form>
+
+        <!-- Tab 3 Sesi Harian: Pagi, Siang, Sore -->
+        <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+            <!-- Sesi Pagi -->
+            <a href="{% url 'food_qc' %}?tanggal={{ selected_date|date:'Y-m-d' }}&sesi=Pagi"
+                class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 border shadow-sm {% if selected_sesi == 'Pagi' %}bg-indigo-600 border-indigo-600 text-white{% else %}bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100{% endif %}">
+                <span>🌅 Pagi</span>
+                {% with s_pagi=daily_sessions.Pagi %}
+                {% if s_pagi %}
+                    <span class="w-2 h-2 rounded-full {% if s_pagi.is_all_passed %}bg-emerald-400{% else %}bg-rose-400{% endif %}" title="Sudah Terisi"></span>
+                {% else %}
+                    <span class="w-2 h-2 rounded-full bg-slate-300" title="Belum Terisi"></span>
+                {% endif %}
+                {% endwith %}
+            </a>
+
+            <!-- Sesi Siang -->
+            <a href="{% url 'food_qc' %}?tanggal={{ selected_date|date:'Y-m-d' }}&sesi=Siang"
+                class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 border shadow-sm {% if selected_sesi == 'Siang' %}bg-indigo-600 border-indigo-600 text-white{% else %}bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100{% endif %}">
+                <span>☀️ Siang</span>
+                {% with s_siang=daily_sessions.Siang %}
+                {% if s_siang %}
+                    <span class="w-2 h-2 rounded-full {% if s_siang.is_all_passed %}bg-emerald-400{% else %}bg-rose-400{% endif %}" title="Sudah Terisi"></span>
+                {% else %}
+                    <span class="w-2 h-2 rounded-full bg-slate-300" title="Belum Terisi"></span>
+                {% endif %}
+                {% endwith %}
+            </a>
+
+            <!-- Sesi Sore -->
+            <a href="{% url 'food_qc' %}?tanggal={{ selected_date|date:'Y-m-d' }}&sesi=Sore"
+                class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 border shadow-sm {% if selected_sesi == 'Sore' %}bg-indigo-600 border-indigo-600 text-white{% else %}bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100{% endif %}">
+                <span>🌙 Sore</span>
+                {% with s_sore=daily_sessions.Sore %}
+                {% if s_sore %}
+                    <span class="w-2 h-2 rounded-full {% if s_sore.is_all_passed %}bg-emerald-400{% else %}bg-rose-400{% endif %}" title="Sudah Terisi"></span>
+                {% else %}
+                    <span class="w-2 h-2 rounded-full bg-slate-300" title="Belum Terisi"></span>
+                {% endif %}
+                {% endwith %}
+            </a>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- FORMULIR QUALITY CONTROL PERMAKANAN                                       -->
+    <!-- ========================================================================= -->
+    <form method="POST" enctype="multipart/form-data" id="foodQCForm" class="space-y-6">
+        {% csrf_token %}
+        <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+        <input type="hidden" name="meal_time" value="{{ selected_sesi }}">
+
+        <!-- Kartu Utama Form QC -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <!-- Header Kartu -->
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs">
+                        <i class="fa-solid fa-list-check"></i>
+                    </span>
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-800">Formulir Inspeksi Mutu Permakanan - Sesi {{ selected_sesi }}</h3>
+                        <p class="text-[11px] text-slate-500">Semua ceklist secara default bernilai Lolos (L). Ubah menjadi (G) jika ditemukan ketidaksesuaian.</p>
+                    </div>
+                </div>
+                {% if inspection %}
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full {% if inspection.is_all_passed %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-rose-50 text-rose-700 border border-rose-200{% endif %}">
+                    {% if inspection.is_all_passed %}
+                        <i class="fa-solid fa-circle-check mr-1"></i> Semua Poin Lolos (L)
+                    {% else %}
+                        <i class="fa-solid fa-triangle-exclamation mr-1"></i> Ada Temuan Gagal (G)
+                    {% endif %}
+                </span>
+                {% endif %}
+            </div>
+
+            <div class="p-5 sm:p-6 space-y-6">
+
+                <!-- 1. HEADER INFO GRID (SESUAI DOKUMEN RESMI) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <!-- Nama Produk (Menu) -->
+                    <div class="space-y-1">
+                        <label for="menu_name" class="font-bold text-slate-700 block uppercase tracking-wider text-[11px]">
+                            Nama Produk (Menu) <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" id="menu_name" name="menu_name" required
+                            value="{{ inspection.menu_name|default:suggested_menu }}"
+                            placeholder="Contoh: Nasi rawon, telur asin, ayam, perkedel, buah, kerupuk, sambal, airputih"
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <span class="text-[10px] text-slate-400">Rincian lauk, sayur, buah, atau pelengkap yang disajikan.</span>
+                    </div>
+
+                    <!-- Tanggal / Waktu -->
+                    <div class="space-y-1">
+                        <label for="inspection_time" class="font-bold text-slate-700 block uppercase tracking-wider text-[11px]">
+                            Tanggal / Waktu <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="flex items-center space-x-2">
+                            <input type="text" readonly disabled
+                                value="{{ selected_date|date:'d/m/Y' }} ({{ selected_sesi }})"
+                                class="w-1/2 px-3 py-2 bg-slate-200/70 border border-slate-300 rounded-xl font-bold text-slate-700 cursor-not-allowed">
+                            <input type="time" id="inspection_time" name="inspection_time" required
+                                value="{% if inspection and inspection.inspection_time %}{{ inspection.inspection_time|time:'H:i' }}{% else %}{{ now_time }}{% endif %}"
+                                class="w-1/2 px-3 py-2 bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <span class="text-[10px] text-slate-400">Jam pelaksanaan inspeksi quality control.</span>
+                    </div>
+
+                    <!-- Jumlah Sampel -->
+                    <div class="space-y-1">
+                        <label for="sample_count" class="font-bold text-slate-700 block uppercase tracking-wider text-[11px]">
+                            Jumlah Sampel <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="number" id="sample_count" name="sample_count" min="1" required
+                            value="{{ inspection.sample_count|default:1 }}"
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <span class="text-[10px] text-slate-400">Porsi sampel yang diuji organoleptik dan dicek.</span>
+                    </div>
+
+                    <!-- Petugas QC -->
+                    <div class="space-y-1">
+                        <label class="font-bold text-slate-700 block uppercase tracking-wider text-[11px]">
+                            Petugas QC <span class="text-slate-400 font-normal">(Otomatis Sesuai Akun)</span>
+                        </label>
+                        <input type="text" readonly disabled
+                            value="{{ request.user.full_name|default:request.user.username }}"
+                            class="w-full px-3 py-2 bg-slate-200/70 border border-slate-300 rounded-xl font-bold text-slate-800 cursor-not-allowed">
+                        <span class="text-[10px] text-slate-400">Nama petugas otomatis tercatat sesuai akun login.</span>
+                    </div>
+                </div>
+
+                <!-- 2. TABEL CEKLIST INSPEKSI (11 POIN RESMI) -->
+                <div class="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-blue-900 text-white font-bold uppercase text-[11px] tracking-wider">
+                                    <th class="py-3 px-3 w-12 text-center">NO</th>
+                                    <th class="py-3 px-3 w-52">KATEGORI &amp; POIN INSPEKSI</th>
+                                    <th class="py-3 px-3">STANDAR KUALITAS (TARGET)</th>
+                                    <th class="py-3 px-3 w-36 text-center">STATUS</th>
+                                    <th class="py-3 px-3 w-56">CATATAN</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-[11px]">
+
+                                <!-- ================================================= -->
+                                <!-- I. SENSORY & ORGANOLEPTIK                         -->
+                                <!-- ================================================= -->
+                                <tr class="bg-slate-100 font-bold text-blue-900 border-t border-b border-slate-200">
+                                    <td class="py-2 px-3 text-center">I</td>
+                                    <td colspan="4" class="py-2 px-3 tracking-wide">SENSORY &amp; ORGANOLEPTIK</td>
+                                </tr>
+
+                                <!-- 1.1 Warna -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.1</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Warna</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Warna cerah alami, tidak kusam, tidak gosong.</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_1_1_status" value="L"
+                                                    {% if not inspection or inspection.item_1_1_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_1_1_status" value="G"
+                                                    {% if inspection and inspection.item_1_1_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_1_1_notes" value="{{ inspection.item_1_1_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- 1.2 Tata Saji / Presentasi -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.2</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Tata saji / Presentasi</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Rapi, menarik, tidak berantakan.</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_1_2_status" value="L"
+                                                    {% if not inspection or inspection.item_1_2_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_1_2_status" value="G"
+                                                    {% if inspection and inspection.item_1_2_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_1_2_notes" value="{{ inspection.item_1_2_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- 1.3 Aroma (Bau) -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.3</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Aroma (Bau)</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Harum khas masakan, tidak langu.</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_1_3_status" value="L"
+                                                    {% if not inspection or inspection.item_1_3_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_1_3_status" value="G"
+                                                    {% if inspection and inspection.item_1_3_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_1_3_notes" value="{{ inspection.item_1_3_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- 1.4 Cita rasa (rasa) -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.4</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Cita rasa (rasa)</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Seimbang (asin, manis, gurih pas).</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_1_4_status" value="L"
+                                                    {% if not inspection or inspection.item_1_4_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_1_4_status" value="G"
+                                                    {% if inspection and inspection.item_1_4_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_1_4_notes" value="{{ inspection.item_1_4_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- 1.5 Tekstur (Konsistensi) -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.5</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Tekstur (Konsistensi)</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Matang sempurna, tekstur pas.</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_1_5_status" value="L"
+                                                    {% if not inspection or inspection.item_1_5_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_1_5_status" value="G"
+                                                    {% if inspection and inspection.item_1_5_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_1_5_notes" value="{{ inspection.item_1_5_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- ================================================= -->
+                                <!-- II. FISIK & HIGIENE                               -->
+                                <!-- ================================================= -->
+                                <tr class="bg-slate-100 font-bold text-blue-900 border-t border-b border-slate-200">
+                                    <td class="py-2 px-3 text-center">II</td>
+                                    <td colspan="4" class="py-2 px-3 tracking-wide">FISIK &amp; HIGIENE</td>
+                                </tr>
+
+                                <!-- 2.1 Kebersihan produk -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">2.1</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Kebersihan produk</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Bebas dari benda asing.</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_2_1_status" value="L"
+                                                    {% if not inspection or inspection.item_2_1_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_2_1_status" value="G"
+                                                    {% if inspection and inspection.item_2_1_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_2_1_notes" value="{{ inspection.item_2_1_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- 2.2 Suhu Produk -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">2.2</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Suhu Produk</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Makanan hangat, disajikan kondisi hangat.</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_2_2_status" value="L"
+                                                    {% if not inspection or inspection.item_2_2_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_2_2_status" value="G"
+                                                    {% if inspection and inspection.item_2_2_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_2_2_notes" value="{{ inspection.item_2_2_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- 2.3 Porsi / Berat -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">2.3</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Porsi / Berat</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Akurasi porsi, berat atau volume sesuai kebutuhan.</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_2_3_status" value="L"
+                                                    {% if not inspection or inspection.item_2_3_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_2_3_status" value="G"
+                                                    {% if inspection and inspection.item_2_3_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_2_3_notes" value="{{ inspection.item_2_3_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- ================================================= -->
+                                <!-- III. PENGEMASAN                                   -->
+                                <!-- ================================================= -->
+                                <tr class="bg-slate-100 font-bold text-blue-900 border-t border-b border-slate-200">
+                                    <td class="py-2 px-3 text-center">III</td>
+                                    <td colspan="4" class="py-2 px-3 tracking-wide">PENGEMASAN</td>
+                                </tr>
+
+                                <!-- 3.1 Wadah (Kemasan Primer) -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">3.1</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Wadah (Kemasan Primer)</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Bersih, utuh, tidak rusak, food-grade.</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_3_1_status" value="L"
+                                                    {% if not inspection or inspection.item_3_1_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_3_1_status" value="G"
+                                                    {% if inspection and inspection.item_3_1_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_3_1_notes" value="{{ inspection.item_3_1_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- 3.2 Penutupan (Segel / Tutup) -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">3.2</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Penutupan (Segel / Tutup)</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Tertutup rapat, kedap udara, tidak bocor/tumpah.</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_3_2_status" value="L"
+                                                    {% if not inspection or inspection.item_3_2_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_3_2_status" value="G"
+                                                    {% if inspection and inspection.item_3_2_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_3_2_notes" value="{{ inspection.item_3_2_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                                <!-- 3.3 Pelabelan Informasi -->
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">3.3</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Pelabelan Informasi</td>
+                                    <td class="py-2.5 px-3 text-slate-600">Lengkap (nama produk, tgl produksi, expired date).</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                <input type="radio" name="item_3_3_status" value="L"
+                                                    {% if not inspection or inspection.item_3_3_status == 'L' %}checked{% endif %}
+                                                    class="text-blue-600 focus:ring-blue-500">
+                                                <span>L</span>
+                                            </label>
+                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                <input type="radio" name="item_3_3_status" value="G"
+                                                    {% if inspection and inspection.item_3_3_status == 'G' %}checked{% endif %}
+                                                    class="text-rose-600 focus:ring-rose-500">
+                                                <span>G</span>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <input type="text" name="item_3_3_notes" value="{{ inspection.item_3_3_notes|default:'' }}"
+                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                    </td>
+                                </tr>
+
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="p-3 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
+                        <span>*Keterangan Status: <strong class="text-blue-600">L = Lolos</strong> / <strong class="text-rose-600">G = Gagal</strong></span>
+                        <button type="button" onclick="setAllToLolos()" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1">
+                            <i class="fa-solid fa-check-double"></i> Setel Semua ke Lolos (L)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3. FOTO DOKUMENTASI (FOTO 1 & FOTO 2) -->
+                <div class="space-y-3">
+                    <h4 class="font-bold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-camera text-indigo-600"></i>
+                        <span>FOTO DOKUMENTASI</span>
+                    </h4>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Foto 1 -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
+                            <label class="block text-xs font-bold text-slate-700">Foto 1</label>
+                            <div class="flex items-center space-x-3">
+                                <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                    <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
+                                    <span>Pilih File</span>
+                                    <input type="file" name="photo_1" accept="image/*" class="hidden" onchange="previewPhoto(this, 'preview_p1')">
+                                </label>
+                                <span id="label_p1" class="text-[11px] text-slate-500 truncate max-w-xs">
+                                    {% if inspection.photo_1 %}{{ inspection.photo_1.name|slice:"-30:" }}{% else %}Belum ada berkas dipilih{% endif %}
+                                </span>
+                            </div>
+
+                            <!-- Pratinjau Foto 1 -->
+                            <div class="mt-2 h-44 w-full rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden relative">
+                                <img id="preview_p1" src="{% if inspection.photo_1 %}{{ inspection.photo_1.url }}{% endif %}"
+                                    alt="Foto 1"
+                                    class="{% if not inspection.photo_1 %}hidden{% endif %} max-h-full max-w-full object-contain">
+                                <div id="empty_p1" class="{% if inspection.photo_1 %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center p-3">
+                                    <i class="fa-solid fa-image text-2xl text-slate-300 mb-1"></i>
+                                    <span>Pratinjau Foto 1</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Foto 2 -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
+                            <label class="block text-xs font-bold text-slate-700">Foto 2</label>
+                            <div class="flex items-center space-x-3">
+                                <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                    <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
+                                    <span>Pilih File</span>
+                                    <input type="file" name="photo_2" accept="image/*" class="hidden" onchange="previewPhoto(this, 'preview_p2')">
+                                </label>
+                                <span id="label_p2" class="text-[11px] text-slate-500 truncate max-w-xs">
+                                    {% if inspection.photo_2 %}{{ inspection.photo_2.name|slice:"-30:" }}{% else %}Belum ada berkas dipilih{% endif %}
+                                </span>
+                            </div>
+
+                            <!-- Pratinjau Foto 2 -->
+                            <div class="mt-2 h-44 w-full rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden relative">
+                                <img id="preview_p2" src="{% if inspection.photo_2 %}{{ inspection.photo_2.url }}{% endif %}"
+                                    alt="Foto 2"
+                                    class="{% if not inspection.photo_2 %}hidden{% endif %} max-h-full max-w-full object-contain">
+                                <div id="empty_p2" class="{% if inspection.photo_2 %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center p-3">
+                                    <i class="fa-solid fa-image text-2xl text-slate-300 mb-1"></i>
+                                    <span>Pratinjau Foto 2</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. PENGESAHAN & TANDA TANGAN PETUGAS QC (SISI KANAN SESUAI FORMAT) -->
+                <div class="pt-4 border-t border-slate-100 flex justify-end">
+                    <div class="w-full sm:w-80 text-center p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center">
+                        <p class="text-xs font-bold text-slate-800">Petugas Quality Control</p>
+
+                        <!-- Area Tanda Tangan -->
+                        <div id="sig_display_box" class="my-3 flex items-center justify-center h-24 w-full border border-dashed border-slate-300 rounded-xl bg-white p-2 overflow-hidden relative">
+                            {% with sig_src=inspection.signature_data|default:last_sig %}
+                            <img id="sig_preview_img" src="{{ sig_src }}"
+                                alt="Tanda Tangan Petugas QC"
+                                class="{% if not sig_src %}hidden{% endif %} max-h-20 max-w-[200px] object-contain drop-shadow-sm">
+                            <div id="sig_empty_hint" class="{% if sig_src %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center px-2">
+                                <i class="fa-solid fa-signature text-slate-300 text-lg mb-1"></i>
+                                <span>Klik tombol di bawah untuk tanda tangan langsung</span>
+                            </div>
+                            {% endwith %}
+                        </div>
+
+                        <!-- Tombol Aksi TTD -->
+                        <div class="flex flex-wrap items-center justify-center gap-2 mb-2">
+                            <button type="button" onclick="openSignatureModal()"
+                                class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-pen-nib"></i>
+                                <span>Tanda Tangan Langsung</span>
+                            </button>
+
+                            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
+                                <span>Unggah TTD</span>
+                                <input type="file" accept="image/png,image/jpeg" class="hidden" onchange="handleSigFileUpload(event)">
+                            </label>
+
+                            {% with sig_src=inspection.signature_data|default:last_sig %}
+                            <button type="button" id="btn_clear_sig" onclick="clearSignature()"
+                                class="px-2 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition {% if not sig_src %}hidden{% endif %}"
+                                title="Hapus tanda tangan">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                            {% endwith %}
+                        </div>
+
+                        <!-- Hidden fields -->
+                        <input type="hidden" name="signature_data" id="sig_data_field" value="{{ inspection.signature_data|default:last_sig }}">
+                        <input type="hidden" name="clear_signature" id="clear_sig_flag" value="0">
+
+                        <p class="text-xs font-bold text-slate-900 uppercase tracking-wide mt-1">
+                            ( {{ request.user.full_name|default:request.user.username }} )
+                        </p>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Tombol Simpan Perubahan & Buat PDF -->
+            <div class="p-5 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center space-x-2 text-xs text-slate-500">
+                    <i class="fa-solid fa-shield-halved text-emerald-600 text-sm"></i>
+                    <span>Berkas PDF otomatis dibuat dan tersimpan ke arsip harian saat Anda menekan tombol simpan.</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    {% if inspection and inspection.pdf_file %}
+                    <a href="{% url 'food_qc_pdf' inspection.id %}" target="_blank"
+                        class="px-5 py-2.5 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition flex items-center space-x-1.5">
+                        <i class="fa-solid fa-file-pdf"></i>
+                        <span>Buka PDF Terakhir</span>
+                    </a>
+                    {% endif %}
+
+                    <button type="submit"
+                        class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shadow-md flex items-center space-x-2">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Simpan Data &amp; Buat PDF</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </form>
+
+    <!-- ========================================================================= -->
+    <!-- ========================================================================= -->
+    <!-- RIWAYAT ARSIP QC PERMAKANAN                                               -->
+    <!-- ========================================================================= -->
+    <div id="riwayatQCSection" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Riwayat Berkas QC Permakanan</h3>
+                <p class="text-xs text-slate-500">Daftar inspeksi mutu makanan harian per sesi makan (Pagi, Siang, Sore)</p>
+            </div>
+            <div class="flex items-center gap-2.5">
+                <div class="relative w-full sm:w-64">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="qcSearchInput" onkeyup="filterQCTable()" placeholder="Cari tanggal, menu, petugas..."
+                        class="w-full pl-8 pr-7 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
+                    <button type="button" id="clearQCSearchBtn" onclick="clearQCSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <span id="qcDocCountBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                    {{ recent_inspections|length }} Dokumen
+                </span>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                    <tr class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                        <th class="py-3 px-4 w-12 text-center">No</th>
+                        <th class="py-3 px-4">Tanggal &amp; Sesi</th>
+                        <th class="py-3 px-4">Nama Produk (Menu)</th>
+                        <th class="py-3 px-4">Petugas QC</th>
+                        <th class="py-3 px-4 text-center">Status Mutu</th>
+                        <th class="py-3 px-4 text-center">Update Terakhir</th>
+                        <th class="py-3 px-4 text-center">Dokumen PDF</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for item in recent_inspections %}
+                    <tr class="qc-row hover:bg-slate-50 transition {% if item.date == selected_date and item.meal_time == selected_sesi %}bg-indigo-50/50{% endif %}"
+                        data-date="{{ item.date|date:'d/m/Y' }}"
+                        data-meal="{{ item.meal_time|lower }}"
+                        data-menu="{{ item.menu_name|lower }}"
+                        data-inspector="{{ item.inspector_name|lower }}"
+                        data-status="{% if item.is_all_passed %}lolos{% else %}gagal{% endif %}">
+                        <td class="py-3 px-4 text-center text-slate-500 font-bold">{{ forloop.counter }}</td>
+                        <td class="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
+                            {{ item.date|date:"d/m/Y" }}
+                            <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">
+                                {{ item.meal_time }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-slate-700 max-w-xs truncate">{{ item.menu_name }}</td>
+                        <td class="py-3 px-4 font-medium text-slate-800">{{ item.inspector_name }}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if item.is_all_passed %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-rose-50 text-rose-700 border border-rose-200{% endif %}">
+                                {% if item.is_all_passed %}Lolos (L){% else %}Ada Gagal (G){% endif %}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-center text-slate-500 font-mono text-[11px]">
+                            {{ item.pdf_updated_at|date:"d/m/Y H:i"|default:"-" }}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            {% if item.pdf_file %}
+                            <a href="{% url 'food_qc_pdf' item.id %}" target="_blank"
+                                class="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] shadow-sm transition">
+                                <i class="fa-solid fa-file-pdf"></i>
+                                <span>Unduh PDF</span>
+                            </a>
+                            {% else %}
+                            <span class="text-slate-400 italic">Belum Ada PDF</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-8 text-slate-400">
+                            Belum ada riwayat berkas QC Permakanan.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    <tr id="noQCMatchRow" class="hidden">
+                        <td colspan="7" class="text-center py-6 text-slate-400 font-semibold">
+                            Tidak ditemukan berkas QC yang sesuai dengan pencarian.
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL CANVAS TANDA TANGAN DIGITAL PETUGAS QC                              -->
+    <!-- ========================================================================= -->
+    <div id="signatureModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all">
+            <!-- Modal Header -->
+            <div class="p-5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">
+                        <i class="fa-solid fa-pen-nib"></i>
+                    </span>
+                    <div>
+                        <h4 class="font-bold text-sm text-slate-800">Tanda Tangan Petugas Quality Control</h4>
+                        <p class="text-[11px] text-slate-500">Tandatangani pada kotak di bawah menggunakan sentuhan layar atau mouse.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSignatureModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body Canvas -->
+            <div class="p-6 space-y-4">
+                <div class="relative bg-white rounded-2xl border-2 border-dashed border-indigo-200 shadow-inner overflow-hidden">
+                    <canvas id="signaturePadCanvas" width="460" height="180" class="w-full h-44 bg-white touch-none cursor-crosshair block"></canvas>
+                    <div id="canvasEmptyHint" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-300 text-xs">
+                        <span><i class="fa-solid fa-signature mr-1.5"></i>Tandatangani di sini...</span>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-slate-500">
+                    <span><i class="fa-solid fa-circle-info text-indigo-600 mr-1"></i>Otomatis berlatar transparan untuk PDF &amp; sistem</span>
+                    <button type="button" onclick="clearCanvasPad()" class="text-rose-600 hover:text-rose-700 font-semibold flex items-center space-x-1">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>Bersihkan Kanvas</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end space-x-2">
+                <button type="button" onclick="closeSignatureModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition">
+                    Batal
+                </button>
+                <button type="button" onclick="applyCanvasSignature()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Terapkan Tanda Tangan</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Script Interaktif QC Permakanan -->
+<script>
+    function setAllToLolos() {
+        const radios = document.querySelectorAll('input[type="radio"][value="L"]');
+        radios.forEach(r => r.checked = true);
+    }
+
+    function previewPhoto(input, previewImgId) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = document.getElementById(previewImgId);
+                const hint = document.getElementById(previewImgId.replace('preview_', 'empty_'));
+                const label = document.getElementById(previewImgId.replace('preview_', 'label_'));
+                if (img) {
+                    img.src = e.target.result;
+                    img.classList.remove('hidden');
+                }
+                if (hint) hint.classList.add('hidden');
+                if (label) label.innerText = input.files[0].name;
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    // =========================================================================
+    // SIGNATURE PAD KANVAS DIGITAL
+    // =========================================================================
+    let sigCanvas, sigCtx;
+    let isDrawing = false;
+    let hasDrawn = false;
+
+    function initSignatureCanvas() {
+        sigCanvas = document.getElementById('signaturePadCanvas');
+        if (!sigCanvas) return;
+        sigCtx = sigCanvas.getContext('2d');
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = sigCanvas.getBoundingClientRect();
+        sigCanvas.width = rect.width * dpr;
+        sigCanvas.height = rect.height * dpr;
+        sigCtx.scale(dpr, dpr);
+
+        sigCtx.strokeStyle = '#0F172A';
+        sigCtx.lineWidth = 2.6;
+        sigCtx.lineCap = 'round';
+        sigCtx.lineJoin = 'round';
+
+        function getPos(e) {
+            const r = sigCanvas.getBoundingClientRect();
+            if (e.touches && e.touches.length > 0) {
+                return {
+                    x: e.touches[0].clientX - r.left,
+                    y: e.touches[0].clientY - r.top
+                };
+            }
+            return {
+                x: e.clientX - r.left,
+                y: e.clientY - r.top
+            };
+        }
+
+        function startDraw(e) {
+            e.preventDefault();
+            isDrawing = true;
+            const pos = getPos(e);
+            sigCtx.beginPath();
+            sigCtx.moveTo(pos.x, pos.y);
+            document.getElementById('canvasEmptyHint')?.classList.add('hidden');
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            const pos = getPos(e);
+            sigCtx.lineTo(pos.x, pos.y);
+            sigCtx.stroke();
+            hasDrawn = true;
+        }
+
+        function stopDraw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            isDrawing = false;
+            sigCtx.closePath();
+        }
+
+        sigCanvas.onmousedown = startDraw;
+        sigCanvas.onmousemove = draw;
+        sigCanvas.onmouseup = stopDraw;
+        sigCanvas.onmouseleave = stopDraw;
+
+        sigCanvas.addEventListener('touchstart', startDraw, { passive: false });
+        sigCanvas.addEventListener('touchmove', draw, { passive: false });
+        sigCanvas.addEventListener('touchend', stopDraw, { passive: false });
+        sigCanvas.addEventListener('touchcancel', stopDraw, { passive: false });
+    }
+
+    function openSignatureModal() {
+        const modal = document.getElementById('signatureModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            initSignatureCanvas();
+            clearCanvasPad();
+        }, 50);
+    }
+
+    function closeSignatureModal() {
+        const modal = document.getElementById('signatureModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function clearCanvasPad() {
+        if (!sigCanvas || !sigCtx) return;
+        const dpr = window.devicePixelRatio || 1;
+        sigCtx.clearRect(0, 0, sigCanvas.width / dpr, sigCanvas.height / dpr);
+        hasDrawn = false;
+        document.getElementById('canvasEmptyHint')?.classList.remove('hidden');
+    }
+
+    function applyCanvasSignature() {
+        if (!hasDrawn) {
+            alert('Silakan goreskan tanda tangan Anda pada kanvas terlebih dahulu.');
+            return;
+        }
+        const dataURL = sigCanvas.toDataURL('image/png');
+        setSignatureData(dataURL);
+        closeSignatureModal();
+    }
+
+    function setSignatureData(base64Data) {
+        document.getElementById('sig_data_field').value = base64Data;
+        document.getElementById('clear_sig_flag').value = '0';
+
+        const img = document.getElementById('sig_preview_img');
+        const hint = document.getElementById('sig_empty_hint');
+        const clearBtn = document.getElementById('btn_clear_sig');
+
+        if (img) {
+            img.src = base64Data;
+            img.classList.remove('hidden');
+        }
+        if (hint) hint.classList.add('hidden');
+        if (clearBtn) clearBtn.classList.remove('hidden');
+    }
+
+    function handleSigFileUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            alert('Silakan pilih berkas gambar tanda tangan (PNG atau JPG).');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            setSignatureData(e.target.result);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function clearSignature() {
+        if (!confirm('Hapus tanda tangan saat ini?')) return;
+        document.getElementById('sig_data_field').value = '';
+        document.getElementById('clear_sig_flag').value = '1';
+
+        const img = document.getElementById('sig_preview_img');
+        const hint = document.getElementById('sig_empty_hint');
+        const clearBtn = document.getElementById('btn_clear_sig');
+
+        if (img) {
+            img.src = '';
+            img.classList.add('hidden');
+        }
+        if (hint) hint.classList.remove('hidden');
+        if (clearBtn) clearBtn.classList.add('hidden');
+    }
+
+    // Filter Live Search Riwayat QC
+    function filterQCTable() {
+        const query = (document.getElementById('qcSearchInput')?.value || '').toLowerCase().trim();
+        const rows = document.querySelectorAll('.qc-row');
+        const clearBtn = document.getElementById('clearQCSearchBtn');
+        const noMatchRow = document.getElementById('noQCMatchRow');
+        const countBadge = document.getElementById('qcDocCountBadge');
+
+        if (clearBtn) {
+            clearBtn.classList.toggle('hidden', query === '');
+        }
+
+        let visibleCount = 0;
+        rows.forEach(row => {
+            const date = row.getAttribute('data-date') || '';
+            const meal = row.getAttribute('data-meal') || '';
+            const menu = row.getAttribute('data-menu') || '';
+            const inspector = row.getAttribute('data-inspector') || '';
+            const status = row.getAttribute('data-status') || '';
+
+            const match = !query ||
+                date.includes(query) ||
+                meal.includes(query) ||
+                menu.includes(query) ||
+                inspector.includes(query) ||
+                status.includes(query);
+
+            if (match) {
+                row.classList.remove('hidden');
+                visibleCount++;
+            } else {
+                row.classList.add('hidden');
+            }
+        });
+
+        if (countBadge) {
+            countBadge.innerText = `${visibleCount} Dokumen`;
+        }
+
+        if (noMatchRow) {
+            if (visibleCount === 0 && rows.length > 0) {
+                noMatchRow.classList.remove('hidden');
+            } else {
+                noMatchRow.classList.add('hidden');
+            }
+        }
+    }
+
+    function clearQCSearch() {
+        const input = document.getElementById('qcSearchInput');
+        if (input) {
+            input.value = '';
+            filterQCTable();
+            input.focus();
+        }
+    }
+</script>
+{% endblock %}

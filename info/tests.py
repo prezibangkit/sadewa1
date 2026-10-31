@@ -1,3 +1,688 @@
-from django.test import TestCase
+from django.test import TestCase, Client
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+from django.core.files.uploadedfile import SimpleUploadedFile
+from .models import InventoryItem, HouseholdItem, HouseholdStockIn, HouseholdStockOut, Facility, Documentation, Document
+from rooms.models import Room, Building
 
-# Create your tests here.
+User = get_user_model()
+
+TINY_GIF = (
+    b'\x47\x49\x46\x38\x39\x61\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff'
+    b'\x00\x00\x00\x21\xf9\x04\x01\x00\x00\x00\x00\x2c\x00\x00\x00\x00'
+    b'\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00\x3b'
+)
+
+
+class InventoryAndHouseholdTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='admin_test',
+            password='password123',
+            role='Admin'
+        )
+        self.client = Client()
+        self.client.login(username='admin_test', password='password123')
+
+        self.building = Building.objects.create(name='Janoko', room_type='Executive', order=1)
+        self.room = Room.objects.create(building=self.building, number='101', key='Janoko-101')
+
+    def test_room_inventory_flow(self):
+        # 1. Add Room Inventory
+        response = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add',
+            'item_name': 'Kasur Springbed Single',
+            'room_id': self.room.id,
+            'quantity': 2,
+            'condition': 'Baik',
+            'notes': 'Merk Comforta'
+        })
+        self.assertEqual(response.status_code, 302)
+        item = InventoryItem.objects.filter(item_name='Kasur Springbed Single').first()
+        self.assertIsNotNone(item)
+        self.assertEqual(item.quantity, 2)
+        self.assertEqual(item.room, self.room)
+
+        # 2. Add Room Inventory for General Warehouse (room_id empty)
+        response = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add',
+            'item_name': 'Sapu Ijuk Standar',
+            'room_id': '',
+            'quantity': 5,
+            'condition': 'Baik',
+            'notes': 'Gudang umum'
+        })
+        self.assertEqual(response.status_code, 302)
+        sapu = InventoryItem.objects.filter(item_name='Sapu Ijuk Standar').first()
+        self.assertIsNotNone(sapu)
+        self.assertIsNone(sapu.room)
+
+        # 3. View Room Inventory Page
+        response = self.client.get(reverse('inventory_rooms'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Kasur Springbed Single')
+        self.assertContains(response, 'Sapu Ijuk Standar')
+        self.assertContains(response, 'Janoko-101')
+
+    def test_household_add_item_zero_stock(self):
+        # Test adding a brand new household item with 0 initial stock
+        response = self.client.post(reverse('household_stock_in'), {
+            'mode': 'new',
+            'name': 'Pengharum Ruangan Matic',
+            'category': 'Kebersihan',
+            'unit': 'pcs',
+            'min_stock': 3,
+            'description': 'Alat otomatis semprot',
+            'quantity': 0,
+        })
+        self.assertEqual(response.status_code, 302)
+        item = HouseholdItem.objects.filter(name='Pengharum Ruangan Matic').first()
+        self.assertIsNotNone(item)
+        self.assertEqual(item.current_stock, 0)
+        self.assertEqual(item.stock_status, 'Habis')
+
+    def test_multi_input_new_items_with_units(self):
+        # Test multi-input for new items with units: pcs, dus, pack
+        response = self.client.post(reverse('household_stock_in'), {
+            'mode': 'new',
+            'new_name[]': ['Sikat Gigi Disposable', 'Sabun Mandi Dus', 'Tisu Wajah Pack'],
+            'new_category[]': ['Amenities', 'Kebersihan', 'Amenities'],
+            'new_unit[]': ['pcs', 'dus', 'pack'],
+            'new_min_stock[]': ['10', '2', '5'],
+            'new_description[]': ['Kemasan satuan', 'Isi 48 botol', 'Isi 250 sheet'],
+            'new_quantity[]': ['50', '5', '20'],
+            'source_origin': 'Pengadaan Logistik Baru'
+        })
+        self.assertEqual(response.status_code, 302)
+
+        # Check items created
+        item1 = HouseholdItem.objects.filter(name='Sikat Gigi Disposable').first()
+        self.assertIsNotNone(item1)
+        self.assertEqual(item1.unit, 'pcs')
+        self.assertEqual(item1.current_stock, 50)
+
+        item2 = HouseholdItem.objects.filter(name='Sabun Mandi Dus').first()
+        self.assertIsNotNone(item2)
+        self.assertEqual(item2.unit, 'dus')
+        self.assertEqual(item2.current_stock, 5)
+
+        item3 = HouseholdItem.objects.filter(name='Tisu Wajah Pack').first()
+        self.assertIsNotNone(item3)
+        self.assertEqual(item3.unit, 'pack')
+        self.assertEqual(item3.current_stock, 20)
+
+    def test_multi_input_restock_and_stock_out(self):
+        # Create 2 items
+        item_a = HouseholdItem.objects.create(name='Kopi Sachet', category='Dapur', unit='dus', min_stock=2)
+        item_b = HouseholdItem.objects.create(name='Gula Pasir', category='Dapur', unit='pack', min_stock=5)
+
+        # Multi-input restock
+        response = self.client.post(reverse('household_stock_in'), {
+            'mode': 'existing',
+            'restock_item_id[]': [item_a.id, item_b.id],
+            'restock_quantity[]': ['10', '15'],
+            'source_origin': 'Vendor Sembako Asrama'
+        })
+        self.assertEqual(response.status_code, 302)
+        item_a.refresh_from_db()
+        item_b.refresh_from_db()
+        self.assertEqual(item_a.current_stock, 10)
+        self.assertEqual(item_b.current_stock, 15)
+
+        # Multi-input stock out (taking multiple items in 1 transaction)
+        response = self.client.post(reverse('household_stock_out'), {
+            'allocation': 'Dapur Umum Lt 1',
+            'recipient_name': 'Pak Joko Koki',
+            'item_id[]': [item_a.id, item_b.id],
+            'quantity[]': ['3', '5'],
+            'notes': 'Stok mingguan dapur'
+        })
+        self.assertEqual(response.status_code, 302)
+        item_a.refresh_from_db()
+        item_b.refresh_from_db()
+        self.assertEqual(item_a.current_stock, 7)
+        self.assertEqual(item_b.current_stock, 10)
+
+        # Verify stock out records
+        out_a = HouseholdStockOut.objects.filter(item=item_a, recipient_name='Pak Joko Koki').first()
+        out_b = HouseholdStockOut.objects.filter(item=item_b, recipient_name='Pak Joko Koki').first()
+        self.assertIsNotNone(out_a)
+        self.assertIsNotNone(out_b)
+        self.assertEqual(out_a.quantity, 3)
+        self.assertEqual(out_b.quantity, 5)
+        self.assertEqual(out_a.allocation, 'Dapur Umum Lt 1')
+
+    def test_household_stock_and_withdrawal_flow(self):
+        # 1. Add incoming stock with new item creation
+        response = self.client.post(reverse('household_stock_in'), {
+            'mode': 'new',
+            'name': 'Sabun Mandi Cair 500ml',
+            'category': 'Kebersihan',
+            'unit': 'pcs',
+            'min_stock': 5,
+            'description': 'Sabun antiseptik',
+            'quantity': 20,
+            'source_origin': 'Pengadaan Logistik BP3 Curug',
+            'notes': 'Pengiriman Batch 1'
+        })
+        self.assertEqual(response.status_code, 302)
+
+        item = HouseholdItem.objects.filter(name='Sabun Mandi Cair 500ml').first()
+        self.assertIsNotNone(item)
+        self.assertEqual(item.total_in, 20)
+        self.assertEqual(item.total_out, 0)
+        self.assertEqual(item.current_stock, 20)
+        self.assertEqual(item.stock_status, 'Aman')
+
+        # 2. Form Pengambilan Barang (Valid Withdrawal)
+        response = self.client.post(reverse('household_stock_out'), {
+            'item_id[]': [item.id],
+            'quantity[]': ['6'],
+            'allocation': 'Kamar Arjuna 101 - 106',
+            'recipient_name': 'Ahmad Fauzi',
+            'notes': 'Untuk persiapan diklat baru'
+        })
+        self.assertEqual(response.status_code, 302)
+
+        # Re-fetch item and check updated stock
+        item.refresh_from_db()
+        self.assertEqual(item.total_out, 6)
+        self.assertEqual(item.current_stock, 14)
+        self.assertEqual(item.stock_status, 'Aman')
+
+        # Check recorded stock out
+        record = HouseholdStockOut.objects.filter(item=item).first()
+        self.assertIsNotNone(record)
+        self.assertEqual(record.recipient_name, 'Ahmad Fauzi')
+        self.assertEqual(record.allocation, 'Kamar Arjuna 101 - 106')
+        self.assertEqual(record.quantity, 6)
+
+        # 3. Withdraw more to make it "Menipis" (<= min_stock 5)
+        response = self.client.post(reverse('household_stock_out'), {
+            'item_id[]': [item.id],
+            'quantity[]': ['10'],
+            'allocation': 'Gedung Kresna',
+            'recipient_name': 'Bambang',
+        })
+        self.assertEqual(response.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 4)
+        self.assertEqual(item.stock_status, 'Menipis')
+
+        # 4. Withdraw remaining to make it "Habis" (<= 0)
+        response = self.client.post(reverse('household_stock_out'), {
+            'item_id[]': [item.id],
+            'quantity[]': ['4'],
+            'allocation': 'Dapur',
+            'recipient_name': 'Candra',
+        })
+        self.assertEqual(response.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 0)
+        self.assertEqual(item.stock_status, 'Habis')
+
+        # 5. Invalid withdrawal: attempting to withdraw when stock is 0 (or exceeding current stock)
+        response = self.client.post(reverse('household_stock_out'), {
+            'item_id[]': [item.id],
+            'quantity[]': ['2'],
+            'allocation': 'Pos Satpam',
+            'recipient_name': 'Dedi',
+        })
+        self.assertEqual(response.status_code, 302)
+        # Should not record further stock out
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 0)
+        self.assertEqual(HouseholdStockOut.objects.filter(item=item).count(), 3)
+
+        # 6. Check household view page renders smoothly
+        response = self.client.get(reverse('inventory_household'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Sabun Mandi Cair 500ml')
+        self.assertContains(response, 'Stok Habis')
+        self.assertContains(response, 'Ahmad Fauzi')
+
+
+class FacilityManagementAndDragDropTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_fasilitas',
+            password='password123',
+            role='Admin',
+            status='active'
+        )
+        self.viewer = User.objects.create_user(
+            username='viewer_tamu',
+            password='password123',
+            role='Viewer',
+            status='active'
+        )
+        self.client = Client()
+
+    def test_facility_view_get(self):
+        """Halaman fasilitas asrama dapat diakses dengan status 200 OK."""
+        self.client.login(username='admin_fasilitas', password='password123')
+        Facility.objects.create(name='Ruang Gym dan Kebugaran', description='Fasilitas olahraga lantai 2')
+
+        response = self.client.get(reverse('facilities'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Ruang Gym dan Kebugaran')
+        self.assertContains(response, 'Daftar Fasilitas Asrama')
+
+    def test_add_facility_with_photo_and_dimensions(self):
+        """Admin dapat menambahkan fasilitas lengkap dengan foto, dimensi lebar & tinggi, dan keterangan."""
+        self.client.login(username='admin_fasilitas', password='password123')
+
+        photo_file = SimpleUploadedFile(
+            'lapangan_tenis.jpg',
+            TINY_GIF,
+            content_type='image/jpeg'
+        )
+
+        data = {
+            'action': 'add',
+            'name': 'Lapangan Tenis Outdoor',
+            'description': 'Dilengkapi lampu penerangan malam dan tribun penonton.',
+            'photo': photo_file,
+            'photo_width': 350,
+            'photo_height': 240,
+            'photo_fit': 'cover',
+            'order': 1,
+        }
+
+        response = self.client.post(reverse('facilities'), data, follow=True)
+        self.assertEqual(response.status_code, 200)
+
+        facility = Facility.objects.filter(name='Lapangan Tenis Outdoor').first()
+        self.assertIsNotNone(facility)
+        self.assertEqual(facility.description, 'Dilengkapi lampu penerangan malam dan tribun penonton.')
+        self.assertEqual(facility.photo_width, 350)
+        self.assertEqual(facility.photo_height, 240)
+        self.assertEqual(facility.photo_fit, 'cover')
+        self.assertTrue(bool(facility.photo))
+
+    def test_edit_facility_dimensions_and_photo(self):
+        """Admin dapat memperbarui foto, dimensi lebar, tinggi, dan keterangan fasilitas."""
+        self.client.login(username='admin_fasilitas', password='password123')
+        facility = Facility.objects.create(
+            name='Kantin Utama',
+            description='Kantin lama',
+            photo_width=0,
+            photo_height=200
+        )
+
+        new_photo = SimpleUploadedFile(
+            'kantin_baru.png',
+            TINY_GIF,
+            content_type='image/png'
+        )
+
+        data = {
+            'action': 'edit',
+            'facility_id': facility.id,
+            'name': 'Kantin Utama & Pujasera',
+            'description': 'Kantin modern kapasitas 200 orang dengan menu nusantara.',
+            'photo': new_photo,
+            'photo_width': 480,
+            'photo_height': 300,
+            'photo_fit': 'contain',
+            'order': 2,
+        }
+
+        response = self.client.post(reverse('facilities'), data, follow=True)
+        self.assertEqual(response.status_code, 200)
+
+        facility.refresh_from_db()
+        self.assertEqual(facility.name, 'Kantin Utama & Pujasera')
+        self.assertEqual(facility.description, 'Kantin modern kapasitas 200 orang dengan menu nusantara.')
+        self.assertEqual(facility.photo_width, 480)
+        self.assertEqual(facility.photo_height, 300)
+        self.assertEqual(facility.photo_fit, 'contain')
+        self.assertTrue(bool(facility.photo))
+
+    def test_delete_facility(self):
+        """Admin dapat menghapus fasilitas asrama dari katalog."""
+        self.client.login(username='admin_fasilitas', password='password123')
+        facility = Facility.objects.create(name='Fasilitas Dihapus')
+        f_id = facility.id
+
+        response = self.client.post(reverse('facilities'), {
+            'action': 'delete',
+            'facility_id': f_id,
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Facility.objects.filter(id=f_id).exists())
+
+    def test_drag_and_drop_reorder_facilities(self):
+        """Urutan fasilitas dapat diatur ulang melalui aksi reorder (drag & drop)."""
+        self.client.login(username='admin_fasilitas', password='password123')
+        f1 = Facility.objects.create(name='Fasilitas A', order=1)
+        f2 = Facility.objects.create(name='Fasilitas B', order=2)
+        f3 = Facility.objects.create(name='Fasilitas C', order=3)
+
+        # Ubah susunan menjadi: f3, f1, f2
+        response = self.client.post(reverse('facilities'), {
+            'action': 'reorder',
+            'order[]': [f3.id, f1.id, f2.id],
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(response.status_code, 200)
+
+        f1.refresh_from_db()
+        f2.refresh_from_db()
+        f3.refresh_from_db()
+
+        self.assertEqual(f3.order, 1)
+        self.assertEqual(f1.order, 2)
+        self.assertEqual(f2.order, 3)
+
+    def test_viewer_cannot_add_or_reorder(self):
+        """Pengguna peran Viewer tidak diizinkan menambah atau mengubah urutan fasilitas."""
+        self.client.login(username='viewer_tamu', password='password123')
+
+        response = self.client.post(reverse('facilities'), {
+            'action': 'add',
+            'name': 'Fasilitas Ilegal Viewer',
+        }, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Facility.objects.filter(name='Fasilitas Ilegal Viewer').exists())
+
+
+class DocumentationManagementAndDragResizeTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_doc',
+            password='password123',
+            role='Admin',
+            status='active'
+        )
+        self.viewer = User.objects.create_user(
+            username='viewer_doc',
+            password='password123',
+            role='Viewer',
+            status='active'
+        )
+        self.client = Client()
+
+    def test_documentation_view_get(self):
+        """Halaman galeri dokumentasi dapat diakses dengan status 200 OK."""
+        self.client.login(username='admin_doc', password='password123')
+        Documentation.objects.create(title='Kunjungan Pejabat Kemenhub', description='Kunjungan kerja ke asrama')
+
+        response = self.client.get(reverse('documentation'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Kunjungan Pejabat Kemenhub')
+        self.assertContains(response, 'Dokumentasi Kegiatan')
+
+    def test_add_documentation_with_photo_and_dimensions(self):
+        """Admin dapat menambahkan dokumentasi lengkap dengan foto, keterangan, dan dimensi foto."""
+        self.client.login(username='admin_doc', password='password123')
+
+        photo_file = SimpleUploadedFile(
+            'diklat_batch1.jpg',
+            TINY_GIF,
+            content_type='image/jpeg'
+        )
+
+        data = {
+            'action': 'add',
+            'title': 'Pembukaan Diklat Aviasi Batch 1',
+            'description': 'Upacara pembukaan kegiatan diklat teknisi penerbangan.',
+            'photo': photo_file,
+            'photo_width': 380,
+            'photo_height': 260,
+            'photo_fit': 'cover',
+            'order': 1,
+        }
+
+        response = self.client.post(reverse('documentation'), data, follow=True)
+        self.assertEqual(response.status_code, 200)
+
+        doc = Documentation.objects.filter(title='Pembukaan Diklat Aviasi Batch 1').first()
+        self.assertIsNotNone(doc)
+        self.assertEqual(doc.description, 'Upacara pembukaan kegiatan diklat teknisi penerbangan.')
+        self.assertEqual(doc.photo_width, 380)
+        self.assertEqual(doc.photo_height, 260)
+        self.assertEqual(doc.photo_fit, 'cover')
+        self.assertTrue(bool(doc.photo))
+
+    def test_quick_resize_documentation(self):
+        """Ukuran foto dapat disesuaikan secara manual (samping & atas-bawah) via aksi resize."""
+        self.client.login(username='admin_doc', password='password123')
+        doc = Documentation.objects.create(
+            title='Apel Pagi Taruna',
+            photo_width=300,
+            photo_height=200
+        )
+
+        # Ubah ukuran secara manual menjadi lebar 450px dan tinggi 320px
+        response = self.client.post(reverse('documentation'), {
+            'action': 'resize',
+            'doc_id': doc.id,
+            'photo_width': 450,
+            'photo_height': 320,
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(response.status_code, 200)
+        doc.refresh_from_db()
+        self.assertEqual(doc.photo_width, 450)
+        self.assertEqual(doc.photo_height, 320)
+
+    def test_edit_documentation(self):
+        """Admin dapat memperbarui foto, judul, keterangan, dan ukuran dokumentasi."""
+        self.client.login(username='admin_doc', password='password123')
+        doc = Documentation.objects.create(
+            title='Judul Lama',
+            description='Keterangan lama',
+            photo_width=0,
+            photo_height=240
+        )
+
+        new_photo = SimpleUploadedFile(
+            'kegiatan_baru.png',
+            TINY_GIF,
+            content_type='image/png'
+        )
+
+        data = {
+            'action': 'edit',
+            'doc_id': doc.id,
+            'title': 'Judul Dokumentasi Baru',
+            'description': 'Keterangan dokumentasi yang telah diperbarui.',
+            'photo': new_photo,
+            'photo_width': 500,
+            'photo_height': 350,
+            'photo_fit': 'contain',
+            'order': 3,
+        }
+
+        response = self.client.post(reverse('documentation'), data, follow=True)
+        self.assertEqual(response.status_code, 200)
+
+        doc.refresh_from_db()
+        self.assertEqual(doc.title, 'Judul Dokumentasi Baru')
+        self.assertEqual(doc.description, 'Keterangan dokumentasi yang telah diperbarui.')
+        self.assertEqual(doc.photo_width, 500)
+        self.assertEqual(doc.photo_height, 350)
+        self.assertEqual(doc.photo_fit, 'contain')
+        self.assertTrue(bool(doc.photo))
+
+    def test_delete_documentation(self):
+        """Admin dapat menghapus berkas foto dokumentasi."""
+        self.client.login(username='admin_doc', password='password123')
+        doc = Documentation.objects.create(title='Dokumentasi Dihapus')
+        doc_id = doc.id
+
+        response = self.client.post(reverse('documentation'), {
+            'action': 'delete',
+            'doc_id': doc_id,
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Documentation.objects.filter(id=doc_id).exists())
+
+    def test_drag_and_drop_reorder_documentation(self):
+        """Urutan dokumentasi dapat diatur ulang melalui aksi reorder (drag & drop)."""
+        self.client.login(username='admin_doc', password='password123')
+        d1 = Documentation.objects.create(title='Doc 1', order=1)
+        d2 = Documentation.objects.create(title='Doc 2', order=2)
+
+        response = self.client.post(reverse('documentation'), {
+            'action': 'reorder',
+            'order[]': [d2.id, d1.id],
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(response.status_code, 200)
+        d1.refresh_from_db()
+        d2.refresh_from_db()
+        self.assertEqual(d2.order, 1)
+        self.assertEqual(d1.order, 2)
+
+    def test_viewer_cannot_add_or_resize_doc(self):
+        """Pengguna peran Viewer tidak diizinkan menambah atau mengubah ukuran dokumentasi."""
+        self.client.login(username='viewer_doc', password='password123')
+
+        response = self.client.post(reverse('documentation'), {
+            'action': 'add',
+            'title': 'Doc Ilegal Viewer',
+        }, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Documentation.objects.filter(title='Doc Ilegal Viewer').exists())
+
+
+class DocumentManagementTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_document',
+            password='password123',
+            role='Admin',
+            status='active'
+        )
+        self.viewer = User.objects.create_user(
+            username='viewer_document',
+            password='password123',
+            role='Viewer',
+            status='active'
+        )
+        self.client = Client()
+
+    def test_documents_view_get(self):
+        """Halaman arsip dokumen dapat diakses dengan status 200 OK."""
+        self.client.login(username='admin_document', password='password123')
+        Document.objects.create(title='SOP Alur Masuk Asrama', category='SOP & Regulasi')
+
+        response = self.client.get(reverse('documents'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'SOP Alur Masuk Asrama')
+        self.assertContains(response, 'Arsip Dokumen')
+
+    def test_add_document_file_upload(self):
+        """Admin dapat mengunggah berkas file dokumen SOP baru."""
+        self.client.login(username='admin_document', password='password123')
+
+        dummy_pdf = SimpleUploadedFile(
+            'sop_kebersihan.pdf',
+            b'%PDF-1.4 dummy pdf content',
+            content_type='application/pdf'
+        )
+
+        data = {
+            'action': 'add',
+            'title': 'SOP Kebersihan dan Kenyamanan Asrama',
+            'category': 'SOP & Regulasi',
+            'description': 'Standar prosedur kebersihan kamar dan lingkungan asrama.',
+            'file': dummy_pdf,
+        }
+
+        response = self.client.post(reverse('documents'), data, follow=True)
+        self.assertEqual(response.status_code, 200)
+
+        doc = Document.objects.filter(title='SOP Kebersihan dan Kenyamanan Asrama').first()
+        self.assertIsNotNone(doc)
+        self.assertEqual(doc.category, 'SOP & Regulasi')
+        self.assertTrue(bool(doc.file))
+        self.assertTrue(bool(doc.file_size))
+
+    def test_add_document_link_url(self):
+        """Admin dapat menambahkan tautan/link dokumen eksternal (misal Google Drive)."""
+        self.client.login(username='admin_document', password='password123')
+
+        data = {
+            'action': 'add',
+            'title': 'SK Penetapan Tarif Asrama BP3 Curug 2026',
+            'category': 'Surat Keputusan (SK)',
+            'description': 'Surat keputusan resmi kepala balai tentang tarif sewa asrama.',
+            'link_url': 'https://drive.google.com/file/d/dummy-sk-tarif/view',
+        }
+
+        response = self.client.post(reverse('documents'), data, follow=True)
+        self.assertEqual(response.status_code, 200)
+
+        doc = Document.objects.filter(title='SK Penetapan Tarif Asrama BP3 Curug 2026').first()
+        self.assertIsNotNone(doc)
+        self.assertEqual(doc.category, 'Surat Keputusan (SK)')
+        self.assertEqual(doc.link_url, 'https://drive.google.com/file/d/dummy-sk-tarif/view')
+        self.assertFalse(bool(doc.file))
+
+    def test_edit_document(self):
+        """Admin dapat mengubah data dokumen (judul, kategori, link, atau mengganti berkas file)."""
+        self.client.login(username='admin_document', password='password123')
+        doc = Document.objects.create(
+            title='Panduan Penghuni Lama',
+            category='Umum',
+            link_url='https://old-link.com'
+        )
+
+        new_file = SimpleUploadedFile(
+            'panduan_penghuni_revisi.pdf',
+            b'%PDF-1.4 revised pdf',
+            content_type='application/pdf'
+        )
+
+        data = {
+            'action': 'edit',
+            'doc_id': doc.id,
+            'title': 'Buku Panduan Tata Tertib Penghuni Asrama 2026',
+            'category': 'Panduan & Tata Tertib',
+            'description': 'Buku saku pegangan seluruh tamu dan peserta diklat.',
+            'file': new_file,
+            'link_url': 'https://bp3curug.id/panduan-asrama',
+        }
+
+        response = self.client.post(reverse('documents'), data, follow=True)
+        self.assertEqual(response.status_code, 200)
+
+        doc.refresh_from_db()
+        self.assertEqual(doc.title, 'Buku Panduan Tata Tertib Penghuni Asrama 2026')
+        self.assertEqual(doc.category, 'Panduan & Tata Tertib')
+        self.assertEqual(doc.link_url, 'https://bp3curug.id/panduan-asrama')
+        self.assertTrue(bool(doc.file))
+
+    def test_delete_document(self):
+        """Admin dapat menghapus berkas dokumen dari arsip."""
+        self.client.login(username='admin_document', password='password123')
+        doc = Document.objects.create(title='Dokumen Kedaluwarsa')
+        doc_id = doc.id
+
+        response = self.client.post(reverse('documents'), {
+            'action': 'delete',
+            'doc_id': doc_id,
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Document.objects.filter(id=doc_id).exists())
+
+    def test_viewer_cannot_add_or_delete_document(self):
+        """Pengguna peran Viewer tidak diizinkan menambah atau menghapus dokumen."""
+        self.client.login(username='viewer_document', password='password123')
+
+        response = self.client.post(reverse('documents'), {
+            'action': 'add',
+            'title': 'Dokumen Ilegal Viewer',
+            'link_url': 'https://illegal.com',
+        }, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Document.objects.filter(title='Dokumen Ilegal Viewer').exists())
+
+
+

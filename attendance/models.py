@@ -24,6 +24,8 @@ class AttendanceSession(models.Model):
     return_at = models.DateTimeField(null=True, blank=True, verbose_name="Waktu Keluar (Pulang)")
     departure_gps = models.CharField(max_length=100, blank=True, verbose_name="Titik GPS Masuk")
     return_gps = models.CharField(max_length=100, blank=True, verbose_name="Titik GPS Keluar")
+    departure_location = models.CharField(max_length=255, blank=True, default='', verbose_name="Area Lokasi Masuk")
+    return_location = models.CharField(max_length=255, blank=True, default='', verbose_name="Area Lokasi Keluar")
     departure_photo = models.ImageField(upload_to='attendance/departure/', null=True, blank=True, verbose_name="Foto Masuk")
     return_photo = models.ImageField(upload_to='attendance/return/', null=True, blank=True, verbose_name="Foto Keluar")
     notes = models.TextField(blank=True, verbose_name="Catatan")

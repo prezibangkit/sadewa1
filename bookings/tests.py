@@ -1,16 +1,24 @@
 from django.test import TestCase
 from django.core.exceptions import ValidationError
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
 from datetime import date, timedelta
-from rooms.models import Building, Room, Bed
-from .models import BookingRequest, Reservation, BedNight
-from .services import create_reservation_atomic
+from rooms.models import Building, Room, Bed, RoomHistory
+from .models import BookingRequest, Reservation, BedNight, TOAssignment, ActualCheckout, BookingSetting
+from .services import create_reservation_atomic, process_auto_checkin_checkout
+
+User = get_user_model()
 
 
 class BookingCollisionAndStatusTest(TestCase):
     def setUp(self):
-        self.building = Building.objects.create(name='Tetuko', room_type='Standard')
+        self.building = Building.objects.create(name='Tetuko', room_type='Standard', visible=True)
         self.room = Room.objects.create(building=self.building, number='101', key='Tetuko-101')
+        self.room2 = Room.objects.create(building=self.building, number='102', key='Tetuko-102')
         self.bed = Bed.objects.create(room=self.room, code='A')
+        self.bed_b = Bed.objects.create(room=self.room, code='B')
+        self.bed_r2 = Bed.objects.create(room=self.room2, code='A')
+        self.admin = User.objects.create_superuser(username='admin_booking', password='password123', role='admin')
 
     def test_b3_booking_status_options(self):
         """
@@ -40,9 +48,18 @@ class BookingCollisionAndStatusTest(TestCase):
             room=self.room,
             bed=self.bed,
             check_in=check_in,
-            check_out=check_out
+            check_out=check_out,
+            occupy_now=True
         )
         self.assertIsNotNone(rsv1.id)
+
+        # Kartu kamar & bed langsung terisi
+        self.bed.refresh_from_db()
+        self.room.refresh_from_db()
+        self.assertTrue(self.bed.is_occupied)
+        self.assertEqual(self.bed.current_occupant, 'Tamu 1')
+        self.assertEqual(self.room.status, Room.STATUS_TERISI)
+        self.assertIn('Tamu 1', self.room.occupant_summary)
 
         # Pemesanan kedua pada rentang tanggal yang bersinggungan harus gagal
         with self.assertRaises(ValidationError):
@@ -53,3 +70,1153 @@ class BookingCollisionAndStatusTest(TestCase):
                 check_in=date(2026, 11, 12),
                 check_out=date(2026, 11, 17)
             )
+
+    def test_public_booking_always_starts_with_status_menunggu(self):
+        """
+        Pemesanan dari tautan publik (/api/bookings/public/) TIDAK otomatis dikonfirmasi,
+        melainkan selalu berstatus 'Menunggu' sampai dikonfirmasi Admin/Petugas.
+        """
+        client = APIClient(enforce_csrf_checks=True)
+        client.login(username='admin_booking', password='password123')
+
+        today = date.today()
+        res = client.post(
+            '/api/bookings/public/',
+            {
+                'requester_name': 'Budi Santoso',
+                'requester_wa': '081299998888',
+                'requester_nik': '3603123456780001',
+                'institution_address': 'Kemenhub',
+                'check_in': (today - timedelta(days=1)).isoformat(),
+                'check_out': (today + timedelta(days=1)).isoformat(),
+                'room_type_preference': 'Standard',
+                'rooms_requested': 2,
+            },
+            format='json'
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['status'], BookingRequest.STATUS_MENUNGGU)
+
+        # Sebelum dikonfirmasi admin, kartu kamar masih kosong
+        self.bed.refresh_from_db()
+        self.assertFalse(self.bed.is_occupied)
+
+        # Admin melakukan konfirmasi dan ceklist 2 nomor kamar sesuai jumlah pesanan (2 kamar)
+        booking = BookingRequest.objects.get(code=res.data['booking_code'])
+        client_auth = APIClient()
+        client_auth.force_authenticate(user=self.admin)
+        res_confirm = client_auth.post(
+            f'/api/bookings/{booking.id}/confirm/',
+            {
+                'bed_ids': [self.bed.id, self.bed_r2.id],
+                'room_ids': [self.room.id, self.room2.id],
+                'extra_bed': False,
+            },
+            format='json'
+        )
+        self.assertEqual(res_confirm.status_code, 200)
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingRequest.STATUS_KONFIRMASI)
+
+        self.bed.refresh_from_db()
+        self.bed_r2.refresh_from_db()
+        self.room.refresh_from_db()
+        self.room2.refresh_from_db()
+        self.assertTrue(self.bed.is_occupied)
+        self.assertTrue(self.bed_r2.is_occupied)
+        self.assertEqual(self.room.status, Room.STATUS_TERISI)
+        self.assertEqual(self.room2.status, Room.STATUS_TERISI)
+        self.assertEqual(self.room.occupant_summary, 'Budi Santoso')
+        self.assertEqual(self.room2.occupant_summary, 'Budi Santoso')
+
+        # Cek status pemesanan via NIK (16 digit) maupun Kode Reservasi
+        res_status_nik = client.get('/api/bookings/public/status/?q=3603123456780001')
+        self.assertEqual(res_status_nik.status_code, 200)
+        item = res_status_nik.data['results'][0]
+        self.assertTrue(item['is_confirmed'])
+        self.assertEqual(item['total_tagihan'], 2 * 2 * 250000)  # 2 kamar x 2 malam x Rp 250.000
+
+        rsv_code = item['reservation_codes'][0]
+        res_status_rsv = client.get(f'/api/bookings/public/status/?q={rsv_code}')
+        self.assertEqual(res_status_rsv.status_code, 200)
+        self.assertEqual(res_status_rsv.data['results'][0]['booking_code'], booking.code)
+
+        # Unduh / lihat halaman Invoice publik
+        res_inv = self.client.get(item['invoice_download_url'])
+        self.assertEqual(res_inv.status_code, 200)
+        self.assertIn('INVOICE SEWA KAMAR', res_inv.content.decode('utf-8'))
+
+    def test_public_booking_nik_must_be_16_digits(self):
+        """
+        NIK pada form publik wajib tepat 16 digit angka.
+        """
+        client = APIClient()
+        res_invalid = client.post(
+            '/api/bookings/public/',
+            {
+                'requester_name': 'Andi',
+                'requester_wa': '08123456789',
+                'requester_nik': '12345',
+                'check_in': '2026-12-01',
+                'check_out': '2026-12-03',
+                'room_type_preference': 'Standard',
+            },
+            format='json'
+        )
+        self.assertEqual(res_invalid.status_code, 400)
+        self.assertIn('16 digit', res_invalid.data['error'])
+
+    def test_booking_pages_render_without_error_and_availability_grouped_by_building(self):
+        """
+        Pastikan halaman /pesan-kamar/, /pemesanan/daftar/, dan /pemesanan/checkout-aktual/
+        merender dengan status 200 OK, serta /api/availability/ mengembalikan struktur gedung & nomor kamar.
+        """
+        self.client.force_login(self.admin)
+        res_public = self.client.get('/pesan-kamar/')
+        self.assertEqual(res_public.status_code, 200)
+        html = res_public.content.decode('utf-8')
+        self.assertNotIn('Lihat Mapping Kamar', html)
+        self.assertNotIn('Daftar Pemesanan', html)
+        self.assertNotIn('req_bed_id', html)
+        self.assertIn('maxlength="16"', html)
+
+        res_avail = self.client.get('/api/availability/?from=2026-12-10&to=2026-12-12&room_type=Standard')
+        self.assertEqual(res_avail.status_code, 200)
+        avail_data = res_avail.json()
+        self.assertEqual(avail_data['available_rooms_count'], 2)
+        self.assertEqual(len(avail_data['buildings']), 1)
+        self.assertEqual(avail_data['buildings'][0]['building_name'], 'Tetuko')
+        self.assertEqual(len(avail_data['buildings'][0]['rooms']), 2)
+
+        res_list = self.client.get('/pemesanan/daftar/')
+        self.assertEqual(res_list.status_code, 200)
+
+        res_checkout = self.client.get('/pemesanan/checkout-aktual/')
+        self.assertEqual(res_checkout.status_code, 200)
+
+    def test_training_officer_quota_request_confirm_shared_link_and_manage_participants(self):
+        """
+        Uji alur lengkap Training Officer (TO):
+        1. Label role TO adalah 'Training Officer (TO)'.
+        2. TO mengajukan request kuota kamar dengan periode, nama diklat, type kamar,
+           kapasitas (Sharing Room / Single Room), dan aturan penghuni (Sesama Jenis / Beda Jenis Kelamin).
+        3. Admin mengonfirmasi dengan memilih Lokasi Gedung & Nomor Kamar yang tersedia.
+        4. TO mendapatkan Link khusus (/diklat/<share_token>/) berisi Form Daftar Nama Penghuni Asrama / Peserta Diklat.
+        5. Calon penghuni mengisi form (Nama Lengkap, Jenis Kelamin, Unit Kerja/Alamat, No HP/WA) dan memilih nomor kamar.
+        6. Validasi Sesama Jenis pada Sharing Room berjalan sesuai aturan.
+        7. TO dapat memindahkan dan menghapus calon nama penghuni pada link tersebut.
+        """
+        to_user = User.objects.create_user(
+            username='to_officer',
+            password='password123',
+            full_name='Bapak TO Diklat',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+        self.assertEqual(to_user.get_role_display(), 'Training Officer (TO)')
+
+        to_client = APIClient()
+        to_client.force_authenticate(user=to_user)
+
+        # 1. TO mengajukan request kuota 2 kamar Sharing Room & Sesama Jenis
+        res_create = to_client.post(
+            '/api/bookings/to-requests/',
+            {
+                'training_name': 'Diklat ATC Angkatan X',
+                'check_in': (date.today() - timedelta(days=1)).isoformat(),
+                'check_out': (date.today() + timedelta(days=5)).isoformat(),
+                'room_type_preference': 'Standard',
+                'rooms_requested': 2,
+                'fill_mode': 'Sharing Room',
+                'gender_split': 'Sesama Jenis',
+                'note': 'Mohon gedung Tetuko',
+            },
+            format='json',
+        )
+        self.assertEqual(res_create.status_code, 201)
+        to_id = res_create.data['id']
+
+        # 2. Admin mengonfirmasi dengan memilih 2 kamar (room & room2)
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+        res_confirm = admin_client.post(
+            f'/api/bookings/to-requests/{to_id}/confirm/',
+            {
+                'room_ids': [self.room.id, self.room2.id],
+            },
+            format='json',
+        )
+        self.assertEqual(res_confirm.status_code, 200)
+        share_token = res_confirm.data['share_token']
+        share_path = res_confirm.data['share_path']
+        self.assertTrue(share_token)
+
+        # Pastikan halaman Role TO (/pemesanan/diklat-to/) menampilkan Toggle Form & Tabel Kelola Peserta
+        self.client.force_login(to_user)
+        res_to_page = self.client.get('/pemesanan/diklat-to/')
+        self.assertEqual(res_to_page.status_code, 200)
+        html_to_page = res_to_page.content.decode('utf-8')
+        self.assertIn('btnSubFormToggle-', html_to_page)
+        self.assertIn('Tabel Daftar Peserta Diklat yang Masuk', html_to_page)
+
+        # Pastikan link share peserta (/diklat/<share_token>/) HANYA berisi Form & Lihat Daftar Penghuni
+        # dan SAMA SEKALI TIDAK menampilkan tombol Pindah Kamar maupun Hapus (meskipun dibuka di browser TO)
+        res_shared_to = self.client.get(share_path)
+        self.assertEqual(res_shared_to.status_code, 200)
+        html_shared = res_shared_to.content.decode('utf-8')
+        self.assertIn('Diklat ATC Angkatan X', html_shared)
+        self.assertIn('Form Daftar Nama Penghuni Asrama / Peserta Diklat', html_shared)
+        self.assertIn('Lihat Daftar Penghuni', html_shared)
+        self.assertNotIn('Aksi TO', html_shared)
+        self.assertNotIn('deleteParticipant', html_shared)
+        self.assertNotIn('openMoveModal', html_shared)
+
+        public_client = APIClient()
+        res_shared_public = public_client.get(share_path)
+        self.assertEqual(res_shared_public.status_code, 200)
+        html_pub = res_shared_public.content.decode('utf-8')
+        self.assertIn('Form Daftar Nama Penghuni Asrama / Peserta Diklat', html_pub)
+        self.assertIn('Lihat Daftar Penghuni', html_pub)
+        self.assertNotIn('Aksi TO', html_pub)
+        self.assertNotIn('deleteParticipant', html_pub)
+        self.assertNotIn('openMoveModal', html_pub)
+
+        # Pastikan endpoint QR Code PNG berfungsi tanpa CDN eksternal
+        res_qr = public_client.get(f'/diklat/{share_token}/qr.png')
+        self.assertEqual(res_qr.status_code, 200)
+        self.assertEqual(res_qr['Content-Type'], 'image/png')
+        self.assertTrue(res_qr.content.startswith(b'\x89PNG'))
+
+        # 3. Peserta 1 (Laki-laki) mengisi form di Room 1 Bed A
+        res_p1 = public_client.post(
+            f'/api/diklat/{share_token}/participants/',
+            {
+                'guest_name': 'Rizky Pratama',
+                'gender': 'Laki-laki',
+                'institution': 'AirNav Cabang Surabaya',
+                'guest_wa': '08111222333',
+                'bed_id': self.bed.id,
+            },
+            format='json',
+        )
+        self.assertEqual(res_p1.status_code, 201)
+        rsv1_id = res_p1.data['rsv_id']
+
+        self.bed.refresh_from_db()
+        self.assertTrue(self.bed.is_occupied)
+        self.assertEqual(self.bed.current_occupant, 'Rizky Pratama')
+
+        # 4. Peserta 2 (Perempuan) mencoba masuk ke Room 1 Bed B -> Ditolak karena ketentuan Sesama Jenis
+        res_p2_invalid = public_client.post(
+            f'/api/diklat/{share_token}/participants/',
+            {
+                'guest_name': 'Siti Aisyah',
+                'gender': 'Perempuan',
+                'institution': 'UPBU Kelas I',
+                'guest_wa': '08222333444',
+                'bed_id': self.bed_b.id,
+            },
+            format='json',
+        )
+        self.assertEqual(res_p2_invalid.status_code, 400)
+        self.assertIn('Sesama Jenis', res_p2_invalid.data['error'])
+
+        # 5. Peserta 2 (Perempuan) memilih Room 2 Bed A -> Berhasil
+        res_p2_valid = public_client.post(
+            f'/api/diklat/{share_token}/participants/',
+            {
+                'guest_name': 'Siti Aisyah',
+                'gender': 'Perempuan',
+                'institution': 'UPBU Kelas I',
+                'guest_wa': '08222333444',
+                'bed_id': self.bed_r2.id,
+            },
+            format='json',
+        )
+        self.assertEqual(res_p2_valid.status_code, 201)
+        rsv2_id = res_p2_valid.data['rsv_id']
+
+        # 6. Peserta (tanpa login TO) TIDAK DAPAT mendaftar ulang / pindah kamar sendiri
+        res_p1_duplicate = public_client.post(
+            f'/api/diklat/{share_token}/participants/',
+            {
+                'guest_name': 'Rizky Pratama',
+                'gender': 'Laki-laki',
+                'institution': 'AirNav Cabang Surabaya',
+                'guest_wa': '08111222333',
+                'bed_id': self.bed_b.id,
+            },
+            format='json',
+        )
+        self.assertEqual(res_p1_duplicate.status_code, 400)
+        self.assertIn('pindah kamar sendiri', res_p1_duplicate.data['error'])
+
+        res_move_unauthorized = public_client.post(
+            f'/api/diklat/{share_token}/participants/{rsv1_id}/manage/',
+            {
+                'action': 'move',
+                'target_bed_id': self.bed_b.id,
+            },
+            format='json',
+        )
+        self.assertEqual(res_move_unauthorized.status_code, 403)
+
+        # 7. Hanya TO yang dapat memindahkan Peserta 1 dari Room 1 Bed A ke Room 1 Bed B
+        res_move = to_client.post(
+            f'/api/diklat/{share_token}/participants/{rsv1_id}/manage/',
+            {
+                'action': 'move',
+                'target_bed_id': self.bed_b.id,
+            },
+            format='json',
+        )
+        self.assertEqual(res_move.status_code, 200)
+        self.bed.refresh_from_db()
+        self.bed_b.refresh_from_db()
+        self.assertFalse(self.bed.is_occupied)
+        self.assertTrue(self.bed_b.is_occupied)
+        self.assertEqual(self.bed_b.current_occupant, 'Rizky Pratama')
+
+        # 8. Hanya TO yang dapat menghapus Peserta 2 dari Room 2 Bed A
+        res_delete = to_client.post(
+            f'/api/diklat/{share_token}/participants/{rsv2_id}/manage/',
+            {
+                'action': 'delete',
+            },
+            format='json',
+        )
+        self.assertEqual(res_delete.status_code, 200)
+        self.bed_r2.refresh_from_db()
+        self.assertFalse(self.bed_r2.is_occupied)
+        self.assertEqual(self.bed_r2.current_occupant, '')
+
+    def test_to_participants_export_pdf_and_excel(self):
+        """
+        Uji fitur export data peserta diklat ke PDF dan Excel:
+        - Pemilihan baris dan kolom yang akan diexport
+        - Penambahan kolom TTD pada akhir kolom
+        - Nama Diklat sebagai judul tabel dan file export
+        - Nama TO tepat di atas kolom terakhir
+        - Format font 14, spasi 1.8, header center kapital
+        """
+        import datetime
+        to_user = User.objects.create_user(
+            username='to_export_user',
+            password='password123',
+            full_name='Bambang Training Officer',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+        to_req = TOAssignment.objects.create(
+            to_user=to_user,
+            code='TO-TEST-001',
+            training_name='Diklat Navigasi Udara Angkatan V',
+            check_in=datetime.date(2026, 11, 1),
+            check_out=datetime.date(2026, 11, 5),
+            rooms_requested=1,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        to_req.rooms.add(self.room)
+
+        # Buat peserta
+        rsv = Reservation.objects.create(
+            code='RSV-EXP-001',
+            room=self.room,
+            bed=self.bed,
+            guest_name='Peserta Uji Export',
+            gender='Laki-laki',
+            institution='Balai Diklat Penerbangan',
+            guest_wa='081234567899',
+            check_in=to_req.check_in,
+            check_out=to_req.check_out,
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+
+        # 1. Export Excel (.xlsx) dengan kolom kustom dan kolom TTD
+        res_excel = self.client.get(
+            '/diklat/export/',
+            {
+                'token': to_req.share_token,
+                'format': 'excel',
+                'columns': 'no,name,gender,institution,room',
+                'include_ttd': '1',
+            }
+        )
+        self.assertEqual(res_excel.status_code, 200)
+        self.assertEqual(res_excel['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        self.assertIn('Diklat_Navigasi_Udara_Angkatan_V', res_excel['Content-Disposition'])
+        self.assertTrue(len(res_excel.content) > 1000)
+
+        import openpyxl, io
+        wb = openpyxl.load_workbook(io.BytesIO(res_excel.content))
+        ws = wb.active
+        self.assertEqual(str(ws.page_setup.paperSize), str(ws.PAPERSIZE_A4))
+        self.assertEqual(ws.page_setup.orientation, ws.ORIENTATION_LANDSCAPE)
+        self.assertEqual(ws.print_title_rows.replace('$', ''), '1:4')
+        self.assertEqual(round(ws.page_margins.bottom, 2), 0.59) # Margin bawah 1.5 cm (0.59 inci)
+        self.assertEqual(ws.row_dimensions[5].height, 425.0) # Full page bila peserta < 20 baris
+        # Judul 'DAFTAR PESERTA DIKLAT' tanpa titik dua
+        self.assertEqual(ws.cell(row=1, column=1).value, "DAFTAR PESERTA DIKLAT NAVIGASI UDARA ANGKATAN V")
+        # Kolom TTD kosong tanpa angka dan tanpa titik-titik
+        self.assertIn(ws.cell(row=5, column=6).value, (None, ''))
+
+        # 2. Export PDF (.pdf) dengan kolom kustom dan kolom TTD
+        res_pdf = self.client.get(
+            '/diklat/export/',
+            {
+                'token': to_req.share_token,
+                'format': 'pdf',
+                'columns': 'no,name,gender,wa,room',
+                'include_ttd': '1',
+            }
+        )
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertIn('Diklat_Navigasi_Udara_Angkatan_V', res_pdf['Content-Disposition'])
+        self.assertTrue(len(res_pdf.content) > 1000)
+
+        # 3. Export dengan filter baris spesifik
+        res_excel_filtered = self.client.get(
+            '/diklat/export/',
+            {
+                'token': to_req.share_token,
+                'format': 'excel',
+                'selected_rsv_ids': str(rsv.id),
+                'include_ttd': '1',
+            }
+        )
+        self.assertEqual(res_excel_filtered.status_code, 200)
+
+        # 4. Uji Pemecahan Lembar & Penomoran Kamar yang Sama:
+        # Peserta dengan kamar yang sama dijadikan satu nomor urut
+        paired_participants = [
+            {
+                'guest_name': f'Peserta Diklat {i}',
+                'gender': 'Laki-laki',
+                'institution': 'BP3',
+                'guest_wa': '081234',
+                'building_name': 'Gatotkaca',
+                'room_key': str(100 + (i + 1) // 2),
+                'bed_code': 'A' if i % 2 == 1 else 'B'
+            }
+            for i in range(1, 26)
+        ]
+        from bookings.export_utils import generate_to_participants_excel, generate_to_participants_pdf
+        excel_25 = generate_to_participants_excel(to_req, paired_participants, include_ttd=True)
+        wb_25 = openpyxl.load_workbook(io.BytesIO(excel_25))
+        ws_25 = wb_25.active
+        self.assertEqual(len(ws_25.row_breaks), 1)
+        self.assertEqual(ws_25.row_breaks.brk[0].id, 24) # Row break tepat setelah baris ke-20 peserta (baris excel 24)
+        self.assertEqual(ws_25.row_dimensions[5].height, 21.25) # Lembar 1: 20 baris
+        self.assertEqual(ws_25.row_dimensions[25].height, 85.0)  # Lembar 2: 5 baris (425 / 5 = 85.0 full page)
+
+        # Verifikasi bahwa penghuni di kamar 101 (baris excel 5 dan 6) dijadikan satu nomor (merged A5:A6)
+        merged_str = [str(r) for r in ws_25.merged_cells.ranges]
+        self.assertIn('A5:A6', merged_str)
+        self.assertEqual(ws_25.cell(row=5, column=1).value, 1)
+        self.assertEqual(ws_25.cell(row=7, column=1).value, 2)
+        # Kolom TTD tidak menggunakan angka dan titik-titik
+        self.assertIn(ws_25.cell(row=5, column=7).value, (None, ''))
+
+        pdf_25 = generate_to_participants_pdf(to_req, paired_participants, include_ttd=True)
+        self.assertTrue(len(pdf_25) > 1000)
+        self.assertIn(b'/Count 2', pdf_25) # Menghasilkan tepat 2 lembar (20 di lembar 1, 5 di lembar 2)
+
+        pdf_10 = generate_to_participants_pdf(to_req, paired_participants[:10])
+        self.assertIn(b'/Count 1', pdf_10) # 10 peserta pas dalam 1 lembar penuh (full page)
+
+    def test_to_quota_delete_api_by_admin_and_permission(self):
+        """
+        Pengujian API Hapus Request Kuota Kamar TO:
+        - Admin/Petugas dapat menghapus request kuota yang masuk beserta pembersihan reservasi dan kamar
+        - Pengguna non-admin/petugas ditolak (403 Forbidden)
+        """
+        import datetime
+        to_user = User.objects.create_user(
+            username='to_del_user',
+            password='password123',
+            full_name='TO Delete Tester',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+        regular_user = User.objects.create_user(
+            username='regular_guest_del',
+            password='password123',
+            role='user',
+            status=User.STATUS_ACTIVE,
+        )
+
+        to_req = TOAssignment.objects.create(
+            to_user=to_user,
+            code='TO-DEL-001',
+            training_name='Diklat Aviation Security',
+            check_in=datetime.date(2026, 12, 1),
+            check_out=datetime.date(2026, 12, 5),
+            rooms_requested=1,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        to_req.rooms.add(self.room)
+
+        # Buat reservasi & BedNight
+        rsv = Reservation.objects.create(
+            code='RSV-DEL-001',
+            to_assignment=to_req,
+            room=self.room,
+            bed=self.bed,
+            guest_name='Peserta Hapus',
+            gender='Laki-laki',
+            check_in=to_req.check_in,
+            check_out=to_req.check_out,
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        BedNight.objects.create(bed=self.bed, date=to_req.check_in, reservation=rsv)
+        self.bed.is_occupied = True
+        self.bed.current_occupant = 'Peserta Hapus'
+        self.bed.save()
+
+        # 1. User biasa mencoba menghapus -> 403 Forbidden
+        self.client.login(username='regular_guest_del', password='password123')
+        res_fail = self.client.delete(f'/api/bookings/to-requests/{to_req.id}/delete/')
+        self.assertEqual(res_fail.status_code, 403)
+        self.assertTrue(TOAssignment.objects.filter(id=to_req.id).exists())
+
+        # 2. Admin menghapus -> 200 OK
+        self.client.login(username='admin_booking', password='password123')
+        res_ok = self.client.delete(f'/api/bookings/to-requests/{to_req.id}/delete/')
+        self.assertEqual(res_ok.status_code, 200)
+        self.assertFalse(TOAssignment.objects.filter(id=to_req.id).exists())
+        self.assertFalse(Reservation.objects.filter(id=rsv.id).exists())
+        self.assertFalse(BedNight.objects.filter(reservation_id=rsv.id).exists())
+        self.bed.refresh_from_db()
+        self.assertFalse(self.bed.is_occupied)
+
+    def test_to_quota_add_additional_request_same_training_same_period(self):
+        """
+        Pengujian TO dapat menambah request kuota dengan periode yang sama
+        dan diklat yang sama jika masih kekurangan kuota.
+        """
+        import datetime
+        to_user = User.objects.create_user(
+            username='to_multi_req',
+            password='password123',
+            full_name='TO Multi Request',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+        self.client.login(username='to_multi_req', password='password123')
+
+        check_in = (datetime.date.today() + datetime.timedelta(days=20)).strftime('%Y-%m-%d')
+        check_out = (datetime.date.today() + datetime.timedelta(days=25)).strftime('%Y-%m-%d')
+
+        # Request pertama untuk Diklat X
+        res1 = self.client.post('/api/bookings/to-requests/', {
+            'training_name': 'Diklat Marshalling Angkatan I',
+            'check_in': check_in,
+            'check_out': check_out,
+            'room_type_preference': 'Standard',
+            'rooms_requested': 1,
+            'fill_mode': 'Sharing Room',
+            'gender_split': 'Sesama Jenis',
+            'note': 'Alokasi batch 1',
+        }, format='json')
+        self.assertEqual(res1.status_code, 201)
+        req1_id = res1.data['id']
+
+        # Admin mengonfirmasi request 1 dengan room 1 (self.room)
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+        confirm_res1 = admin_client.post(f'/api/bookings/to-requests/{req1_id}/confirm/', {
+            'room_ids': [self.room.id]
+        }, format='json')
+        self.assertEqual(confirm_res1.status_code, 200)
+
+        # TO mengajukan request TAMBAHAN dengan periode yang sama dan diklat yang sama
+        to_client = APIClient()
+        to_client.force_authenticate(user=to_user)
+        res2 = to_client.post('/api/bookings/to-requests/', {
+            'training_name': 'Diklat Marshalling Angkatan I',
+            'check_in': check_in,
+            'check_out': check_out,
+            'room_type_preference': 'Standard',
+            'rooms_requested': 1,
+            'fill_mode': 'Sharing Room',
+            'gender_split': 'Sesama Jenis',
+            'note': 'Penambahan kuota kamar karena kekurangan peserta',
+        }, format='json')
+        self.assertEqual(res2.status_code, 201)
+        req2_id = res2.data['id']
+        self.assertNotEqual(req1_id, req2_id)
+
+        # Admin mengonfirmasi request tambahan dengan room 2 (self.room2)
+        confirm_res2 = admin_client.post(f'/api/bookings/to-requests/{req2_id}/confirm/', {
+            'room_ids': [self.room2.id]
+        }, format='json')
+        self.assertEqual(confirm_res2.status_code, 200)
+
+        to_req1 = TOAssignment.objects.get(id=req1_id)
+        to_req2 = TOAssignment.objects.get(id=req2_id)
+        self.assertEqual(to_req1.training_name, to_req2.training_name)
+        self.assertEqual(to_req1.check_in, to_req2.check_in)
+        self.assertEqual(to_req1.check_out, to_req2.check_out)
+        self.assertNotEqual(to_req1.share_token, to_req2.share_token)
+
+    def test_to_quota_expired_auto_hide_logic_and_property(self):
+        """
+        Pengujian logika kedaluwarsa pada TOAssignment:
+        - is_expired bernilai True jika check_out berada di masa lalu
+        - Context halaman to_quota_list_view berisi today, active_count, dan expired_count
+        """
+        import datetime
+        to_user = User.objects.create_user(
+            username='to_expire_user',
+            password='password123',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+        past_check_in = datetime.date.today() - datetime.timedelta(days=10)
+        past_check_out = datetime.date.today() - datetime.timedelta(days=5)
+
+        expired_to = TOAssignment.objects.create(
+            to_user=to_user,
+            code='TO-EXP-PAST',
+            training_name='Diklat Masa Lalu Selesai',
+            check_in=past_check_in,
+            check_out=past_check_out,
+            rooms_requested=1,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        self.assertTrue(expired_to.is_expired)
+
+        # Uji view
+        self.client.login(username='admin_booking', password='password123')
+        res = self.client.get('/pemesanan/diklat-to/')
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('today', res.context)
+        self.assertIn('active_count', res.context)
+        self.assertIn('expired_count', res.context)
+        self.assertGreaterEqual(res.context['expired_count'], 1)
+
+    def test_booking_delete_api_single_and_bulk(self):
+        """
+        Pengujian API Hapus Permohonan Pemesanan Masuk (Eksternal / Tamu):
+        - Hapus tunggal via /api/bookings/<pk>/delete/
+        - Hapus massal (checklist) via /api/bookings/delete/ dengan list ID
+        - Pembersihan reservasi, BedNight, dan keterisian kamar/bed
+        - Hak akses: ditolak untuk pengguna non-admin/petugas (403)
+        """
+        import datetime
+        user_guest = User.objects.create_user(
+            username='guest_bk_del',
+            password='password123',
+            role='user',
+            status=User.STATUS_ACTIVE,
+        )
+
+        bk1 = BookingRequest.objects.create(
+            requester_name='Tamu Eksternal 1',
+            requester_wa='08111111111',
+            check_in=datetime.date(2026, 12, 10),
+            check_out=datetime.date(2026, 12, 12),
+            rooms_requested=1,
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        rsv1 = Reservation.objects.create(
+            code='RSV-BKDEL-1',
+            booking_request=bk1,
+            room=self.room,
+            bed=self.bed,
+            guest_name='Tamu Eksternal 1',
+            check_in=bk1.check_in,
+            check_out=bk1.check_out,
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        BedNight.objects.create(bed=self.bed, date=bk1.check_in, reservation=rsv1)
+        self.bed.is_occupied = True
+        self.bed.current_occupant = 'Tamu Eksternal 1'
+        self.bed.save()
+
+        bk2 = BookingRequest.objects.create(
+            requester_name='Tamu Eksternal 2',
+            requester_wa='08222222222',
+            check_in=datetime.date(2026, 12, 15),
+            check_out=datetime.date(2026, 12, 17),
+            rooms_requested=1,
+            status=BookingRequest.STATUS_MENUNGGU,
+        )
+
+        # 1. Non-admin mencoba menghapus -> 403 Forbidden
+        guest_client = APIClient()
+        guest_client.force_authenticate(user=user_guest)
+        res_fail = guest_client.post('/api/bookings/delete/', {'ids': [bk1.id, bk2.id]}, format='json')
+        self.assertEqual(res_fail.status_code, 403)
+        self.assertTrue(BookingRequest.objects.filter(id=bk1.id).exists())
+
+        # 2. Admin menghapus via checklist (bulk delete) -> 200 OK
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+        res_bulk = admin_client.post('/api/bookings/delete/', {'ids': [bk1.id, bk2.id]}, format='json')
+        self.assertEqual(res_bulk.status_code, 200)
+        self.assertEqual(res_bulk.data['deleted_count'], 2)
+        self.assertFalse(BookingRequest.objects.filter(id=bk1.id).exists())
+        self.assertFalse(BookingRequest.objects.filter(id=bk2.id).exists())
+        self.assertFalse(Reservation.objects.filter(id=rsv1.id).exists())
+        self.assertFalse(BedNight.objects.filter(reservation_id=rsv1.id).exists())
+        self.bed.refresh_from_db()
+        self.assertFalse(self.bed.is_occupied)
+
+        # 3. Pengujian Hapus Tunggal via /api/bookings/<pk>/delete/
+        bk3 = BookingRequest.objects.create(
+            requester_name='Tamu Eksternal 3',
+            requester_wa='08333333333',
+            check_in=datetime.date(2026, 12, 20),
+            check_out=datetime.date(2026, 12, 22),
+            rooms_requested=1,
+            status=BookingRequest.STATUS_MENUNGGU,
+        )
+        res_single = admin_client.delete(f'/api/bookings/{bk3.id}/delete/')
+        self.assertEqual(res_single.status_code, 200)
+        self.assertFalse(BookingRequest.objects.filter(id=bk3.id).exists())
+
+    def test_reservation_bulk_checkout_api(self):
+        """
+        Pengujian API Check-Out Masal pada Daftar Reservasi Kamar Aktif:
+        - Check-out masal via /api/reservations/bulk-checkout/
+        - Check-out tunggal via /api/reservations/<pk>/checkout/
+        - Status berubah menjadi 'Selesai'
+        - Bed dikosongkan dan riwayat ActualCheckout & RoomHistory tercatat
+        - BedNight dihapus
+        - Hak akses ditolak bagi non-admin/petugas (403)
+        """
+        import datetime
+        from .models import ActualCheckout
+        from rooms.models import RoomHistory
+
+        user_guest = User.objects.create_user(
+            username='guest_co_tester',
+            password='password123',
+            role='user',
+            status=User.STATUS_ACTIVE,
+        )
+
+        # Buat 2 reservasi aktif
+        rsv1 = Reservation.objects.create(
+            code='RSV-CO-001',
+            room=self.room,
+            bed=self.bed,
+            guest_name='Tamu Checkout 1',
+            check_in=datetime.date(2026, 11, 1),
+            check_out=datetime.date(2026, 11, 5),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        BedNight.objects.create(bed=self.bed, date=rsv1.check_in, reservation=rsv1)
+        self.bed.is_occupied = True
+        self.bed.current_occupant = 'Tamu Checkout 1'
+        self.bed.save()
+
+        rsv2 = Reservation.objects.create(
+            code='RSV-CO-002',
+            room=self.room2,
+            bed=self.bed_r2,
+            guest_name='Tamu Checkout 2',
+            check_in=datetime.date(2026, 11, 1),
+            check_out=datetime.date(2026, 11, 5),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        BedNight.objects.create(bed=self.bed_r2, date=rsv2.check_in, reservation=rsv2)
+        self.bed_r2.is_occupied = True
+        self.bed_r2.current_occupant = 'Tamu Checkout 2'
+        self.bed_r2.save()
+
+        # 1. Non-admin mencoba checkout -> 403 Forbidden
+        guest_client = APIClient()
+        guest_client.force_authenticate(user=user_guest)
+        res_fail = guest_client.post('/api/reservations/bulk-checkout/', {'ids': [rsv1.id, rsv2.id]}, format='json')
+        self.assertEqual(res_fail.status_code, 403)
+        rsv1.refresh_from_db()
+        self.assertEqual(rsv1.status, BookingRequest.STATUS_KONFIRMASI)
+
+        # 2. Admin checkout masal via checklist -> 200 OK
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+        res_bulk = admin_client.post('/api/reservations/bulk-checkout/', {
+            'ids': [rsv1.id, rsv2.id],
+            'note': 'Checkout masal rombongan diklat'
+        }, format='json')
+        self.assertEqual(res_bulk.status_code, 200)
+        self.assertEqual(res_bulk.data['checked_out_count'], 2)
+
+        # Verifikasi status, bed, BedNight, dan log ActualCheckout
+        rsv1.refresh_from_db()
+        rsv2.refresh_from_db()
+        self.assertEqual(rsv1.status, 'Selesai')
+        self.assertEqual(rsv2.status, 'Selesai')
+
+        self.bed.refresh_from_db()
+        self.bed_r2.refresh_from_db()
+        self.assertFalse(self.bed.is_occupied)
+        self.assertEqual(self.bed.current_occupant, '')
+        self.assertFalse(self.bed_r2.is_occupied)
+        self.assertEqual(self.bed_r2.current_occupant, '')
+
+        self.assertFalse(BedNight.objects.filter(reservation_id=rsv1.id).exists())
+        self.assertFalse(BedNight.objects.filter(reservation_id=rsv2.id).exists())
+
+        self.assertTrue(ActualCheckout.objects.filter(reservation=rsv1).exists())
+        self.assertTrue(ActualCheckout.objects.filter(reservation=rsv2).exists())
+        self.assertTrue(RoomHistory.objects.filter(occupant_name='Tamu Checkout 1').exists())
+
+        # 3. Check-out tunggal via /api/reservations/<pk>/checkout/
+        rsv3 = Reservation.objects.create(
+            code='RSV-CO-003',
+            room=self.room,
+            bed=self.bed_b,
+            guest_name='Tamu Checkout 3',
+            check_in=datetime.date(2026, 11, 2),
+            check_out=datetime.date(2026, 11, 4),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        self.bed_b.is_occupied = True
+        self.bed_b.current_occupant = 'Tamu Checkout 3'
+        self.bed_b.save()
+
+        res_single = admin_client.post(f'/api/reservations/{rsv3.id}/checkout/', format='json')
+        self.assertEqual(res_single.status_code, 200)
+        rsv3.refresh_from_db()
+        self.assertEqual(rsv3.status, 'Selesai')
+        self.bed_b.refresh_from_db()
+        self.assertFalse(self.bed_b.is_occupied)
+        self.assertTrue(ActualCheckout.objects.filter(reservation=rsv3).exists())
+
+    def test_booking_list_view_renders_successfully(self):
+        """
+        Memastikan halaman Daftar Pemesanan (/pemesanan/daftar/) dapat dibuka dan
+        dirender dengan status 200 OK tanpa error 'models is not defined'.
+        """
+        self.client.login(username='admin_booking', password='password123')
+        res = self.client.get('/pemesanan/daftar/')
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('requests', res.context)
+        self.assertIn('reservations', res.context)
+        self.assertIn('to_requests', res.context)
+
+    def test_auto_checkout_when_lease_expired_and_settings_api(self):
+        """
+        Pengujian otomatisasi Check-Out saat masa sewa berakhir (F-PK):
+        1. Pengaturan jam check-in & check-out dapat diubah oleh Admin via API /api/bookings/settings/.
+        2. Tamu dengan tanggal check_out yang sudah lewat (atau hari ini setelah jam check-out)
+           otomatis ter-checkout: status menjadi 'Selesai', bed dikosongkan, ActualCheckout & RoomHistory tercatat.
+        """
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+
+        # 1. Uji GET settings
+        res_get = admin_client.get('/api/bookings/settings/')
+        self.assertEqual(res_get.status_code, 200)
+        self.assertIn('check_in_time', res_get.data)
+        self.assertIn('check_out_time', res_get.data)
+
+        # 2. Uji PATCH/POST settings
+        res_post = admin_client.post('/api/bookings/settings/', {
+            'check_in_time': '13:00',
+            'check_out_time': '11:00',
+            'auto_checkin_enabled': True,
+            'auto_checkout_enabled': True,
+        }, format='json')
+        self.assertEqual(res_post.status_code, 200)
+        self.assertEqual(res_post.data['check_in_time'], '13:00')
+        self.assertEqual(res_post.data['check_out_time'], '11:00')
+
+        setting = BookingSetting.get_settings()
+        self.assertEqual(setting.check_in_time.strftime('%H:%M'), '13:00')
+        self.assertEqual(setting.check_out_time.strftime('%H:%M'), '11:00')
+
+        # 3. Buat reservasi yang sudah habis masa sewanya (kemarin)
+        yesterday = date.today() - timedelta(days=1)
+        two_days_ago = date.today() - timedelta(days=3)
+
+        rsv_expired = Reservation.objects.create(
+            room=self.room,
+            bed=self.bed,
+            guest_name='Tamu Kadaluwarsa',
+            check_in=two_days_ago,
+            check_out=yesterday,
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        self.bed.is_occupied = True
+        self.bed.current_occupant = 'Tamu Kadaluwarsa'
+        self.bed.save()
+        BedNight.objects.create(bed=self.bed, date=two_days_ago, reservation=rsv_expired)
+        BedNight.objects.create(bed=self.bed, date=yesterday, reservation=rsv_expired)
+
+        # Jalankan auto check-in & auto check-out
+        sync_res = process_auto_checkin_checkout()
+        self.assertGreaterEqual(sync_res['checkout_count'], 1)
+
+        # Verifikasi reservasi berstatus Selesai dan bed kosong
+        rsv_expired.refresh_from_db()
+        self.assertEqual(rsv_expired.status, 'Selesai')
+        self.bed.refresh_from_db()
+        self.assertFalse(self.bed.is_occupied)
+        self.assertEqual(self.bed.current_occupant, '')
+
+        # Verifikasi ActualCheckout dan RoomHistory tercatat
+        actual = ActualCheckout.objects.filter(reservation=rsv_expired).first()
+        self.assertIsNotNone(actual)
+        self.assertEqual(actual.source, 'Auto_Checkout')
+        self.assertIn('Checkout otomatis sistem', actual.note)
+
+        history = RoomHistory.objects.filter(room=self.room, bed=self.bed, occupant_name='Tamu Kadaluwarsa').last()
+        self.assertIsNotNone(history)
+        self.assertIn('Auto Check-Out', history.action)
+
+        # Verifikasi BedNight telah dibersihkan
+        self.assertFalse(BedNight.objects.filter(reservation=rsv_expired).exists())
+
+    def test_auto_checkin_when_entry_date_arrives(self):
+        """
+        Pengujian otomatisasi Check-In sesuai tanggal masuk (F-PK):
+        1. Reservasi yang dibuat untuk tanggal masa depan tidak langsung mengisi kartu bed.
+        2. Saat tanggal masuk dan jam check-in tiba, proses auto check-in otomatis
+           menandai bed terisi dan mencatat histori kamar.
+        """
+        import datetime as dt
+        today = date.today()
+        tomorrow = today + timedelta(days=1)
+        next_week = today + timedelta(days=7)
+
+        setting = BookingSetting.get_settings()
+        setting.check_in_time = dt.time(14, 0)
+        setting.check_out_time = dt.time(12, 0)
+        setting.save()
+
+        # Buat reservasi untuk besok s.d minggu depan (tanggal masa depan)
+        rsv_future = create_reservation_atomic(
+            guest_name='Tamu Besok',
+            room=self.room,
+            bed=self.bed,
+            check_in=tomorrow,
+            check_out=next_week
+        )
+        self.assertEqual(rsv_future.status, BookingRequest.STATUS_KONFIRMASI)
+        self.bed.refresh_from_db()
+        # Bed belum terisi karena tanggal masuk belum tiba
+        self.assertFalse(self.bed.is_occupied)
+
+        # Simulasikan tanggal masuk tiba (check_in diubah menjadi hari ini dan waktu sekarang >= 14:00)
+        rsv_future.check_in = today
+        rsv_future.save()
+
+        # Simulasikan waktu eksekusi pada jam 14:30 hari ini
+        simulated_now = dt.datetime.combine(today, dt.time(14, 30))
+        sync_res = process_auto_checkin_checkout(now=simulated_now)
+        self.assertGreaterEqual(sync_res['checkin_count'], 1)
+
+        self.bed.refresh_from_db()
+        self.assertTrue(self.bed.is_occupied)
+        self.assertEqual(self.bed.current_occupant, 'Tamu Besok')
+
+        history = RoomHistory.objects.filter(room=self.room, bed=self.bed, occupant_name='Tamu Besok').first()
+        self.assertIsNotNone(history)
+        self.assertIn('Auto Check-In', history.action)
+
+    def test_reservation_delete_api_single_and_bulk(self):
+        """
+        Pengujian API Hapus Reservasi (Satuan & Masal / Bulk):
+        1. Single delete via POST /api/reservations/<pk>/delete/
+           - Mengosongkan bed, menghapus BedNight, mencatat RoomHistory, menghapus record reservasi.
+        2. Bulk delete via POST /api/reservations/delete/ dengan daftar {ids: [...]}
+           - Menghapus sekaligus beberapa reservasi aktif.
+        3. Pengecekan otorisasi: pengguna non-staff/tamu ditolak dengan HTTP 403 Forbidden.
+        """
+        client = APIClient()
+        today = date.today()
+        tomorrow = today + timedelta(days=2)
+
+        # Buat 2 reservasi aktif
+        rsv1 = create_reservation_atomic(
+            guest_name='Tamu Hapus 1',
+            room=self.room,
+            bed=self.bed,
+            check_in=today,
+            check_out=tomorrow,
+            occupy_now=True
+        )
+        rsv2 = create_reservation_atomic(
+            guest_name='Tamu Hapus 2',
+            room=self.room,
+            bed=self.bed_b,
+            check_in=today,
+            check_out=tomorrow,
+            occupy_now=True
+        )
+
+        self.bed.refresh_from_db()
+        self.bed_b.refresh_from_db()
+        self.assertTrue(self.bed.is_occupied)
+        self.assertTrue(self.bed_b.is_occupied)
+        self.assertTrue(BedNight.objects.filter(reservation=rsv1).exists())
+        self.assertTrue(BedNight.objects.filter(reservation=rsv2).exists())
+
+        # 1. Non-staff / unauthorized tidak boleh menghapus
+        res_unauth = client.post(f'/api/reservations/{rsv1.id}/delete/')
+        self.assertIn(res_unauth.status_code, (401, 403))
+
+        guest_user = User.objects.create_user(username='tamu_biasa', password='password123', role='guest')
+        client.force_authenticate(user=guest_user)
+        res_forbidden = client.post(f'/api/reservations/{rsv1.id}/delete/')
+        self.assertEqual(res_forbidden.status_code, 403)
+
+        # 2. Admin melakukan single delete pada rsv1
+        client.force_authenticate(user=self.admin)
+        res_single = client.post(f'/api/reservations/{rsv1.id}/delete/')
+        self.assertEqual(res_single.status_code, 200)
+        self.assertEqual(res_single.data['deleted_count'], 1)
+
+        # Verifikasi rsv1 terhapus, bed kosong, BedNight bersih, histori tercatat
+        self.assertFalse(Reservation.objects.filter(id=rsv1.id).exists())
+        self.bed.refresh_from_db()
+        self.assertFalse(self.bed.is_occupied)
+        self.assertEqual(self.bed.current_occupant, '')
+        self.assertFalse(BedNight.objects.filter(reservation_id=rsv1.id).exists())
+
+        history = RoomHistory.objects.filter(room=self.room, bed=self.bed, occupant_name='Tamu Hapus 1').first()
+        self.assertIsNotNone(history)
+        self.assertIn('Hapus Reservasi', history.action)
+
+        # 3. Admin melakukan bulk delete pada rsv2 dan reservasi baru rsv3
+        rsv3 = create_reservation_atomic(
+            guest_name='Tamu Hapus 3',
+            room=self.room2,
+            bed=self.bed_r2,
+            check_in=today,
+            check_out=tomorrow,
+            occupy_now=True
+        )
+        self.bed_r2.refresh_from_db()
+        self.assertTrue(self.bed_r2.is_occupied)
+
+        res_bulk = client.post(
+            '/api/reservations/delete/',
+            {'ids': [rsv2.id, rsv3.id]},
+            format='json'
+        )
+        self.assertEqual(res_bulk.status_code, 200)
+        self.assertEqual(res_bulk.data['deleted_count'], 2)
+
+        # Verifikasi rsv2 dan rsv3 terhapus dan bed kosong
+        self.assertFalse(Reservation.objects.filter(id__in=[rsv2.id, rsv3.id]).exists())
+        self.bed_b.refresh_from_db()
+        self.bed_r2.refresh_from_db()
+        self.assertFalse(self.bed_b.is_occupied)
+        self.assertFalse(self.bed_r2.is_occupied)
+        self.assertFalse(BedNight.objects.filter(reservation_id__in=[rsv2.id, rsv3.id]).exists())
+
+    def test_shared_form_multiple_participants_same_device(self):
+        """
+        Pengujian Pengisian Formulir Bersama / Shared Link Diklat TO:
+        1. Form dapat diisi oleh lebih dari satu orang peserta secara bergantian pada perangkat/client yang sama.
+        2. Beberapa peserta dapat didaftarkan dengan nomor HP/WhatsApp yang sama (misal oleh PIC/Koordinator instansi).
+        3. Pendaftaran dengan nama yang sama persis tetap dicegah untuk menghindari duplikasi.
+        4. Tampilan formulir tetap aktif dan terbuka secara default, dan daftar peserta terbuka untuk dilihat.
+        """
+        today = date.today()
+        check_out = today + timedelta(days=5)
+
+        to_user = User.objects.create_user(
+            username='to_officer_multi',
+            password='password123',
+            full_name='Bapak TO Multi',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+
+        bed_r2_b = Bed.objects.create(room=self.room2, code='B')
+
+        to_req = TOAssignment.objects.create(
+            to_user=to_user,
+            training_name='Diklat Penerbangan Terpadu',
+            fill_mode='Sharing Room',
+            gender_split='Beda Jenis Kelamin',
+            rooms_requested=2,
+            check_in=today,
+            check_out=check_out,
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        to_req.rooms.add(self.room, self.room2)
+
+        public_client = APIClient()
+
+        # 1. Pastikan halaman publik menampilkan informasi formulir dapat diisi bergantian
+        res_page = public_client.get(f'/diklat/{to_req.share_token}/')
+        self.assertEqual(res_page.status_code, 200)
+        html = res_page.content.decode('utf-8')
+        self.assertIn('Dapat diisi oleh beberapa peserta secara bergantian pada perangkat yang sama', html)
+        self.assertIn('id="mainParticipantsTableCard"', html)
+
+        # 2. Peserta 1 mendaftar di Kamar 1 Bed A
+        res_p1 = public_client.post(
+            f'/api/diklat/{to_req.share_token}/participants/',
+            {
+                'guest_name': 'Peserta Pertama',
+                'gender': 'Laki-laki',
+                'institution': 'Instansi Aviasi',
+                'guest_wa': '081234567890',
+                'bed_id': self.bed.id,
+            },
+            format='json'
+        )
+        self.assertEqual(res_p1.status_code, 201)
+        self.assertEqual(res_p1.data['state']['remaining_slots'], 3)
+
+        # 3. Peserta 2 mendaftar di perangkat yang sama (public_client sama) dan nomor WA yang sama (PIC sama)
+        res_p2 = public_client.post(
+            f'/api/diklat/{to_req.share_token}/participants/',
+            {
+                'guest_name': 'Peserta Kedua',
+                'gender': 'Perempuan',
+                'institution': 'Instansi Aviasi',
+                'guest_wa': '081234567890',
+                'bed_id': self.bed_b.id,
+            },
+            format='json'
+        )
+        self.assertEqual(res_p2.status_code, 201)
+        self.assertEqual(res_p2.data['state']['remaining_slots'], 2)
+
+        # 4. Peserta 3 mendaftar di Room 2 Bed A dengan public_client yang sama
+        res_p3 = public_client.post(
+            f'/api/diklat/{to_req.share_token}/participants/',
+            {
+                'guest_name': 'Peserta Ketiga',
+                'gender': 'Laki-laki',
+                'institution': 'Instansi Aviasi',
+                'guest_wa': '081999888777',
+                'bed_id': self.bed_r2.id,
+            },
+            format='json'
+        )
+        self.assertEqual(res_p3.status_code, 201)
+        self.assertEqual(res_p3.data['state']['remaining_slots'], 1)
+
+        # 5. Coba daftarkan nama yang sama ("peserta pertama" case-insensitive) -> Ditolak
+        res_dup = public_client.post(
+            f'/api/diklat/{to_req.share_token}/participants/',
+            {
+                'guest_name': 'peserta pertama',
+                'gender': 'Laki-laki',
+                'institution': 'Instansi Aviasi',
+                'guest_wa': '081234567890',
+                'bed_id': bed_r2_b.id,
+            },
+            format='json'
+        )
+        self.assertEqual(res_dup.status_code, 400)
+        self.assertIn('sudah terdaftar', res_dup.data['error'])
+
+        # Verifikasi bahwa ketiga peserta tersimpan dengan benar di database
+        participants = Reservation.objects.filter(to_assignment=to_req, status=BookingRequest.STATUS_KONFIRMASI)
+        self.assertEqual(participants.count(), 3)
+
+
+

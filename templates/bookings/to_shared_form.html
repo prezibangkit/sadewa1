@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Form Daftar Nama Penghuni Asrama / Peserta Diklat - {{ to_req.training_name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col font-sans antialiased">
+
+    <main class="max-w-3xl mx-auto w-full px-4 py-8 space-y-6 flex-1">
+
+        <!-- Header Kartu Informasi Diklat -->
+        <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 text-white rounded-2xl p-5 sm:p-6 shadow-lg border border-indigo-800/40">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-start space-x-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-600/90 border border-indigo-400/30 flex items-center justify-center text-white text-lg font-bold shadow flex-shrink-0">
+                        <i class="fa-solid fa-building-user"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="px-2.5 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-[10px] font-bold uppercase tracking-wider">
+                                {{ state.code }}
+                            </span>
+                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-[10px] font-bold">
+                                {{ state.fill_mode }} &bull; {{ state.gender_split }}
+                            </span>
+                        </div>
+                        <h1 class="text-base sm:text-xl font-extrabold tracking-tight mt-1">{{ state.training_name }}</h1>
+                        <p class="text-xs text-slate-300 mt-0.5">
+                            Asrama BP3 Curug &bull; Periode Menginap:
+                            <strong class="text-amber-300">{{ state.check_in }} s.d {{ state.check_out }}</strong>
+                        </p>
+                    </div>
+                </div>
+                <div class="self-start sm:self-center">
+                    <span class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-amber-300">
+                        <i class="fa-solid fa-bed"></i>
+                        <span>Sisa <span id="statRemainingSlotsHeader">{{ state.remaining_slots }}</span> Slot Kamar/Bed</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Peringatan jika belum dikonfirmasi atau periode sudah berakhir -->
+        {% if not state.is_confirmed %}
+        <div class="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-800 flex items-center space-x-3 text-xs">
+            <i class="fa-solid fa-triangle-exclamation text-lg text-amber-600"></i>
+            <div>
+                <p class="font-bold">Kuota Kamar Belum Dikonfirmasi</p>
+                <p class="mt-0.5">Request kuota kamar untuk Diklat ini masih berstatus <strong>{{ state.status }}</strong>. Silakan menunggu konfirmasi lokasi gedung dan nomor kamar dari Admin/Petugas.</p>
+            </div>
+        </div>
+        {% elif state.is_expired %}
+        <div class="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 flex items-center space-x-3 text-xs">
+            <i class="fa-solid fa-calendar-xmark text-lg text-red-600"></i>
+            <div>
+                <p class="font-bold">Masa Berlaku Formulir Telah Berakhir</p>
+                <p class="mt-0.5">Formulir ini hanya berlaku sesuai periode Diklat yang ditentukan ({{ state.check_in }} s.d {{ state.check_out }}).</p>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Notifikasi Alert Pengisian -->
+        <div id="sharedAlertBox" class="hidden p-4 rounded-xl text-xs font-bold shadow-sm"></div>
+
+        <!-- ========================================================================= -->
+        <!-- BAGIAN 1: FORM DAFTAR NAMA PENGHUNI ASRAMA / PESERTA DIKLAT               -->
+        <!-- (Tampil sebelum peserta mengisi form, dan tetap dapat dimunculkan kembali) -->
+        <!-- ========================================================================= -->
+        <div id="participantFormCard" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-4 sm:p-5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center space-x-3">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-xs shadow">
+                        <i class="fa-solid fa-user-plus"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-bold">Form Daftar Nama Penghuni Asrama / Peserta Diklat</h2>
+                        <p class="text-[11px] text-slate-300">Dapat diisi oleh beberapa peserta secara bergantian pada perangkat yang sama.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-semibold text-amber-300">
+                        Sisa <span id="statRemainingSlots">{{ state.remaining_slots }}</span> Slot
+                    </span>
+                </div>
+            </div>
+
+            <form id="participantForm" class="p-6 space-y-4 {% if not state.is_active_period %}opacity-50 pointer-events-none{% endif %}">
+                <div id="formQuotaFullNotice" class="hidden p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center space-x-2.5">
+                    <i class="fa-solid fa-circle-exclamation text-amber-600 text-base flex-shrink-0"></i>
+                    <span>Seluruh kuota slot kamar untuk Diklat ini telah terisi penuh. Pendaftaran peserta baru saat ini ditutup.</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap <span class="text-red-500">*</span></label>
+                        <input type="text" id="inpGuestName" required placeholder="Masukkan nama lengkap penghuni / peserta diklat"
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Jenis Kelamin <span class="text-red-500">*</span></label>
+                        <select id="inpGender" required onchange="onParticipantGenderChange()"
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold">
+                            <option value="">-- Pilih Jenis Kelamin --</option>
+                            <option value="Laki-laki">Laki-laki</option>
+                            <option value="Perempuan">Perempuan</option>
+                        </select>
+                        {% if state.gender_split == 'Sesama Jenis' %}
+                        <p class="text-[10px] text-teal-700 font-medium mt-1">
+                            <i class="fa-solid fa-circle-info mr-1"></i>Ketentuan <strong>Sesama Jenis</strong>: Kamar yang sudah terisi hanya dapat dipilih oleh peserta dengan jenis kelamin yang sama.
+                        </p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Unit Kerja / Alamat <span class="text-red-500">*</span></label>
+                        <input type="text" id="inpInstitution" required placeholder="Masukkan nama unit kerja / instansi atau alamat"
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">No HP / WA <span class="text-red-500">*</span></label>
+                        <input type="text" id="inpGuestWa" required placeholder="Contoh: 081234567890"
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Daftar Kamar &amp; Nomor Kamar Tersedia <span class="text-red-500">*</span></label>
+                    <select id="inpBedSelect" required
+                        class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-bold text-indigo-900">
+                        <option value="">-- Pilih Nomor Kamar &amp; Bed Tersedia --</option>
+                    </select>
+                </div>
+
+                <div class="pt-2 flex flex-col sm:flex-row items-center gap-3">
+                    <button type="submit" id="btnSubmitParticipant"
+                        class="w-full sm:flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl text-xs shadow-md transition flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-check-circle"></i>
+                        <span>Simpan &amp; Daftar Kamar</span>
+                    </button>
+
+                    <button type="button" onclick="openDaftarPenghuniModal()"
+                        class="w-full sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-bold py-3 px-4 rounded-xl text-xs transition flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-users text-indigo-600"></i>
+                        <span>Lihat Daftar Penghuni (<span id="btnCountParticipants">{{ state.participants|length }}</span>)</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- ========================================================================= -->
+        <!-- BAGIAN 2: DAFTAR PESERTA YANG DIDAFTARKAN MELALUI PERANGKAT INI           -->
+        <!-- ========================================================================= -->
+        <div id="participantPostSubmitView" class="hidden space-y-4">
+            <div class="bg-white rounded-2xl shadow-sm border border-emerald-300 overflow-hidden">
+                <div class="p-4 sm:p-5 bg-gradient-to-r from-emerald-700 to-teal-700 text-white flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-white text-base">
+                            <i class="fa-solid fa-users-check"></i>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-200 block">Status Pendaftaran Perangkat Ini</span>
+                            <h3 class="text-sm sm:text-base font-bold">
+                                Peserta yang Didaftarkan Melalui Perangkat Ini (<span id="deviceRegCount">0</span>)
+                            </h3>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="focusParticipantRegistrationForm()"
+                            class="px-3.5 py-1.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 font-bold text-xs shadow-sm transition flex items-center space-x-1.5">
+                            <i class="fa-solid fa-user-plus text-[11px] text-emerald-700"></i>
+                            <span>+ Daftarkan Peserta Lainnya</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-5 space-y-4">
+                    <div id="deviceRegistrationsContainer" class="space-y-2.5">
+                        <!-- Kartu peserta yang didaftarkan melalui perangkat ini di-render via JS -->
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+                        <div class="flex items-start space-x-2.5">
+                            <i class="fa-solid fa-lock text-amber-600 mt-0.5"></i>
+                            <div>
+                                <p class="font-bold">Kamar Terkunci (Tidak Dapat Pindah Kamar Sendiri)</p>
+                                <p class="text-[11px] text-amber-800 mt-0.5">
+                                    Peserta yang telah didaftarkan tidak dapat mengubah, memindahkan kamar, atau menghapus data penghuni secara mandiri. Perubahan/pemindahan kamar hanya dapat dilakukan oleh <strong>Training Officer (TO)</strong>.
+                                </p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="focusParticipantRegistrationForm()"
+                            class="shrink-0 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition flex items-center justify-center space-x-2">
+                            <i class="fa-solid fa-user-plus"></i>
+                            <span>+ Isi Peserta Berikutnya</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- BAGIAN 3: TABEL DAFTAR KAMAR & PESERTA YANG SUDAH TERISI (READ-ONLY)      -->
+        <!-- Tampil terbuka secara default bagi seluruh pengguna (TANPA Pindah/Hapus)  -->
+        <!-- ========================================================================= -->
+        <div id="mainParticipantsTableCard" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-5 border-b border-slate-200 bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center space-x-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+                        <h3 class="text-sm font-extrabold text-slate-800 tracking-tight">
+                            Daftar Kamar &amp; Peserta Diklat yang Sudah Terisi
+                        </h3>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5">
+                        Daftar penghuni asrama / peserta diklat yang telah terdaftar (Hanya Lihat &bull; Pemindahan kamar hanya oleh TO).
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Tombol Export PDF & Excel -->
+                    <button type="button" onclick="openSharedExportModal('pdf')"
+                        class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-pdf"></i>
+                        <span>Export PDF</span>
+                    </button>
+                    <button type="button" onclick="openSharedExportModal('excel')"
+                        class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-excel"></i>
+                        <span>Export Excel</span>
+                    </button>
+
+                    <button type="button" id="btnShowFormTable" onclick="focusParticipantRegistrationForm()"
+                        class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                        <i class="fa-solid fa-user-plus text-[10px]"></i>
+                        <span>+ Tambah Peserta</span>
+                    </button>
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass text-slate-400 text-[11px] absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="inpSearchParticipant" oninput="renderParticipantsTables()"
+                            placeholder="Cari nama / unit / kamar..."
+                            class="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-600 focus:outline-none w-44 sm:w-52">
+                    </div>
+                    <span id="toTableCountBadge" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold whitespace-nowrap">
+                        {{ state.participants|length }} Peserta Terdaftar
+                    </span>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-slate-100/90 text-slate-600 border-b border-slate-200 uppercase text-[10px] font-bold tracking-wider">
+                            <th class="py-3.5 px-3 w-10 text-center">
+                                <input type="checkbox" id="chkAllSharedRowsInline" onchange="toggleSelectAllSharedExportRows(this)" checked title="Pilih Semua Baris">
+                            </th>
+                            <th class="py-3.5 px-2 w-10 text-center">No</th>
+                            <th class="py-3.5 px-4">Nama Peserta / Penghuni</th>
+                            <th class="py-3.5 px-4 w-32 text-center">Jenis Kelamin</th>
+                            <th class="py-3.5 px-4 text-center">Unit Kerja / Alamat</th>
+                            <th class="py-3.5 px-4 w-36 text-center">No. HP / WA</th>
+                            <th class="py-3.5 px-4 w-48 text-center">Gedung &amp; Nomor Kamar</th>
+                        </tr>
+                    </thead>
+                    <tbody id="toInlineParticipantsBody" class="divide-y divide-slate-200/80 bg-white"></tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL "LIHAT DAFTAR PENGHUNI" (100% READ-ONLY - TANPA AKSI PINDAH/HAPUS)  -->
+    <!-- ========================================================================= -->
+    <div id="daftarPenghuniModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] flex flex-col">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+                <div>
+                    <h3 class="text-base font-bold text-slate-800">Daftar Kamar &amp; Penghuni Asrama / Peserta Diklat Terdaftar</h3>
+                    <p class="text-xs text-slate-500">{{ state.training_name }} &bull; Periode {{ state.check_in }} s.d {{ state.check_out }}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="openSharedExportModal('pdf')"
+                        class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-pdf"></i>
+                        <span>PDF</span>
+                    </button>
+                    <button type="button" onclick="openSharedExportModal('excel')"
+                        class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-excel"></i>
+                        <span>Excel</span>
+                    </button>
+
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass text-slate-400 text-[11px] absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="inpModalSearchParticipant" oninput="renderParticipantsTables()"
+                            placeholder="Cari nama / kamar..."
+                            class="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-600 focus:outline-none w-40 sm:w-48">
+                    </div>
+                    <button type="button" onclick="closeDaftarPenghuniModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center text-lg leading-none">&times;</button>
+                </div>
+            </div>
+
+            <div class="overflow-y-auto flex-1 border border-slate-200 rounded-xl">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead class="sticky top-0 bg-slate-100 text-slate-600 border-b border-slate-200 uppercase text-[10px] font-bold tracking-wider z-10">
+                        <tr>
+                            <th class="py-3.5 px-3 w-10 text-center">
+                                <input type="checkbox" id="chkAllSharedRowsModal" onchange="toggleSelectAllSharedExportRows(this)" checked title="Pilih Semua Baris">
+                            </th>
+                            <th class="py-3.5 px-2 w-10 text-center">No</th>
+                            <th class="py-3.5 px-4">Nama Peserta / Penghuni</th>
+                            <th class="py-3.5 px-4 w-32 text-center">Jenis Kelamin</th>
+                            <th class="py-3.5 px-4 text-center">Unit Kerja / Alamat</th>
+                            <th class="py-3.5 px-4 w-36 text-center">No. HP / WA</th>
+                            <th class="py-3.5 px-4 w-48 text-center">Gedung &amp; Nomor Kamar</th>
+                        </tr>
+                    </thead>
+                    <tbody id="participantsModalTableBody" class="divide-y divide-slate-200 bg-white">
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                <div class="flex items-center space-x-3 text-xs text-slate-600">
+                    <span>Total Terdaftar: <strong id="modalParticipantsCount" class="text-indigo-700">{{ state.participants|length }}</strong> Peserta</span>
+                    <span class="text-[11px] text-slate-400">&bull; Pemindahan atau penghapusan kamar hanya dapat dilakukan oleh Training Officer (TO)</span>
+                </div>
+                <button type="button" onclick="closeDaftarPenghuniModal()" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL EXPORT DAFTAR PESERTA DIKLAT (EXCEL & PDF FULL COLOUR DENGAN TTD)   -->
+    <!-- ========================================================================= -->
+    <div id="sharedExportModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <!-- Header Modal -->
+            <div class="flex items-start justify-between border-b border-slate-200 pb-3">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-base shadow">
+                        <i class="fa-solid fa-file-export"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Export Daftar Peserta Diklat</h3>
+                        <p class="text-xs text-indigo-700 font-semibold mt-0.5">{{ state.training_name }} &bull; TO: {{ state.to_name }}</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSharedExportModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center text-lg leading-none">&times;</button>
+            </div>
+
+            <!-- Section 1: Checklist Kolom -->
+            <div class="space-y-2">
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide">
+                    1. Pilih Kolom yang Akan Diexport:
+                </label>
+                <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="sharedExpCol_no" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <span>No (Nomor Urut)</span>
+                    </label>
+                    <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="sharedExpCol_name" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <span>Nama Peserta / Penghuni</span>
+                    </label>
+                    <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="sharedExpCol_gender" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <span>Jenis Kelamin</span>
+                    </label>
+                    <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="sharedExpCol_institution" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <span>Unit Kerja / Alamat</span>
+                    </label>
+                    <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="sharedExpCol_wa" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <span>No. HP / WA</span>
+                    </label>
+                    <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="sharedExpCol_room" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <span>Gedung &amp; Nomor Kamar</span>
+                    </label>
+                </div>
+
+                <!-- Opsi Tambahan: Kolom TTD pada Akhir Kolom -->
+                <div class="p-3 bg-amber-50 rounded-xl border border-amber-200">
+                    <label class="flex items-center space-x-2.5 font-bold text-xs text-amber-900 cursor-pointer">
+                        <input type="checkbox" id="sharedExpCol_ttd" checked class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
+                        <div class="flex-1">
+                            <span class="flex items-center gap-1.5">
+                                <i class="fa-solid fa-signature text-amber-600"></i>
+                                <span>Tambahkan Kolom Tanda Tangan (TTD) pada Akhir Kolom</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-200 text-amber-800 font-extrabold uppercase">Rekomendasi</span>
+                            </span>
+                            <p class="text-[11px] font-normal text-amber-700 mt-0.5">Membuat kolom tanda tangan bernomor rapi untuk lembar presensi / absensi resmi diklat.</p>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Section 2: Pemilihan Baris -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide">
+                        2. Baris Peserta Terpilih:
+                    </label>
+                    <div class="space-x-2 text-[11px]">
+                        <button type="button" onclick="selectAllSharedExportRowsInModal(true)" class="text-indigo-600 hover:text-indigo-800 font-bold underline">Pilih Semua</button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" onclick="selectAllSharedExportRowsInModal(false)" class="text-slate-500 hover:text-slate-700 font-bold underline">Hapus Pilihan</button>
+                    </div>
+                </div>
+                <div class="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 flex items-center justify-between text-xs">
+                    <span class="text-slate-700 font-medium">
+                        Jumlah peserta yang akan diexport:
+                    </span>
+                    <span id="sharedExportModalCountBadge" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-extrabold text-xs">
+                        {{ state.participants|length }} Peserta Terpilih
+                    </span>
+                </div>
+            </div>
+
+            <!-- Section 3: Informasi Ketentuan Styling Sesuai Permintaan -->
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-600 space-y-1">
+                <div class="font-bold text-slate-700 flex items-center space-x-1.5 mb-1">
+                    <i class="fa-solid fa-palette text-indigo-600"></i>
+                    <span>Format Standar Export SADEWA:</span>
+                </div>
+                <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
+                    <div>&bull; <strong>Format Kertas:</strong> Default A4 Landscape</div>
+                    <div>&bull; <strong>Kapasitas Tabel:</strong> 20 Baris per Lembar</div>
+                    <div>&bull; <strong>Judul File &amp; Tabel:</strong> Sesuai Nama Diklat</div>
+                    <div>&bull; <strong>Nama TO:</strong> Tepat di atas kolom terakhir</div>
+                </div>
+            </div>
+
+            <!-- Footer Tombol Aksi -->
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+                <button type="button" onclick="closeSharedExportModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                    Batal
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="triggerSharedExport('excel')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-excel"></i>
+                        <span>Export Excel (.xlsx)</span>
+                    </button>
+                    <button type="button" onclick="triggerSharedExport('pdf')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-pdf"></i>
+                        <span>Export PDF</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const shareToken = '{{ to_req.share_token }}';
+        const csrfToken = '{{ csrf_token }}';
+        const storageKeyMyRsvs = `sadewa_diklat_my_rsvs_${shareToken}`;
+        const legacyStorageKey = `sadewa_diklat_rsv_${shareToken}`;
+        let appState = {{ state_json|safe }};
+
+        function escHtml(val) {
+            return String(val || '').replace(/[&<>"']/g, (m) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function showSharedAlert(msg, isError = false) {
+            const box = document.getElementById('sharedAlertBox');
+            if (!box) return;
+            box.className = isError
+                ? 'p-4 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200 shadow-sm'
+                : 'p-4 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-sm';
+            box.innerText = msg;
+            box.classList.remove('hidden');
+            setTimeout(() => box.classList.add('hidden'), 5000);
+        }
+
+        function onParticipantGenderChange() {
+            renderBedSelectDropdown();
+        }
+
+        function getDeviceRegistrations() {
+            let list = [];
+            try {
+                const raw = localStorage.getItem(storageKeyMyRsvs);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) list = parsed;
+                }
+            } catch (e) {}
+
+            if (!list.length) {
+                try {
+                    const legacyRaw = localStorage.getItem(legacyStorageKey);
+                    if (legacyRaw) {
+                        const parsed = JSON.parse(legacyRaw);
+                        if (parsed && (parsed.rsv_id || parsed.guest_name)) {
+                            list = [parsed];
+                        }
+                    }
+                } catch (e) {}
+            }
+            return list;
+        }
+
+        function saveDeviceRegistration(item) {
+            const list = getDeviceRegistrations();
+            const filtered = list.filter(x => String(x.rsv_id) !== String(item.rsv_id));
+            filtered.unshift(item);
+            try {
+                localStorage.setItem(storageKeyMyRsvs, JSON.stringify(filtered));
+            } catch (e) {}
+        }
+
+        function focusParticipantRegistrationForm() {
+            const formCard = document.getElementById('participantFormCard');
+            if (formCard) {
+                formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            const nameInput = document.getElementById('inpGuestName');
+            if (nameInput) {
+                setTimeout(() => nameInput.focus(), 250);
+            }
+        }
+
+        // Kompatibilitas jika dipanggil dari tempat lain
+        function showParticipantRegistrationForm() {
+            focusParticipantRegistrationForm();
+        }
+        function hideParticipantRegistrationForm() {}
+
+        function formatRoomBedLabel(matched) {
+            const bldg = (matched.building_name || '').trim();
+            const rm = (matched.room_key || matched.room_number || '').trim();
+            let bed = (matched.bed_code || '').trim();
+            if (bed.toLowerCase().startsWith('bed')) {
+                bed = bed.replace(/^bed\s*/i, '').trim();
+            }
+            let roomLabel = rm;
+            if (bldg && rm.startsWith(bldg + '-')) {
+                roomLabel = rm;
+            } else if (bldg && rm) {
+                roomLabel = `${bldg}-${rm}`;
+            } else {
+                roomLabel = rm || bldg || '-';
+            }
+            return bed ? `${roomLabel} Bed ${bed}` : roomLabel;
+        }
+
+        // Tampilkan daftar peserta yang pernah didaftarkan dari perangkat ini (mendukung multi peserta)
+        function syncParticipantRegistrationLock() {
+            const formCard = document.getElementById('participantFormCard');
+            const postView = document.getElementById('participantPostSubmitView');
+            const tableCard = document.getElementById('mainParticipantsTableCard');
+            const container = document.getElementById('deviceRegistrationsContainer');
+            const badgeCount = document.getElementById('deviceRegCount');
+
+            // Form dan tabel kamar selalu aktif dan terbuka
+            if (formCard) formCard.classList.remove('hidden');
+            if (tableCard) tableCard.classList.remove('hidden');
+
+            const deviceRegs = getDeviceRegistrations();
+            const validMatches = [];
+            const validIds = [];
+
+            deviceRegs.forEach(saved => {
+                const matched = (appState.participants || []).find(
+                    p => String(p.rsv_id) === String(saved.rsv_id) ||
+                         (saved.guest_name && String(p.guest_name).toLowerCase() === String(saved.guest_name).toLowerCase())
+                );
+                if (matched && !validIds.includes(matched.rsv_id)) {
+                    validIds.push(matched.rsv_id);
+                    validMatches.push(matched);
+                }
+            });
+
+            if (badgeCount) badgeCount.innerText = validMatches.length;
+
+            if (!validMatches.length) {
+                if (postView) postView.classList.add('hidden');
+                if (container) container.innerHTML = '';
+                return;
+            }
+
+            if (postView) postView.classList.remove('hidden');
+
+            if (container) {
+                container.innerHTML = validMatches.map((m, idx) => {
+                    const isFemale = m.gender === 'Perempuan';
+                    const genderBadge = `
+                        <span class="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isFemale ? 'bg-pink-50 text-pink-700 border border-pink-200' : 'bg-blue-50 text-blue-700 border border-blue-200'}">
+                            <i class="fa-solid ${isFemale ? 'fa-venus' : 'fa-mars'} text-[9px]"></i>
+                            <span>${escHtml(m.gender)}</span>
+                        </span>
+                    `;
+                    const roomBed = formatRoomBedLabel(m);
+                    return `
+                        <div class="p-3.5 bg-slate-50 hover:bg-slate-100/90 transition rounded-xl border border-slate-200 text-xs">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                <div class="space-y-1">
+                                    <div class="flex items-center space-x-2">
+                                        <span class="w-5 h-5 rounded-full bg-emerald-600 text-white font-bold text-[10px] flex items-center justify-center flex-shrink-0">
+                                            ${idx + 1}
+                                        </span>
+                                        <strong class="text-slate-900 text-xs sm:text-sm font-bold">${escHtml(m.guest_name)}</strong>
+                                        ${genderBadge}
+                                    </div>
+                                    <p class="text-[11px] text-slate-500">
+                                        <span>${escHtml(m.institution || '-')}</span> &bull; 
+                                        <span class="font-mono text-slate-700">${escHtml(m.guest_wa || '-')}</span>
+                                    </p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="px-3 py-1 rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold text-xs inline-flex items-center space-x-1.5">
+                                        <i class="fa-solid fa-bed text-emerald-700 text-[10px]"></i>
+                                        <span>${escHtml(roomBed)}</span>
+                                    </span>
+                                    <span class="px-2.5 py-1 rounded-lg bg-slate-200/70 text-slate-600 font-semibold text-[10px] inline-flex items-center space-x-1">
+                                        <i class="fa-solid fa-lock text-[9px]"></i>
+                                        <span>Terkunci</span>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function renderStatsAndCounts() {
+            const count = (appState.participants || []).length;
+            const remaining = Number(appState.remaining_slots || 0);
+
+            const elRem1 = document.getElementById('statRemainingSlots');
+            if (elRem1) elRem1.innerText = remaining;
+            const elRemHeader = document.getElementById('statRemainingSlotsHeader');
+            if (elRemHeader) elRemHeader.innerText = remaining;
+            const elBtnCount = document.getElementById('btnCountParticipants');
+            if (elBtnCount) elBtnCount.innerText = count;
+            const elModCount = document.getElementById('modalParticipantsCount');
+            if (elModCount) elModCount.innerText = count;
+            const elBadgeTO = document.getElementById('toTableCountBadge');
+            if (elBadgeTO) elBadgeTO.innerText = `${count} Peserta Terdaftar`;
+
+            // Atur status jika kuota kamar penuh
+            const quotaNotice = document.getElementById('formQuotaFullNotice');
+            const submitBtn = document.getElementById('btnSubmitParticipant');
+            const formInputs = document.querySelectorAll('#participantForm input, #participantForm select');
+
+            if (remaining <= 0) {
+                if (quotaNotice) quotaNotice.classList.remove('hidden');
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.className = 'w-full sm:flex-1 bg-slate-400 text-white font-bold py-3 px-4 rounded-xl text-xs cursor-not-allowed shadow-none flex items-center justify-center space-x-2';
+                    submitBtn.innerHTML = '<i class="fa-solid fa-ban"></i> <span>Kuota Kamar Penuh</span>';
+                }
+                formInputs.forEach(inp => {
+                    inp.disabled = true;
+                });
+            } else {
+                if (quotaNotice) quotaNotice.classList.add('hidden');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.className = 'w-full sm:flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl text-xs shadow-md transition flex items-center justify-center space-x-2';
+                    submitBtn.innerHTML = '<i class="fa-solid fa-check-circle"></i> <span>Simpan &amp; Daftar Kamar</span>';
+                }
+                formInputs.forEach(inp => {
+                    inp.disabled = false;
+                });
+            }
+        }
+
+        function renderBedSelectDropdown(preselectBedId = null) {
+            const selectEl = document.getElementById('inpBedSelect');
+            if (!selectEl) return;
+            const currentVal = preselectBedId || selectEl.value;
+            const genderEl = document.getElementById('inpGender');
+            const selectedGender = genderEl ? genderEl.value : '';
+
+            let html = '<option value="">-- Pilih Nomor Kamar & Bed Tersedia --</option>';
+            appState.rooms.forEach(room => {
+                room.beds.forEach(bed => {
+                    if (!bed.is_selectable) return;
+                    const genderBlocked = (
+                        appState.gender_split === 'Sesama Jenis'
+                        && selectedGender
+                        && bed.allowed_gender !== 'Bebas'
+                        && bed.allowed_gender !== selectedGender
+                    );
+                    const genderInfo = bed.allowed_gender !== 'Bebas' ? ` [Khusus ${bed.allowed_gender}]` : '';
+                    if (genderBlocked) {
+                        html += `<option value="${bed.bed_id}" disabled>Gedung ${escHtml(room.building_name)} - Kamar ${escHtml(room.room_key)} (Bed ${escHtml(bed.bed_code)})${escHtml(genderInfo)} - Tidak Sesuai JK</option>`;
+                    } else {
+                        const selAttr = String(currentVal) === String(bed.bed_id) ? 'selected' : '';
+                        html += `<option value="${bed.bed_id}" ${selAttr}>Gedung ${escHtml(room.building_name)} - Kamar ${escHtml(room.room_key)} (Bed ${escHtml(bed.bed_code)})${escHtml(genderInfo)}</option>`;
+                    }
+                });
+            });
+            selectEl.innerHTML = html;
+        }
+
+        // Tabel Daftar Penghuni 100% Read-Only pada Link Peserta (Tidak ada tombol Pindah / Hapus)
+        function buildParticipantRowsHtml(searchQuery = '') {
+            const rawList = appState.participants || [];
+            const q = String(searchQuery || '').trim().toLowerCase();
+            const list = q
+                ? rawList.filter(p =>
+                    String(p.guest_name || '').toLowerCase().includes(q) ||
+                    String(p.institution || '').toLowerCase().includes(q) ||
+                    String(p.room_key || '').toLowerCase().includes(q) ||
+                    String(p.building_name || '').toLowerCase().includes(q) ||
+                    String(p.guest_wa || '').toLowerCase().includes(q)
+                )
+                : rawList;
+
+            if (!list.length) {
+                return `
+                    <tr>
+                        <td colspan="7" class="py-10 px-4 text-center text-slate-400">
+                            <div class="flex flex-col items-center justify-center space-y-1.5">
+                                <i class="fa-solid fa-users-slash text-xl text-slate-300"></i>
+                                <p class="font-semibold text-slate-500">${q ? 'Tidak ada data peserta yang cocok dengan pencarian.' : 'Belum ada penghuni / peserta Diklat yang terdaftar.'}</p>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }
+
+            return list.map((p, idx) => {
+                const isFemale = p.gender === 'Perempuan';
+                const genderBadge = `
+                    <span class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${isFemale ? 'bg-pink-50 text-pink-700 border border-pink-200' : 'bg-blue-50 text-blue-700 border border-blue-200'}">
+                        <i class="fa-solid ${isFemale ? 'fa-venus' : 'fa-mars'} text-[10px]"></i>
+                        <span>${escHtml(p.gender)}</span>
+                    </span>
+                `;
+                const bldg = (p.building_name || '').trim();
+                const rm = (p.room_key || p.room_number || '').trim();
+                let bed = (p.bed_code || '').trim();
+                if (bed.toLowerCase().startsWith('bed')) {
+                    bed = bed.replace(/^bed\s*/i, '').trim();
+                }
+                let roomLabel = rm;
+                if (bldg && rm.startsWith(bldg + '-')) {
+                    roomLabel = rm;
+                } else if (bldg && rm) {
+                    roomLabel = `${bldg}-${rm}`;
+                } else {
+                    roomLabel = rm || bldg || '-';
+                }
+                const fullRoomBed = bed ? `${roomLabel} Bed ${bed}` : roomLabel;
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition align-middle">
+                        <td class="py-3.5 px-3 text-center">
+                            <input type="checkbox" class="export-shared-row-chk rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer" value="${p.rsv_id}" checked onchange="updateSharedExportCountBadge()">
+                        </td>
+                        <td class="py-3.5 px-2 text-center">
+                            <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px]">
+                                ${idx + 1}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <p class="font-bold text-slate-900 text-xs leading-snug">${escHtml(p.guest_name)}</p>
+                            <span class="font-mono text-[10px] text-slate-400">${escHtml(p.rsv_code || '')}</span>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-center">
+                            ${genderBadge}
+                        </td>
+                        <td class="py-3.5 px-4 text-slate-700 font-medium text-center">
+                            <span>${escHtml(p.institution || '-')}</span>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-center">
+                            <span class="font-mono text-slate-700 bg-slate-100 px-2 py-1 rounded-md border border-slate-200 text-[11px]">
+                                ${escHtml(p.guest_wa || '-')}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-center">
+                            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-[11px] inline-flex items-center space-x-1">
+                                <i class="fa-solid fa-bed text-emerald-600 text-[10px]"></i>
+                                <span>${escHtml(fullRoomBed)}</span>
+                            </span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderParticipantsTables() {
+            const modalSearchEl = document.getElementById('inpModalSearchParticipant');
+            const inlineSearchEl = document.getElementById('inpSearchParticipant');
+
+            const modalTbody = document.getElementById('participantsModalTableBody');
+            if (modalTbody) {
+                modalTbody.innerHTML = buildParticipantRowsHtml(modalSearchEl ? modalSearchEl.value : '');
+            }
+            const inlineTbody = document.getElementById('toInlineParticipantsBody');
+            if (inlineTbody) {
+                inlineTbody.innerHTML = buildParticipantRowsHtml(inlineSearchEl ? inlineSearchEl.value : '');
+            }
+        }
+
+        function renderAll() {
+            renderStatsAndCounts();
+            renderBedSelectDropdown();
+            renderParticipantsTables();
+            syncParticipantRegistrationLock();
+        }
+
+        function openDaftarPenghuniModal() {
+            renderParticipantsTables();
+            document.getElementById('daftarPenghuniModal').classList.remove('hidden');
+        }
+
+        function closeDaftarPenghuniModal() {
+            document.getElementById('daftarPenghuniModal').classList.add('hidden');
+        }
+
+        // Submit Form Pendaftaran Peserta Diklat
+        const participantForm = document.getElementById('participantForm');
+        if (participantForm) {
+            participantForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const btn = document.getElementById('btnSubmitParticipant');
+                const payload = {
+                    guest_name: document.getElementById('inpGuestName').value.trim(),
+                    gender: document.getElementById('inpGender').value,
+                    institution: document.getElementById('inpInstitution').value.trim(),
+                    guest_wa: document.getElementById('inpGuestWa').value.trim(),
+                    bed_id: document.getElementById('inpBedSelect').value,
+                };
+
+                if (!payload.bed_id) {
+                    showSharedAlert('Silakan pilih Nomor Kamar & Bed yang tersedia terlebih dahulu.', true);
+                    return;
+                }
+
+                btn.disabled = true;
+                try {
+                    const res = await fetch(`/api/diklat/${shareToken}/participants/`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken,
+                        },
+                        body: JSON.stringify(payload),
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                        appState = data.state;
+                        participantForm.reset();
+
+                        // Simpan bukti pendaftaran peserta di perangkat ini (mendukung banyak peserta)
+                        saveDeviceRegistration({
+                            rsv_id: data.rsv_id,
+                            guest_name: payload.guest_name,
+                            timestamp: new Date().toISOString(),
+                        });
+
+                        renderAll();
+                        showSharedAlert(data.message || `Berhasil mendaftarkan ${payload.guest_name}! Formulir siap diisi untuk peserta berikutnya.`);
+
+                        // Arahkan kursor kembali ke input Nama agar siap mengisi peserta berikutnya
+                        const nameInput = document.getElementById('inpGuestName');
+                        if (nameInput) {
+                            setTimeout(() => nameInput.focus(), 250);
+                        }
+                    } else {
+                        showSharedAlert(data.error || 'Gagal menyimpan pendaftaran peserta.', true);
+                    }
+                } catch (err) {
+                    showSharedAlert('Terjadi kesalahan koneksi.', true);
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+        }
+
+        // =========================================================================
+        // EXPORT PDF & EXCEL DATA PESERTA DIKLAT (BARIS, KOLOM, TTD, FULL COLOUR)
+        // =========================================================================
+        function openSharedExportModal(initialFormat) {
+            updateSharedExportCountBadge();
+            const modal = document.getElementById('sharedExportModal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeSharedExportModal() {
+            const modal = document.getElementById('sharedExportModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function updateSharedExportCountBadge() {
+            const badge = document.getElementById('sharedExportModalCountBadge');
+            if (!badge) return;
+            const total = (appState.participants || []).length;
+            const chks = document.querySelectorAll('.export-shared-row-chk');
+            let selected = 0;
+            chks.forEach(c => { if (c.checked) selected++; });
+            if (!chks.length && total > 0) selected = total;
+            badge.innerText = `${selected} dari ${total} Peserta Terpilih`;
+        }
+
+        function selectAllSharedExportRowsInModal(checkState) {
+            const chks = document.querySelectorAll('.export-shared-row-chk');
+            chks.forEach(c => c.checked = checkState);
+            const m1 = document.getElementById('chkAllSharedRowsInline');
+            if (m1) m1.checked = checkState;
+            const m2 = document.getElementById('chkAllSharedRowsModal');
+            if (m2) m2.checked = checkState;
+            updateSharedExportCountBadge();
+        }
+
+        function toggleSelectAllSharedExportRows(masterEl) {
+            const checkState = masterEl ? masterEl.checked : true;
+            const chks = document.querySelectorAll('.export-shared-row-chk');
+            chks.forEach(c => c.checked = checkState);
+            const m1 = document.getElementById('chkAllSharedRowsInline');
+            if (m1) m1.checked = checkState;
+            const m2 = document.getElementById('chkAllSharedRowsModal');
+            if (m2) m2.checked = checkState;
+            updateSharedExportCountBadge();
+        }
+
+        function triggerSharedExport(format) {
+            const cols = [];
+            if (document.getElementById('sharedExpCol_no')?.checked) cols.push('no');
+            if (document.getElementById('sharedExpCol_name')?.checked) cols.push('name');
+            if (document.getElementById('sharedExpCol_gender')?.checked) cols.push('gender');
+            if (document.getElementById('sharedExpCol_institution')?.checked) cols.push('institution');
+            if (document.getElementById('sharedExpCol_wa')?.checked) cols.push('wa');
+            if (document.getElementById('sharedExpCol_room')?.checked) cols.push('room');
+
+            const includeTtd = document.getElementById('sharedExpCol_ttd')?.checked ? '1' : '0';
+
+            const selectedIds = [];
+            const chks = document.querySelectorAll('.export-shared-row-chk');
+            chks.forEach(c => {
+                if (c.checked && c.value) selectedIds.push(c.value);
+            });
+
+            const params = new URLSearchParams();
+            params.set('token', shareToken);
+            params.set('format', format || 'excel');
+            params.set('columns', cols.join(','));
+            params.set('include_ttd', includeTtd);
+            if (selectedIds.length > 0) {
+                params.set('selected_rsv_ids', selectedIds.join(','));
+            }
+
+            const downloadUrl = `/diklat/export/?${params.toString()}`;
+            window.location.href = downloadUrl;
+            closeSharedExportModal();
+        }
+
+        renderAll();
+    </script>
+</body>
+</html>

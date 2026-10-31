@@ -30,6 +30,18 @@ DEBUG = env('DEBUG')
 
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=['*'])
 
+# Keamanan dan Asal Terpercaya CSRF untuk Akses Publik (Tunnel HTTPS & Domain)
+CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[
+    'https://*.ngrok-free.app',
+    'https://*.ngrok.io',
+    'https://*.ngrok.app',
+    'https://*.trycloudflare.com',
+    'http://localhost:8000',
+    'http://127.0.0.1:8000',
+])
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+
 # Definisi Aplikasi
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -67,6 +79,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'access.middleware.RoleAccessControlMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -139,6 +152,9 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # Media files (Uploads: Bukti presensi, foto kerusakan, QRIS, foto menu, dll.)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Batas maksimal field form POST (Mendukung matriks RBAC penuh: 72 item x 9 role x 4 aksi = ~2.600 field)
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

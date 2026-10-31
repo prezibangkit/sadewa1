@@ -1,0 +1,195 @@
+{% extends 'base.html' %}
+
+{% block title %}Riwayat Notifikasi - SADEWA{% endblock %}
+{% block header_title %}Pemberitahuan &amp; Riwayat Notifikasi Sistem{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Header Banner -->
+    <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden">
+        <div class="absolute -right-8 -bottom-8 w-44 h-44 rounded-full bg-blue-500/10 pointer-events-none blur-2xl"></div>
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-xs text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-bell text-amber-300"></i> Pusat Notifikasi SADEWA
+                </div>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Riwayat Notifikasi Operasional</h1>
+                <p class="text-xs md:text-sm text-slate-300 max-w-xl mt-1">
+                    Pantau seluruh pemberitahuan masuk terkait pemesanan kamar baru, pesanan makanan berbayar, dan laporan kerusakan fasilitas asrama.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                {% if unread_total > 0 %}
+                <form method="POST" action="{% url 'notification_history' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="mark_all_read">
+                    <button type="submit"
+                        class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs">
+                        <i class="fa-solid fa-check-double"></i>
+                        <span>Tandai Semua Dibaca</span>
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                <a href="{% url 'notification_settings' %}"
+                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold border border-white/20 transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-gear text-amber-400"></i>
+                    <span>Pengaturan WA &amp; Lonceng</span>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Filter Kategori Tabs -->
+        <div class="mt-6 pt-4 border-t border-white/10 flex items-center gap-2 overflow-x-auto scrollbar-thin text-xs">
+            <span class="text-slate-400 font-semibold text-[11px] mr-1 whitespace-nowrap">
+                <i class="fa-solid fa-filter text-amber-400 mr-1"></i> Kategori:
+            </span>
+            <a href="{% url 'notification_history' %}{% if search %}?q={{ search }}{% endif %}"
+                class="px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap {% if not category %}bg-blue-600 text-white shadow-xs{% else %}bg-white/10 text-slate-300 hover:bg-white/20{% endif %}">
+                Semua Notifikasi
+            </a>
+            <a href="{% url 'notification_history' %}?category=booking{% if search %}&q={{ search }}{% endif %}"
+                class="px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap {% if category == 'booking' %}bg-blue-600 text-white shadow-xs{% else %}bg-white/10 text-slate-300 hover:bg-white/20{% endif %}">
+                <i class="fa-solid fa-bed mr-1 text-blue-300"></i> Pemesanan Kamar
+            </a>
+            <a href="{% url 'notification_history' %}?category=food{% if search %}&q={{ search }}{% endif %}"
+                class="px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap {% if category == 'food' %}bg-blue-600 text-white shadow-xs{% else %}bg-white/10 text-slate-300 hover:bg-white/20{% endif %}">
+                <i class="fa-solid fa-utensils mr-1 text-amber-300"></i> Pesanan Makanan
+            </a>
+            <a href="{% url 'notification_history' %}?category=damage{% if search %}&q={{ search }}{% endif %}"
+                class="px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap {% if category == 'damage' %}bg-blue-600 text-white shadow-xs{% else %}bg-white/10 text-slate-300 hover:bg-white/20{% endif %}">
+                <i class="fa-solid fa-screwdriver-wrench mr-1 text-rose-300"></i> Laporan Kerusakan
+            </a>
+        </div>
+    </div>
+
+    <!-- Search Toolbar -->
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <form method="GET" action="{% url 'notification_history' %}" class="relative w-full sm:w-80">
+            {% if category %}
+            <input type="hidden" name="category" value="{{ category }}">
+            {% endif %}
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" name="q" value="{{ search }}" placeholder="Cari judul atau isi notifikasi..."
+                class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+        </form>
+
+        <div class="flex items-center gap-2 text-xs text-slate-500">
+            <span>Belum dibaca: <strong class="text-rose-600 font-bold">{{ unread_total }}</strong> notifikasi</span>
+        </div>
+    </div>
+
+    <!-- Notifications List -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden divide-y divide-slate-100">
+        {% for n in page_obj %}
+        <div class="p-4 sm:p-5 flex items-start gap-3.5 hover:bg-slate-50/80 transition {% if not n.is_read %}bg-blue-50/20{% endif %}">
+            <!-- Icon Kategori -->
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm flex-shrink-0 mt-0.5
+                {% if n.category == 'booking' %}bg-blue-100 text-blue-600
+                {% elif n.category == 'food' %}bg-amber-100 text-amber-600
+                {% elif n.category == 'damage' %}bg-rose-100 text-rose-600
+                {% else %}bg-slate-100 text-slate-600{% endif %}">
+                {% if n.category == 'booking' %}
+                <i class="fa-solid fa-bed"></i>
+                {% elif n.category == 'food' %}
+                <i class="fa-solid fa-utensils"></i>
+                {% elif n.category == 'damage' %}
+                <i class="fa-solid fa-screwdriver-wrench"></i>
+                {% else %}
+                <i class="fa-solid fa-bell"></i>
+                {% endif %}
+            </div>
+
+            <!-- Content Notifikasi -->
+            <div class="flex-1 min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center justify-between gap-1">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase
+                            {% if n.category == 'booking' %}bg-blue-50 text-blue-700 border border-blue-200
+                            {% elif n.category == 'food' %}bg-amber-50 text-amber-700 border border-amber-200
+                            {% elif n.category == 'damage' %}bg-rose-50 text-rose-700 border border-rose-200
+                            {% else %}bg-slate-100 text-slate-700 border border-slate-200{% endif %}">
+                            {{ n.get_category_display }}
+                        </span>
+                        <a href="{% url 'notification_open' n.id %}" class="hover:text-blue-600 transition group truncate">
+                            <h3 class="font-extrabold text-xs sm:text-sm text-slate-900 group-hover:text-blue-700 truncate">{{ n.title }}</h3>
+                        </a>
+                        {% if not n.is_read %}
+                        <span class="w-2 h-2 rounded-full bg-rose-500 flex-shrink-0" title="Belum dibaca"></span>
+                        {% endif %}
+                    </div>
+                    <span class="text-[11px] text-slate-400 font-mono flex items-center gap-1">
+                        <i class="fa-regular fa-clock text-[10px]"></i>
+                        {{ n.created_at|date:"d M Y H:i" }} WIB
+                    </span>
+                </div>
+
+                <p class="text-xs text-slate-600 leading-relaxed">{{ n.message }}</p>
+
+                <div class="pt-2 flex flex-wrap items-center gap-2">
+                    <a href="{% url 'notification_open' n.id %}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs hover:shadow transition">
+                        <span>Buka Halaman Terkait</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                    </a>
+                    <span class="text-[11px] text-slate-400">
+                        {% if n.category == 'booking' %}
+                            &bull; Menuju Daftar Pemesanan Kamar
+                        {% elif n.category == 'food' %}
+                            &bull; Menuju Pesanan Makanan Masuk
+                        {% elif n.category == 'damage' %}
+                            &bull; Menuju Status Perbaikan Kerusakan
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="p-12 text-center text-slate-400 text-xs">
+            <i class="fa-regular fa-bell-slash text-3xl mb-2 text-slate-300 block"></i>
+            <span class="font-bold text-slate-600 text-sm block mb-1">Belum Ada Notifikasi</span>
+            <span>Semua aktivitas pemesanan kamar, pesanan makanan, dan laporan kerusakan akan tercatat di sini.</span>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Pagination -->
+    {% if page_obj.has_other_pages %}
+    <div class="flex items-center justify-between text-xs text-slate-600 pt-2">
+        <span>Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
+        <div class="flex items-center gap-1">
+            {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}{% if category %}&category={{ category }}{% endif %}{% if search %}&q={{ search }}{% endif %}"
+                class="px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-bold hover:bg-slate-50 transition">
+                &lsaquo; Sebelumnya
+            </a>
+            {% endif %}
+            {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}{% if category %}&category={{ category }}{% endif %}{% if search %}&q={{ search }}{% endif %}"
+                class="px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-bold hover:bg-slate-50 transition">
+                Selanjutnya &rsaquo;
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<script>
+    function markSingleRead(notifId) {
+        fetch('{% url "api_notifications_mark_read" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: JSON.stringify({ id: notifId })
+        }).catch(e => {});
+    }
+</script>
+{% endblock %}

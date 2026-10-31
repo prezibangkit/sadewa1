@@ -14,12 +14,11 @@
     <div class="absolute inset-0 bg-slate-950/70 backdrop-blur-sm z-0"></div>
 
     <!-- Kotak Form Login (Tambahkan relative dan z-10 agar berada di atas overlay) -->
-    <div class="max-w-md w-full bg-slate-950/90 border border-slate-800 rounded-2xl shadow-2xl p-8 space-y-6 relative z-10 backdrop-blur-md">
+    <div class="max-w-md w-full bg-slate-950/90 border border-slate-800 rounded-2xl shadow-2xl p-14 space-y-6 relative z-10 backdrop-blur-md">
         <div class="text-center space-y-2">
-            <div class="w-28 h-28 rounded-2xl flex items-center justify-center overflow-hidden mx-auto">
+            <div class="w-32 h-32 rounded-2xl flex items-center justify-center overflow-hidden mx-auto">
     <img src="{% static 'image/logo1.png' %}" alt="Logo SADEWA" class="w-full h-full object-contain">
             </div>
-            <h1 class="text-2xl font-bold tracking-tight text-white">SADEWA</h1>
             <p class="text-xs text-slate-400">Sistem Administrasi dan Sewa Asrama BP3 Curug</p>
         </div>
 
@@ -63,9 +62,9 @@
         </form>
 
         <div class="pt-4 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
-            <a href="{% url 'login_nik' %}" class="hover:text-blue-400 transition flex items-center space-x-1">
-                <i class="fa-solid fa-id-card"></i>
-                <span>Masuk dengan NIK</span>
+            <a href="{% url 'login_resident' %}" class="hover:text-amber-400 text-slate-300 font-semibold transition flex items-center space-x-1.5">
+                <i class="fa-solid fa-hotel text-amber-400"></i>
+                <span>Login Penghuni Asrama</span>
             </a>
             <a href="{% url 'register' %}" class="hover:text-blue-400 transition font-medium">
                 Daftar Akun Baru

@@ -8,41 +8,81 @@
 
     <!-- Permohonan Pemesanan Eksternal (Menunggu Konfirmasi) -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-amber-50/50">
+        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-amber-50/50">
             <div>
                 <h3 class="font-bold text-sm text-slate-800">Permohonan Pemesanan Masuk (Eksternal / Tamu)</h3>
-                <p class="text-xs text-slate-500">Pemesanan yang berstatus 'Menunggu' dan perlu dikonfirmasi alokasi kamarnya</p>
+                <p class="text-xs text-slate-500">Pemesanan dari tautan publik berstatus 'Menunggu' hingga dikonfirmasi dan dialokasikan kamarnya oleh Admin/Petugas</p>
             </div>
-            <a href="{% url 'public_booking' %}" target="_blank" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
-                <i class="fa-solid fa-plus mr-1"></i> Input Pemesanan Baru
-            </a>
+            <div class="flex flex-wrap items-center gap-2">
+                {% if is_admin_or_petugas %}
+                <button type="button" id="btnDeleteSelectedBookings" onclick="deleteSelectedBookings()"
+                    class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Ceklist baris pemesanan di bawah lalu klik tombol ini untuk menghapus">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Hapus Terpilih</span>
+                    <span id="selectedBookingCountBadge" class="hidden px-1.5 py-0.5 rounded-full bg-white text-rose-700 text-[10px] font-extrabold">0</span>
+                </button>
+                {% endif %}
+                <a href="{% url 'to_quota_list' %}" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
+                    <i class="fa-solid fa-users-rectangle mr-1"></i> Kuota Kamar Diklat (TO)
+                </a>
+                <a href="{% url 'public_booking' %}" target="_blank" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
+                    <i class="fa-solid fa-up-right-from-square mr-1"></i> Buka Form Tautan Publik
+                </a>
+                <a href="{% url 'mapping_room' %}" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold shadow-sm transition">
+                    <i class="fa-solid fa-border-all mr-1"></i> Lihat Kartu Kamar
+                </a>
+            </div>
         </div>
 
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs text-slate-600">
                 <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
+                        {% if is_admin_or_petugas %}
+                        <th class="py-3 px-3 w-10 text-center">
+                            <input type="checkbox" id="checkAllBookings" onchange="toggleSelectAllBookings(this)"
+                                class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                title="Pilih / Batal Pilih Semua Baris">
+                        </th>
+                        {% endif %}
                         <th class="py-3 px-4">Kode</th>
-                        <th class="py-3 px-4">Nama Pemohon</th>
+                        <th class="py-3 px-4">Nama Pemohon & NIK</th>
                         <th class="py-3 px-4">WhatsApp</th>
                         <th class="py-3 px-4">Instansi</th>
                         <th class="py-3 px-4 text-center">Jumlah Kamar</th>
-                        <th class="py-3 px-4">Tipe Diinginkan</th>
+                        <th class="py-3 px-4">Jenis Kamar</th>
                         <th class="py-3 px-4">Periode Menginap</th>
                         <th class="py-3 px-4 text-center">Status</th>
-                        <th class="py-3 px-4 text-center">Aksi Konfirmasi</th>
+                        <th class="py-3 px-4 text-center">Aksi Konfirmasi & Alokasi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for req in requests %}
-                    <tr class="hover:bg-slate-50 transition">
+                    <tr class="hover:bg-slate-50 transition booking-table-row" id="bookingRow-{{ req.id }}">
+                        {% if is_admin_or_petugas %}
+                        <td class="py-3 px-3 text-center">
+                            <input type="checkbox" class="booking-row-chk rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                value="{{ req.id }}" data-code="{{ req.code }}" data-name="{{ req.requester_name|escapejs }}"
+                                onchange="updateSelectedBookingsCounter()">
+                        </td>
+                        {% endif %}
                         <td class="py-3 px-4 font-mono font-bold text-blue-600">{{ req.code }}</td>
-                        <td class="py-3 px-4 font-semibold text-slate-800">{{ req.requester_name }}</td>
+                        <td class="py-3 px-4">
+                            <div class="font-semibold text-slate-800">{{ req.requester_name }}</div>
+                            {% if req.requester_nik %}
+                            <div class="text-[10px] font-mono text-slate-400">NIK: {{ req.requester_nik }}</div>
+                            {% endif %}
+                        </td>
                         <td class="py-3 px-4">{{ req.requester_wa }}</td>
                         <td class="py-3 px-4">{{ req.institution_address|default:"-" }}</td>
-                        <td class="py-3 px-4 text-center font-bold">{{ req.rooms_requested }}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-xs">
+                                {{ req.rooms_requested }} Kamar
+                            </span>
+                        </td>
                         <td class="py-3 px-4">
-                            <span class="px-2 py-0.5 rounded text-[10px] {% if req.room_type_preference == 'Executive' %}bg-purple-100 text-purple-700 font-semibold{% else %}bg-slate-100 text-slate-700{% endif %}">
+                            <span class="px-2 py-0.5 rounded text-[10px] {% if req.room_type_preference == 'Executive' %}bg-purple-100 text-purple-700 font-semibold{% else %}bg-slate-100 text-slate-700 font-semibold{% endif %}">
                                 {{ req.room_type_preference }}
                             </span>
                         </td>
@@ -50,24 +90,38 @@
                             {{ req.check_in|date:"d/m/Y" }} s.d {{ req.check_out|date:"d/m/Y" }}
                         </td>
                         <td class="py-3 px-4 text-center">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if req.status == 'Sudah Dikonfirmasi' %}bg-emerald-100 text-emerald-700{% elif req.status == 'Menunggu' %}bg-amber-100 text-amber-700{% else %}bg-rose-100 text-rose-700{% endif %}">
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold {% if req.status == 'Sudah Dikonfirmasi' %}bg-emerald-100 text-emerald-700{% elif req.status == 'Menunggu' %}bg-amber-100 text-amber-700{% else %}bg-rose-100 text-rose-700{% endif %}">
                                 {{ req.status }}
                             </span>
                         </td>
                         <td class="py-3 px-4 text-center">
-                            {% if req.status == 'Menunggu' %}
-                            <button onclick="openConfirmModal('{{ req.id }}', '{{ req.requester_name }}', '{{ req.check_in|date:'Y-m-d' }}', '{{ req.check_out|date:'Y-m-d' }}', '{{ req.room_type_preference }}')"
-                                class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded text-[11px] shadow-sm transition">
-                                <i class="fa-solid fa-bed mr-1"></i> Alokasikan Kamar
-                            </button>
-                            {% else %}
-                            <span class="text-slate-400 text-[11px]">Selesai</span>
-                            {% endif %}
+                            <div class="flex items-center justify-center gap-1.5">
+                                {% if req.status == 'Menunggu' %}
+                                <button onclick="openConfirmModal('{{ req.id }}', '{{ req.code }}', '{{ req.requester_name|escapejs }}', '{{ req.check_in|date:'Y-m-d' }}', '{{ req.check_out|date:'Y-m-d' }}', '{{ req.room_type_preference }}', {{ req.rooms_requested|default:1 }}, '{{ req.status }}')"
+                                    class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-[11px] shadow-sm transition">
+                                    <i class="fa-solid fa-check-double mr-1"></i> Konfirmasi & Alokasi Kamar
+                                </button>
+                                {% else %}
+                                <button onclick="openConfirmModal('{{ req.id }}', '{{ req.code }}', '{{ req.requester_name|escapejs }}', '{{ req.check_in|date:'Y-m-d' }}', '{{ req.check_out|date:'Y-m-d' }}', '{{ req.room_type_preference }}', {{ req.rooms_requested|default:1 }}, '{{ req.status }}')"
+                                    class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg text-[11px] border border-slate-200 transition">
+                                    <i class="fa-solid fa-pen-to-square mr-1"></i> Ubah Status
+                                </button>
+                                {% endif %}
+
+                                {% if is_admin_or_petugas %}
+                                <button type="button" onclick="deleteSingleBooking({{ req.id }}, '{{ req.code|escapejs }}', '{{ req.requester_name|escapejs }}')"
+                                    class="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg text-[11px] border border-rose-200 transition inline-flex items-center space-x-1"
+                                    title="Hapus permohonan ini">
+                                    <i class="fa-solid fa-trash-can text-[10px]"></i>
+                                    <span>Hapus</span>
+                                </button>
+                                {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="9" class="text-center py-6 text-slate-400">Tidak ada permohonan pemesanan kamar baru saat ini.</td>
+                        <td colspan="{% if is_admin_or_petugas %}10{% else %}9{% endif %}" class="text-center py-6 text-slate-400">Tidak ada permohonan pemesanan kamar baru saat ini.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -77,20 +131,54 @@
 
     <!-- Reservasi Kamar Aktif / Terkonfirmasi -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
             <div>
                 <h3 class="font-bold text-sm text-slate-800">Daftar Reservasi Kamar Aktif</h3>
-                <p class="text-xs text-slate-500">Tamu yang sudah dijadwalkan menempati kamar dan bed tertentu</p>
+                <p class="text-xs text-slate-500">Tamu yang sudah dikonfirmasi dan menempati kamar serta bed tertentu</p>
             </div>
-            <a href="{% url 'actual_checkout' %}" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
-                <i class="fa-solid fa-right-from-bracket mr-1"></i> Form Checkout Tamu
-            </a>
+            <div class="flex flex-wrap items-center gap-2">
+                {% if is_admin_or_petugas %}
+                <button type="button" onclick="openBookingSettingsModal()"
+                    class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Atur jam mulai check-in dan jam batas check-out otomatis">
+                    <i class="fa-solid fa-clock"></i>
+                    <span>Jam Check-In & Check-Out</span>
+                    <span id="headerBookingSettingTimeBadge" class="ml-1 px-1.5 py-0.5 rounded bg-blue-500 text-white text-[10px] font-mono">
+                        {{ booking_setting.check_in_time|time:"H:i" }} / {{ booking_setting.check_out_time|time:"H:i" }}
+                    </span>
+                </button>
+                <button type="button" id="btnBulkCheckoutRsv" onclick="bulkCheckoutReservations()"
+                    class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Ceklist baris reservasi aktif lalu klik tombol ini untuk melakukan check out sekaligus">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    <span>Check Out Masal Terpilih</span>
+                    <span id="selectedRsvCountBadge" class="hidden px-1.5 py-0.5 rounded-full bg-white text-rose-700 text-[10px] font-extrabold">0</span>
+                </button>
+                <button type="button" id="btnDeleteSelectedRsv" onclick="deleteSelectedReservations()"
+                    class="px-3 py-1.5 bg-rose-800 hover:bg-rose-900 text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Ceklist baris reservasi lalu klik tombol ini untuk menghapus data reservasi secara masal">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Hapus Terpilih</span>
+                    <span id="selectedRsvDeleteBadge" class="hidden px-1.5 py-0.5 rounded-full bg-white text-rose-800 text-[10px] font-extrabold">0</span>
+                </button>
+                {% endif %}
+                <a href="{% url 'actual_checkout' %}" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold shadow-sm transition">
+                    <i class="fa-solid fa-clock-rotate-left mr-1"></i> Form / Riwayat Checkout Aktual
+                </a>
+            </div>
         </div>
 
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs text-slate-600">
                 <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
+                        {% if is_admin_or_petugas %}
+                        <th class="py-3 px-3 w-10 text-center">
+                            <input type="checkbox" id="checkAllRsv" onchange="toggleSelectAllRsv(this)"
+                                class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                title="Pilih Semua Reservasi untuk Check Out atau Hapus">
+                        </th>
+                        {% endif %}
                         <th class="py-3 px-4">ID Reservasi</th>
                         <th class="py-3 px-4">Nama Tamu</th>
                         <th class="py-3 px-4">Kamar & Bed</th>
@@ -99,11 +187,21 @@
                         <th class="py-3 px-4">Check-Out</th>
                         <th class="py-3 px-4 text-center">Extra Bed</th>
                         <th class="py-3 px-4 text-center">Status</th>
+                        <th class="py-3 px-4 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for rsv in reservations %}
-                    <tr class="hover:bg-slate-50 transition">
+                    <tr class="hover:bg-slate-50 transition rsv-table-row" id="rsvRow-{{ rsv.id }}">
+                        {% if is_admin_or_petugas %}
+                        <td class="py-3 px-3 text-center">
+                            <input type="checkbox" class="rsv-row-chk rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                value="{{ rsv.id }}" data-code="{{ rsv.code }}" data-name="{{ rsv.guest_name|escapejs }}"
+                                data-room="{{ rsv.room.key|default:'-' }} (Bed {{ rsv.bed.code|default:'-' }})"
+                                data-status="{{ rsv.status }}"
+                                onchange="updateSelectedRsvCounter()">
+                        </td>
+                        {% endif %}
                         <td class="py-3 px-4 font-mono font-bold text-slate-800">{{ rsv.code }}</td>
                         <td class="py-3 px-4 font-semibold text-slate-800">{{ rsv.guest_name }}</td>
                         <td class="py-3 px-4">
@@ -122,10 +220,35 @@
                                 {{ rsv.status }}
                             </span>
                         </td>
+                        <td class="py-3 px-4 text-center">
+                            <div class="flex items-center justify-center space-x-1.5">
+                                {% if rsv.status == 'Sudah Dikonfirmasi' and is_admin_or_petugas %}
+                                <button type="button" onclick="singleCheckoutReservation({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|default:'-' }} (Bed {{ rsv.bed.code|default:'-' }})')"
+                                    class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg text-[11px] border border-amber-200 transition inline-flex items-center space-x-1"
+                                    title="Check Out Tamu Ini">
+                                    <i class="fa-solid fa-right-from-bracket text-[10px]"></i>
+                                    <span>Check Out</span>
+                                </button>
+                                {% endif %}
+                                {% if is_admin_or_petugas %}
+                                <button type="button" onclick="singleDeleteReservation({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|default:'-' }} (Bed {{ rsv.bed.code|default:'-' }})')"
+                                    class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg text-[11px] border border-rose-200 transition inline-flex items-center space-x-1"
+                                    title="Hapus Reservasi Ini">
+                                    <i class="fa-solid fa-trash-can text-[10px]"></i>
+                                    <span>Hapus</span>
+                                </button>
+                                {% endif %}
+                                {% if not is_admin_or_petugas %}
+                                <span class="text-slate-400 text-[11px] italic">
+                                    {% if rsv.status == 'Selesai' %}Sudah Checkout{% else %}-{% endif %}
+                                </span>
+                                {% endif %}
+                            </div>
+                        </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="8" class="text-center py-6 text-slate-400">Belum ada reservasi aktif.</td>
+                        <td colspan="{% if is_admin_or_petugas %}10{% else %}9{% endif %}" class="text-center py-6 text-slate-400">Belum ada reservasi aktif.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -134,33 +257,77 @@
     </div>
 </div>
 
-<!-- Modal Konfirmasi Kamar -->
+<!-- Modal Konfirmasi Status & Alokasi Kamar/Bed (Ceklist Gedung -> Ceklist Nomor Kamar) -->
 <div id="confirmModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 class="font-bold text-sm text-slate-800">Alokasikan Kamar & Bed (Bebas Bentrok)</h3>
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">
+                    <i class="fa-solid fa-hotel text-blue-600 mr-1.5"></i> Konfirmasi Status & Alokasi Kamar/Bed
+                </h3>
+                <p class="text-[11px] text-slate-500" id="modalBookingInfo"></p>
+            </div>
             <button onclick="closeConfirmModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
         </div>
 
-        <p class="text-xs text-slate-600" id="modalBookingInfo"></p>
-
-        <form id="confirmForm" class="space-y-4 text-xs">
+        <form id="confirmForm" class="space-y-4 text-xs overflow-y-auto pr-1 flex-1">
             <input type="hidden" id="modalBookingId">
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Pilih Bed yang Tersedia:</label>
-                <select id="modalBedSelect" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                    <option value="">Memuat ketersediaan bed...</option>
+
+            <!-- 1. Pilihan Status Konfirmasi -->
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                <label class="block font-bold text-slate-700">1. Tetapkan Status Pemesanan:</label>
+                <select id="modalStatusSelect" onchange="toggleAllocationSection()"
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 font-semibold focus:outline-none focus:border-blue-500">
+                    <option value="Sudah Dikonfirmasi">✅ Sudah Dikonfirmasi (Alokasikan Kamar & Bed)</option>
+                    <option value="Menunggu">⏳ Menunggu (Tunda Konfirmasi)</option>
+                    <option value="Check Out Dipercepat">🏃 Check Out Dipercepat</option>
+                    <option value="Batal">❌ Batal (Batalkan Pemesanan)</option>
                 </select>
             </div>
 
-            <div class="flex items-center space-x-2">
-                <input type="checkbox" id="modalExtraBed" class="rounded border-slate-300 text-blue-600">
-                <label for="modalExtraBed" class="font-medium text-slate-700 cursor-pointer">Tambahkan Extra Bed</label>
+            <!-- Bagian Alokasi Gedung & Kamar (Muncul saat status = Sudah Dikonfirmasi) -->
+            <div id="allocationSection" class="space-y-4">
+                <!-- 2. Ceklist Nama Gedung -->
+                <div class="p-3.5 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="block font-bold text-blue-900">
+                            <i class="fa-solid fa-building mr-1"></i> 2. Ceklist Nama Gedung:
+                        </label>
+                        <span class="text-[10px] text-blue-700 font-medium">Centang gedung untuk menampilkan nomor kamar</span>
+                    </div>
+                    <div id="buildingChecklistContainer" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <div class="col-span-full text-slate-500 py-2">Memuat daftar gedung...</div>
+                    </div>
+                </div>
+
+                <!-- 3. Ceklist Nomor Kamar & Bed Tersedia sesuai Jumlah Pesanan -->
+                <div class="p-3.5 bg-emerald-50/50 border border-emerald-200 rounded-xl space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="block font-bold text-emerald-950">
+                            <i class="fa-solid fa-door-open mr-1"></i> 3. Ceklist Nomor Kamar & Bed yang Tersedia:
+                        </label>
+                        <span id="selectedRoomsCounter" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                            Terpilih: 0 / 1 Kamar
+                        </span>
+                    </div>
+                    <p id="roomSelectionHint" class="text-[11px] text-slate-600"></p>
+
+                    <div id="roomChecklistContainer" class="space-y-3 max-h-60 overflow-y-auto pr-1">
+                        <div class="text-slate-500 py-3 text-center">Silakan ceklist minimal satu gedung di atas terlebih dahulu.</div>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-2 px-1">
+                    <input type="checkbox" id="modalExtraBed" class="rounded border-slate-300 text-blue-600">
+                    <label for="modalExtraBed" class="font-medium text-slate-700 cursor-pointer">Tambahkan Extra Bed</label>
+                </div>
             </div>
 
             <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
-                <button type="button" onclick="closeConfirmModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
-                <button type="submit" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">Konfirmasi Reservasi</button>
+                <button type="button" onclick="closeConfirmModal()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
+                <button type="submit" id="btnSubmitConfirm" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">
+                    <i class="fa-solid fa-check mr-1"></i> Simpan Konfirmasi & Alokasi
+                </button>
             </div>
         </form>
     </div>
@@ -169,28 +336,257 @@
 
 {% block extra_scripts %}
 <script>
-    async function openConfirmModal(bookingId, guestName, checkIn, checkOut, roomType) {
+    let currentBookingData = {
+        bookingId: null,
+        code: '',
+        guestName: '',
+        checkIn: '',
+        checkOut: '',
+        roomType: 'Standard',
+        roomsRequested: 1,
+        currentStatus: 'Menunggu',
+        buildings: [],
+        checkedBuildingIds: new Set(),
+        // Map: roomId -> bedId
+        selectedRoomBeds: new Map(),
+    };
+
+    function toggleAllocationSection() {
+        const statusVal = document.getElementById('modalStatusSelect').value;
+        const allocSec = document.getElementById('allocationSection');
+        if (statusVal === 'Sudah Dikonfirmasi') {
+            allocSec.classList.remove('hidden');
+        } else {
+            allocSec.classList.add('hidden');
+        }
+    }
+
+    async function openConfirmModal(bookingId, code, guestName, checkIn, checkOut, roomType, roomsRequested, currentStatus) {
+        currentBookingData = {
+            bookingId,
+            code,
+            guestName,
+            checkIn,
+            checkOut,
+            roomType: roomType || 'Standard',
+            roomsRequested: parseInt(roomsRequested || 1, 10) || 1,
+            currentStatus: currentStatus || 'Menunggu',
+            buildings: [],
+            checkedBuildingIds: new Set(),
+            selectedRoomBeds: new Map(),
+        };
+
         document.getElementById('modalBookingId').value = bookingId;
-        document.getElementById('modalBookingInfo').innerText = `Tamu: ${guestName} · Periode: ${checkIn} s.d ${checkOut} (Tipe: ${roomType})`;
+        document.getElementById('modalBookingInfo').innerText =
+            `${code} · Tamu: ${guestName} · Periode: ${checkIn} s.d ${checkOut} · Preferensi: ${roomType} · Pesanan: ${currentBookingData.roomsRequested} Kamar`;
+
+        const statusSelect = document.getElementById('modalStatusSelect');
+        statusSelect.value = currentStatus === 'Menunggu' ? 'Sudah Dikonfirmasi' : currentStatus;
+        toggleAllocationSection();
+
+        document.getElementById('roomSelectionHint').innerText =
+            `Silakan ceklist ${currentBookingData.roomsRequested} nomor kamar yang tersedia sesuai jumlah pesanan kamar (${currentBookingData.roomsRequested} kamar).`;
+
         document.getElementById('confirmModal').classList.remove('hidden');
 
-        const select = document.getElementById('modalBedSelect');
-        select.innerHTML = '<option value="">Sedang mencari kamar/bed yang tersedia...</option>';
+        const bldgContainer = document.getElementById('buildingChecklistContainer');
+        const roomContainer = document.getElementById('roomChecklistContainer');
+        bldgContainer.innerHTML = '<div class="col-span-full text-slate-500 py-2"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat gedung dan kamar yang tersedia...</div>';
+        roomContainer.innerHTML = '';
+        updateSelectedCounter();
 
         try {
-            const res = await fetch(`/api/availability/?from=${checkIn}&to=${checkOut}&room_type=${roomType}`);
+            const res = await fetch(`/api/availability/?from=${encodeURIComponent(checkIn)}&to=${encodeURIComponent(checkOut)}`);
             const data = await res.json();
-            if (data.beds && data.beds.length > 0) {
-                let opts = '<option value="">-- Pilih Kamar & Bed --</option>';
-                data.beds.forEach(b => {
-                    opts += `<option value="${b.bed_id}">${b.building} - Kamar ${b.room_key} (Bed ${b.bed_code}) [${b.room_type}]</option>`;
-                });
-                select.innerHTML = opts;
-            } else {
-                select.innerHTML = '<option value="">Tidak ada bed yang tersedia untuk rentang tanggal tersebut</option>';
+            const buildings = data.buildings || [];
+            currentBookingData.buildings = buildings;
+
+            // Otomatis ceklist gedung yang sesuai dengan preferensi jenis kamar pemohon
+            buildings.forEach(b => {
+                if (b.room_type === currentBookingData.roomType) {
+                    currentBookingData.checkedBuildingIds.add(b.building_id);
+                }
+            });
+            // Jika tidak ada gedung tipe tersebut yang tersedia, ceklist semua gedung yang tersedia
+            if (currentBookingData.checkedBuildingIds.size === 0 && buildings.length > 0) {
+                buildings.forEach(b => currentBookingData.checkedBuildingIds.add(b.building_id));
             }
+
+            renderBuildingChecklists();
+            renderRoomChecklists();
         } catch (e) {
-            select.innerHTML = '<option value="">Gagal memuat ketersediaan kamar</option>';
+            bldgContainer.innerHTML = '<div class="col-span-full text-rose-600 py-2">Gagal memuat daftar ketersediaan gedung & kamar.</div>';
+        }
+    }
+
+    function renderBuildingChecklists() {
+        const bldgContainer = document.getElementById('buildingChecklistContainer');
+        const buildings = currentBookingData.buildings;
+
+        if (!buildings || buildings.length === 0) {
+            bldgContainer.innerHTML = '<div class="col-span-full text-rose-600 font-semibold py-2">Tidak ada gedung dengan kamar kosong pada periode tanggal ini.</div>';
+            return;
+        }
+
+        let html = '';
+        buildings.forEach(b => {
+            const isChecked = currentBookingData.checkedBuildingIds.has(b.building_id);
+            const isPreferred = b.room_type === currentBookingData.roomType;
+            const badgeClass = b.room_type === 'Executive'
+                ? 'bg-purple-100 text-purple-700'
+                : 'bg-slate-200 text-slate-700';
+
+            html += `
+                <label class="flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition select-none ${isChecked ? 'bg-white border-blue-500 shadow-sm ring-1 ring-blue-500' : 'bg-white/60 border-slate-200 hover:border-blue-300'}">
+                    <input type="checkbox" class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        value="${b.building_id}"
+                        ${isChecked ? 'checked' : ''}
+                        onchange="onToggleBuilding(${b.building_id}, this.checked)">
+                    <div class="leading-tight">
+                        <div class="font-bold text-slate-800 text-xs flex items-center gap-1">
+                            <span>${b.building_name}</span>
+                            ${isPreferred ? '<i class="fa-solid fa-star text-[9px] text-amber-500" title="Sesuai preferensi pemohon"></i>' : ''}
+                        </div>
+                        <div class="flex items-center gap-1 mt-1">
+                            <span class="px-1.5 py-0.2 rounded text-[9px] font-semibold ${badgeClass}">${b.room_type}</span>
+                            <span class="text-[10px] text-emerald-700 font-semibold">${b.available_rooms_count} Kamar</span>
+                        </div>
+                    </div>
+                </label>
+            `;
+        });
+        bldgContainer.innerHTML = html;
+    }
+
+    function onToggleBuilding(buildingId, isChecked) {
+        if (isChecked) {
+            currentBookingData.checkedBuildingIds.add(buildingId);
+        } else {
+            currentBookingData.checkedBuildingIds.delete(buildingId);
+            // Hapus pilihan kamar yang berasal dari gedung yang di-uncheck
+            const bldg = currentBookingData.buildings.find(x => x.building_id === buildingId);
+            if (bldg && bldg.rooms) {
+                bldg.rooms.forEach(r => currentBookingData.selectedRoomBeds.delete(r.room_id));
+            }
+        }
+        renderBuildingChecklists();
+        renderRoomChecklists();
+        updateSelectedCounter();
+    }
+
+    function renderRoomChecklists() {
+        const roomContainer = document.getElementById('roomChecklistContainer');
+        const checkedBuildings = currentBookingData.buildings.filter(b =>
+            currentBookingData.checkedBuildingIds.has(b.building_id)
+        );
+
+        if (checkedBuildings.length === 0) {
+            roomContainer.innerHTML = '<div class="text-slate-500 py-4 text-center bg-white rounded-lg border border-dashed border-slate-300">Silakan ceklist minimal satu <strong>Nama Gedung</strong> di atas untuk melihat daftar nomor kamar.</div>';
+            return;
+        }
+
+        let html = '';
+        checkedBuildings.forEach(b => {
+            html += `
+                <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                        <span class="font-bold text-xs text-slate-800">
+                            <i class="fa-solid fa-building-user text-blue-600 mr-1"></i> Gedung ${b.building_name} (${b.room_type})
+                        </span>
+                        <span class="text-[10px] text-slate-500">${b.rooms.length} Kamar Tersedia</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+            `;
+
+            b.rooms.forEach(r => {
+                const isRoomSelected = currentBookingData.selectedRoomBeds.has(r.room_id);
+                const selectedBedId = currentBookingData.selectedRoomBeds.get(r.room_id) || (r.beds[0] && r.beds[0].bed_id);
+
+                let bedOptionsHtml = '';
+                r.beds.forEach(bed => {
+                    bedOptionsHtml += `<option value="${bed.bed_id}" ${ Number(selectedBedId) === Number(bed.bed_id) ? 'selected' : '' }>Bed ${bed.bed_code}</option>`;
+                });
+
+                html += `
+                    <div class="p-2 rounded-lg border transition flex items-center justify-between gap-2 ${isRoomSelected ? 'bg-emerald-50 border-emerald-500 ring-1 ring-emerald-500' : 'bg-slate-50/70 border-slate-200 hover:border-emerald-400'}">
+                        <label class="flex items-center gap-2 cursor-pointer select-none flex-1">
+                            <input type="checkbox" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                data-room-id="${r.room_id}"
+                                ${isRoomSelected ? 'checked' : ''}
+                                onchange="onToggleRoom(${r.room_id}, ${r.beds[0].bed_id}, this)">
+                            <div>
+                                <div class="font-bold text-slate-800 text-xs">No. ${r.room_number}</div>
+                                <div class="text-[10px] text-slate-500">${r.room_key}</div>
+                            </div>
+                        </label>
+                        <select class="px-1.5 py-1 text-[10px] font-semibold bg-white border border-slate-300 rounded text-slate-700 focus:outline-none focus:border-emerald-600"
+                            onchange="onChangeRoomBed(${r.room_id}, this.value)"
+                            title="Pilih Bed di Kamar ${r.room_number}">
+                            ${bedOptionsHtml}
+                        </select>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+        });
+
+        roomContainer.innerHTML = html;
+    }
+
+    function onToggleRoom(roomId, defaultBedId, checkboxEl) {
+        const maxRooms = currentBookingData.roomsRequested;
+        if (checkboxEl.checked) {
+            if (currentBookingData.selectedRoomBeds.size >= maxRooms) {
+                if (maxRooms === 1) {
+                    // Jika pesanan 1 kamar, otomatis pindahkan pilihan ke kamar yang baru diklik
+                    currentBookingData.selectedRoomBeds.clear();
+                    currentBookingData.selectedRoomBeds.set(roomId, defaultBedId);
+                } else {
+                    checkboxEl.checked = false;
+                    alert(`Jumlah kamar yang dipilih tidak boleh melebihi jumlah pesanan (${maxRooms} kamar). Silakan hapus ceklist kamar lain jika ingin mengganti.`);
+                    return;
+                }
+            } else {
+                currentBookingData.selectedRoomBeds.set(roomId, defaultBedId);
+            }
+        } else {
+            currentBookingData.selectedRoomBeds.delete(roomId);
+        }
+        renderRoomChecklists();
+        updateSelectedCounter();
+    }
+
+    function onChangeRoomBed(roomId, newBedId) {
+        if (currentBookingData.selectedRoomBeds.has(roomId)) {
+            currentBookingData.selectedRoomBeds.set(roomId, parseInt(newBedId, 10));
+        } else {
+            // Jika user langsung mengganti dropdown bed, otomatis ceklist kamarnya bila kuota masih ada
+            const maxRooms = currentBookingData.roomsRequested;
+            if (currentBookingData.selectedRoomBeds.size < maxRooms) {
+                currentBookingData.selectedRoomBeds.set(roomId, parseInt(newBedId, 10));
+                renderRoomChecklists();
+            } else if (maxRooms === 1) {
+                currentBookingData.selectedRoomBeds.clear();
+                currentBookingData.selectedRoomBeds.set(roomId, parseInt(newBedId, 10));
+                renderRoomChecklists();
+            }
+        }
+        updateSelectedCounter();
+    }
+
+    function updateSelectedCounter() {
+        const count = currentBookingData.selectedRoomBeds.size;
+        const target = currentBookingData.roomsRequested;
+        const badge = document.getElementById('selectedRoomsCounter');
+        badge.innerText = `Terpilih: ${count} / ${target} Kamar`;
+        if (count === target) {
+            badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-400';
+        } else {
+            badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300';
         }
     }
 
@@ -201,14 +597,53 @@
     document.getElementById('confirmForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const bookingId = document.getElementById('modalBookingId').value;
-        const bedId = document.getElementById('modalBedSelect').value;
+        const chosenStatus = document.getElementById('modalStatusSelect').value;
         const extraBed = document.getElementById('modalExtraBed').checked;
+        const btn = document.getElementById('btnSubmitConfirm');
 
-        if (!bedId) {
-            alert('Silakan pilih kamar & bed terlebih dahulu.');
+        // Jika status bukan 'Sudah Dikonfirmasi' (misal Menunggu, Batal, Check Out Dipercepat), panggil API update status
+        if (chosenStatus !== 'Sudah Dikonfirmasi') {
+            btn.disabled = true;
+            try {
+                const res = await fetch(`/api/bookings/${bookingId}/status/`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify({ status: chosenStatus })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    alert(data.message);
+                    window.location.reload();
+                } else {
+                    alert('Gagal: ' + (data.error || data.detail || 'Terjadi kesalahan'));
+                }
+            } catch (err) {
+                alert('Gagal menghubungi server.');
+            } finally {
+                btn.disabled = false;
+            }
             return;
         }
 
+        // Jika status 'Sudah Dikonfirmasi', pastikan sudah melakukan ceklist nomor kamar sesuai pesanan
+        const selectedBedIds = Array.from(currentBookingData.selectedRoomBeds.values());
+        const selectedRoomIds = Array.from(currentBookingData.selectedRoomBeds.keys());
+        const targetCount = currentBookingData.roomsRequested;
+
+        if (selectedBedIds.length === 0) {
+            alert('Silakan ceklist nama gedung lalu ceklist nomor kamar yang tersedia terlebih dahulu.');
+            return;
+        }
+
+        if (selectedBedIds.length !== targetCount) {
+            alert(`Jumlah kamar yang diceklist (${selectedBedIds.length} kamar) harus sesuai dengan jumlah pesanan kamar (${targetCount} kamar).`);
+            return;
+        }
+
+        btn.disabled = true;
         try {
             const res = await fetch(`/api/bookings/${bookingId}/confirm/`, {
                 method: 'POST',
@@ -217,7 +652,8 @@
                     'X-CSRFToken': getCookie('csrftoken'),
                 },
                 body: JSON.stringify({
-                    bed_id: bedId,
+                    bed_ids: selectedBedIds,
+                    room_ids: selectedRoomIds,
                     extra_bed: extraBed
                 })
             });
@@ -227,12 +663,340 @@
                 alert(data.message);
                 window.location.reload();
             } else {
-                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+                alert('Gagal: ' + (data.error || data.detail || 'Terjadi kesalahan'));
             }
         } catch (err) {
             alert('Gagal menghubungi server.');
+        } finally {
+            btn.disabled = false;
         }
     });
+
+    // =========================================================================
+    // FITUR CHECKLIST & HAPUS PERMOHONAN PEMESANAN MASUK (EKSTERNAL / TAMU)
+    // =========================================================================
+    function toggleSelectAllBookings(masterChk) {
+        const checkboxes = document.querySelectorAll('.booking-row-chk');
+        checkboxes.forEach(cb => {
+            cb.checked = masterChk.checked;
+        });
+        updateSelectedBookingsCounter();
+    }
+
+    function updateSelectedBookingsCounter() {
+        const checkboxes = document.querySelectorAll('.booking-row-chk');
+        const badge = document.getElementById('selectedBookingCountBadge');
+        const masterChk = document.getElementById('checkAllBookings');
+        let checkedCount = 0;
+
+        checkboxes.forEach(cb => {
+            const row = document.getElementById(`bookingRow-${cb.value}`);
+            if (cb.checked) {
+                checkedCount++;
+                if (row) row.classList.add('bg-rose-50/50');
+            } else {
+                if (row) row.classList.remove('bg-rose-50/50');
+            }
+        });
+
+        if (badge) {
+            badge.innerText = checkedCount;
+            if (checkedCount > 0) {
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        if (masterChk) {
+            if (checkboxes.length > 0 && checkedCount === checkboxes.length) {
+                masterChk.checked = true;
+                masterChk.indeterminate = false;
+            } else if (checkedCount > 0) {
+                masterChk.checked = false;
+                masterChk.indeterminate = true;
+            } else {
+                masterChk.checked = false;
+                masterChk.indeterminate = false;
+            }
+        }
+    }
+
+    async function deleteSelectedBookings() {
+        const selectedCheckboxes = Array.from(document.querySelectorAll('.booking-row-chk:checked'));
+        if (selectedCheckboxes.length === 0) {
+            alert('Silakan checklist minimal satu baris permohonan pemesanan yang ingin dihapus.');
+            return;
+        }
+
+        const ids = selectedCheckboxes.map(cb => parseInt(cb.value, 10));
+        const codes = selectedCheckboxes.map(cb => cb.getAttribute('data-code')).filter(Boolean);
+        const codesStr = codes.slice(0, 4).join(', ') + (codes.length > 4 ? ` dan ${codes.length - 4} lainnya` : '');
+
+        const confirmMsg = `HAPUS ${ids.length} PERMOHONAN PEMESANAN TERPILIH?\n\nKode Pemesanan: ${codesStr}\n\nPeringatan: Seluruh data permohonan pemesanan dan alokasi kamar terkait akan dihapus secara permanen dari sistem. Apakah Anda yakin ingin menghapus?`;
+        if (!confirm(confirmMsg)) return;
+
+        const btn = document.getElementById('btnDeleteSelectedBookings');
+        if (btn) btn.disabled = true;
+
+        try {
+            const res = await fetch('/api/bookings/delete/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ ids: ids })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message || 'Permohonan pemesanan berhasil dihapus.');
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus pemesanan.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat menghapus pemesanan.');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function deleteSingleBooking(id, code, name) {
+        const confirmMsg = `HAPUS PERMOHONAN PEMESANAN?\n\nKode: ${code}\nNama Pemohon: ${name}\n\nPeringatan: Data permohonan pemesanan dan alokasi kamar terkait akan dihapus secara permanen dari sistem. Apakah Anda yakin ingin menghapus?`;
+        if (!confirm(confirmMsg)) return;
+
+        try {
+            const res = await fetch(`/api/bookings/${id}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ ids: [id] })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message || 'Permohonan pemesanan berhasil dihapus.');
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus pemesanan.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat menghapus pemesanan.');
+        }
+    }
+
+    // =========================================================================
+    // FITUR CHECKLIST & CHECK OUT MASAL RESERVASI AKTIF
+    // =========================================================================
+    function toggleSelectAllRsv(masterChk) {
+        const checkboxes = document.querySelectorAll('.rsv-row-chk');
+        checkboxes.forEach(cb => {
+            cb.checked = masterChk.checked;
+        });
+        updateSelectedRsvCounter();
+    }
+
+    function updateSelectedRsvCounter() {
+        const checkboxes = document.querySelectorAll('.rsv-row-chk');
+        const badge = document.getElementById('selectedRsvCountBadge');
+        const delBadge = document.getElementById('selectedRsvDeleteBadge');
+        const masterChk = document.getElementById('checkAllRsv');
+        let checkedCount = 0;
+
+        checkboxes.forEach(cb => {
+            const row = document.getElementById(`rsvRow-${cb.value}`);
+            if (cb.checked) {
+                checkedCount++;
+                if (row) row.classList.add('bg-rose-50/50');
+            } else {
+                if (row) row.classList.remove('bg-rose-50/50');
+            }
+        });
+
+        if (badge) {
+            badge.innerText = checkedCount;
+            if (checkedCount > 0) {
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        if (delBadge) {
+            delBadge.innerText = checkedCount;
+            if (checkedCount > 0) {
+                delBadge.classList.remove('hidden');
+            } else {
+                delBadge.classList.add('hidden');
+            }
+        }
+
+        if (masterChk) {
+            if (checkboxes.length > 0 && checkedCount === checkboxes.length) {
+                masterChk.checked = true;
+                masterChk.indeterminate = false;
+            } else if (checkedCount > 0) {
+                masterChk.checked = false;
+                masterChk.indeterminate = true;
+            } else {
+                masterChk.checked = false;
+                masterChk.indeterminate = false;
+            }
+        }
+    }
+
+    async function bulkCheckoutReservations() {
+        const selectedCheckboxes = Array.from(document.querySelectorAll('.rsv-row-chk:checked'));
+        if (selectedCheckboxes.length === 0) {
+            alert('Silakan checklist minimal satu baris reservasi aktif yang ingin di-checkout.');
+            return;
+        }
+
+        const activeCheckboxes = selectedCheckboxes.filter(cb => cb.getAttribute('data-status') === 'Sudah Dikonfirmasi');
+        if (activeCheckboxes.length === 0) {
+            alert('Semua baris reservasi yang dipilih sudah berstatus selesai/checkout. Silakan pilih baris reservasi dengan status "Sudah Dikonfirmasi" untuk melakukan check out.');
+            return;
+        }
+
+        const ids = activeCheckboxes.map(cb => parseInt(cb.value, 10));
+        const summaryList = activeCheckboxes.map(cb => {
+            const name = cb.getAttribute('data-name');
+            const room = cb.getAttribute('data-room');
+            return `• ${name} (${room})`;
+        });
+        const summaryStr = summaryList.slice(0, 5).join('\n') + (summaryList.length > 5 ? `\n...dan ${summaryList.length - 5} tamu lainnya` : '');
+
+        const confirmMsg = `CHECK OUT MASAL TERPILIH?\n\nJumlah Tamu: ${ids.length} orang\n\n${summaryStr}\n\nStatus reservasi akan diubah menjadi 'Selesai', bed akan dikosongkan, dan riwayat checkout aktual dicatat. Lanjutkan?`;
+        if (!confirm(confirmMsg)) return;
+
+        const btn = document.getElementById('btnBulkCheckoutRsv');
+        if (btn) btn.disabled = true;
+
+        try {
+            const res = await fetch('/api/reservations/bulk-checkout/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({
+                    ids: ids,
+                    note: 'Checkout masal dari Daftar Reservasi Aktif'
+                })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message || 'Check out masal berhasil diproses.');
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat melakukan check out.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat melakukan check out.');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function singleCheckoutReservation(id, code, name, room) {
+        const confirmMsg = `CHECK OUT TAMU?\n\nNama: ${name}\nKamar: ${room}\nKode Reservasi: ${code}\n\nStatus reservasi akan diubah menjadi 'Selesai' dan bed akan dikosongkan. Lanjutkan?`;
+        if (!confirm(confirmMsg)) return;
+
+        try {
+            const res = await fetch(`/api/reservations/${id}/checkout/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({
+                    ids: [id],
+                    note: `Check-out tamu ${name} (${room})`
+                })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message || 'Check out berhasil diproses.');
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat melakukan check out.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat melakukan check out.');
+        }
+    }
+
+    async function deleteSelectedReservations() {
+        const selectedCheckboxes = Array.from(document.querySelectorAll('.rsv-row-chk:checked'));
+        if (selectedCheckboxes.length === 0) {
+            alert('Silakan checklist minimal satu baris reservasi yang ingin dihapus.');
+            return;
+        }
+
+        const ids = selectedCheckboxes.map(cb => parseInt(cb.value, 10));
+        const summaryList = selectedCheckboxes.map(cb => {
+            const name = cb.getAttribute('data-name');
+            const room = cb.getAttribute('data-room');
+            const code = cb.getAttribute('data-code');
+            return `• ${name} (${room}) [${code}]`;
+        });
+        const summaryStr = summaryList.slice(0, 5).join('\n') + (summaryList.length > 5 ? `\n...dan ${summaryList.length - 5} reservasi lainnya` : '');
+
+        const confirmMsg = `HAPUS ${ids.length} DATA RESERVASI TERPILIH?\n\n${summaryStr}\n\nPeringatan: Data reservasi, alokasi bed, dan jadwal malam inap akan dihapus permanen dari sistem. Tindakan ini tidak dapat dibatalkan.\n\nApakah Anda yakin ingin melanjutkan?`;
+        if (!confirm(confirmMsg)) return;
+
+        const btn = document.getElementById('btnDeleteSelectedRsv');
+        if (btn) btn.disabled = true;
+
+        try {
+            const res = await fetch('/api/reservations/delete/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ ids: ids })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message || 'Data reservasi berhasil dihapus.');
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus reservasi.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat menghapus reservasi.');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function singleDeleteReservation(id, code, name, room) {
+        const confirmMsg = `HAPUS DATA RESERVASI?\n\nNama Tamu: ${name}\nKamar/Bed: ${room}\nKode: ${code}\n\nPeringatan: Data reservasi, alokasi bed, dan jadwal malam inap akan dihapus permanen dari sistem. Tindakan ini tidak dapat dibatalkan.\n\nApakah Anda yakin ingin menghapus reservasi ini?`;
+        if (!confirm(confirmMsg)) return;
+
+        try {
+            const res = await fetch(`/api/reservations/${id}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ ids: [id] })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message || 'Data reservasi berhasil dihapus.');
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus reservasi.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat menghapus reservasi.');
+        }
+    }
 
     function getCookie(name) {
         let cookieValue = null;
@@ -248,5 +1012,190 @@
         }
         return cookieValue;
     }
+
+    async function openBookingSettingsModal() {
+        const modal = document.getElementById('bookingSettingsModal');
+        const alertBox = document.getElementById('bookingSettingsAlert');
+        if (alertBox) {
+            alertBox.className = 'hidden';
+            alertBox.innerHTML = '';
+        }
+        modal.classList.remove('hidden');
+
+        try {
+            const res = await fetch('/api/bookings/settings/');
+            if (res.ok) {
+                const data = await res.json();
+                document.getElementById('settingCheckInTime').value = data.check_in_time || '14:00';
+                document.getElementById('settingCheckOutTime').value = data.check_out_time || '12:00';
+                document.getElementById('settingAutoCheckIn').checked = !!data.auto_checkin_enabled;
+                document.getElementById('settingAutoCheckOut').checked = !!data.auto_checkout_enabled;
+            }
+        } catch (e) {
+            console.error('Gagal mengambil pengaturan:', e);
+        }
+    }
+
+    function closeBookingSettingsModal() {
+        const modal = document.getElementById('bookingSettingsModal');
+        modal.classList.add('hidden');
+    }
+
+    async function saveBookingSettings(event) {
+        event.preventDefault();
+        const btn = document.getElementById('btnSaveBookingSettings');
+        const alertBox = document.getElementById('bookingSettingsAlert');
+        btn.disabled = true;
+
+        const checkInTime = document.getElementById('settingCheckInTime').value;
+        const checkOutTime = document.getElementById('settingCheckOutTime').value;
+        const autoCheckIn = document.getElementById('settingAutoCheckIn').checked;
+        const autoCheckOut = document.getElementById('settingAutoCheckOut').checked;
+
+        try {
+            const res = await fetch('/api/bookings/settings/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({
+                    check_in_time: checkInTime,
+                    check_out_time: checkOutTime,
+                    auto_checkin_enabled: autoCheckIn,
+                    auto_checkout_enabled: autoCheckOut,
+                })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alertBox.className = 'p-3 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 block';
+                alertBox.innerHTML = `<i class="fa-solid fa-circle-check mr-1 text-emerald-600"></i> ${data.message}`;
+                const badge = document.getElementById('headerBookingSettingTimeBadge');
+                if (badge) {
+                    badge.innerText = `${data.check_in_time} / ${data.check_out_time}`;
+                }
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1200);
+            } else {
+                alertBox.className = 'p-3 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200 block';
+                alertBox.innerHTML = `<i class="fa-solid fa-circle-exclamation mr-1 text-rose-600"></i> ${data.error || 'Gagal menyimpan pengaturan.'}`;
+            }
+        } catch (e) {
+            alertBox.className = 'p-3 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200 block';
+            alertBox.innerHTML = '<i class="fa-solid fa-circle-exclamation mr-1 text-rose-600"></i> Terjadi kesalahan jaringan.';
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function triggerAutoSyncNow() {
+        const btn = document.getElementById('btnTriggerAutoSync');
+        const alertBox = document.getElementById('bookingSettingsAlert');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memproses...';
+
+        try {
+            const res = await fetch('/api/bookings/settings/run-auto/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                }
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alertBox.className = 'p-3 rounded-lg text-xs font-medium bg-blue-50 text-blue-800 border border-blue-200 block';
+                alertBox.innerHTML = `<i class="fa-solid fa-circle-check mr-1 text-blue-600"></i> ${data.message}`;
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1200);
+            } else {
+                alertBox.className = 'p-3 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200 block';
+                alertBox.innerHTML = `<i class="fa-solid fa-circle-exclamation mr-1 text-rose-600"></i> ${data.error || 'Gagal menjalankan sinkronisasi.'}`;
+            }
+        } catch (e) {
+            alertBox.className = 'p-3 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200 block';
+            alertBox.innerHTML = '<i class="fa-solid fa-circle-exclamation mr-1 text-rose-600"></i> Terjadi kesalahan jaringan.';
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-rotate"></i> <span>Jalankan Otomasi Sekarang</span>';
+        }
+    }
 </script>
+
+<!-- Modal Pengaturan Jam Mulai Check-In dan Check-Out -->
+<div id="bookingSettingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm hidden">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-100 relative max-h-[90vh] overflow-y-auto">
+        <button type="button" onclick="closeBookingSettingsModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
+            <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+        <div class="flex items-center space-x-3 mb-4">
+            <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-lg shadow-sm">
+                <i class="fa-solid fa-clock"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-base text-slate-800">Pengaturan Jam Check-In & Check-Out</h3>
+                <p class="text-xs text-slate-500">Konfigurasi waktu operasional & otomasi status kamar asrama</p>
+            </div>
+        </div>
+
+        <form id="formBookingSettings" onsubmit="saveBookingSettings(event)" class="space-y-4 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <label class="block font-bold text-slate-700 mb-1">
+                        <i class="fa-solid fa-right-to-bracket text-emerald-600 mr-1"></i> Jam Mulai Check-In
+                    </label>
+                    <input type="time" id="settingCheckInTime" name="check_in_time" required
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        Tamu terkonfirmasi akan otomatis tercheck-in pada tanggal masuk mulai jam ini.
+                    </p>
+                </div>
+
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <label class="block font-bold text-slate-700 mb-1">
+                        <i class="fa-solid fa-right-from-bracket text-rose-600 mr-1"></i> Jam Batas Check-Out
+                    </label>
+                    <input type="time" id="settingCheckOutTime" name="check_out_time" required
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        Penghuni akan otomatis tercheck-out saat jam ini tiba pada tanggal terakhir sewa.
+                    </p>
+                </div>
+            </div>
+
+            <div class="p-3 bg-blue-50/60 rounded-xl border border-blue-100 space-y-2">
+                <label class="flex items-center space-x-2 cursor-pointer font-medium text-slate-700">
+                    <input type="checkbox" id="settingAutoCheckIn" name="auto_checkin_enabled" class="rounded text-blue-600 focus:ring-blue-500">
+                    <span>Aktifkan <strong>Auto Check-In</strong> otomatis sesuai tanggal masuk</span>
+                </label>
+                <label class="flex items-center space-x-2 cursor-pointer font-medium text-slate-700">
+                    <input type="checkbox" id="settingAutoCheckOut" name="auto_checkout_enabled" class="rounded text-blue-600 focus:ring-blue-500">
+                    <span>Aktifkan <strong>Auto Check-Out</strong> otomatis saat masa sewa berakhir</span>
+                </label>
+            </div>
+
+            <div id="bookingSettingsAlert" class="hidden p-3 rounded-lg text-xs font-medium"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <button type="button" id="btnTriggerAutoSync" onclick="triggerAutoSyncNow()"
+                    class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Jalankan evaluasi dan sinkronisasi auto check-in & check-out sekarang">
+                    <i class="fa-solid fa-rotate"></i>
+                    <span>Jalankan Otomasi Sekarang</span>
+                </button>
+
+                <div class="flex items-center space-x-2">
+                    <button type="button" onclick="closeBookingSettingsModal()" class="px-3 py-2 border border-slate-300 rounded-lg font-semibold text-slate-600 hover:bg-slate-50">
+                        Tutup
+                    </button>
+                    <button type="submit" id="btnSaveBookingSettings" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm transition">
+                        <i class="fa-solid fa-check mr-1"></i> Simpan Pengaturan
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
 {% endblock %}

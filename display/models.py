@@ -2,14 +2,244 @@ from django.db import models
 from django.core.exceptions import ValidationError
 
 
+# =============================================================================
+# KATALOG MENU & SUBMENU SADEWA UNTUK SLIDE DISPLAY MONITOR
+# =============================================================================
+SADEWA_MENU_GROUPS = [
+    {
+        'menu_key': 'menubar_kamar',
+        'menu_name': 'Kamar & Hunian',
+        'icon': 'fa-solid fa-bed text-blue-400',
+        'submenus': [
+            {
+                'id': 'dashboard',
+                'label': 'Status Okupansi Kamar Asrama',
+                'menu_name': 'Kamar & Hunian',
+                'submenu_name': 'Dashboard Okupansi',
+                'description': 'Menampilkan persentase okupansi keseluruhan, jumlah kamar tersedia, terisi, hold, rusak, dan tabel rincian gedung.',
+                'default_duration': 15,
+                'default_transition': 'horizontal',
+                'default_enabled': True,
+            },
+            {
+                'id': 'analytics',
+                'label': 'Diagram Capaian & Kinerja Operasional',
+                'menu_name': 'Kamar & Hunian',
+                'submenu_name': 'Diagram Keseluruhan',
+                'description': 'Grafik proporsi status kamar (doughnut) dan okupansi per gedung vs target okupansi 80% (bar/line chart).',
+                'default_duration': 15,
+                'default_transition': 'horizontal',
+                'default_enabled': True,
+            },
+            {
+                'id': 'mapping_room',
+                'label': 'Denah & Mapping Kamar Asrama',
+                'menu_name': 'Kamar & Hunian',
+                'submenu_name': 'Mapping Room',
+                'description': 'Visualisasi denah penataan kamar dan ranjang tidur penghuni asrama.',
+                'default_duration': 12,
+                'default_transition': 'vertical',
+                'default_enabled': False,
+            },
+            {
+                'id': 'room_history',
+                'label': 'Riwayat & Status Kamar',
+                'menu_name': 'Kamar & Hunian',
+                'submenu_name': 'Riwayat Kamar',
+                'description': 'Catatan pergantian status kamar dan riwayat hunian terkini.',
+                'default_duration': 10,
+                'default_transition': 'horizontal',
+                'default_enabled': False,
+            },
+        ]
+    },
+    {
+        'menu_key': 'menubar_konsumsi',
+        'menu_name': 'Konsumsi & Dapur',
+        'icon': 'fa-solid fa-utensils text-amber-400',
+        'submenus': [
+            {
+                'id': 'today_menu',
+                'label': 'Sajian Menu Makanan Hari Ini',
+                'menu_name': 'Konsumsi & Dapur',
+                'submenu_name': 'Menu Makanan',
+                'description': 'Informasi hidangan sarapan pagi, makan siang, dan makan malam yang disajikan dapur asrama BP3 Curug hari ini.',
+                'default_duration': 12,
+                'default_transition': 'vertical',
+                'default_enabled': True,
+            },
+            {
+                'id': 'paid_food',
+                'label': 'Kantin & Makanan Berbayar Asrama',
+                'menu_name': 'Konsumsi & Dapur',
+                'submenu_name': 'Makanan Berbayar',
+                'description': 'Katalog produk makanan/minuman berbayar beserta foto, harga tertera, dan panduan scan QRIS resmi.',
+                'default_duration': 10,
+                'default_transition': 'horizontal',
+                'default_enabled': False,
+            },
+            {
+                'id': 'food_poll',
+                'label': 'Hasil Polling Makanan Harian',
+                'menu_name': 'Konsumsi & Dapur',
+                'submenu_name': 'Polling Makanan',
+                'description': 'Perolehan suara dan preferensi menu makanan harian peserta diklat / penghuni asrama.',
+                'default_duration': 10,
+                'default_transition': 'vertical',
+                'default_enabled': False,
+            },
+            {
+                'id': 'food_qc',
+                'label': 'Quality Control (QC) Permakanan',
+                'menu_name': 'Konsumsi & Dapur',
+                'submenu_name': 'QC Permakanan',
+                'description': 'Lembar inspeksi mutu dan higienitas sajian makanan per sesi makan oleh petugas QC.',
+                'default_duration': 12,
+                'default_transition': 'vertical',
+                'default_enabled': False,
+            },
+            {
+                'id': 'allergies',
+                'label': 'Informasi Alergi Makanan Tamu',
+                'menu_name': 'Konsumsi & Dapur',
+                'submenu_name': 'Data Alergi',
+                'description': 'Catatan pantangan dan alergi makanan peserta diklat untuk perhatian petugas dapur.',
+                'default_duration': 10,
+                'default_transition': 'vertical',
+                'default_enabled': False,
+            },
+            {
+                'id': 'paid_food_orders',
+                'label': 'Daftar Transaksi Pesanan Masuk',
+                'menu_name': 'Konsumsi & Dapur',
+                'submenu_name': 'Pesanan Masuk',
+                'description': 'Status pemrosesan pesanan makanan berbayar dan nomor antrean pemesan.',
+                'default_duration': 10,
+                'default_transition': 'horizontal',
+                'default_enabled': False,
+            },
+        ]
+    },
+    {
+        'menu_key': 'menubar_informasi',
+        'menu_name': 'Informasi & Fasilitas',
+        'icon': 'fa-solid fa-circle-info text-teal-400',
+        'submenus': [
+            {
+                'id': 'facilities',
+                'label': 'Fasilitas Asrama BP3 Curug',
+                'menu_name': 'Informasi & Fasilitas',
+                'submenu_name': 'Fasilitas Asrama',
+                'description': 'Galeri fasilitas asrama lengkap dengan foto, nama, kapasitas, dan jam operasional.',
+                'default_duration': 10,
+                'default_transition': 'horizontal',
+                'default_enabled': True,
+            },
+            {
+                'id': 'documentation',
+                'label': 'Galeri Dokumentasi Kegiatan Asrama',
+                'menu_name': 'Informasi & Fasilitas',
+                'submenu_name': 'Dokumentasi Kegiatan',
+                'description': 'Sorotan foto-foto dokumentasi aktivitas diklat dan kegiatan penghuni asrama.',
+                'default_duration': 10,
+                'default_transition': 'vertical',
+                'default_enabled': True,
+            },
+            {
+                'id': 'documents',
+                'label': 'Dokumen Asrama & Standar SOP',
+                'menu_name': 'Informasi & Fasilitas',
+                'submenu_name': 'Dokumen & SOP',
+                'description': 'Informasi tata tertib, SOP asrama, dan berkas panduan penghuni.',
+                'default_duration': 10,
+                'default_transition': 'horizontal',
+                'default_enabled': False,
+            },
+            {
+                'id': 'inventory_rooms',
+                'label': 'Inventaris Kamar & Ruangan',
+                'menu_name': 'Informasi & Fasilitas',
+                'submenu_name': 'Inventaris Ruangan',
+                'description': 'Rekapitulasi inventaris perlengkapan kamar dan aset asrama.',
+                'default_duration': 10,
+                'default_transition': 'vertical',
+                'default_enabled': False,
+            },
+        ]
+    },
+    {
+        'menu_key': 'menubar_pemesanan',
+        'menu_name': 'Pemesanan & Tamu',
+        'icon': 'fa-solid fa-calendar-check text-cyan-400',
+        'submenus': [
+            {
+                'id': 'trainings',
+                'label': 'Jadwal Diklat & Kegiatan Aktif',
+                'menu_name': 'Pemesanan & Tamu',
+                'submenu_name': 'Booking / Diklat',
+                'description': 'Daftar nama kegiatan diklat yang sedang berlangsung di BP3 Curug, tanggal pelaksanaan, dan estimasi peserta.',
+                'default_duration': 12,
+                'default_transition': 'horizontal',
+                'default_enabled': False,
+            },
+        ]
+    },
+    {
+        'menu_key': 'menubar_pemeliharaan',
+        'menu_name': 'Pemeliharaan & Kerusakan',
+        'icon': 'fa-solid fa-screwdriver-wrench text-rose-400',
+        'submenus': [
+            {
+                'id': 'workorders',
+                'label': 'Lembar Kerja & Lapor Kerusakan',
+                'menu_name': 'Pemeliharaan & Kerusakan',
+                'submenu_name': 'Lapor Kerusakan',
+                'description': 'Pemantauan tiket kerusakan fasilitas dan status penanganan oleh teknisi.',
+                'default_duration': 10,
+                'default_transition': 'vertical',
+                'default_enabled': False,
+            },
+            {
+                'id': 'facility_care',
+                'label': 'Perawatan Fasilitas Asrama',
+                'menu_name': 'Pemeliharaan & Kerusakan',
+                'submenu_name': 'Status Perbaikan',
+                'description': 'Jadwal pembersihan dan pemeliharaan rutin sarana dan prasarana.',
+                'default_duration': 10,
+                'default_transition': 'horizontal',
+                'default_enabled': False,
+            },
+        ]
+    },
+]
+
+
+def get_all_submenus_flat():
+    flat_list = []
+    for g in SADEWA_MENU_GROUPS:
+        for s in g['submenus']:
+            flat_list.append(s)
+    return flat_list
+
+
+AVAILABLE_SLIDE_TEMPLATES = get_all_submenus_flat()
+
+
 def default_display_slides():
-    return [
-        {'id': 'dashboard', 'label': 'Dashboard Okupansi', 'enabled': True, 'duration': 15},
-        {'id': 'analytics', 'label': 'Diagram Keseluruhan', 'enabled': True, 'duration': 15},
-        {'id': 'today_menu', 'label': 'Menu Hari Ini', 'enabled': True, 'duration': 10},
-        {'id': 'facilities', 'label': 'Fasilitas Asrama', 'enabled': True, 'duration': 10},
-        {'id': 'documentation', 'label': 'Dokumentasi Asrama', 'enabled': True, 'duration': 10},
-    ]
+    slides = []
+    for idx, tpl in enumerate(AVAILABLE_SLIDE_TEMPLATES, 1):
+        slides.append({
+            'id': tpl['id'],
+            'label': tpl['label'],
+            'menu_name': tpl['menu_name'],
+            'submenu_name': tpl['submenu_name'],
+            'enabled': tpl.get('default_enabled', False),
+            'duration': tpl.get('default_duration', 12),
+            'transition': tpl.get('default_transition', 'horizontal'),
+            'auto_scroll': True,
+            'order': idx,
+        })
+    return slides
 
 
 def default_dashboard_columns():
@@ -29,9 +259,30 @@ def default_dashboard_columns():
 class DisplayConfig(models.Model):
     """
     Konfigurasi tayangan layar Display (PRD Bab 6, 17.6, B16, 21.1).
-    Durasi slide harus 3 - 300 detik.
+    Mendukung pengaturan mode kontrol (Admin vs Role), menu/submenu yang tampil,
+    durasi, auto scroll, serta arah transisi per slide (ke atas / ke samping).
     """
+    CONTROL_ADMIN = 'admin'
+    CONTROL_ROLE = 'role'
+    CONTROL_CHOICES = [
+        (CONTROL_ADMIN, 'Terpusat (Admin)'),
+        (CONTROL_ROLE, 'Masing-Masing Role'),
+    ]
+
+    TRANSITION_HORIZONTAL = 'horizontal'
+    TRANSITION_VERTICAL = 'vertical'
+    TRANSITION_FADE = 'fade'
+    TRANSITION_CHOICES = [
+        (TRANSITION_HORIZONTAL, 'Ke Samping (Horizontal)'),
+        (TRANSITION_VERTICAL, 'Ke Atas (Vertikal)'),
+        (TRANSITION_FADE, 'Pudar (Fade In)'),
+    ]
+
     scope = models.CharField(max_length=30, default='global', unique=True, verbose_name="Cakupan (global / role)")
+    control_mode = models.CharField(max_length=20, choices=CONTROL_CHOICES, default=CONTROL_ADMIN, verbose_name="Mode Kontrol Display")
+    auto_scroll = models.BooleanField(default=True, verbose_name="Auto Scroll")
+    default_duration = models.IntegerField(default=15, verbose_name="Durasi Default (detik)")
+    default_transition = models.CharField(max_length=20, choices=TRANSITION_CHOICES, default=TRANSITION_HORIZONTAL, verbose_name="Arah Transisi / Scroll Default")
     slides = models.JSONField(default=default_display_slides, verbose_name="Daftar Slide (JSON)")
     version = models.IntegerField(default=1, verbose_name="Versi Konfigurasi")
     updated_at = models.DateTimeField(auto_now=True)
@@ -46,7 +297,7 @@ class DisplayConfig(models.Model):
         for slide in self.slides:
             slide_id = slide.get('id')
             label = slide.get('label', '')
-            duration = slide.get('duration', 10)
+            duration = slide.get('duration', self.default_duration)
 
             if not slide_id or slide_id in seen_ids:
                 raise ValidationError(f"ID Slide '{slide_id}' harus unik dan tidak boleh kosong.")
@@ -57,6 +308,13 @@ class DisplayConfig(models.Model):
 
             if not (3 <= duration <= 300):
                 raise ValidationError(f"Durasi slide '{label}' harus antara 3 hingga 300 detik.")
+
+            trans = slide.get('transition')
+            if trans not in ['horizontal', 'vertical', 'fade']:
+                slide['transition'] = self.default_transition
+
+            if 'auto_scroll' not in slide:
+                slide['auto_scroll'] = self.auto_scroll
 
     def save(self, *args, **kwargs):
         self.clean()

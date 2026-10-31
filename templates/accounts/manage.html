@@ -30,7 +30,17 @@
                 <tr class="hover:bg-slate-50 transition">
                     <td class="py-3 px-4 font-semibold text-slate-800">
                         {{ u.username }}
+                        {% if u.reservation_code %}
+                        <span class="inline-block px-1.5 py-0.5 rounded text-[9px] bg-sky-50 text-sky-700 font-mono border border-sky-200 ml-1">
+                            {{ u.reservation_code }}
+                        </span>
+                        {% endif %}
                         <span class="block text-[11px] font-normal text-slate-500">{{ u.full_name }}</span>
+                        {% if u.check_out_date %}
+                        <span class="block text-[10px] text-slate-400 font-mono">
+                            <i class="fa-regular fa-calendar-xmark text-[9px] mr-1"></i>Sewa s.d: {{ u.check_out_date|date:"d/m/Y" }}
+                        </span>
+                        {% endif %}
                     </td>
                     <td class="py-3 px-4 font-mono">{{ u.nik|default:"-" }}</td>
                     <td class="py-3 px-4">{{ u.phone_wa|default:"-" }}</td>
@@ -81,6 +91,13 @@
                             <button form="form-user-{{ u.id }}" type="submit" name="action" value="approve"
                                 class="px-2.5 py-1 bg-slate-600 hover:bg-slate-700 text-white font-medium rounded text-[11px] transition">
                                 Aktifkan Kembali
+                            </button>
+                            {% endif %}
+                            {% if not u.is_superuser and u.id != request.user.id %}
+                            <button form="form-user-{{ u.id }}" type="submit" name="action" value="delete"
+                                onclick="return confirm('Apakah Anda yakin ingin menghapus akun {{ u.username }} secara permanen?')"
+                                class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium rounded text-[11px] border border-rose-200 transition" title="Hapus Akun">
+                                <i class="fa-solid fa-trash-can"></i>
                             </button>
                             {% endif %}
                         </div>

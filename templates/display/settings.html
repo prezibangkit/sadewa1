@@ -1,0 +1,1041 @@
+{% extends 'base.html' %}
+
+{% block title %}Pengaturan Display - SADEWA{% endblock %}
+{% block header_title %}Pusat Kontrol &amp; Pengaturan Layar Display (F-DP-1, F-DP-2, B16){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- ========================================================================= -->
+    <!-- HEADER BANNER & ACTION BAR                                                -->
+    <!-- ========================================================================= -->
+    <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden">
+        <div class="absolute -right-8 -bottom-8 w-48 h-48 rounded-full bg-blue-500/10 pointer-events-none blur-2xl"></div>
+        <div class="absolute right-36 -top-10 w-36 h-36 rounded-full bg-indigo-500/20 pointer-events-none blur-xl"></div>
+
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-xs text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-tv text-amber-300"></i> Smart TV &amp; Monitor Informasi Asrama
+                </div>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Pusat Kontrol &amp; Pengaturan Layar Display</h1>
+                <p class="text-xs md:text-sm text-slate-300 max-w-2xl mt-1">
+                    Atur wewenang kontrol, tentukan pilihan <strong>Menu &amp; Sub Menu</strong> yang dijadikan slide, durasi tayang, auto scroll, serta arah transisi slide (ke samping atau ke atas).
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" onclick="openAddSlideModal()"
+                    class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 rounded-xl text-xs font-black shadow-md hover:shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fa-solid fa-circle-plus text-sm"></i>
+                    <span>+ Tambah Slide dari Menu</span>
+                </button>
+
+                <a href="{% url 'display_fullscreen' %}?scope={{ selected_scope }}" target="_blank"
+                    class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl text-xs font-black shadow-md hover:shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fa-solid fa-expand text-sm"></i>
+                    <span>Buka Display Fullscreen</span>
+                </a>
+
+                {% if is_admin %}
+                <form method="POST" action="{% url 'display_settings' %}?scope={{ selected_scope }}" onsubmit="return confirm('Kembalikan susunan slide ke pengaturan awal bawaan?')">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="reset_slides">
+                    <button type="submit"
+                        class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold backdrop-blur-xs border border-white/20 transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-rotate-left text-xs"></i>
+                        <span>Reset Bawaan</span>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Tab Cakupan / Scope Display -->
+        <div class="mt-6 pt-4 border-t border-white/10 flex items-center gap-2 overflow-x-auto scrollbar-thin text-xs">
+            <span class="text-slate-400 font-semibold text-[11px] mr-1 whitespace-nowrap">
+                <i class="fa-solid fa-filter text-amber-400 mr-1"></i> Cakupan Layar:
+            </span>
+            {% for sc in available_scopes %}
+            <a href="{% url 'display_settings' %}?scope={{ sc.key }}"
+                class="px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap {% if selected_scope == sc.key %}bg-blue-600 text-white shadow-sm border border-blue-400/40{% else %}bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white border border-white/10{% endif %}">
+                {{ sc.label }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Django Notification Messages -->
+    {% if messages %}
+    <div class="space-y-2">
+        {% for message in messages %}
+        <div class="p-4 rounded-xl text-xs font-medium flex items-center justify-between shadow-xs transition-all
+            {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+            {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+            {% elif message.tags == 'warning' %}bg-amber-50 text-amber-800 border border-amber-200
+            {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+            <div class="flex items-center gap-2.5">
+                {% if message.tags == 'success' %}
+                <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
+                {% elif message.tags == 'error' %}
+                <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm"></i>
+                {% else %}
+                <i class="fa-solid fa-circle-info text-blue-600 text-sm"></i>
+                {% endif %}
+                <span>{{ message }}</span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- ========================================================================= -->
+    <!-- BAGIAN 1: KONTROL DISPLAY (ADMIN VS MASING-MASING ROLE)                  -->
+    <!-- ========================================================================= -->
+    {% if is_admin %}
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-100 bg-slate-50 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div>
+                <h3 class="font-black text-sm text-slate-800 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-users-gear"></i>
+                    </span>
+                    <span>Wewenang Kontrol Display (Admin vs Masing-Masing Role)</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Tentukan apakah seluruh monitor display diatur terpusat oleh Admin atau didelegasikan per role pengguna.
+                </p>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-extrabold {% if global_config.control_mode == 'admin' %}bg-blue-100 text-blue-800 border border-blue-200{% else %}bg-purple-100 text-purple-800 border border-purple-200{% endif %}">
+                Mode Aktif: {% if global_config.control_mode == 'admin' %}Terpusat (Admin){% else %}Masing-Masing Role{% endif %}
+            </span>
+        </div>
+
+        <div class="p-6 space-y-6">
+            <!-- Pilihan Mode Kontrol Utama -->
+            <form method="POST" action="{% url 'display_settings' %}?scope={{ selected_scope }}" class="space-y-4">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="update_control_mode">
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Opsi A: Terpusat oleh Admin -->
+                    <label class="cursor-pointer border-2 rounded-2xl p-4 transition flex items-start gap-3.5 {% if global_config.control_mode == 'admin' %}border-blue-600 bg-blue-50/50 shadow-xs{% else %}border-slate-200 hover:border-slate-300 bg-white{% endif %}">
+                        <input type="radio" name="control_mode" value="admin" onchange="this.form.submit()"
+                            {% if global_config.control_mode == 'admin' %}checked{% endif %} class="mt-1 text-blue-600 focus:ring-blue-500">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2">
+                                <span class="font-extrabold text-sm text-slate-800">Kontrol Terpusat oleh Admin</span>
+                                <span class="px-2 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700 rounded-md">Rekomendasi</span>
+                            </div>
+                            <p class="text-xs text-slate-500 leading-relaxed">
+                                Pengaturan slide, durasi, dan transisi dikelola satu pintu oleh Administrator. Seluruh layar Smart TV di asrama menampilkan konten yang seragam.
+                            </p>
+                        </div>
+                    </label>
+
+                    <!-- Opsi B: Masing-Masing Role -->
+                    <label class="cursor-pointer border-2 rounded-2xl p-4 transition flex items-start gap-3.5 {% if global_config.control_mode == 'role' %}border-purple-600 bg-purple-50/50 shadow-xs{% else %}border-slate-200 hover:border-slate-300 bg-white{% endif %}">
+                        <input type="radio" name="control_mode" value="role" onchange="this.form.submit()"
+                            {% if global_config.control_mode == 'role' %}checked{% endif %} class="mt-1 text-purple-600 focus:ring-purple-500">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2">
+                                <span class="font-extrabold text-sm text-slate-800">Kontrol Masing-Masing Role</span>
+                                <span class="px-2 py-0.5 text-[10px] font-bold bg-purple-100 text-purple-700 rounded-md">Fleksibel</span>
+                            </div>
+                            <p class="text-xs text-slate-500 leading-relaxed">
+                                Role yang diberikan izin khusus (misal: <em>Kitchen, Petugas, Penjual</em>) dapat menyesuaikan tayangan monitor display mandiri sesuai kebutuhan unit mereka.
+                            </p>
+                        </div>
+                    </label>
+                </div>
+            </form>
+
+            <!-- Tabel Wewenang Hak Akses Role Display -->
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+                <div class="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+                    <span class="font-bold text-slate-700">Daftar Hak Akses Membuka &amp; Mengatur Display per Role:</span>
+                    <span class="text-[11px] text-slate-500">Beri tanda centang pada role yang diizinkan</span>
+                </div>
+
+                <form method="POST" action="{% url 'display_settings' %}?scope={{ selected_scope }}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_role_access">
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs text-slate-600">
+                            <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                                <tr>
+                                    <th class="py-2.5 px-4">Nama Role / Peran</th>
+                                    <th class="py-2.5 px-4 text-center">Boleh Buka Display</th>
+                                    <th class="py-2.5 px-4 text-center">Boleh Mengatur Display Mandiri</th>
+                                    <th class="py-2.5 px-4">Catatan Operasional</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                {% for da in role_access_list %}
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-4 font-bold text-slate-800">
+                                        {{ da.role }}
+                                        {% if da.role == 'Admin' %}
+                                        <span class="ml-1 text-[10px] font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">Super Control</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="py-2.5 px-4 text-center">
+                                        <input type="checkbox" name="can_open_{{ da.role }}" value="1"
+                                            {% if da.can_open or da.role == 'Admin' %}checked{% endif %}
+                                            {% if da.role == 'Admin' %}disabled{% endif %}
+                                            class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer">
+                                    </td>
+                                    <td class="py-2.5 px-4 text-center">
+                                        <input type="checkbox" name="controls_own_{{ da.role }}" value="1"
+                                            {% if da.controls_own or da.role == 'Admin' %}checked{% endif %}
+                                            {% if da.role == 'Admin' %}disabled{% endif %}
+                                            class="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-slate-300 cursor-pointer">
+                                    </td>
+                                    <td class="py-2.5 px-4 text-slate-500 text-[11px]">
+                                        {% if da.role == 'Admin' %}
+                                            Akses penuh permanen seluruh menu &amp; monitor
+                                        {% elif da.role == 'Kitchen' %}
+                                            Dapat memantau menu harian, QC, dan alergi makanan
+                                        {% elif da.role == 'Petugas' %}
+                                            Monitor status kamar, okupansi gedung, dan hunian
+                                        {% elif da.role == 'Penjual' %}
+                                            Monitor pesanan masuk dan katalog berbayar
+                                        {% else %}
+                                            Akses display sesuai wewenang umum
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="p-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+                        <button type="submit"
+                            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-xs hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-floppy-disk"></i>
+                            <span>Simpan Hak Akses Role</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ========================================================================= -->
+    <!-- BAGIAN 2: KATALOG VISUAL MENU & SUB MENU UNTUK SLIDE                      -->
+    <!-- ========================================================================= -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-100 bg-slate-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h3 class="font-black text-sm text-slate-800 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-table-cells-large"></i>
+                    </span>
+                    <span>Katalog Menu &amp; Sub Menu SADEWA untuk Layar Display</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Pilih Menu &amp; Sub Menu di bawah untuk langsung ditambahkan ke susunan slide atau diaktifkan.
+                </p>
+            </div>
+
+            <!-- Tab Filter Menubar -->
+            <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-thin text-xs" id="catalogCategoryTabs">
+                <button type="button" onclick="filterCatalogByMenu('all')"
+                    class="cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-blue-600 text-white shadow-xs" data-target="all">
+                    Semua Menu
+                </button>
+                {% for g in menu_groups %}
+                <button type="button" onclick="filterCatalogByMenu('{{ g.menu_key }}')"
+                    class="cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-slate-100 hover:bg-slate-200 text-slate-700" data-target="{{ g.menu_key }}">
+                    {{ g.menu_name }}
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Grid Kartu Menu & Sub Menu -->
+        <div class="p-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="catalogCardsContainer">
+                <!-- Populated dynamically by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- BAGIAN 3: PENGATURAN & URUTAN SLIDE (TABEL UTAMA)                         -->
+    <!-- ========================================================================= -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" id="sectionSlidesTable">
+        <!-- Form Utama Konfigurasi Slideshow Display -->
+        <form id="formSlidesConfig" method="POST" action="{% url 'display_settings' %}?scope={{ selected_scope }}" onsubmit="prepareSlidesSubmission(event)">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_slides_config">
+            <input type="hidden" name="slides_json" id="slidesJsonInput">
+
+            <!-- Header Section Pengaturan Slide -->
+            <div class="p-5 border-b border-slate-100 bg-slate-50 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h3 class="font-black text-sm text-slate-800 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center text-xs">
+                                <i class="fa-solid fa-list-check"></i>
+                            </span>
+                            <span>Pengaturan Slideshow &amp; Menu yang Ditampilkan</span>
+                        </h3>
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-extrabold" id="activeSlidesCountBadge">
+                            Memuat...
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Tentukan pilihan Menu &amp; Sub Menu tiap slide, sesuaikan durasi, arah transisi (ke samping atau ke atas), dan auto scroll.
+                    </p>
+                </div>
+
+                <!-- Global Controls & Add Button -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" onclick="openAddSlideModal()"
+                        class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-plus-circle text-xs"></i>
+                        <span>+ Tambah Slide</span>
+                    </button>
+
+                    <!-- Kontrol Global Bar -->
+                    <div class="flex items-center gap-2.5 bg-white p-1.5 rounded-xl border border-slate-200 text-xs">
+                        <label class="flex items-center gap-1.5 cursor-pointer pr-2 border-r border-slate-200 font-bold text-slate-700">
+                            <input type="checkbox" name="auto_scroll" id="globalAutoScroll" value="1"
+                                {% if config.auto_scroll %}checked{% endif %}
+                                class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300">
+                            <span>Auto Scroll</span>
+                        </label>
+
+                        <div class="flex items-center gap-1 pr-2 border-r border-slate-200">
+                            <span class="text-slate-500 font-medium">Durasi:</span>
+                            <input type="number" name="default_duration" id="globalDefaultDuration" min="3" max="300"
+                                value="{{ config.default_duration }}"
+                                class="w-12 px-1.5 py-0.5 bg-slate-50 border border-slate-200 rounded-lg text-center font-bold text-slate-800 text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+                            <span class="text-slate-400 text-[10px]">dtk</span>
+                        </div>
+
+                        <div class="flex items-center gap-1">
+                            <span class="text-slate-500 font-medium">Arah:</span>
+                            <select name="default_transition" id="globalDefaultTransition"
+                                class="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+                                <option value="horizontal" {% if config.default_transition == 'horizontal' %}selected{% endif %}>Ke Samping</option>
+                                <option value="vertical" {% if config.default_transition == 'vertical' %}selected{% endif %}>Ke Atas</option>
+                                <option value="fade" {% if config.default_transition == 'fade' %}selected{% endif %}>Pudar (Fade)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Toolbar Pencarian & Filter Slide -->
+            <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white">
+                <div class="relative w-full sm:w-80">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="slideSearchInput" onkeyup="filterSlidesTable()" placeholder="Cari nama slide, menu, atau submenu..."
+                        class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                    <button type="button" id="clearSlideSearchBtn" onclick="clearSlideSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2 text-xs">
+                    <button type="button" onclick="setAllSlidesStatus(true)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition cursor-pointer">
+                        <i class="fa-solid fa-check-double text-emerald-600 mr-1"></i> Aktifkan Semua
+                    </button>
+                    <button type="button" onclick="setAllSlidesStatus(false)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition cursor-pointer">
+                        <i class="fa-solid fa-ban text-rose-600 mr-1"></i> Nonaktifkan Semua
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabel Daftar Slide & Pengaturan Interaktif Per Slide -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs text-slate-600 border-collapse" id="slidesTable">
+                    <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                        <tr>
+                            <th class="py-3 px-3 text-center w-14">Urutan</th>
+                            <th class="py-3 px-3 text-center w-14">Tampil</th>
+                            <th class="py-3 px-4 w-72">Pilihan Menu &amp; Sub Menu</th>
+                            <th class="py-3 px-4">Nama / Judul Slide</th>
+                            <th class="py-3 px-3 text-center w-28">Durasi (Detik)</th>
+                            <th class="py-3 px-3 text-center w-48">Arah Transisi / Scroll</th>
+                            <th class="py-3 px-3 text-center w-24">Auto Scroll</th>
+                            <th class="py-3 px-3 text-center w-16">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100" id="slidesTableBody">
+                        <!-- Populated dynamically by JS based on current configuration -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Empty State Pencarian Slide -->
+            <div id="noSlideMatchRow" class="hidden p-8 text-center text-slate-400 text-xs">
+                <i class="fa-solid fa-magnifying-glass text-2xl text-slate-300 mb-1 block"></i>
+                <span>Tidak ditemukan slide yang sesuai dengan pencarian.</span>
+            </div>
+
+            <!-- Footer Simpan Perubahan -->
+            <div class="p-5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-2 text-xs text-slate-500">
+                    <i class="fa-solid fa-circle-info text-blue-600"></i>
+                    <span>Pilihan menu &amp; pengaturan slide yang disimpan langsung aktif di layar monitor TV secara real-time.</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <a href="{% url 'display_fullscreen' %}?scope={{ selected_scope }}" target="_blank"
+                        class="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-eye"></i>
+                        <span>Pratinjau Layar</span>
+                    </a>
+
+                    <button type="submit"
+                        class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-xl text-xs shadow-md hover:shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Simpan Pengaturan Display</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL: TAMBAH SLIDE DARI MENU & SUB MENU SADEWA                           -->
+<!-- ========================================================================= -->
+<div id="modalAddSlide" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200">
+        <!-- Modal Header -->
+        <div class="p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-layer-group"></i>
+                </span>
+                <div>
+                    <h3 class="font-black text-sm text-slate-800">Tambah Slide dari Menu &amp; Sub Menu</h3>
+                    <p class="text-[11px] text-slate-500">Tentukan Menu Asrama yang akan dijadikan tampilan slide</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeAddSlideModal()" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+
+        <!-- Modal Body Form -->
+        <div class="p-6 space-y-4 text-xs">
+            <!-- 1. Dropdown Pilih Menubar SADEWA -->
+            <div>
+                <label class="block font-black text-slate-700 mb-1.5">
+                    1. Pilih Menubar / Kelompok Menu Utama:
+                </label>
+                <select id="modalMenuSelect" onchange="onModalMenuSelectChange()"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="">-- Pilih Menubar --</option>
+                    {% for g in menu_groups %}
+                    <option value="{{ g.menu_key }}">{{ g.menu_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- 2. Dropdown Pilih Sub Menu -->
+            <div>
+                <label class="block font-black text-slate-700 mb-1.5">
+                    2. Pilih Sub Menu yang Ditampilkan:
+                </label>
+                <select id="modalSubmenuSelect" onchange="onModalSubmenuSelectChange()" disabled
+                    class="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-800 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-not-allowed">
+                    <option value="">-- Pilih Menubar Terlebih Dahulu --</option>
+                </select>
+                <p id="modalSubmenuDesc" class="mt-1.5 text-[11px] text-slate-500 italic hidden"></p>
+            </div>
+
+            <!-- 3. Judul / Label Tampilan Slide -->
+            <div>
+                <label class="block font-black text-slate-700 mb-1.5">
+                    3. Judul / Label Tampilan Slide:
+                </label>
+                <input type="text" id="modalSlideLabel" placeholder="Contoh: Sajian Menu Makanan Hari Ini"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <span class="text-[10px] text-slate-400 mt-1 block">Nama yang ditampilkan pada header slide layar TV.</span>
+            </div>
+
+            <!-- 4. Parameter Durasi & Arah Transisi -->
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <div>
+                    <label class="block font-black text-slate-700 mb-1.5">
+                        4. Durasi Tayang:
+                    </label>
+                    <div class="flex items-center gap-1.5">
+                        <input type="number" id="modalSlideDuration" min="3" max="300" value="15"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 text-xs text-center focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <span class="text-slate-500 font-bold">dtk</span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-black text-slate-700 mb-1.5">
+                        5. Arah Transisi / Scroll:
+                    </label>
+                    <select id="modalSlideTransition"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="horizontal">Ke Samping (Horizontal)</option>
+                        <option value="vertical">Ke Atas (Vertikal)</option>
+                        <option value="fade">Pudar (Fade In)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- 5. Checkbox Auto Scroll -->
+            <div class="pt-2">
+                <label class="flex items-center gap-2 cursor-pointer font-bold text-slate-700">
+                    <input type="checkbox" id="modalSlideAutoScroll" checked
+                        class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300">
+                    <span>Aktifkan Auto Scroll (otomatis berganti ke slide berikutnya)</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2.5">
+            <button type="button" onclick="closeAddSlideModal()"
+                class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl font-bold text-xs transition cursor-pointer">
+                Batal
+            </button>
+            <button type="button" onclick="submitAddSlideFromModal()"
+                class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-plus"></i>
+                <span>Tambahkan ke Susunan Slide</span>
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // Inisialisasi data aman menggunakan JSON.parse
+    let currentSlides = JSON.parse('{{ slides_json|escapejs }}');
+    const availableTemplates = JSON.parse('{{ all_submenus_json|escapejs }}');
+    const menuGroups = JSON.parse('{{ menu_groups_json|escapejs }}');
+
+    // Template map untuk lookup data berdasarkan ID submenu
+    const templateMap = {};
+    availableTemplates.forEach(t => {
+        templateMap[t.id] = t;
+    });
+
+    // Menubar lookup map
+    const menuGroupMap = {};
+    menuGroups.forEach(g => {
+        menuGroupMap[g.menu_key] = g;
+    });
+
+    // =========================================================================
+    // 1. RENDER KATALOG VISUAL MENU & SUB MENU
+    // =========================================================================
+    function renderCatalogCards(selectedGroupKey = 'all') {
+        const container = document.getElementById('catalogCardsContainer');
+        if (!container) return;
+        container.innerHTML = '';
+
+        // Kumpulkan slide IDs yang sedang ada di currentSlides
+        const existingSlideIds = new Set(currentSlides.map(s => s.id));
+        const activeSlideIds = new Set(currentSlides.filter(s => s.enabled).map(s => s.id));
+
+        menuGroups.forEach(g => {
+            if (selectedGroupKey !== 'all' && g.menu_key !== selectedGroupKey) return;
+
+            g.submenus.forEach(sub => {
+                const isExisting = existingSlideIds.has(sub.id);
+                const isActive = activeSlideIds.has(sub.id);
+
+                const card = document.createElement('div');
+                card.className = `p-4 rounded-xl border transition flex flex-col justify-between ${
+                    isActive ? 'border-emerald-300 bg-emerald-50/30' :
+                    isExisting ? 'border-slate-300 bg-slate-50/50' : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-xs'
+                }`;
+
+                card.innerHTML = `
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200">
+                                ${escapeHtml(sub.menu_name)}
+                            </span>
+                            ${
+                                isActive ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">✓ Aktif</span>' :
+                                isExisting ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">○ Nonaktif</span>' :
+                                '<span class="text-[10px] text-slate-400">Belum Ada</span>'
+                            }
+                        </div>
+
+                        <div>
+                            <h4 class="font-black text-xs text-slate-800 flex items-center gap-1.5">
+                                <i class="${g.icon}"></i>
+                                <span>${escapeHtml(sub.submenu_name)}</span>
+                            </h4>
+                            <p class="text-[11px] text-slate-500 leading-relaxed mt-1 line-clamp-2">
+                                ${escapeHtml(sub.description)}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                        <span class="text-[10px] font-mono text-slate-400">ID: ${sub.id}</span>
+                        ${
+                            isExisting ?
+                            `<button type="button" onclick="toggleSlideFromCatalog('${sub.id}')"
+                                class="px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer ${
+                                    isActive ? 'bg-amber-100 hover:bg-amber-200 text-amber-800' : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                }">
+                                ${isActive ? 'Sembunyikan' : 'Aktifkan'}
+                            </button>` :
+                            `<button type="button" onclick="addSlideFromCatalog('${sub.id}')"
+                                class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs transition flex items-center gap-1 cursor-pointer">
+                                <i class="fa-solid fa-plus text-[10px]"></i>
+                                <span>Jadikan Slide</span>
+                            </button>`
+                        }
+                    </div>
+                `;
+
+                container.appendChild(card);
+            });
+        });
+    }
+
+    function filterCatalogByMenu(groupKey) {
+        document.querySelectorAll('.cat-filter-btn').forEach(btn => {
+            if (btn.dataset.target === groupKey) {
+                btn.className = 'cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-blue-600 text-white shadow-xs';
+            } else {
+                btn.className = 'cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-slate-100 hover:bg-slate-200 text-slate-700';
+            }
+        });
+        renderCatalogCards(groupKey);
+    }
+
+    function addSlideFromCatalog(subId) {
+        const tpl = templateMap[subId];
+        if (!tpl) return;
+
+        const newSlide = {
+            id: tpl.id,
+            label: tpl.label,
+            menu_name: tpl.menu_name,
+            submenu_name: tpl.submenu_name,
+            enabled: true,
+            duration: tpl.default_duration || 12,
+            transition: tpl.default_transition || 'horizontal',
+            auto_scroll: true,
+            order: currentSlides.length + 1
+        };
+
+        currentSlides.push(newSlide);
+        renderSlidesTable();
+        renderCatalogCards();
+
+        // Scroll halus ke tabel slide
+        document.getElementById('sectionSlidesTable').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function toggleSlideFromCatalog(subId) {
+        const idx = currentSlides.findIndex(s => s.id === subId);
+        if (idx !== -1) {
+            currentSlides[idx].enabled = !currentSlides[idx].enabled;
+            renderSlidesTable();
+            renderCatalogCards();
+        }
+    }
+
+    // =========================================================================
+    // 2. RENDER TABEL SLIDE DENGAN SELECTOR MENU & SUB MENU
+    // =========================================================================
+    function buildSubmenuOptionsHtml(currentId) {
+        let html = '';
+        menuGroups.forEach(g => {
+            html += `<optgroup label="${escapeHtml(g.menu_name)}">`;
+            g.submenus.forEach(s => {
+                const isSelected = s.id === currentId ? 'selected' : '';
+                html += `<option value="${s.id}" ${isSelected}>${escapeHtml(s.submenu_name)} (${escapeHtml(g.menu_name)})</option>`;
+            });
+            html += `</optgroup>`;
+        });
+        return html;
+    }
+
+    function renderSlidesTable() {
+        const tbody = document.getElementById('slidesTableBody');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+
+        let activeCount = 0;
+
+        currentSlides.forEach((slide, index) => {
+            const tpl = templateMap[slide.id] || {};
+            const menuName = slide.menu_name || tpl.menu_name || 'Menu Asrama';
+            const submenuName = slide.submenu_name || tpl.submenu_name || slide.label;
+            const transition = slide.transition || 'horizontal';
+            const duration = slide.duration || 15;
+            const autoScroll = slide.auto_scroll !== false;
+            const enabled = Boolean(slide.enabled);
+
+            if (enabled) activeCount++;
+
+            const tr = document.createElement('tr');
+            tr.className = `slide-item-row hover:bg-slate-50/80 transition ${enabled ? 'bg-white' : 'bg-slate-50/40 opacity-75'}`;
+            tr.dataset.id = slide.id;
+            tr.dataset.label = (slide.label || '').toLowerCase();
+            tr.dataset.menu = menuName.toLowerCase();
+            tr.dataset.submenu = submenuName.toLowerCase();
+
+            tr.innerHTML = `
+                <!-- Tombol Geser Urutan -->
+                <td class="py-3 px-3 text-center">
+                    <div class="flex items-center justify-center gap-1">
+                        <button type="button" onclick="moveSlideUp(${index})" title="Pindah ke Atas"
+                            class="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-[10px] cursor-pointer ${index === 0 ? 'opacity-30 cursor-not-allowed' : ''}" ${index === 0 ? 'disabled' : ''}>
+                            <i class="fa-solid fa-arrow-up"></i>
+                        </button>
+                        <button type="button" onclick="moveSlideDown(${index})" title="Pindah ke Bawah"
+                            class="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-[10px] cursor-pointer ${index === currentSlides.length - 1 ? 'opacity-30 cursor-not-allowed' : ''}" ${index === currentSlides.length - 1 ? 'disabled' : ''}>
+                            <i class="fa-solid fa-arrow-down"></i>
+                        </button>
+                    </div>
+                </td>
+
+                <!-- Toggle Tampilkan / Sembunyikan -->
+                <td class="py-3 px-3 text-center">
+                    <input type="checkbox" onchange="toggleSlideEnabled(${index}, this.checked)"
+                        ${enabled ? 'checked' : ''}
+                        class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
+                        title="Tampilkan slide ini di layar">
+                </td>
+
+                <!-- Selector Menu & Sub Menu (Kaskade Pilihan Utama) -->
+                <td class="py-3 px-4">
+                    <div class="space-y-1">
+                        <select onchange="changeSlideSubmenu(${index}, this.value)"
+                            class="w-full px-2.5 py-1.5 bg-slate-50 hover:bg-white border border-slate-200 focus:border-blue-500 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
+                            ${buildSubmenuOptionsHtml(slide.id)}
+                        </select>
+                        <div class="flex items-center justify-between text-[10px] text-slate-400">
+                            <span class="font-mono">ID: ${escapeHtml(slide.id)}</span>
+                            <span class="font-medium text-slate-500">${escapeHtml(menuName)} &rsaquo; ${escapeHtml(submenuName)}</span>
+                        </div>
+                    </div>
+                </td>
+
+                <!-- Nama / Label Judul Slide -->
+                <td class="py-3 px-4">
+                    <input type="text" value="${escapeHtml(slide.label)}" onchange="updateSlideLabel(${index}, this.value)"
+                        placeholder="Judul Slide"
+                        class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+                </td>
+
+                <!-- Durasi Tayang Per Slide -->
+                <td class="py-3 px-3 text-center">
+                    <div class="inline-flex items-center gap-1">
+                        <input type="number" min="3" max="300" value="${duration}" onchange="updateSlideDuration(${index}, this.value)"
+                            class="w-14 px-1.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-center font-bold text-slate-800 text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <span class="text-[10px] text-slate-400 font-bold">dtk</span>
+                    </div>
+                </td>
+
+                <!-- Arah Transisi / Scroll Per Slide -->
+                <td class="py-3 px-3 text-center">
+                    <select onchange="updateSlideTransition(${index}, this.value)"
+                        class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer">
+                        <option value="horizontal" ${transition === 'horizontal' ? 'selected' : ''}>&rarr; Ke Samping</option>
+                        <option value="vertical" ${transition === 'vertical' ? 'selected' : ''}>&uarr; Ke Atas</option>
+                        <option value="fade" ${transition === 'fade' ? 'selected' : ''}>&lowast; Pudar (Fade)</option>
+                    </select>
+                </td>
+
+                <!-- Auto Scroll Per Slide -->
+                <td class="py-3 px-3 text-center">
+                    <input type="checkbox" onchange="updateSlideAutoScroll(${index}, this.checked)"
+                        ${autoScroll ? 'checked' : ''}
+                        class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer"
+                        title="Pergeseran otomatis untuk slide ini">
+                </td>
+
+                <!-- Aksi: Hapus dari susunan -->
+                <td class="py-3 px-3 text-center">
+                    <button type="button" onclick="removeSlide(${index})" title="Hapus Slide Ini"
+                        class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition flex items-center justify-center text-xs mx-auto cursor-pointer">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </td>
+            `;
+
+            tbody.appendChild(tr);
+        });
+
+        // Update badge jumlah slide aktif
+        const badge = document.getElementById('activeSlidesCountBadge');
+        if (badge) {
+            badge.innerText = `${activeCount} dari ${currentSlides.length} Slide Aktif`;
+        }
+    }
+
+    // Ubah Menu & Sub Menu sebuah slide dari dropdown tabel
+    function changeSlideSubmenu(index, newSubmenuId) {
+        const tpl = templateMap[newSubmenuId];
+        if (!tpl) return;
+
+        currentSlides[index].id = tpl.id;
+        currentSlides[index].menu_name = tpl.menu_name;
+        currentSlides[index].submenu_name = tpl.submenu_name;
+        currentSlides[index].label = tpl.label;
+        if (tpl.default_duration) currentSlides[index].duration = tpl.default_duration;
+        if (tpl.default_transition) currentSlides[index].transition = tpl.default_transition;
+
+        renderSlidesTable();
+        renderCatalogCards();
+    }
+
+    // Urutan & Navigasi Slide
+    function moveSlideUp(index) {
+        if (index <= 0) return;
+        const temp = currentSlides[index];
+        currentSlides[index] = currentSlides[index - 1];
+        currentSlides[index - 1] = temp;
+        recalculateOrders();
+        renderSlidesTable();
+    }
+
+    function moveSlideDown(index) {
+        if (index >= currentSlides.length - 1) return;
+        const temp = currentSlides[index];
+        currentSlides[index] = currentSlides[index + 1];
+        currentSlides[index + 1] = temp;
+        recalculateOrders();
+        renderSlidesTable();
+    }
+
+    function recalculateOrders() {
+        currentSlides.forEach((s, idx) => {
+            s.order = idx + 1;
+        });
+    }
+
+    // Toggle Aktif / Nonaktif
+    function toggleSlideEnabled(index, isChecked) {
+        currentSlides[index].enabled = Boolean(isChecked);
+        renderSlidesTable();
+        renderCatalogCards();
+    }
+
+    function setAllSlidesStatus(status) {
+        currentSlides.forEach(s => s.enabled = Boolean(status));
+        renderSlidesTable();
+        renderCatalogCards();
+    }
+
+    // Update field per slide
+    function updateSlideLabel(index, val) {
+        currentSlides[index].label = val.trim();
+    }
+
+    function updateSlideDuration(index, val) {
+        let dur = parseInt(val) || 15;
+        dur = Math.max(3, Math.min(300, dur));
+        currentSlides[index].duration = dur;
+    }
+
+    function updateSlideTransition(index, val) {
+        currentSlides[index].transition = val;
+    }
+
+    function updateSlideAutoScroll(index, isChecked) {
+        currentSlides[index].auto_scroll = Boolean(isChecked);
+    }
+
+    function removeSlide(index) {
+        if (confirm(`Hapus slide "${currentSlides[index].label}" dari daftar slideshow?`)) {
+            currentSlides.splice(index, 1);
+            recalculateOrders();
+            renderSlidesTable();
+            renderCatalogCards();
+        }
+    }
+
+    // =========================================================================
+    // 3. MODAL TAMBAH SLIDE DARI MENU & SUB MENU
+    // =========================================================================
+    function openAddSlideModal() {
+        document.getElementById('modalMenuSelect').value = '';
+        const subSelect = document.getElementById('modalSubmenuSelect');
+        subSelect.innerHTML = '<option value="">-- Pilih Menubar Terlebih Dahulu --</option>';
+        subSelect.disabled = true;
+        document.getElementById('modalSubmenuDesc').classList.add('hidden');
+        document.getElementById('modalSlideLabel').value = '';
+        document.getElementById('modalSlideDuration').value = '15';
+        document.getElementById('modalSlideTransition').value = 'horizontal';
+        document.getElementById('modalSlideAutoScroll').checked = true;
+
+        document.getElementById('modalAddSlide').classList.remove('hidden');
+    }
+
+    function closeAddSlideModal() {
+        document.getElementById('modalAddSlide').classList.add('hidden');
+    }
+
+    function onModalMenuSelectChange() {
+        const menuKey = document.getElementById('modalMenuSelect').value;
+        const subSelect = document.getElementById('modalSubmenuSelect');
+        const descEl = document.getElementById('modalSubmenuDesc');
+        descEl.classList.add('hidden');
+
+        if (!menuKey) {
+            subSelect.innerHTML = '<option value="">-- Pilih Menubar Terlebih Dahulu --</option>';
+            subSelect.disabled = true;
+            return;
+        }
+
+        const group = menuGroupMap[menuKey];
+        if (!group) return;
+
+        let options = '<option value="">-- Pilih Sub Menu --</option>';
+        group.submenus.forEach(s => {
+            options += `<option value="${s.id}">${escapeHtml(s.submenu_name)}</option>`;
+        });
+
+        subSelect.innerHTML = options;
+        subSelect.disabled = false;
+    }
+
+    function onModalSubmenuSelectChange() {
+        const subId = document.getElementById('modalSubmenuSelect').value;
+        const descEl = document.getElementById('modalSubmenuDesc');
+        const labelInput = document.getElementById('modalSlideLabel');
+        const durInput = document.getElementById('modalSlideDuration');
+        const transSelect = document.getElementById('modalSlideTransition');
+
+        if (!subId) {
+            descEl.classList.add('hidden');
+            return;
+        }
+
+        const tpl = templateMap[subId];
+        if (tpl) {
+            descEl.innerText = tpl.description || '';
+            descEl.classList.remove('hidden');
+            labelInput.value = tpl.label || tpl.submenu_name;
+            if (tpl.default_duration) durInput.value = tpl.default_duration;
+            if (tpl.default_transition) transSelect.value = tpl.default_transition;
+        }
+    }
+
+    function submitAddSlideFromModal() {
+        const subId = document.getElementById('modalSubmenuSelect').value;
+        if (!subId) {
+            alert('Silakan pilih Sub Menu yang ingin dijadikan slide.');
+            return;
+        }
+
+        const tpl = templateMap[subId];
+        if (!tpl) return;
+
+        const label = document.getElementById('modalSlideLabel').value.trim() || tpl.label;
+        const duration = parseInt(document.getElementById('modalSlideDuration').value) || 15;
+        const transition = document.getElementById('modalSlideTransition').value || 'horizontal';
+        const autoScroll = document.getElementById('modalSlideAutoScroll').checked;
+
+        const newSlide = {
+            id: tpl.id,
+            label: label,
+            menu_name: tpl.menu_name,
+            submenu_name: tpl.submenu_name,
+            enabled: true,
+            duration: Math.max(3, Math.min(300, duration)),
+            transition: transition,
+            auto_scroll: autoScroll,
+            order: currentSlides.length + 1
+        };
+
+        currentSlides.push(newSlide);
+        closeAddSlideModal();
+        renderSlidesTable();
+        renderCatalogCards();
+
+        // Scroll halus ke tabel slide
+        document.getElementById('sectionSlidesTable').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // =========================================================================
+    // 4. FILTER PENCARIAN SLIDE & SUBMISI
+    // =========================================================================
+    function filterSlidesTable() {
+        const query = (document.getElementById('slideSearchInput')?.value || '').toLowerCase().trim();
+        const rows = document.querySelectorAll('.slide-item-row');
+        const clearBtn = document.getElementById('clearSlideSearchBtn');
+        const noMatch = document.getElementById('noSlideMatchRow');
+
+        if (clearBtn) {
+            clearBtn.classList.toggle('hidden', query === '');
+        }
+
+        let visibleCount = 0;
+        rows.forEach(row => {
+            const label = row.dataset.label || '';
+            const menu = row.dataset.menu || '';
+            const submenu = row.dataset.submenu || '';
+
+            const match = !query ||
+                label.includes(query) ||
+                menu.includes(query) ||
+                submenu.includes(query);
+
+            if (match) {
+                row.classList.remove('hidden');
+                visibleCount++;
+            } else {
+                row.classList.add('hidden');
+            }
+        });
+
+        if (noMatch) {
+            noMatch.classList.toggle('hidden', visibleCount > 0 || rows.length === 0);
+        }
+    }
+
+    function clearSlideSearch() {
+        const input = document.getElementById('slideSearchInput');
+        if (input) {
+            input.value = '';
+            filterSlidesTable();
+            input.focus();
+        }
+    }
+
+    function prepareSlidesSubmission(e) {
+        recalculateOrders();
+        document.getElementById('slidesJsonInput').value = JSON.stringify(currentSlides);
+    }
+
+    function escapeHtml(text) {
+        if (!text) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    // Render tabel slide dan katalog saat halaman siap
+    document.addEventListener('DOMContentLoaded', () => {
+        renderCatalogCards();
+        renderSlidesTable();
+    });
+</script>
+{% endblock %}

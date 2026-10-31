@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='user',
             name='role',
-            field=models.CharField(choices=[('Admin', 'Admin'), ('Petugas', 'Petugas'), ('UPU', 'Unit Pengembangan Usaha (UPU)'), ('Teknisi', 'Teknisi'), ('User', 'User (Internal)'), ('Viewer', 'Viewer'), ('Kitchen', 'Kitchen'), ('Penjual', 'Penjual'), ('TO', 'Tour Operator (TO)')], default='Viewer', max_length=20, verbose_name='Peran'),
+            field=models.CharField(choices=[('Admin', 'Admin'), ('Petugas', 'Petugas'), ('UPU', 'Unit Pengembangan Usaha (UPU)'), ('Teknisi', 'Teknisi'), ('User', 'User (Internal)'), ('Viewer', 'Viewer'), ('Kitchen', 'Kitchen'), ('Penjual', 'Penjual'), ('TO', 'Training Officer (TO)')], default='Viewer', max_length=20, verbose_name='Peran'),
         ),
     ]

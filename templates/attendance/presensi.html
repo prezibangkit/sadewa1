@@ -1,121 +1,427 @@
 {% extends 'base.html' %}
 
 {% block title %}Presensi Petugas - SADEWA{% endblock %}
-{% block header_title %}Presensi Petugas Jaga Asrama (F-PR-1){% endblock %}
+{% block header_title %}Presensi Petugas Jaga Asrama {% endblock %}
 
 {% block content %}
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-    <!-- Card Form Presensi Hari Ini -->
-    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
-        <div>
-            <h3 class="font-bold text-sm text-slate-800">Presensi Shift Hari Ini</h3>
-            <p class="text-xs text-slate-500">{{ today|date:"l, d F Y" }}</p>
+    <!-- Card Form Presensi Hari Ini (Live Camera & GPS) -->
+    <div class="lg:col-span-5 bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Presensi Shift Hari Ini</h3>
+                <p class="text-xs text-slate-500">{{ today|date:"l, d F Y" }}</p>
+            </div>
+            {% if not current_session or not current_session.departure_at %}
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200">
+                Presensi Masuk
+            </span>
+            {% elif not current_session.return_at %}
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                Presensi Pulang
+            </span>
+            {% else %}
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                Shift Selesai
+            </span>
+            {% endif %}
         </div>
 
         {% if not current_session or not current_session.departure_at %}
-        <!-- Form Presensi Masuk -->
-        <form method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
+        <!-- ============================================== -->
+        <!-- FORM PRESENSI MASUK -->
+        <!-- ============================================== -->
+        <form id="attendanceForm" method="POST" enctype="multipart/form-data" class="space-y-4 text-xs" onsubmit="return validateAttendanceSubmit()">
             {% csrf_token %}
             <input type="hidden" name="action_type" value="check_in">
             <input type="hidden" name="gps" id="geoInput">
+            <input type="hidden" name="location_area" id="locationAreaInput">
+            <input type="hidden" name="photo_data" id="photoDataInput">
+            <!-- Input Kamera Native Perangkat (Fallback langsung) -->
+            <input type="file" id="nativeCameraInput" name="native_photo" accept="image/*" capture="user" class="hidden" onchange="handleNativeCameraCapture(this)">
 
+            <!-- Shift Selection -->
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Shift Jaga *</label>
-                <select name="shift" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                    <option value="Pagi">Pagi (07:00 - 15:00)</option>
+                <label class="block font-bold text-slate-700 mb-1">Shift Jaga <span class="text-rose-500">*</span></label>
+                <select name="shift" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="Pagi" selected>Pagi (07:00 - 15:00)</option>
                     <option value="Siang">Siang (15:00 - 23:00)</option>
                     <option value="Malam">Malam (23:00 - 07:00)</option>
                 </select>
             </div>
 
+            <!-- Kamera Presensi Langsung & Pratinjau Foto -->
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Foto Bukti Kehadiran (Masuk) *</label>
-                <input type="file" name="photo" accept="image/*" capture="user" required
-                    class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                <div class="flex items-center justify-between mb-1.5">
+                    <label class="font-bold text-slate-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-camera text-blue-600"></i>
+                        <span>Foto Bukti Kehadiran Langsung <span class="text-rose-500">*</span></span>
+                    </label>
+                    <button type="button" onclick="triggerDeviceCamera()" class="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1 cursor-pointer">
+                        <i class="fa-solid fa-camera"></i> Buka Kamera
+                    </button>
+                </div>
+
+                <!-- Viewfinder Container -->
+                <div class="relative bg-slate-950 rounded-2xl overflow-hidden shadow-inner border border-slate-700 aspect-[4/3] flex items-center justify-center group">
+                    <!-- Live Video Feed (WebRTC) -->
+                    <video id="webcamVideo" autoplay playsinline muted class="w-full h-full object-cover transform scale-x-[-1]"></video>
+                    
+                    <!-- Hidden Canvas for snapping & processing -->
+                    <canvas id="photoCanvas" class="hidden"></canvas>
+                    
+                    <!-- Captured Photo Preview -->
+                    <img id="photoPreviewImg" class="w-full h-full object-cover hidden" alt="Pratinjau Foto Presensi">
+
+                    <!-- Guidelines Overlay (Oval frame wajah) -->
+                    <div id="cameraFaceGuide" class="absolute inset-0 pointer-events-none flex items-center justify-center">
+                        <div class="border-2 border-dashed border-white/60 rounded-full w-40 h-52 flex items-center justify-center shadow-lg">
+                            <span class="text-[9px] text-white/90 bg-black/60 px-2.5 py-0.5 rounded-full font-medium backdrop-blur-sm">Posisikan Wajah</span>
+                        </div>
+                    </div>
+
+                    <!-- Overlay Mode Kamera Perangkat Langsung (Aktif saat live stream belum berjalan) -->
+                    <div id="cameraReadyOverlay" class="absolute inset-0 bg-slate-900/85 z-10 flex flex-col items-center justify-center p-4 text-center space-y-3 cursor-pointer" onclick="triggerDeviceCamera()">
+                        <div class="w-14 h-14 rounded-full bg-blue-500/20 border-2 border-blue-400/50 flex items-center justify-center text-blue-400 text-2xl shadow-xl animate-pulse">
+                            <i class="fa-solid fa-camera"></i>
+                        </div>
+                        <div>
+                            <p class="text-white font-bold text-sm">Kamera Siap Digunakan</p>
+                            <p class="text-slate-300 text-[11px] max-w-xs mt-0.5 leading-snug">
+                                Klik di sini untuk membuka kamera dan mengambil foto bukti kehadiran secara langsung.
+                            </p>
+                        </div>
+                        <button type="button" onclick="event.stopPropagation(); triggerDeviceCamera();" class="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-full font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95">
+                            <i class="fa-solid fa-camera"></i>
+                            <span>Buka Kamera Sekarang</span>
+                        </button>
+                    </div>
+
+                    <!-- Status Badges on Top -->
+                    <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-20">
+                        <span id="cameraStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-blue-600/90 text-white shadow-sm backdrop-blur-sm">
+                            <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                            <span id="cameraStatusText">Kamera Siap</span>
+                        </span>
+                    </div>
+
+                    <button type="button" id="switchCameraBtn" onclick="toggleCameraFacing()" class="hidden absolute top-2.5 right-2.5 p-2 rounded-xl bg-black/60 hover:bg-black/80 text-white text-xs backdrop-blur-sm transition z-20 cursor-pointer" title="Ganti Kamera">
+                        <i class="fa-solid fa-camera-rotate"></i>
+                    </button>
+
+                    <!-- Bottom Controls on Camera -->
+                    <div class="absolute bottom-3 inset-x-0 flex items-center justify-center gap-2 px-3 z-20">
+                        <button type="button" id="snapPhotoBtn" onclick="captureLivePhoto()" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold text-xs rounded-full shadow-lg transition flex items-center gap-2 border border-blue-400 cursor-pointer">
+                            <i class="fa-solid fa-camera"></i>
+                            <span id="snapBtnLabel">Ambil Foto Langsung</span>
+                        </button>
+                        <button type="button" id="retakePhotoBtn" onclick="retakeLivePhoto()" class="hidden px-5 py-2.5 bg-slate-900/90 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs rounded-full shadow-lg transition flex items-center gap-2 border border-slate-600 backdrop-blur-sm cursor-pointer">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span>Foto Ulang</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Status Pengambilan Foto -->
+                <div class="mt-2 flex items-center justify-between text-xs">
+                    <span id="photoCapturedStatus" class="font-semibold text-slate-500 flex items-center gap-1">
+                        <i class="fa-solid fa-circle-info text-slate-400"></i>
+                        <span>Belum ada foto diambil</span>
+                    </span>
+                    <button type="button" onclick="triggerDeviceCamera()" class="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer">
+                        Buka Kamera / Foto Ulang
+                    </button>
+                </div>
             </div>
 
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Catatan Tugas Masuk</label>
-                <textarea name="notes" rows="2" placeholder="Kondisi awal pos jaga / serah terima tugas"
-                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500"></textarea>
+            <!-- Area Lokasi GPS -->
+            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-[11px] text-slate-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-location-dot text-rose-500"></i>
+                        <span>Lokasi GPS &amp; Area Tugas</span>
+                    </span>
+                    <span id="gpsStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 inline-flex items-center gap-1 border border-blue-200">
+                        <i class="fa-solid fa-satellite fa-bounce text-[9px] text-blue-600"></i>
+                        <span>Mengunci GPS Akurat...</span>
+                    </span>
+                </div>
+                <div class="text-[11px] text-slate-700 space-y-0.5">
+                    <p id="gpsCoordsText" class="font-bold text-slate-800">Mencari koordinat presisi...</p>
+                    <p id="gpsAreaText" class="text-slate-500 text-[10px] leading-snug">Mendeteksi area keberadaan...</p>
+                </div>
+                <div class="flex items-center justify-between pt-1.5 border-t border-slate-200/60 gap-2">
+                    <a id="gpsMapLink" href="#" target="_blank" class="hidden text-[10px] text-blue-600 font-bold hover:underline inline-flex items-center gap-1">
+                        <i class="fa-solid fa-map-location-dot"></i> Buka Peta Google
+                    </a>
+                    <button type="button" onclick="getGPSLocation()" class="ml-auto px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[10px] text-slate-700 hover:bg-slate-100 font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer">
+                        <i class="fa-solid fa-arrows-rotate text-blue-600"></i> Refresh GPS
+                    </button>
+                </div>
             </div>
 
-            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm transition">
-                <i class="fa-solid fa-camera mr-1"></i> Presensi Masuk (Berangkat)
+            <!-- Catatan Tugas Masuk -->
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Catatan Tugas Masuk (Opsional)</label>
+                <textarea name="notes" rows="2" placeholder="Kondisi awal pos jaga / serah terima tugas..."
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+            </div>
+
+            <button type="submit" id="submitAttendanceBtn" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-circle-check"></i>
+                <span>Simpan Presensi Masuk (Berangkat)</span>
             </button>
         </form>
+
         {% elif not current_session.return_at %}
-        <!-- Form Presensi Pulang -->
-        <div class="bg-blue-50 p-4 rounded-xl border border-blue-200 text-xs space-y-2">
+        <!-- ============================================== -->
+        <!-- FORM PRESENSI PULANG -->
+        <!-- ============================================== -->
+        <div class="bg-blue-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
             <p class="font-bold text-blue-900">Shift Berjalan: {{ current_session.shift }}</p>
             <p class="text-blue-700">Masuk pada: <strong>{{ current_session.departure_at|date:"H:i:s" }} WIB</strong></p>
+            {% if current_session.departure_location %}
+            <p class="text-blue-600 text-[11px] truncate">Lokasi Masuk: {{ current_session.departure_location }}</p>
+            {% endif %}
         </div>
 
-        <form method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
+        <form id="attendanceForm" method="POST" enctype="multipart/form-data" class="space-y-4 text-xs" onsubmit="return validateAttendanceSubmit()">
             {% csrf_token %}
             <input type="hidden" name="action_type" value="check_out">
             <input type="hidden" name="gps" id="geoInput">
+            <input type="hidden" name="location_area" id="locationAreaInput">
+            <input type="hidden" name="photo_data" id="photoDataInput">
+            <input type="file" id="nativeCameraInput" name="native_photo" accept="image/*" capture="user" class="hidden" onchange="handleNativeCameraCapture(this)">
 
+            <!-- Kamera Presensi Pulang & Pratinjau Foto -->
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Foto Selesai Tugas (Pulang) *</label>
-                <input type="file" name="photo" accept="image/*" capture="user" required
-                    class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-rose-50 file:text-rose-700 hover:file:bg-rose-100">
+                <div class="flex items-center justify-between mb-1.5">
+                    <label class="font-bold text-slate-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-camera text-rose-600"></i>
+                        <span>Foto Selesai Tugas (Pulang) <span class="text-rose-500">*</span></span>
+                    </label>
+                    <button type="button" onclick="triggerDeviceCamera()" class="text-[11px] font-semibold text-rose-600 hover:text-rose-800 hover:underline inline-flex items-center gap-1 cursor-pointer">
+                        <i class="fa-solid fa-camera"></i> Buka Kamera
+                    </button>
+                </div>
+
+                <!-- Viewfinder Container -->
+                <div class="relative bg-slate-950 rounded-2xl overflow-hidden shadow-inner border border-slate-700 aspect-[4/3] flex items-center justify-center group">
+                    <!-- Live Video Feed (WebRTC) -->
+                    <video id="webcamVideo" autoplay playsinline muted class="w-full h-full object-cover transform scale-x-[-1]"></video>
+                    
+                    <!-- Hidden Canvas for snapping & processing -->
+                    <canvas id="photoCanvas" class="hidden"></canvas>
+                    
+                    <!-- Captured Photo Preview -->
+                    <img id="photoPreviewImg" class="w-full h-full object-cover hidden" alt="Pratinjau Foto Pulang">
+
+                    <!-- Guidelines Overlay (Oval frame wajah) -->
+                    <div id="cameraFaceGuide" class="absolute inset-0 pointer-events-none flex items-center justify-center">
+                        <div class="border-2 border-dashed border-white/60 rounded-full w-40 h-52 flex items-center justify-center shadow-lg">
+                            <span class="text-[9px] text-white/90 bg-black/60 px-2.5 py-0.5 rounded-full font-medium backdrop-blur-sm">Posisikan Wajah</span>
+                        </div>
+                    </div>
+
+                    <!-- Overlay Mode Kamera Perangkat Langsung (Aktif saat live stream belum berjalan) -->
+                    <div id="cameraReadyOverlay" class="absolute inset-0 bg-slate-900/85 z-10 flex flex-col items-center justify-center p-4 text-center space-y-3 cursor-pointer" onclick="triggerDeviceCamera()">
+                        <div class="w-14 h-14 rounded-full bg-rose-500/20 border-2 border-rose-400/50 flex items-center justify-center text-rose-400 text-2xl shadow-xl animate-pulse">
+                            <i class="fa-solid fa-camera"></i>
+                        </div>
+                        <div>
+                            <p class="text-white font-bold text-sm">Kamera Siap Digunakan</p>
+                            <p class="text-slate-300 text-[11px] max-w-xs mt-0.5 leading-snug">
+                                Klik di sini untuk membuka kamera dan mengambil foto selesai tugas secara langsung.
+                            </p>
+                        </div>
+                        <button type="button" onclick="event.stopPropagation(); triggerDeviceCamera();" class="px-5 py-2.5 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white rounded-full font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95">
+                            <i class="fa-solid fa-camera"></i>
+                            <span>Buka Kamera Sekarang</span>
+                        </button>
+                    </div>
+
+                    <!-- Status Badges on Top -->
+                    <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-20">
+                        <span id="cameraStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-rose-600/90 text-white shadow-sm backdrop-blur-sm">
+                            <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                            <span id="cameraStatusText">Kamera Siap</span>
+                        </span>
+                    </div>
+
+                    <button type="button" id="switchCameraBtn" onclick="toggleCameraFacing()" class="hidden absolute top-2.5 right-2.5 p-2 rounded-xl bg-black/60 hover:bg-black/80 text-white text-xs backdrop-blur-sm transition z-20 cursor-pointer" title="Ganti Kamera">
+                        <i class="fa-solid fa-camera-rotate"></i>
+                    </button>
+
+                    <!-- Bottom Controls on Camera -->
+                    <div class="absolute bottom-3 inset-x-0 flex items-center justify-center gap-2 px-3 z-20">
+                        <button type="button" id="snapPhotoBtn" onclick="captureLivePhoto()" class="px-6 py-2.5 bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold text-xs rounded-full shadow-lg transition flex items-center gap-2 border border-rose-400 cursor-pointer">
+                            <i class="fa-solid fa-camera"></i>
+                            <span id="snapBtnLabel">Ambil Foto Pulang</span>
+                        </button>
+                        <button type="button" id="retakePhotoBtn" onclick="retakeLivePhoto()" class="hidden px-5 py-2.5 bg-slate-900/90 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs rounded-full shadow-lg transition flex items-center gap-2 border border-slate-600 backdrop-blur-sm cursor-pointer">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span>Foto Ulang</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Status Pengambilan Foto -->
+                <div class="mt-2 flex items-center justify-between text-xs">
+                    <span id="photoCapturedStatus" class="font-semibold text-slate-500 flex items-center gap-1">
+                        <i class="fa-solid fa-circle-info text-slate-400"></i>
+                        <span>Belum ada foto diambil</span>
+                    </span>
+                    <button type="button" onclick="triggerDeviceCamera()" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">
+                        Buka Kamera / Foto Ulang
+                    </button>
+                </div>
             </div>
 
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Laporan Singkat Serah Terima</label>
-                <textarea name="notes" rows="2" placeholder="Situasi akhir sebelum pulang"
-                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-rose-500"></textarea>
+            <!-- Area Lokasi GPS Pulang -->
+            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-[11px] text-slate-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-location-dot text-rose-500"></i>
+                        <span>Lokasi GPS &amp; Area Pulang</span>
+                    </span>
+                    <span id="gpsStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 inline-flex items-center gap-1 border border-blue-200">
+                        <i class="fa-solid fa-satellite fa-bounce text-[9px] text-blue-600"></i>
+                        <span>Mengunci GPS Akurat...</span>
+                    </span>
+                </div>
+                <div class="text-[11px] text-slate-700 space-y-0.5">
+                    <p id="gpsCoordsText" class="font-bold text-slate-800">Mencari koordinat presisi...</p>
+                    <p id="gpsAreaText" class="text-slate-500 text-[10px] leading-snug">Mendeteksi area keberadaan...</p>
+                </div>
+                <div class="flex items-center justify-between pt-1.5 border-t border-slate-200/60 gap-2">
+                    <a id="gpsMapLink" href="#" target="_blank" class="hidden text-[10px] text-blue-600 font-bold hover:underline inline-flex items-center gap-1">
+                        <i class="fa-solid fa-map-location-dot"></i> Buka Peta Google
+                    </a>
+                    <button type="button" onclick="getGPSLocation()" class="ml-auto px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[10px] text-slate-700 hover:bg-slate-100 font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer">
+                        <i class="fa-solid fa-arrows-rotate text-blue-600"></i> Refresh GPS
+                    </button>
+                </div>
             </div>
 
-            <button type="submit" class="w-full py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition">
-                <i class="fa-solid fa-right-from-bracket mr-1"></i> Presensi Pulang (Selesai Tugas)
+            <!-- Catatan Serah Terima Pulang -->
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Laporan Singkat Serah Terima Pulang</label>
+                <textarea name="notes" rows="2" placeholder="Situasi akhir sebelum serah terima tugas..."
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500"></textarea>
+            </div>
+
+            <button type="submit" id="submitAttendanceBtn" class="w-full py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Simpan Presensi Pulang (Selesai Tugas)</span>
             </button>
         </form>
+
         {% else %}
         <!-- Selesai Keduanya -->
-        <div class="bg-emerald-50 p-5 rounded-xl border border-emerald-200 text-center space-y-2">
-            <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl mx-auto">
+        <div class="bg-emerald-50 p-6 rounded-xl border border-emerald-200 text-center space-y-3">
+            <div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl mx-auto shadow-sm">
                 <i class="fa-solid fa-check"></i>
             </div>
-            <h4 class="font-bold text-sm text-emerald-900">Tugas Shift Hari Ini Selesai</h4>
-            <p class="text-xs text-emerald-700">Terima kasih atas dedikasi pelayanan Anda.</p>
+            <div>
+                <h4 class="font-bold text-sm text-emerald-900">Tugas Shift Hari Ini Selesai</h4>
+                <p class="text-xs text-emerald-700 mt-1">Presensi masuk dan pulang telah tercatat lengkap beserta foto dan titik GPS.</p>
+            </div>
+            <div class="pt-2 border-t border-emerald-200/60 grid grid-cols-2 gap-2 text-left text-xs">
+                <div class="bg-white p-2.5 rounded-lg border border-emerald-100">
+                    <span class="text-[10px] text-slate-400 block">Masuk</span>
+                    <span class="font-bold text-emerald-700">{{ current_session.departure_at|date:"H:i:s" }} WIB</span>
+                </div>
+                <div class="bg-white p-2.5 rounded-lg border border-emerald-100">
+                    <span class="text-[10px] text-slate-400 block">Pulang</span>
+                    <span class="font-bold text-rose-700">{{ current_session.return_at|date:"H:i:s" }} WIB</span>
+                </div>
+            </div>
         </div>
         {% endif %}
     </div>
 
     <!-- Riwayat Presensi Saya -->
-    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 bg-slate-50">
-            <h3 class="font-bold text-sm text-slate-800">Riwayat Presensi Saya Terakhir</h3>
+    <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Riwayat Presensi Saya Terakhir</h3>
+                <p class="text-xs text-slate-500">Foto bukti dan titik area lokasi tugas</p>
+            </div>
+            <span class="text-[11px] text-slate-500 font-medium">{{ my_attendances|length }} data</span>
         </div>
 
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto flex-1">
             <table class="w-full text-left text-xs text-slate-600">
                 <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
-                        <th class="py-3 px-4">Tanggal</th>
-                        <th class="py-3 px-4">Shift</th>
-                        <th class="py-3 px-4">Waktu Masuk</th>
-                        <th class="py-3 px-4">Waktu Pulang</th>
-                        <th class="py-3 px-4">Catatan</th>
+                        <th class="py-3 px-3">Tanggal / Shift</th>
+                        <th class="py-3 px-3">Presensi Masuk</th>
+                        <th class="py-3 px-3">Presensi Pulang</th>
+                        <th class="py-3 px-3">Catatan</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for s in my_attendances %}
                     <tr class="hover:bg-slate-50 transition">
-                        <td class="py-3 px-4 font-semibold text-slate-800">{{ s.work_date|date:"d/m/Y" }}</td>
-                        <td class="py-3 px-4">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">{{ s.shift }}</span>
+                        <td class="py-3 px-3 whitespace-nowrap">
+                            <span class="font-bold text-slate-800 block">{{ s.work_date|date:"d M Y" }}</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700 inline-block mt-0.5">{{ s.shift }}</span>
                         </td>
-                        <td class="py-3 px-4 text-emerald-600 font-medium">{{ s.departure_at|date:"H:i:s"|default:"-" }}</td>
-                        <td class="py-3 px-4 text-rose-600 font-medium">{{ s.return_at|date:"H:i:s"|default:"-" }}</td>
-                        <td class="py-3 px-4 text-slate-500">{{ s.notes|default:"-" }}</td>
+                        <td class="py-3 px-3">
+                            {% if s.departure_at %}
+                            <div class="flex items-start gap-2">
+                                {% if s.departure_photo %}
+                                <img src="{{ s.departure_photo.url }}" onclick="openImageModal('{{ s.departure_photo.url }}', 'Foto Masuk: {{ s.work_date|date:'d M Y' }} ({{ s.departure_at|date:'H:i' }} WIB)')"
+                                    class="w-10 h-10 rounded-lg object-cover border border-slate-200 shadow-xs cursor-pointer hover:scale-105 transition flex-shrink-0" alt="Foto Masuk">
+                                {% endif %}
+                                <div class="text-[11px]">
+                                    <span class="font-bold text-emerald-700 block">{{ s.departure_at|date:"H:i:s" }} WIB</span>
+                                    {% if s.departure_location %}
+                                    <span class="text-[10px] text-slate-500 block leading-tight truncate max-w-[140px]" title="{{ s.departure_location }}">{{ s.departure_location }}</span>
+                                    {% endif %}
+                                    {% if s.departure_gps %}
+                                    <a href="https://www.google.com/maps?q={{ s.departure_gps }}" target="_blank" class="text-[9px] text-blue-600 hover:underline inline-flex items-center gap-0.5">
+                                        <i class="fa-solid fa-location-dot"></i> Peta
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% else %}
+                            <span class="text-slate-400">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-3">
+                            {% if s.return_at %}
+                            <div class="flex items-start gap-2">
+                                {% if s.return_photo %}
+                                <img src="{{ s.return_photo.url }}" onclick="openImageModal('{{ s.return_photo.url }}', 'Foto Pulang: {{ s.work_date|date:'d M Y' }} ({{ s.return_at|date:'H:i' }} WIB)')"
+                                    class="w-10 h-10 rounded-lg object-cover border border-slate-200 shadow-xs cursor-pointer hover:scale-105 transition flex-shrink-0" alt="Foto Pulang">
+                                {% endif %}
+                                <div class="text-[11px]">
+                                    <span class="font-bold text-rose-700 block">{{ s.return_at|date:"H:i:s" }} WIB</span>
+                                    {% if s.return_location %}
+                                    <span class="text-[10px] text-slate-500 block leading-tight truncate max-w-[140px]" title="{{ s.return_location }}">{{ s.return_location }}</span>
+                                    {% endif %}
+                                    {% if s.return_gps %}
+                                    <a href="https://www.google.com/maps?q={{ s.return_gps }}" target="_blank" class="text-[9px] text-blue-600 hover:underline inline-flex items-center gap-0.5">
+                                        <i class="fa-solid fa-location-dot"></i> Peta
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% else %}
+                            <span class="text-slate-400">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-3 text-slate-500 text-[11px] max-w-[150px] truncate" title="{{ s.notes }}">{{ s.notes|default:"-" }}</td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="5" class="text-center py-6 text-slate-400">Belum ada riwayat presensi.</td>
+                        <td colspan="4" class="text-center py-10 text-slate-400">
+                            <i class="fa-solid fa-clipboard-user text-3xl mb-2 text-slate-300 block"></i>
+                            Belum ada riwayat presensi tercatat.
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -124,15 +430,627 @@
     </div>
 
 </div>
+
+<!-- Modal Pratinjau Foto Penuh -->
+<div id="imagePreviewModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="relative bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl animate-fadeIn">
+        <div class="p-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-image text-blue-600"></i>
+                <span>Foto Bukti Presensi</span>
+            </h4>
+            <button type="button" onclick="closeImageModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+        <div class="p-3 bg-slate-900 flex items-center justify-center">
+            <img id="modalPreviewImg" src="" class="max-h-[65vh] w-auto object-contain rounded-lg" alt="Foto Presensi">
+        </div>
+        <div class="p-3 bg-white text-[11px] text-slate-600 flex items-center justify-between">
+            <span id="modalPreviewCaption" class="truncate font-medium">-</span>
+            <button type="button" onclick="closeImageModal()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-semibold text-xs transition">Tutup</button>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
-    if ("geolocation" in navigator) {
-        navigator.geolocation.getCurrentPosition(pos => {
-            const el = document.getElementById('geoInput');
-            if (el) el.value = `${pos.coords.latitude},${pos.coords.longitude}`;
-        });
+let currentStream = null;
+let currentFacingMode = 'user';
+let isPhotoCaptured = false;
+let isCameraActive = false;
+let availableVideoDevices = [];
+let currentDeviceIndex = 0;
+let gpsWatchId = null;
+let currentBestAccuracy = Infinity;
+
+const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+
+// ==============================================================
+// 1. Eksekusi Kamera Langsung Terhubung (Dual Engine)
+// ==============================================================
+function triggerDeviceCamera() {
+    const host = window.location.hostname;
+    const isLocalhost = host === 'localhost' || host === '127.0.0.1';
+    const isSecure = window.isSecureContext || isLocalhost;
+
+    // Jika live WebRTC sudah berjalan, ambil foto langsung
+    if (isCameraActive && currentStream) {
+        captureLivePhoto();
+        return;
     }
+
+    // Jika pada konteks aman (HTTPS atau Localhost), coba nyalakan live stream
+    if (isSecure && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        startCameraDirectly(true).then(() => {
+            if (!isCameraActive) {
+                openNativeCameraCapture();
+            }
+        }).catch(() => {
+            openNativeCameraCapture();
+        });
+    } else {
+        // Pada koneksi HTTP IP (misal http://192.168.x.x) di mana WebRTC dibatasi browser:
+        // LANGSUNG buka kamera perangkat tanpa jeda atau pesan error!
+        openNativeCameraCapture();
+    }
+}
+
+function openNativeCameraCapture() {
+    const nativeInput = document.getElementById('nativeCameraInput');
+    if (nativeInput) {
+        nativeInput.click();
+    }
+}
+
+// ==============================================================
+// 2. Inisialisasi Live Video Stream (WebRTC)
+// ==============================================================
+async function startCameraDirectly(fromUserClick = false) {
+    const video = document.getElementById('webcamVideo');
+    if (!video) return;
+
+    const badgeText = document.getElementById('cameraStatusText');
+    const statusBadge = document.getElementById('cameraStatusBadge');
+    const readyOverlay = document.getElementById('cameraReadyOverlay');
+    const switchBtn = document.getElementById('switchCameraBtn');
+
+    // Hentikan stream lama bila ada
+    if (currentStream) {
+        try {
+            currentStream.getTracks().forEach(track => track.stop());
+        } catch (e) {}
+        currentStream = null;
+    }
+
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('muted', '');
+    video.setAttribute('autoplay', '');
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        isCameraActive = false;
+        if (readyOverlay && !isPhotoCaptured) readyOverlay.classList.remove('hidden');
+        if (badgeText) badgeText.textContent = 'Kamera Siap';
+        if (statusBadge) {
+            statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-blue-600/90 text-white shadow-sm backdrop-blur-sm';
+        }
+        return;
+    }
+
+    // Ambil daftar perangkat kamera jika didukung
+    try {
+        if (navigator.mediaDevices.enumerateDevices) {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            availableVideoDevices = devices.filter(d => d.kind === 'videoinput');
+        }
+    } catch (e) {}
+
+    // Susun constraints kamera yang universal
+    let constraintsList = [];
+    if (isMobile) {
+        constraintsList = [
+            { video: { facingMode: { ideal: currentFacingMode } }, audio: false },
+            { video: { facingMode: currentFacingMode }, audio: false },
+            { video: true, audio: false }
+        ];
+    } else {
+        if (availableVideoDevices.length > 1 && availableVideoDevices[currentDeviceIndex] && availableVideoDevices[currentDeviceIndex].deviceId) {
+            constraintsList.push({ video: { deviceId: { exact: availableVideoDevices[currentDeviceIndex].deviceId } }, audio: false });
+        }
+        constraintsList.push({ video: true, audio: false });
+        constraintsList.push({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        constraintsList.push({ video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    }
+
+    let stream = null;
+    for (const c of constraintsList) {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia(c);
+            if (stream) break;
+        } catch (err) {}
+    }
+
+    if (stream) {
+        currentStream = stream;
+        video.srcObject = stream;
+
+        try {
+            await video.play();
+        } catch (playErr) {
+            video.onloadeddata = async () => {
+                try { await video.play(); } catch (e) {}
+            };
+        }
+
+        isCameraActive = true;
+        if (readyOverlay) readyOverlay.classList.add('hidden');
+        if (badgeText) badgeText.textContent = 'Kamera Live Aktif';
+        if (statusBadge) {
+            statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-600/90 text-white shadow-sm backdrop-blur-sm';
+        }
+
+        try {
+            if (navigator.mediaDevices.enumerateDevices) {
+                const devs = await navigator.mediaDevices.enumerateDevices();
+                availableVideoDevices = devs.filter(d => d.kind === 'videoinput');
+            }
+        } catch (e) {}
+
+        if (switchBtn) {
+            if (availableVideoDevices.length > 1 || isMobile) {
+                switchBtn.classList.remove('hidden');
+            } else {
+                switchBtn.classList.add('hidden');
+            }
+        }
+    } else {
+        isCameraActive = false;
+        if (readyOverlay && !isPhotoCaptured) readyOverlay.classList.remove('hidden');
+        if (badgeText) badgeText.textContent = 'Kamera Siap';
+        if (statusBadge) {
+            statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-blue-600/90 text-white shadow-sm backdrop-blur-sm';
+        }
+    }
+}
+
+function toggleCameraFacing() {
+    if (isMobile) {
+        currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+    } else if (availableVideoDevices.length > 1) {
+        currentDeviceIndex = (currentDeviceIndex + 1) % availableVideoDevices.length;
+    }
+    startCameraDirectly(true);
+}
+
+// ==============================================================
+// 3. Pengambilan Foto Langsung dari Video Stream / Kamera
+// ==============================================================
+function captureLivePhoto() {
+    const video = document.getElementById('webcamVideo');
+    const canvas = document.getElementById('photoCanvas');
+    const previewImg = document.getElementById('photoPreviewImg');
+    const photoDataInput = document.getElementById('photoDataInput');
+    const snapBtn = document.getElementById('snapPhotoBtn');
+    const retakeBtn = document.getElementById('retakePhotoBtn');
+    const guide = document.getElementById('cameraFaceGuide');
+    const readyOverlay = document.getElementById('cameraReadyOverlay');
+    const statusText = document.getElementById('photoCapturedStatus');
+    const badgeText = document.getElementById('cameraStatusText');
+    const statusBadge = document.getElementById('cameraStatusBadge');
+
+    // Jika stream kamera belum aktif, langsung picu kamera perangkat!
+    if (!isCameraActive || !currentStream) {
+        triggerDeviceCamera();
+        return;
+    }
+
+    if (!video || !canvas || !previewImg) return;
+
+    const width = video.videoWidth || 640;
+    const height = video.videoHeight || 480;
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    if (currentFacingMode === 'user' || !isMobile) {
+        ctx.translate(width, 0);
+        ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, 0, 0, width, height);
+    ctx.restore();
+
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
+    if (photoDataInput) photoDataInput.value = dataUrl;
+
+    if (previewImg) {
+        previewImg.src = dataUrl;
+        previewImg.classList.remove('hidden');
+    }
+    if (video) video.classList.add('hidden');
+    if (guide) guide.classList.add('hidden');
+    if (readyOverlay) readyOverlay.classList.add('hidden');
+
+    if (snapBtn) snapBtn.classList.add('hidden');
+    if (retakeBtn) retakeBtn.classList.remove('hidden');
+
+    isPhotoCaptured = true;
+    if (badgeText) badgeText.textContent = 'Foto Berhasil Diambil';
+    if (statusBadge) {
+        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-600/90 text-white shadow-sm backdrop-blur-sm';
+    }
+    if (statusText) {
+        statusText.className = 'font-semibold text-emerald-600 flex items-center gap-1 text-xs';
+        statusText.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i><span>Foto kamera berhasil diambil langsung</span>';
+    }
+}
+
+function retakeLivePhoto() {
+    const video = document.getElementById('webcamVideo');
+    const previewImg = document.getElementById('photoPreviewImg');
+    const photoDataInput = document.getElementById('photoDataInput');
+    const nativeInput = document.getElementById('nativeCameraInput');
+    const snapBtn = document.getElementById('snapPhotoBtn');
+    const retakeBtn = document.getElementById('retakePhotoBtn');
+    const guide = document.getElementById('cameraFaceGuide');
+    const readyOverlay = document.getElementById('cameraReadyOverlay');
+    const statusText = document.getElementById('photoCapturedStatus');
+    const badgeText = document.getElementById('cameraStatusText');
+    const statusBadge = document.getElementById('cameraStatusBadge');
+
+    if (photoDataInput) photoDataInput.value = '';
+    if (nativeInput) nativeInput.value = '';
+
+    if (previewImg) {
+        previewImg.classList.add('hidden');
+        previewImg.src = '';
+    }
+    if (guide) guide.classList.remove('hidden');
+
+    if (snapBtn) snapBtn.classList.remove('hidden');
+    if (retakeBtn) retakeBtn.classList.add('hidden');
+
+    isPhotoCaptured = false;
+
+    if (isCameraActive && currentStream) {
+        if (video) video.classList.remove('hidden');
+        if (readyOverlay) readyOverlay.classList.add('hidden');
+        if (badgeText) badgeText.textContent = 'Kamera Live Aktif';
+        if (statusBadge) {
+            statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-600/90 text-white shadow-sm backdrop-blur-sm';
+        }
+    } else {
+        if (readyOverlay) readyOverlay.classList.remove('hidden');
+        if (badgeText) badgeText.textContent = 'Kamera Siap';
+        if (statusBadge) {
+            statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-blue-600/90 text-white shadow-sm backdrop-blur-sm';
+        }
+        triggerDeviceCamera();
+    }
+
+    if (statusText) {
+        statusText.innerHTML = '<i class="fa-solid fa-circle-info text-slate-400"></i><span>Belum ada foto diambil</span>';
+        statusText.className = 'font-semibold text-slate-500 flex items-center gap-1 text-xs';
+    }
+}
+
+function handleNativeCameraCapture(input) {
+    if (!input.files || !input.files[0]) return;
+    const file = input.files[0];
+    const reader = new FileReader();
+
+    reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+            const canvas = document.getElementById('photoCanvas');
+            const previewImg = document.getElementById('photoPreviewImg');
+            const video = document.getElementById('webcamVideo');
+            const photoDataInput = document.getElementById('photoDataInput');
+            const snapBtn = document.getElementById('snapPhotoBtn');
+            const retakeBtn = document.getElementById('retakePhotoBtn');
+            const guide = document.getElementById('cameraFaceGuide');
+            const readyOverlay = document.getElementById('cameraReadyOverlay');
+            const statusText = document.getElementById('photoCapturedStatus');
+            const badgeText = document.getElementById('cameraStatusText');
+            const statusBadge = document.getElementById('cameraStatusBadge');
+
+            const maxDim = 960;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+                if (w > h) {
+                    h = Math.round((h * maxDim) / w);
+                    w = maxDim;
+                } else {
+                    w = Math.round((w * maxDim) / h);
+                    h = maxDim;
+                }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
+            if (photoDataInput) photoDataInput.value = dataUrl;
+
+            if (previewImg) {
+                previewImg.src = dataUrl;
+                previewImg.classList.remove('hidden');
+            }
+            if (video) video.classList.add('hidden');
+            if (guide) guide.classList.add('hidden');
+            if (readyOverlay) readyOverlay.classList.add('hidden');
+            if (snapBtn) snapBtn.classList.add('hidden');
+            if (retakeBtn) retakeBtn.classList.remove('hidden');
+
+            isPhotoCaptured = true;
+            if (badgeText) badgeText.textContent = 'Foto Berhasil Diambil';
+            if (statusBadge) {
+                statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-600/90 text-white shadow-sm backdrop-blur-sm';
+            }
+            if (statusText) {
+                statusText.className = 'font-semibold text-emerald-600 flex items-center gap-1 text-xs';
+                statusText.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-600"></i><span>Foto kamera berhasil diambil langsung</span>';
+            }
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+// ==============================================================
+// 4. Deteksi Lokasi GPS Akurasi Tinggi (High Accuracy & Live Watch)
+// ==============================================================
+function applyGPSSuccess(lat, lon, accuracy, sourceLabel, prefilledArea = '') {
+    const badge = document.getElementById('gpsStatusBadge');
+    const coordsText = document.getElementById('gpsCoordsText');
+    const areaText = document.getElementById('gpsAreaText');
+    const geoInput = document.getElementById('geoInput');
+    const areaInput = document.getElementById('locationAreaInput');
+    const mapLink = document.getElementById('gpsMapLink');
+
+    const numLat = parseFloat(lat);
+    const numLon = parseFloat(lon);
+    if (isNaN(numLat) || isNaN(numLon)) return;
+
+    const formattedCoords = `${numLat.toFixed(6)},${numLon.toFixed(6)}`;
+    if (geoInput) geoInput.value = formattedCoords;
+
+    let accDesc = 'Akurat';
+    let badgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-300';
+    let badgeIcon = '<i class="fa-solid fa-circle-check text-emerald-600 text-[10px]"></i>';
+
+    if (accuracy !== null && accuracy !== undefined && !isNaN(accuracy)) {
+        const accMeters = Math.round(accuracy);
+        if (accMeters <= 20) {
+            accDesc = `Sangat Akurat (±${accMeters}m)`;
+            badgeClass = 'bg-emerald-100 text-emerald-800 border border-emerald-300';
+            badgeIcon = '<i class="fa-solid fa-satellite-dish text-emerald-600 text-[10px]"></i>';
+        } else if (accMeters <= 50) {
+            accDesc = `Akurat (±${accMeters}m)`;
+            badgeClass = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+            badgeIcon = '<i class="fa-solid fa-satellite text-emerald-600 text-[10px]"></i>';
+        } else if (accMeters <= 100) {
+            accDesc = `Cukup Akurat (±${accMeters}m)`;
+            badgeClass = 'bg-sky-50 text-sky-800 border border-sky-200';
+            badgeIcon = '<i class="fa-solid fa-location-crosshairs text-sky-600 text-[10px]"></i>';
+        } else {
+            accDesc = `Akurasi Rendah (±${accMeters}m)`;
+            badgeClass = 'bg-amber-100 text-amber-900 border border-amber-300';
+            badgeIcon = '<i class="fa-solid fa-triangle-exclamation text-amber-600 text-[10px]"></i>';
+        }
+    }
+
+    if (coordsText) {
+        coordsText.innerHTML = `<strong>${numLat.toFixed(6)}, ${numLon.toFixed(6)}</strong> <span class="text-[10px] text-slate-500 font-normal">(${accDesc})</span>`;
+    }
+
+    if (badge) {
+        badge.className = `text-[10px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${badgeClass}`;
+        badge.innerHTML = `${badgeIcon}<span>${accDesc}</span>`;
+    }
+
+    if (mapLink) {
+        mapLink.href = `https://www.google.com/maps?q=${numLat.toFixed(6)},${numLon.toFixed(6)}`;
+        mapLink.classList.remove('hidden');
+    }
+
+    if (prefilledArea) {
+        const fullArea = accuracy ? `${prefilledArea} [Akurasi GPS: ±${Math.round(accuracy)}m]` : prefilledArea;
+        if (areaInput) areaInput.value = fullArea;
+        if (areaText) areaText.textContent = `Area: ${prefilledArea}`;
+    }
+
+    fetchReverseGeocode(numLat, numLon, accuracy, prefilledArea);
+}
+
+function handleGPSError(err) {
+    const badge = document.getElementById('gpsStatusBadge');
+    const coordsText = document.getElementById('gpsCoordsText');
+    const areaText = document.getElementById('gpsAreaText');
+
+    let errorMsg = 'Gagal mendeteksi koordinat GPS.';
+    if (err && err.code === 1) { // PERMISSION_DENIED
+        errorMsg = 'Izin akses lokasi GPS ditolak browser. Harap izinkan Lokasi (GPS) pada pengaturan browser.';
+    } else if (err && err.code === 2) { // POSITION_UNAVAILABLE
+        errorMsg = 'Sinyal lokasi perangkat tidak tersedia. Pastikan Location/GPS perangkat telah dinyalakan.';
+    } else if (err && err.code === 3) { // TIMEOUT
+        errorMsg = 'Pencarian sinyal GPS melebihi batas waktu. Klik Refresh GPS untuk mengunci ulang.';
+    }
+
+    if (badge) {
+        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 inline-flex items-center gap-1 border border-rose-200';
+        badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-[9px] text-rose-600"></i><span>GPS Ditolak/Mati</span>';
+    }
+    if (coordsText) {
+        coordsText.innerHTML = `<span class="text-rose-600 text-xs font-medium">${errorMsg}</span>`;
+    }
+    if (areaText) {
+        areaText.innerHTML = `<span class="text-slate-500 text-[10px]">Aktifkan GPS perangkat dan klik <strong>Refresh GPS</strong> agar presensi valid.</span>`;
+    }
+}
+
+function getGPSLocation() {
+    const badge = document.getElementById('gpsStatusBadge');
+    const coordsText = document.getElementById('gpsCoordsText');
+    const areaText = document.getElementById('gpsAreaText');
+
+    if (badge) {
+        badge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 inline-flex items-center gap-1 border border-blue-200';
+        badge.innerHTML = '<i class="fa-solid fa-satellite fa-bounce text-[9px] text-blue-600"></i><span>Mengunci GPS Akurat...</span>';
+    }
+
+    if (!("geolocation" in navigator)) {
+        handleGPSError({ code: 2, message: 'Geolocation tidak didukung browser' });
+        return;
+    }
+
+    // 1. Ambil posisi awal dengan High Accuracy, timeout 15 detik, no-cache
+    navigator.geolocation.getCurrentPosition(
+        pos => {
+            currentBestAccuracy = pos.coords.accuracy || 999;
+            applyGPSSuccess(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, 'GPS Perangkat');
+        },
+        err => {
+            console.warn('High accuracy GPS error:', err);
+            handleGPSError(err);
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+
+    // 2. Pasang watchPosition untuk meningkatkan akurasi secara berkelanjutan saat di halaman
+    if (gpsWatchId !== null) {
+        try {
+            navigator.geolocation.clearWatch(gpsWatchId);
+        } catch (e) {}
+        gpsWatchId = null;
+    }
+
+    try {
+        gpsWatchId = navigator.geolocation.watchPosition(
+            pos => {
+                if (pos && pos.coords) {
+                    const acc = pos.coords.accuracy || 999;
+                    if (acc <= currentBestAccuracy) {
+                        currentBestAccuracy = acc;
+                        applyGPSSuccess(pos.coords.latitude, pos.coords.longitude, acc, 'GPS Presisi');
+                    }
+                }
+            },
+            err => console.warn('GPS watch error:', err),
+            { enableHighAccuracy: true, timeout: 20000, maximumAge: 2000 }
+        );
+    } catch (e) {
+        console.warn('Failed to watchPosition:', e);
+    }
+}
+
+function fetchReverseGeocode(lat, lon, accuracy, fallbackArea = '') {
+    const areaText = document.getElementById('gpsAreaText');
+    const areaInput = document.getElementById('locationAreaInput');
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4500);
+
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`, { signal: controller.signal })
+        .then(res => res.json())
+        .then(data => {
+            clearTimeout(timeoutId);
+            let areaName = '';
+            if (data && data.address) {
+                const parts = [
+                    data.address.building || data.address.amenity || data.address.road,
+                    data.address.suburb || data.address.village || data.address.town || data.address.city_district,
+                    data.address.county || data.address.city
+                ].filter(Boolean);
+                areaName = parts.join(', ');
+            } else if (data && data.display_name) {
+                areaName = data.display_name.split(',').slice(0, 3).join(',');
+            }
+            if (!areaName) {
+                areaName = fallbackArea || `Area Koordinat (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+            }
+            const accTag = accuracy ? ` [Akurasi GPS: ±${Math.round(accuracy)}m]` : '';
+            if (areaInput) areaInput.value = `${areaName}${accTag}`;
+            if (areaText) areaText.textContent = `Area: ${areaName}`;
+        })
+        .catch(() => {
+            const fallback = fallbackArea || `Area Koordinat (${lat.toFixed(5)}, ${lon.toFixed(5)})`;
+            const accTag = accuracy ? ` [Akurasi GPS: ±${Math.round(accuracy)}m]` : '';
+            if (areaInput) areaInput.value = `${fallback}${accTag}`;
+            if (areaText) areaText.textContent = `Area: ${fallback}`;
+        });
+}
+
+// ==============================================================
+// 5. Validasi Submit & Pratinjau Modal
+// ==============================================================
+function validateAttendanceSubmit() {
+    const photoData = document.getElementById('photoDataInput');
+    const nativeInput = document.getElementById('nativeCameraInput');
+    const geoInput = document.getElementById('geoInput');
+
+    const hasDataUrl = photoData && photoData.value.length > 50;
+    const hasFile = nativeInput && nativeInput.files && nativeInput.files.length > 0;
+
+    if (!hasDataUrl && !hasFile) {
+        triggerDeviceCamera();
+        alert('Harap ambil foto bukti kehadiran langsung dari kamera terlebih dahulu!');
+        return false;
+    }
+
+    if (!geoInput || !geoInput.value) {
+        const proceedWithoutGps = confirm('Titik GPS belum terkunci dengan akurat. Apakah Anda ingin tetap mengirim presensi? (Disarankan klik Refresh GPS)');
+        if (!proceedWithoutGps) {
+            getGPSLocation();
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function openImageModal(imgUrl, caption) {
+    document.getElementById('modalPreviewImg').src = imgUrl;
+    document.getElementById('modalPreviewCaption').textContent = caption || '-';
+    document.getElementById('imagePreviewModal').classList.remove('hidden');
+}
+
+function closeImageModal() {
+    document.getElementById('imagePreviewModal').classList.add('hidden');
+    document.getElementById('modalPreviewImg').src = '';
+}
+
+// Inisialisasi otomatis saat DOM dimuat
+document.addEventListener('DOMContentLoaded', () => {
+    startCameraDirectly(false);
+    getGPSLocation();
+});
+
+// Auto-sambung ulang jika tab kembali aktif
+window.addEventListener('focus', () => {
+    if (!isCameraActive && !isPhotoCaptured) {
+        startCameraDirectly(false);
+    }
+});
+
+// Bersihkan watch GPS saat halaman ditinggalkan
+window.addEventListener('beforeunload', () => {
+    if (gpsWatchId !== null) {
+        try {
+            navigator.geolocation.clearWatch(gpsWatchId);
+        } catch (e) {}
+    }
+    if (currentStream) {
+        try {
+            currentStream.getTracks().forEach(t => t.stop());
+        } catch (e) {}
+    }
+});
 </script>
 {% endblock %}

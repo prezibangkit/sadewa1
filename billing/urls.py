@@ -5,6 +5,7 @@ urlpatterns = [
     path('keuangan/invoice/', views.invoice_list_view, name='invoices'),
     path('keuangan/invoice/<int:pk>/cetak/', views.invoice_detail_print_view, name='invoice_print'),
     path('keuangan/rekap-sewa/', views.rent_recap_view, name='rent_recap'),
+    path('keuangan/rekap-sewa/export/', views.rent_recap_export_view, name='rent_recap_export'),
     # APIs
     path('api/tariffs/', views.TariffAPIView.as_view(), name='api_tariffs'),
     path('api/invoices/<int:pk>/meta/', views.InvoiceMetaAPIView.as_view(), name='api_invoice_meta'),

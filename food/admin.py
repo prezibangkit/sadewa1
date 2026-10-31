@@ -1,5 +1,9 @@
 from django.contrib import admin
-from .models import FoodMenu, TodayMenu, MenuPoll, FoodAllergy, PaidFoodItem, PaidFoodOrder, PaidFoodOrderLine, PaidFoodChat, PaymentSetting
+from .models import (
+    FoodMenu, TodayMenu, MenuPoll, FoodAllergy,
+    PaidFoodItem, PaidFoodOrder, PaidFoodOrderLine, PaidFoodChat, PaymentSetting,
+    FoodQCInspection
+)
 
 
 @admin.register(FoodMenu)
@@ -55,3 +59,10 @@ class PaidFoodChatAdmin(admin.ModelAdmin):
 @admin.register(PaymentSetting)
 class PaymentSettingAdmin(admin.ModelAdmin):
     list_display = ('id', 'is_qris_visible')
+
+
+@admin.register(FoodQCInspection)
+class FoodQCInspectionAdmin(admin.ModelAdmin):
+    list_display = ('date', 'meal_time', 'inspector_name', 'is_all_passed', 'pdf_updated_at', 'pdf_file')
+    list_filter = ('date', 'meal_time')
+    search_fields = ('menu_name', 'inspector_name')

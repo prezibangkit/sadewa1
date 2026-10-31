@@ -2,6 +2,7 @@ from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
 import uuid
+import datetime
 
 
 class BookingRequest(models.Model):
@@ -61,6 +62,9 @@ class Reservation(models.Model):
     code = models.CharField(max_length=50, unique=True, verbose_name="ID Reservasi")
     booking_request = models.ForeignKey(
         BookingRequest, on_delete=models.SET_NULL, null=True, blank=True, related_name='reservations'
+    )
+    to_assignment = models.ForeignKey(
+        'TOAssignment', on_delete=models.SET_NULL, null=True, blank=True, related_name='reservations'
     )
     guest_name = models.CharField(max_length=150, verbose_name="Nama Tamu")
     guest_wa = models.CharField(max_length=30, blank=True, verbose_name="WhatsApp Tamu")
@@ -173,27 +177,111 @@ class InternalOrder(models.Model):
 
 
 class TOAssignment(models.Model):
-    to_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='to_assignments')
-    rooms = models.ManyToManyField('rooms.Room', related_name='to_assignments')
-    check_in = models.DateField()
-    check_out = models.DateField()
+    STATUS_MENUNGGU = 'Menunggu'
+    STATUS_KONFIRMASI = 'Sudah Dikonfirmasi'
+    STATUS_SELESAI = 'Selesai'
+    STATUS_BATAL = 'Batal'
+
+    STATUS_CHOICES = [
+        (STATUS_MENUNGGU, 'Menunggu'),
+        (STATUS_KONFIRMASI, 'Sudah Dikonfirmasi'),
+        (STATUS_SELESAI, 'Selesai'),
+        (STATUS_BATAL, 'Batal'),
+    ]
+
+    ROOM_TYPE_CHOICES = [
+        ('Executive', 'Executive'),
+        ('Standard', 'Standar'),
+        ('Semua Type', 'Semua Type'),
+    ]
+
+    CAPACITY_CHOICES = [
+        ('Sharing Room', 'Sharing Room'),
+        ('Single Room', 'Single Room'),
+    ]
+
+    GENDER_RULE_CHOICES = [
+        ('Sesama Jenis', 'Sesama Jenis'),
+        ('Beda Jenis Kelamin', 'Beda Jenis Kelamin'),
+    ]
+
+    code = models.CharField(max_length=50, unique=True, null=True, blank=True, verbose_name="Kode Request TO")
+    to_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='to_assignments', verbose_name="Training Officer")
+    rooms_requested = models.IntegerField(default=1, verbose_name="Jumlah Kuota Kamar")
+    room_type_preference = models.CharField(
+        max_length=30, choices=ROOM_TYPE_CHOICES, default='Semua Type', verbose_name="Type Kamar"
+    )
+    rooms = models.ManyToManyField('rooms.Room', related_name='to_assignments', blank=True)
+    check_in = models.DateField(verbose_name="Tanggal Check-In")
+    check_out = models.DateField(verbose_name="Tanggal Check-Out")
     training_name = models.CharField(max_length=150, verbose_name="Nama Diklat / Rombongan")
-    fill_mode = models.CharField(max_length=50, default='Auto')
-    gender_split = models.CharField(max_length=50, blank=True)
+    fill_mode = models.CharField(
+        max_length=50, choices=CAPACITY_CHOICES, default='Sharing Room', verbose_name="Kapasitas per Kamar"
+    )
+    gender_split = models.CharField(
+        max_length=50, choices=GENDER_RULE_CHOICES, default='Sesama Jenis', blank=True, verbose_name="Penghuni dalam 1 Kamar"
+    )
     note = models.TextField(blank=True)
-    status = models.CharField(max_length=30, default='Aktif')
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default=STATUS_MENUNGGU)
     share_token = models.CharField(max_length=64, unique=True, blank=True)
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='confirmed_to_assignments'
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "Penugasan TO"
-        verbose_name_plural = "Penugasan TO"
+        verbose_name = "Request Kuota Kamar TO"
+        verbose_name_plural = "Daftar Request Kuota Kamar TO"
         ordering = ['-created_at']
 
     def save(self, *args, **kwargs):
+        if not self.code:
+            self.code = f"TO-{uuid.uuid4().hex[:8].upper()}"
         if not self.share_token:
             self.share_token = uuid.uuid4().hex
         super().save(*args, **kwargs)
 
+    @property
+    def is_expired(self):
+        from django.utils import timezone
+        today = timezone.localdate()
+        return (today > self.check_out) or (self.status in (self.STATUS_BATAL, self.STATUS_SELESAI))
+
     def __str__(self):
-        return f"TO: {self.to_user.username} - {self.training_name}"
+        return f"{self.code} - TO: {self.to_user.username} - {self.training_name}"
+
+
+class BookingSetting(models.Model):
+    """
+    Pengaturan Operasional Jam Check-In & Check-Out Asrama SADEWA.
+    Mengatur jam dimulainya check-in otomatis dan batas waktu check-out otomatis.
+    """
+    check_in_time = models.TimeField(default=datetime.time(14, 0), verbose_name="Jam Mulai Check In")
+    check_out_time = models.TimeField(default=datetime.time(12, 0), verbose_name="Jam Batas Check Out")
+    auto_checkin_enabled = models.BooleanField(default=True, verbose_name="Auto Check-In Aktif")
+    auto_checkout_enabled = models.BooleanField(default=True, verbose_name="Auto Check-Out Aktif")
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Pengaturan Jam Check-In & Check-Out"
+        verbose_name_plural = "Pengaturan Jam Check-In & Check-Out"
+
+    @classmethod
+    def get_settings(cls):
+        obj, _ = cls.objects.get_or_create(
+            id=1,
+            defaults={
+                'check_in_time': datetime.time(14, 0),
+                'check_out_time': datetime.time(12, 0),
+                'auto_checkin_enabled': True,
+                'auto_checkout_enabled': True,
+            }
+        )
+        return obj
+
+    def __str__(self):
+        in_t = self.check_in_time.strftime('%H:%M') if self.check_in_time else '14:00'
+        out_t = self.check_out_time.strftime('%H:%M') if self.check_out_time else '12:00'
+        return f"Jam Operasional (Check-In: {in_t} WIB, Check-Out: {out_t} WIB)"

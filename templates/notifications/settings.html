@@ -1,0 +1,863 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Pengaturan Notifikasi &amp; WhatsApp - SADEWA{% endblock %}
+{% block header_title %}Pusat Pengaturan Notifikasi Lonceng &amp; WhatsApp (F-NT-1, B5){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Header Banner -->
+    <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden">
+        <div class="absolute -right-8 -bottom-8 w-44 h-44 rounded-full bg-blue-500/10 pointer-events-none blur-2xl"></div>
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-xs text-xs font-semibold mb-2">
+                    <i class="fa-brands fa-whatsapp text-emerald-400"></i> Fonnte Gateway &amp; Bell Audio Notifications
+                </div>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Pengaturan Notifikasi Lonceng &amp; WhatsApp</h1>
+                <p class="text-xs md:text-sm text-slate-300 max-w-xl mt-1">
+                    Atur status gateway Fonnte, target nomor WhatsApp staf, serta pemutaran suara lonceng kustom saat ada <strong>pemesanan kamar</strong>, <strong>pesanan makanan</strong>, dan <strong>laporan kerusakan</strong>.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="playCustomNotificationBell()"
+                    class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl text-xs font-black shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fa-solid fa-volume-high"></i>
+                    <span>Uji Suara Lonceng SADEWA</span>
+                </button>
+
+                <a href="{% url 'notification_history' %}"
+                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold border border-white/20 transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-list-check"></i>
+                    <span>Riwayat Notifikasi</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Django Notification Messages -->
+    {% if messages %}
+    <div class="space-y-2">
+        {% for message in messages %}
+        <div class="p-4 rounded-xl text-xs font-medium flex items-center justify-between shadow-xs transition-all
+            {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+            {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+            {% elif message.tags == 'warning' %}bg-amber-50 text-amber-800 border border-amber-200
+            {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+            <div class="flex items-center gap-2.5">
+                {% if message.tags == 'success' %}
+                <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
+                {% elif message.tags == 'error' %}
+                <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm"></i>
+                {% else %}
+                <i class="fa-solid fa-circle-info text-blue-600 text-sm"></i>
+                {% endif %}
+                <span>{{ message }}</span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Card Notifikasi Suara Latar Belakang & Desktop (Tetap Berbunyi Saat Browser Ditutup) -->
+    <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-2xl border border-indigo-900 shadow-xl p-5 text-white space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-indigo-800/60 pb-4">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-xl flex-shrink-0">
+                    <i class="fa-solid fa-bell-ring animate-bounce"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h3 class="font-black text-sm text-white">Notifikasi Suara Desktop &amp; Latar Belakang</h3>
+                        <span id="badge-desktop-perm" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-slate-800 text-slate-300 border border-slate-700">
+                            MEMERIKSA IZIN...
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-300 mt-0.5">
+                        Memastikan suara lonceng dan peringatan pemesanan kamar / laporan kerusakan <strong>tetap berbunyi</strong> di komputer meskipun jendela browser diminimalkan atau ditutup.
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="requestDesktopNotificationPermission()" id="btn-request-desktop-perm"
+                    class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer shadow-md active:scale-95">
+                    <i class="fa-solid fa-shield-halved text-xs"></i>
+                    <span>Aktifkan Izin Desktop</span>
+                </button>
+                <button type="button" onclick="testDesktopNotificationWithSound()"
+                    class="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer shadow-md active:scale-95">
+                    <i class="fa-solid fa-volume-high text-xs"></i>
+                    <span>Uji Suara &amp; Pop-up Desktop</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <!-- Mode 1: Web Notification (Saat Browser Terbuka / Minimized) -->
+            <div class="p-3.5 bg-white/5 border border-white/10 rounded-xl space-y-2">
+                <div class="flex items-center gap-2 text-indigo-300 font-extrabold text-xs">
+                    <i class="fa-solid fa-window-restore"></i>
+                    <span>Mode 1: Saat Browser Terbuka / Minimized di Background</span>
+                </div>
+                <p class="text-[11px] text-slate-300 leading-relaxed">
+                    Sistem menggunakan <strong>Web Worker Precision Timer</strong> dan <strong>Desktop Notification API</strong> sehingga saat tab diminimalkan atau Anda sedang membuka aplikasi lain (Word, Excel), pop-up Windows dan audio lonceng tetap berbunyi tanpa tertidur.
+                </p>
+                <div class="text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                    <i class="fa-solid fa-circle-check"></i> Otomatis aktif di browser ini saat izin notifikasi diberikan.
+                </div>
+            </div>
+
+            <!-- Mode 2: Pemantau Mandiri Windows (Saat Seluruh Browser Ditutup) -->
+            <div class="p-3.5 bg-white/5 border border-white/10 rounded-xl space-y-2">
+                <div class="flex items-center gap-2 text-amber-300 font-extrabold text-xs">
+                    <i class="fa-brands fa-windows"></i>
+                    <span>Mode 2: Saat Jendela Browser DITUTUP TOTAL</span>
+                </div>
+                <p class="text-[11px] text-slate-300 leading-relaxed">
+                    Jika Anda menutup seluruh browser, jalankan pemantau latar belakang mandiri SADEWA. Komputer akan tetap membunyikan lonceng dan menampilkan banner Windows setiap ada pesanan kamar atau kerusakan:
+                </p>
+                <div class="p-2 bg-black/40 rounded-lg font-mono text-[10px] text-amber-200 border border-amber-500/20 flex items-center justify-between">
+                    <span>d:\AntiGrafity\1 Sadewa\Jalankan_Notifikasi_Latar_Belakang.bat</span>
+                    <span class="text-slate-400 text-[9px] uppercase font-sans">Klik Ganda</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status Koneksi Perangkat Fonnte WhatsApp Gateway -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg flex-shrink-0">
+                    <i class="fa-brands fa-whatsapp"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm text-slate-800 flex items-center gap-2">
+                        <span>Status Gateway WhatsApp Fonnte</span>
+                        {% if device_info.device_status == 'connect' %}
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> TERHUBUNG (CONNECTED)
+                        </span>
+                        {% elif device_info.device_status == 'disconnect' %}
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> TERPUTUS (DISCONNECTED)
+                        </span>
+                        {% else %}
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                            {{ device_info.device_status|default:"UNKNOWN"|upper }}
+                        </span>
+                        {% endif %}
+                    </h3>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Pemeriksaan status koneksi real-time ke server API Fonnte.
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <button type="button" onclick="fetchWhatsAppGroups()" id="btn-fetch-groups"
+                    class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95">
+                    <i class="fa-solid fa-users text-xs"></i>
+                    <span id="btn-fetch-groups-text">Tarik Daftar Grup WA dari Fonnte</span>
+                </button>
+                <a href="{% url 'notification_settings' %}"
+                    class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-arrows-rotate text-xs"></i>
+                    <span>Cek Ulang Gateway</span>
+                </a>
+            </div>
+        </div>
+
+        {% if device_info.device_status == 'disconnect' %}
+        <div class="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 space-y-2">
+            <div class="flex items-start gap-2.5">
+                <i class="fa-solid fa-triangle-exclamation text-rose-600 text-base mt-0.5 flex-shrink-0"></i>
+                <div>
+                    <h4 class="font-extrabold text-xs text-rose-800">Perangkat WhatsApp Belum Terhubung di Fonnte</h4>
+                    <p class="text-rose-700 mt-1 leading-relaxed">
+                        Pengiriman notifikasi WA saat ini ditolak oleh server Fonnte dengan alasan: <em>"request invalid on disconnected device"</em>.
+                        Nomor terdaftar: <strong>{{ device_info.device|default:"Belum terhubung" }}</strong>.
+                    </p>
+                    <div class="mt-2.5 p-3 bg-white/80 rounded-lg border border-rose-200 text-slate-700 space-y-1">
+                        <strong class="text-slate-900 block font-bold">Langkah Pemecahan:</strong>
+                        <ol class="list-decimal list-inside space-y-1 text-[11px] text-slate-600">
+                            <li>Buka browser dan login ke akun Anda di <a href="https://fonnte.com" target="_blank" class="text-blue-600 font-bold underline">https://fonnte.com</a>.</li>
+                            <li>Buka menu <strong>Device</strong> lalu klik tombol <strong>Connect / Scan QR</strong>.</li>
+                            <li>Buka aplikasi WhatsApp di HP Anda, pilih <em>Perangkat Tertaut (Linked Devices) &rsaquo; Tautkan Perangkat</em>, dan scan kode QR Fonnte.</li>
+                            <li>Setelah status di dashboard Fonnte berubah menjadi <strong>"connect"</strong>, kembali ke halaman ini dan tekan <em>Cek Ulang Gateway</em>.</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panduan Pemulihan Akun WhatsApp Terblokir (Banned) -->
+        <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-2.5">
+            <div class="flex items-start gap-2.5">
+                <i class="fa-solid fa-ban text-amber-600 text-base mt-0.5 flex-shrink-0"></i>
+                <div class="space-y-1.5 flex-1">
+                    <h4 class="font-extrabold text-xs text-amber-900 flex items-center justify-between">
+                        <span>Panduan Pemulihan Akun WhatsApp yang Terblokir / Dibanned:</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 bg-amber-200 text-amber-900 rounded-full">Banding WhatsApp</span>
+                    </h4>
+                    <p class="text-amber-800 leading-relaxed text-[11px]">
+                        Jika nomor WhatsApp Anda diblokir setelah dimasukkan ke gateway Fonnte, hal ini dipicu oleh sistem spam detection otomatis WhatsApp terhadap nomor yang baru dihubungkan ke bot / grup pihak ketiga.
+                    </p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                        <div class="p-2.5 bg-white/90 rounded-lg border border-amber-200 space-y-1">
+                            <strong class="text-slate-900 block font-bold text-[11px]"><i class="fa-solid fa-mobile-screen text-indigo-600 mr-1"></i> Langkah Ajukan Banding (Unban):</strong>
+                            <ol class="list-decimal list-inside space-y-0.5 text-[10px] text-slate-700">
+                                <li>Buka aplikasi WhatsApp di HP Anda yang terblokir.</li>
+                                <li>Saat muncul notifikasi blokir, ketuk tombol <strong>"Minta Tinjauan" (Request a Review)</strong>.</li>
+                                <li>Tuliskan permohonan: <em>"Nomor ini digunakan untuk operasional resmi sistem asrama kedinasan Balai Penerbang Curug (BP3 Curug), mohon dipulihkan."</em></li>
+                                <li>WhatsApp biasanya meninjau dan membuka blokir dalam waktu <strong>4 s.d 24 jam</strong>.</li>
+                            </ol>
+                        </div>
+                        <div class="p-2.5 bg-white/90 rounded-lg border border-amber-200 space-y-1">
+                            <strong class="text-slate-900 block font-bold text-[11px]"><i class="fa-solid fa-shield-heart text-emerald-600 mr-1"></i> Solusi Selama Menunggu Unban:</strong>
+                            <ul class="list-disc list-inside space-y-1 text-[10px] text-slate-700">
+                                <li>Operasional SADEWA <strong>tetap berjalan 100%</strong> melalui <strong>Notifikasi Lonceng Browser &amp; Pop-up Desktop Windows</strong>.</li>
+                                <li>Jika browser ditutup, jalankan file <code>Jalankan_Notifikasi_Latar_Belakang.bat</code> untuk tetap menerima suara bel.</li>
+                                <li>Setelah nomor dipulihkan, Anda dapat menghubungkan kembali ke Fonnte dengan scan QR baru.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% elif device_info.device_status == 'connect' %}
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span class="text-slate-400 block text-[10px] uppercase font-bold">Nomor Perangkat</span>
+                <strong class="text-slate-800 font-mono text-xs">{{ device_info.device }}</strong>
+            </div>
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span class="text-slate-400 block text-[10px] uppercase font-bold">Nama Device</span>
+                <strong class="text-slate-800 text-xs">{{ device_info.name|default:"operator" }}</strong>
+            </div>
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span class="text-slate-400 block text-[10px] uppercase font-bold">Sisa Kuota Pesan</span>
+                <strong class="text-emerald-600 font-black text-xs">{{ device_info.quota }} Pesan</strong>
+            </div>
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span class="text-slate-400 block text-[10px] uppercase font-bold">Masa Aktif</span>
+                <strong class="text-slate-800 text-xs">{{ device_info.expired|default:"-" }}</strong>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- Form Pengaturan Utama (Kolom 1 & 2) -->
+        <div class="lg:col-span-2 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-black text-sm text-slate-800 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs">
+                                <i class="fa-solid fa-sliders"></i>
+                            </span>
+                            <span>Konfigurasi Token Fonnte &amp; Target Nomor WhatsApp</span>
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Sesuaikan token API dan nomor WhatsApp tujuan untuk masing-masing kategori operasional.
+                        </p>
+                    </div>
+                </div>
+
+                <form method="POST" action="{% url 'notification_settings' %}" class="p-6 space-y-5 text-xs">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_settings">
+
+                    <!-- Token API Fonnte -->
+                    <div class="p-4 rounded-xl border border-indigo-100 bg-indigo-50/30 space-y-2">
+                        <label class="block font-black text-slate-800 text-xs">
+                            <i class="fa-solid fa-key text-indigo-600 mr-1"></i> Token API Fonnte (Gateway WhatsApp):
+                        </label>
+                        <input type="text" name="fonnte_token" value="{{ setting.fonnte_token }}"
+                            placeholder="Biarkan kosong untuk menggunakan token dari file .env ({{ active_token|truncatechars:8 }}...)"
+                            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <p class="text-[10px] text-slate-500 leading-relaxed">
+                            Token saat ini: <strong class="font-mono text-slate-700">{{ active_token|default:"(Belum ada token)" }}</strong>. Jika Anda mengganti token di akun Fonnte, tempelkan token baru di sini dan klik Simpan.
+                        </p>
+                    </div>
+
+                    <!-- 1. Pemesanan Kamar -->
+                    <div class="p-5 rounded-2xl border border-blue-200 bg-blue-50/20 space-y-4">
+                        <div class="flex items-center justify-between border-b border-blue-100 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center text-xs font-black shadow-xs">
+                                    <i class="fa-solid fa-bed"></i>
+                                </span>
+                                <div>
+                                    <h4 class="font-extrabold text-sm text-slate-800">1. Notifikasi Pemesanan Kamar Masuk</h4>
+                                    <p class="text-[11px] text-slate-500">Notifikasi otomatis saat pemohon/tamu mengisi formulir pemesanan kamar asrama.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <!-- A. WA Personal Staf -->
+                            <div class="p-3.5 bg-white rounded-xl border border-blue-100 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <label class="font-extrabold text-xs text-slate-800 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-user-shield text-blue-600"></i>
+                                        <span>Target WA Staf / Petugas:</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer font-bold text-[11px] text-slate-700">
+                                        <input type="checkbox" name="send_wa_booking" value="1"
+                                            {% if setting.send_wa_booking %}checked{% endif %}
+                                            class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300">
+                                        <span>Kirim WA Staf</span>
+                                    </label>
+                                </div>
+                                <input type="text" name="wa_target_booking" value="{{ setting.wa_target_booking }}"
+                                    placeholder="Contoh: 081234567890 (pisahkan koma jika > 1)"
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <p class="text-[10px] text-slate-400">Kosongkan untuk otomatis menggunakan nomor WhatsApp pengguna ber-role <em>Admin, Petugas, TO</em>.</p>
+                            </div>
+
+                            <!-- B. WA Grup Pemesanan -->
+                            <div class="p-3.5 bg-white rounded-xl border border-indigo-100 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <label class="font-extrabold text-xs text-slate-800 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-people-group text-indigo-600"></i>
+                                        <span>Target WA Grup Pemesanan:</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer font-bold text-[11px] text-slate-700">
+                                        <input type="checkbox" name="send_wa_group_booking" value="1"
+                                            {% if setting.send_wa_group_booking %}checked{% endif %}
+                                            class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
+                                        <span>Kirim ke WA Grup</span>
+                                    </label>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <input type="text" name="wa_group_booking" id="input_wa_group_booking" value="{{ setting.wa_group_booking }}"
+                                        placeholder="Contoh: 1203630xxxxxxxx@g.us"
+                                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <div class="flex items-center gap-1.5">
+                                        <select id="select_group_booking" onchange="applySelectedGroup('input_wa_group_booking', this.value)"
+                                            class="w-full px-2.5 py-1.5 bg-indigo-50/60 border border-indigo-200 rounded-lg text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer">
+                                            <option value="">-- Pilih dari Grup WA Terdeteksi --</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <p class="text-[10px] text-slate-400">ID WhatsApp Group Fonnte (contoh: <code>1203630xxxxxxxx@g.us</code>). Notifikasi pemesanan kamar akan diposting ke grup ini.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Pesanan Makanan -->
+                    <div class="p-5 rounded-2xl border border-amber-200 bg-amber-50/20 space-y-4">
+                        <div class="flex items-center justify-between border-b border-amber-100 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-8 h-8 rounded-xl bg-amber-600 text-white flex items-center justify-center text-xs font-black shadow-xs">
+                                    <i class="fa-solid fa-utensils"></i>
+                                </span>
+                                <div>
+                                    <h4 class="font-extrabold text-sm text-slate-800">2. Notifikasi Pesanan Makanan Masuk</h4>
+                                    <p class="text-[11px] text-slate-500">Notifikasi saat penghuni/tamu memesan makanan berbayar di kantin/dapur.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <!-- A. WA Personal Staf Dapur -->
+                            <div class="p-3.5 bg-white rounded-xl border border-amber-100 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <label class="font-extrabold text-xs text-slate-800 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-kitchen-set text-amber-600"></i>
+                                        <span>Target WA Petugas Dapur:</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer font-bold text-[11px] text-slate-700">
+                                        <input type="checkbox" name="send_wa_food" value="1"
+                                            {% if setting.send_wa_food %}checked{% endif %}
+                                            class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
+                                        <span>Kirim WA Dapur</span>
+                                    </label>
+                                </div>
+                                <input type="text" name="wa_target_food" value="{{ setting.wa_target_food }}"
+                                    placeholder="Contoh: 081234567890 (pisahkan koma jika > 1)"
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <p class="text-[10px] text-slate-400">Kosongkan untuk otomatis menggunakan nomor WhatsApp pengguna ber-role <em>Kitchen, Penjual, Admin</em>.</p>
+                            </div>
+
+                            <!-- B. WA Grup Dapur -->
+                            <div class="p-3.5 bg-white rounded-xl border border-amber-100 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <label class="font-extrabold text-xs text-slate-800 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-users text-amber-600"></i>
+                                        <span>Target WA Grup Dapur / Kantin:</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer font-bold text-[11px] text-slate-700">
+                                        <input type="checkbox" name="send_wa_group_food" value="1"
+                                            {% if setting.send_wa_group_food %}checked{% endif %}
+                                            class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
+                                        <span>Kirim ke WA Grup</span>
+                                    </label>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <input type="text" name="wa_group_food" id="input_wa_group_food" value="{{ setting.wa_group_food }}"
+                                        placeholder="Contoh: 1203630xxxxxxxx@g.us"
+                                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                    <div class="flex items-center gap-1.5">
+                                        <select id="select_group_food" onchange="applySelectedGroup('input_wa_group_food', this.value)"
+                                            class="w-full px-2.5 py-1.5 bg-amber-50/60 border border-amber-200 rounded-lg text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer">
+                                            <option value="">-- Pilih dari Grup WA Terdeteksi --</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <p class="text-[10px] text-slate-400">ID WhatsApp Group Fonnte untuk notifikasi pemesanan makanan dapur/kantin.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Laporan Kerusakan -->
+                    <div class="p-5 rounded-2xl border border-rose-200 bg-rose-50/20 space-y-4">
+                        <div class="flex items-center justify-between border-b border-rose-100 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center text-xs font-black shadow-xs">
+                                    <i class="fa-solid fa-screwdriver-wrench"></i>
+                                </span>
+                                <div>
+                                    <h4 class="font-extrabold text-sm text-slate-800">3. Notifikasi Laporan Kerusakan Fasilitas</h4>
+                                    <p class="text-[11px] text-slate-500">Notifikasi saat ada penghuni/staf melaporkan kerusakan fasilitas asrama.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <!-- A. WA Personal Staf Teknisi -->
+                            <div class="p-3.5 bg-white rounded-xl border border-rose-100 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <label class="font-extrabold text-xs text-slate-800 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-user-gear text-rose-600"></i>
+                                        <span>Target WA Teknisi / Petugas:</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer font-bold text-[11px] text-slate-700">
+                                        <input type="checkbox" name="send_wa_damage" value="1"
+                                            {% if setting.send_wa_damage %}checked{% endif %}
+                                            class="w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300">
+                                        <span>Kirim WA Teknisi</span>
+                                    </label>
+                                </div>
+                                <input type="text" name="wa_target_damage" value="{{ setting.wa_target_damage }}"
+                                    placeholder="Contoh: 081234567890 (pisahkan koma jika > 1)"
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500">
+                                <p class="text-[10px] text-slate-400">Kosongkan untuk otomatis menggunakan nomor WhatsApp pengguna ber-role <em>Teknisi, Admin, Petugas</em>.</p>
+                            </div>
+
+                            <!-- B. WA Grup Kerusakan -->
+                            <div class="p-3.5 bg-white rounded-xl border border-rose-100 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <label class="font-extrabold text-xs text-slate-800 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-people-roof text-rose-600"></i>
+                                        <span>Target WA Grup Kerusakan:</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer font-bold text-[11px] text-slate-700">
+                                        <input type="checkbox" name="send_wa_group_damage" value="1"
+                                            {% if setting.send_wa_group_damage %}checked{% endif %}
+                                            class="w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300">
+                                        <span>Kirim ke WA Grup</span>
+                                    </label>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <input type="text" name="wa_group_damage" id="input_wa_group_damage" value="{{ setting.wa_group_damage }}"
+                                        placeholder="Contoh: 1203630xxxxxxxx@g.us"
+                                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500">
+                                    <div class="flex items-center gap-1.5">
+                                        <select id="select_group_damage" onchange="applySelectedGroup('input_wa_group_damage', this.value)"
+                                            class="w-full px-2.5 py-1.5 bg-rose-50/60 border border-rose-200 rounded-lg text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer">
+                                            <option value="">-- Pilih dari Grup WA Terdeteksi --</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <p class="text-[10px] text-slate-400">ID WhatsApp Group Fonnte (contoh: <code>1203630xxxxxxxx@g.us</code>). Notifikasi laporan kerusakan akan diposting ke grup ini.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pengaturan Suara Lonceng Audio Kustom -->
+                    <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <span class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-sm font-bold flex-shrink-0">
+                                <i class="fa-solid fa-music"></i>
+                            </span>
+                            <div>
+                                <h4 class="font-bold text-xs text-slate-800">Berkas Audio Lonceng Kustom (Sadewa Jingle)</h4>
+                                <p class="text-[11px] text-slate-500">Memutar rekaman audio kustom <em>"Sadewa"</em> saat notifikasi lonceng terdeteksi secara real-time.</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <button type="button" onclick="playCustomNotificationBell()"
+                                class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-xs transition flex items-center gap-1 cursor-pointer">
+                                <i class="fa-solid fa-play text-[10px]"></i>
+                                <span>Putar Suara</span>
+                            </button>
+                            <label class="flex items-center gap-2 cursor-pointer font-bold text-slate-700">
+                                <input type="checkbox" name="sound_enabled" value="1"
+                                    {% if setting.sound_enabled %}checked{% endif %}
+                                    class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
+                                <span>Aktifkan</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Simpan -->
+                    <div class="pt-2 flex justify-end">
+                        <button type="submit"
+                            class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-xl text-xs shadow-md hover:shadow-lg transition flex items-center gap-2 cursor-pointer active:scale-95">
+                            <i class="fa-solid fa-floppy-disk"></i>
+                            <span>Simpan Pengaturan Notifikasi</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Kolom Samping: Uji Coba WhatsApp, Daftar Grup Terdeteksi & Log Pengiriman -->
+        <div class="space-y-6">
+
+            <!-- Card Uji Coba Kirim WA -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </span>
+                        <h3 class="font-bold text-xs text-slate-800">Uji Coba Kirim WhatsApp</h3>
+                    </div>
+                    <span class="text-[10px] text-slate-400 font-mono">Personal / Grup</span>
+                </div>
+
+                <form method="POST" action="{% url 'notification_settings' %}" class="p-5 space-y-4 text-xs">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="test_wa">
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Target Pengujian (Nomor HP atau ID Grup):</label>
+                        <input type="text" name="test_number" id="input_test_target" required
+                            placeholder="08xxxxxxxxxx atau 1203630xxxx@g.us"
+                            value="{{ setting.wa_target_booking|default:'085336696731' }}"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <div class="mt-1.5">
+                            <select id="select_test_target" onchange="if(this.value) document.getElementById('input_test_target').value = this.value"
+                                class="w-full px-2.5 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer">
+                                <option value="">-- Atau Pilih Cepat dari Pengaturan / Grup --</option>
+                                {% if setting.wa_target_booking %}<option value="{{ setting.wa_target_booking }}">Nomor Staf Kamar ({{ setting.wa_target_booking }})</option>{% endif %}
+                                {% if setting.wa_group_booking %}<option value="{{ setting.wa_group_booking }}">WA Grup Kamar ({{ setting.wa_group_booking }})</option>{% endif %}
+                                {% if setting.wa_group_damage %}<option value="{{ setting.wa_group_damage }}">WA Grup Kerusakan ({{ setting.wa_group_damage }})</option>{% endif %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Kategori Pesan Uji Coba:</label>
+                        <select name="test_category"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer">
+                            <option value="booking">Pemesanan Kamar</option>
+                            <option value="damage">Laporan Kerusakan</option>
+                            <option value="food">Pesanan Makanan</option>
+                        </select>
+                    </div>
+
+                    <button type="submit"
+                        class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-98">
+                        <i class="fa-brands fa-whatsapp text-sm"></i>
+                        <span>Kirim Pesan Uji Coba WA</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Card Daftar Grup WhatsApp Terhubung dari Fonnte -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs">
+                            <i class="fa-solid fa-people-group"></i>
+                        </span>
+                        <h3 class="font-bold text-xs text-slate-800">Daftar Grup WA di Gateway Fonnte</h3>
+                    </div>
+                    <button type="button" onclick="fetchWhatsAppGroups()" class="text-xs text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1 cursor-pointer">
+                        <i class="fa-solid fa-arrows-rotate text-[10px]"></i> Refresh
+                    </button>
+                </div>
+
+                <div id="container-groups-list" class="p-4 space-y-2.5 max-h-80 overflow-y-auto text-xs">
+                    <div id="groups-loading" class="hidden py-4 text-center text-slate-500">
+                        <i class="fa-solid fa-circle-notch fa-spin text-indigo-600 text-base"></i>
+                        <p class="text-[11px] mt-1.5">Sedang mengambil daftar grup dari server Fonnte...</p>
+                    </div>
+                    <div id="groups-empty" class="py-6 text-center text-slate-400 text-xs">
+                        <i class="fa-solid fa-comments text-2xl text-slate-300 mb-1.5 block"></i>
+                        <span>Klik tombol <strong>"Tarik Daftar Grup WA"</strong> untuk memuat daftar grup WhatsApp yang diikuti nomor bot Fonnte.</span>
+                    </div>
+                    <div id="groups-items" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <!-- Card Riwayat Log Pengiriman WA Terkini -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-clock-rotate-left text-slate-400"></i>
+                        <span>Log Pengiriman WA Terkini</span>
+                    </h3>
+                </div>
+
+                <div class="divide-y divide-slate-100 text-xs max-h-96 overflow-y-auto">
+                    {% for log in recent_logs %}
+                    <div class="p-3 space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono font-bold text-slate-800 truncate max-w-[180px]" title="{{ log.target_wa }}">
+                                {% if '@g.us' in log.target_wa %}
+                                <i class="fa-solid fa-people-group text-indigo-500 mr-1"></i>
+                                {% else %}
+                                <i class="fa-solid fa-user text-slate-400 mr-1"></i>
+                                {% endif %}
+                                {{ log.target_wa }}
+                            </span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold flex-shrink-0
+                                {% if log.status == 'Sent' %}bg-emerald-100 text-emerald-800
+                                {% elif 'Failed' in log.status or 'Gagal' in log.status %}bg-rose-100 text-rose-800
+                                {% elif 'Simulated' in log.status %}bg-blue-100 text-blue-800
+                                {% else %}bg-slate-100 text-slate-600{% endif %}">
+                                {{ log.status }}
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">{{ log.message }}</p>
+                        {% if log.response_payload %}
+                        <p class="text-[10px] text-slate-400 font-mono bg-slate-50 p-1 rounded overflow-hidden truncate">
+                            {{ log.response_payload }}
+                        </p>
+                        {% endif %}
+                        <span class="text-[10px] text-slate-400 font-mono block">{{ log.created_at|date:"d M H:i:s" }} WIB</span>
+                    </div>
+                    {% empty %}
+                    <div class="p-6 text-center text-slate-400 text-xs">
+                        Belum ada riwayat pengiriman WhatsApp.
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+    // Suara lonceng kustom Sadewa
+    function playCustomNotificationBell() {
+        const audio = new Audio('/static/audio/notification_bell.mp3');
+        audio.play().catch(e => {
+            console.warn('Autoplay audio blocked or error:', e);
+            if (typeof playNotificationChime === 'function') {
+                playNotificationChime();
+            }
+        });
+    }
+
+    // Fungsi pengisian ID Grup ke form target
+    function applySelectedGroup(targetInputId, value) {
+        if (!value) return;
+        const targetInput = document.getElementById(targetInputId);
+        if (targetInput) {
+            targetInput.value = value;
+            targetInput.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-50/50');
+            setTimeout(() => {
+                targetInput.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-50/50');
+            }, 1200);
+        }
+    }
+
+    // Fungsi Tarik Grup WA dari Server Fonnte via AJAX
+    function fetchWhatsAppGroups() {
+        const btn = document.getElementById('btn-fetch-groups');
+        const btnText = document.getElementById('btn-fetch-groups-text');
+        const loadingEl = document.getElementById('groups-loading');
+        const emptyEl = document.getElementById('groups-empty');
+        const itemsEl = document.getElementById('groups-items');
+
+        if (loadingEl) loadingEl.classList.remove('hidden');
+        if (emptyEl) emptyEl.classList.add('hidden');
+        if (btn) btn.disabled = true;
+        if (btnText) btnText.textContent = 'Menghubungi Fonnte...';
+
+        fetch("{% url 'api_notifications_fonnte_groups' %}")
+            .then(res => res.json())
+            .then(data => {
+                if (loadingEl) loadingEl.classList.add('hidden');
+                if (btn) btn.disabled = false;
+                if (btnText) btnText.textContent = 'Tarik Daftar Grup WA';
+
+                if (data.status && data.groups && data.groups.length > 0) {
+                    populateGroupSelectors(data.groups);
+                    renderGroupCards(data.groups);
+                } else {
+                    if (emptyEl) {
+                        emptyEl.classList.remove('hidden');
+                        emptyEl.innerHTML = `
+                            <i class="fa-solid fa-circle-exclamation text-amber-500 text-2xl mb-1.5 block"></i>
+                            <span class="text-slate-600 font-medium block">${data.message || 'Tidak ada grup ditemukan.'}</span>
+                            <span class="text-[10px] text-slate-400 mt-1 block">Pastikan nomor bot WhatsApp telah bergabung ke grup dan berstatus CONNECTED.</span>
+                        `;
+                    }
+                }
+            })
+            .catch(err => {
+                console.error('Error fetching Fonnte groups:', err);
+                if (loadingEl) loadingEl.classList.add('hidden');
+                if (btn) btn.disabled = false;
+                if (btnText) btnText.textContent = 'Tarik Daftar Grup WA';
+                if (emptyEl) {
+                    emptyEl.classList.remove('hidden');
+                    emptyEl.innerHTML = `
+                        <i class="fa-solid fa-triangle-exclamation text-rose-500 text-2xl mb-1.5 block"></i>
+                        <span class="text-rose-600 font-bold block">Gagal mengambil grup</span>
+                        <span class="text-[10px] text-slate-500 mt-1 block">${err.message || 'Terjadi gangguan jaringan ke API SADEWA / Fonnte.'}</span>
+                    `;
+                }
+            });
+    }
+
+    // Mengisi dropdown selector di setiap kategori dengan grup yang terdeteksi
+    function populateGroupSelectors(groups) {
+        const selects = [
+            { id: 'select_group_booking', current: "{{ setting.wa_group_booking }}" },
+            { id: 'select_group_damage', current: "{{ setting.wa_group_damage }}" },
+            { id: 'select_group_food', current: "{{ setting.wa_group_food }}" },
+            { id: 'select_test_target', current: "" }
+        ];
+
+        selects.forEach(cfg => {
+            const el = document.getElementById(cfg.id);
+            if (!el) return;
+
+            // Simpan opsi pertama (placeholder)
+            const firstOpt = el.options[0];
+            el.innerHTML = '';
+            if (firstOpt) el.appendChild(firstOpt);
+
+            groups.forEach(g => {
+                const opt = document.createElement('option');
+                opt.value = g.id;
+                opt.textContent = `${g.name} (${g.id})`;
+                if (cfg.current && cfg.current.includes(g.id)) {
+                    opt.selected = true;
+                }
+                el.appendChild(opt);
+            });
+        });
+    }
+
+    // Render kartu-kartu grup di sidebar
+    function renderGroupCards(groups) {
+        const itemsEl = document.getElementById('groups-items');
+        if (!itemsEl) return;
+        itemsEl.innerHTML = '';
+
+        groups.forEach(g => {
+            const card = document.createElement('div');
+            card.className = "p-3 bg-slate-50 hover:bg-indigo-50/40 rounded-xl border border-slate-200 transition space-y-1.5";
+            card.innerHTML = `
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <strong class="font-extrabold text-slate-800 text-xs block leading-tight">${g.name}</strong>
+                        <span class="font-mono text-[10px] text-slate-500 block truncate max-w-[200px]" title="${g.id}">${g.id}</span>
+                    </div>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-100 text-indigo-700">GRUP</span>
+                </div>
+                <div class="pt-1 flex flex-wrap items-center gap-1 text-[10px]">
+                    <button type="button" onclick="applySelectedGroup('input_wa_group_booking', '${g.id}')"
+                        class="px-2 py-0.5 bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold rounded cursor-pointer transition">
+                        + Kamar
+                    </button>
+                    <button type="button" onclick="applySelectedGroup('input_wa_group_damage', '${g.id}')"
+                        class="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold rounded cursor-pointer transition">
+                        + Kerusakan
+                    </button>
+                    <button type="button" onclick="document.getElementById('input_test_target').value = '${g.id}'"
+                        class="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold rounded cursor-pointer transition">
+                        Uji Kirim
+                    </button>
+                </div>
+            `;
+            itemsEl.appendChild(card);
+        });
+    }
+
+    // Jalankan auto-fetch jika status device connect
+    document.addEventListener('DOMContentLoaded', function() {
+        updateDesktopPermissionBadge();
+        {% if device_info.device_status == 'connect' %}
+        fetchWhatsAppGroups();
+        {% endif %}
+    });
+
+    function updateDesktopPermissionBadge() {
+        const badge = document.getElementById('badge-desktop-perm');
+        const btn = document.getElementById('btn-request-desktop-perm');
+        if (!badge) return;
+
+        if (!('Notification' in window)) {
+            badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-900/80 text-rose-300 border border-rose-700';
+            badge.innerText = 'TIDAK DIDUKUNG';
+            if (btn) btn.classList.add('hidden');
+            return;
+        }
+
+        const perm = Notification.permission;
+        if (perm === 'granted') {
+            badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-900/80 text-emerald-300 border border-emerald-600 flex items-center gap-1';
+            badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> IZIN AKTIF (DESKTOP)';
+            if (btn) {
+                btn.innerHTML = '<i class="fa-solid fa-circle-check text-xs"></i> <span>Izin Aktif</span>';
+                btn.disabled = true;
+                btn.className = 'px-3.5 py-2 bg-emerald-700/60 text-emerald-200 font-bold rounded-xl text-xs transition flex items-center gap-1.5 cursor-default';
+            }
+        } else if (perm === 'denied') {
+            badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-900/80 text-rose-300 border border-rose-700';
+            badge.innerText = 'DIBLOKIR BROWSER (Ubah di Ikon Gembok URL)';
+            if (btn) btn.classList.add('hidden');
+        } else {
+            badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-900/80 text-amber-300 border border-amber-600';
+            badge.innerText = 'BELUM DIAKTIFKAN';
+        }
+    }
+
+    function testDesktopNotificationWithSound() {
+        playCustomNotificationBell();
+        if ('Notification' in window) {
+            if (Notification.permission === 'granted') {
+                showDesktopNotification(
+                    '🔔 SADEWA: Uji Coba Notifikasi Desktop',
+                    'Suara lonceng dan pop-up Windows berhasil diaktifkan! Notifikasi akan tetap muncul saat Anda membuka tab atau aplikasi lain.',
+                    '{% url "notification_settings" %}'
+                );
+            } else {
+                Notification.requestPermission().then(p => {
+                    updateDesktopPermissionBadge();
+                    if (p === 'granted') {
+                        showDesktopNotification(
+                            '🔔 SADEWA: Notifikasi Desktop Diaktifkan',
+                            'Peringatan suara dan pop-up desktop sekarang aktif di komputer Anda.',
+                            '{% url "notification_settings" %}'
+                        );
+                    } else {
+                        alert('Izin notifikasi belum diberikan. Silakan izinkan notifikasi pada browser Anda.');
+                    }
+                });
+            }
+        }
+    }
+</script>
+{% endblock %}

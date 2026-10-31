@@ -7,6 +7,9 @@ class Facility(models.Model):
     name = models.CharField(max_length=150, verbose_name="Nama Fasilitas")
     description = models.TextField(blank=True, verbose_name="Keterangan Fasilitas")
     photo = models.ImageField(upload_to='facilities/', null=True, blank=True, verbose_name="Foto Fasilitas")
+    photo_width = models.PositiveIntegerField(default=0, verbose_name="Lebar Foto (px)")
+    photo_height = models.PositiveIntegerField(default=220, verbose_name="Tinggi Foto (px)")
+    photo_fit = models.CharField(max_length=20, default='cover', choices=[('cover', 'Cover (Proporsional)'), ('contain', 'Contain (Tampil Utuh)')], verbose_name="Kerapihan Foto")
     order = models.IntegerField(default=0, verbose_name="Urutan")
 
     class Meta:
@@ -22,6 +25,9 @@ class Documentation(models.Model):
     title = models.CharField(max_length=150, verbose_name="Judul Dokumentasi")
     description = models.TextField(blank=True, verbose_name="Keterangan Kegiatan")
     photo = models.ImageField(upload_to='documentation/', null=True, blank=True, verbose_name="Foto Dokumentasi")
+    photo_width = models.PositiveIntegerField(default=0, verbose_name="Lebar Foto (px)")
+    photo_height = models.PositiveIntegerField(default=240, verbose_name="Tinggi Foto (px)")
+    photo_fit = models.CharField(max_length=20, default='cover', choices=[('cover', 'Cover (Proporsional)'), ('contain', 'Contain (Tampil Utuh)')], verbose_name="Kerapihan Foto")
     order = models.IntegerField(default=0, verbose_name="Urutan")
 
     class Meta:
@@ -34,10 +40,22 @@ class Documentation(models.Model):
 
 
 class Document(models.Model):
+    CATEGORY_CHOICES = [
+        ('SOP & Regulasi', 'SOP & Regulasi'),
+        ('Surat Keputusan (SK)', 'Surat Keputusan (SK)'),
+        ('Panduan & Tata Tertib', 'Panduan & Tata Tertib'),
+        ('Formulir & Template', 'Formulir & Template'),
+        ('Umum', 'Dokumen Umum / Lain-lain'),
+    ]
+
     title = models.CharField(max_length=150, verbose_name="Judul Dokumen / SOP")
-    category = models.CharField(max_length=50, default='Umum', verbose_name="Kategori Dokumen")
-    file = models.FileField(upload_to='documents/', verbose_name="Berkas Dokumen")
+    category = models.CharField(max_length=50, choices=CATEGORY_CHOICES, default='SOP & Regulasi', verbose_name="Kategori Dokumen")
+    description = models.TextField(blank=True, default='', verbose_name="Keterangan Dokumen")
+    file = models.FileField(upload_to='documents/', null=True, blank=True, verbose_name="Berkas Dokumen")
+    link_url = models.URLField(max_length=500, blank=True, default='', verbose_name="Tautan / Link Dokumen")
+    file_size = models.CharField(max_length=30, blank=True, default='', verbose_name="Ukuran Berkas")
     uploaded_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         verbose_name = "Dokumen Asrama"
@@ -54,6 +72,8 @@ class InventoryItem(models.Model):
     quantity = models.IntegerField(default=1, verbose_name="Jumlah")
     condition = models.CharField(max_length=30, default='Baik', verbose_name="Kondisi")
     notes = models.TextField(blank=True, verbose_name="Keterangan")
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     class Meta:
         verbose_name = "Inventaris Asrama"
@@ -63,6 +83,134 @@ class InventoryItem(models.Model):
     def __str__(self):
         lokasi = self.room.key if self.room else "Gudang Umum"
         return f"{self.item_name} ({self.quantity} unit @ {lokasi})"
+
+
+class HouseholdItem(models.Model):
+    """
+    Master Barang Rumah Tangga (Perlengkapan & Bahan Habis Pakai Asrama):
+    - Dilacak stok masuk, keluar, stok aktual, stok menipis, dan stok habis.
+    """
+    CATEGORY_CHOICES = [
+        ('Kebersihan', 'Peralatan & Sabun Kebersihan'),
+        ('Linen', 'Linen, Sprei, Selimut & Handuk'),
+        ('Amenities', 'Amenities & Perlengkapan Kamar'),
+        ('Dapur', 'Perlengkapan Makan & Minum'),
+        ('ATK', 'Alat Tulis Kantor & Kebutuhan Staf'),
+        ('Lainnya', 'Lain-lain / Perlengkapan Umum'),
+    ]
+
+    UNIT_CHOICES = [
+        ('pcs', 'pcs'),
+        ('dus', 'dus'),
+        ('pack', 'pack'),
+    ]
+
+    name = models.CharField(max_length=150, unique=True, verbose_name="Nama Barang")
+    category = models.CharField(max_length=50, choices=CATEGORY_CHOICES, default='Kebersihan', verbose_name="Kategori")
+    unit = models.CharField(max_length=30, choices=UNIT_CHOICES, default='pcs', verbose_name="Satuan (pcs, dus, pack)")
+    min_stock = models.PositiveIntegerField(default=5, verbose_name="Batas Minimal Stok (Ambang Menipis)")
+    description = models.TextField(blank=True, default='', verbose_name="Keterangan / Spesifikasi")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Barang Rumah Tangga"
+        verbose_name_plural = "Daftar Barang Rumah Tangga"
+        ordering = ['name']
+
+    def __str__(self):
+        return f"{self.name} ({self.unit})"
+
+    @property
+    def total_in(self):
+        val = self.incoming_records.aggregate(total=models.Sum('quantity'))['total']
+        return val or 0
+
+    @property
+    def total_out(self):
+        val = self.outgoing_records.aggregate(total=models.Sum('quantity'))['total']
+        return val or 0
+
+    @property
+    def current_stock(self):
+        return self.total_in - self.total_out
+
+    @property
+    def stock_status(self):
+        stock = self.current_stock
+        if stock <= 0:
+            return 'Habis'
+        elif stock <= self.min_stock:
+            return 'Menipis'
+        else:
+            return 'Aman'
+
+
+class HouseholdStockIn(models.Model):
+    """
+    Catatan Barang Rumah Tangga Masuk (Restock Barang)
+    """
+    item = models.ForeignKey(
+        HouseholdItem,
+        on_delete=models.CASCADE,
+        related_name='incoming_records',
+        verbose_name="Nama Barang"
+    )
+    quantity = models.PositiveIntegerField(verbose_name="Jumlah Masuk")
+    date = models.DateField(default=timezone.now, verbose_name="Tanggal Masuk")
+    source_origin = models.CharField(max_length=150, blank=True, default='', verbose_name="Sumber / Vendor / Asal Pengadaan")
+    notes = models.TextField(blank=True, default='', verbose_name="Keterangan")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="Petugas Pencatat"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Barang Rumah Tangga Masuk"
+        verbose_name_plural = "Daftar Barang Masuk"
+        ordering = ['-date', '-created_at']
+
+    def __str__(self):
+        return f"Masuk: {self.item.name} (+{self.quantity} {self.item.unit}) - {self.date}"
+
+
+class HouseholdStockOut(models.Model):
+    """
+    Form & Catatan Pengambilan Barang Keluar (Barang Rumah Tangga)
+    - Barang keluar HARUS sesuai nama barang masuk (dropdown dari HouseholdItem)
+    - Menyertakan nama pengambil barang, jumlah barang, dan alokasi
+    """
+    item = models.ForeignKey(
+        HouseholdItem,
+        on_delete=models.PROTECT,
+        related_name='outgoing_records',
+        verbose_name="Nama Barang"
+    )
+    quantity = models.PositiveIntegerField(verbose_name="Jumlah Barang Keluar")
+    date = models.DateField(default=timezone.now, verbose_name="Tanggal Pengambilan")
+    allocation = models.CharField(max_length=150, verbose_name="Alokasi / Penempatan")
+    recipient_name = models.CharField(max_length=150, verbose_name="Nama Pengambil Barang")
+    notes = models.TextField(blank=True, default='', verbose_name="Keterangan / Keperluan")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="Petugas Pencatat"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Pengambilan Barang Rumah Tangga"
+        verbose_name_plural = "Daftar Pengambilan Barang"
+        ordering = ['-date', '-created_at']
+
+    def __str__(self):
+        return f"Keluar: {self.item.name} (-{self.quantity} {self.item.unit}) untuk {self.allocation} oleh {self.recipient_name}"
 
 
 class OvertimeReport(models.Model):

@@ -1,0 +1,18 @@
+{
+  "name": "SADEWA BP3 Curug - Sistem Informasi Asrama",
+  "short_name": "SADEWA",
+  "description": "Sistem Administrasi dan Sewa Asrama Balai Pendidikan dan Pelatihan Penerbangan Curug (BP3 Curug)",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1e3a8a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/static/image/logo1.png",
+      "sizes": "192x192 512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

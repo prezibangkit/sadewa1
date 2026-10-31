@@ -24,6 +24,7 @@ urlpatterns = [
     path('', include('info.urls')),
     path('', include('display.urls')),
     path('', include('analytics.urls')),
+    path('', include('notifications.urls')),
 ]
 
 if settings.DEBUG:

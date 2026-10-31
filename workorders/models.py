@@ -47,3 +47,128 @@ class WorkPdf(models.Model):
         verbose_name = "Arsip PDF Lembar Kerja"
         verbose_name_plural = "Arsip PDF Lembar Kerja"
         ordering = ['-work_date']
+
+
+class LaporPAReport(models.Model):
+    """
+    Laporan Petugas Asrama (LAPOR PA) harian:
+    - Ceklist operasional & kebersihan (Kamar, air mineral, handuk, sprei, kunci, laundry, lingkungan)
+    - Laporan kerusakan, perbaikan, dan catatan temuan
+    - Evaluasi kondisi fasilitas (Area Asrama & Kamar, Ruang Makan, Ruang Kelas)
+    - File PDF tersimpan harian per petugas, menimpa file di hari berjalan bila ada perubahan
+    - Hanya dapat dilihat oleh masing-masing pemilik akun
+    """
+    EVAL_BAIK = 'Baik'
+    EVAL_PERBAIKAN = 'Perlu Perbaikan'
+    EVAL_CHOICES = [
+        (EVAL_BAIK, 'Baik'),
+        (EVAL_PERBAIKAN, 'Perlu Perbaikan'),
+    ]
+
+    officer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='lapor_pa_reports',
+        verbose_name="Petugas Asrama"
+    )
+    report_date = models.DateField(default=timezone.now, verbose_name="Tanggal Laporan")
+
+    # 1) Melakukan kegiatan kebersihan kamar asrama (otomatis terceklist)
+    item1_kebersihan_kamar = models.BooleanField(default=True, verbose_name="1. Kegiatan Kebersihan Kamar Asrama")
+
+    # 2) Menyiapkan air mineral di kamar asrama (Ceklist nama Gedung, nomor kamar)
+    item2_air_mineral = models.JSONField(default=list, blank=True, verbose_name="2. Air Mineral Kamar")
+
+    # 3) Mengganti handuk kotor penghuni asrama dengan handuk bersih (Ceklist nama Gedung, nomor kamar)
+    item3_handuk_bersih = models.JSONField(default=list, blank=True, verbose_name="3. Ganti Handuk Bersih")
+
+    # 4) Mengganti sprei kotor penghuni asrama dengan sprei bersih (Ceklist nama Gedung, nomor kamar)
+    item4_sprei_bersih = models.JSONField(default=list, blank=True, verbose_name="4. Ganti Sprei Bersih")
+
+    # 5) Mengatur dan Menyiapkan kunci-kunci ruangan dan kamar asrama (Ceklist nama Gedung, nomor kamar)
+    item5_kunci_kamar = models.JSONField(default=list, blank=True, verbose_name="5. Menyiapkan Kunci Ruangan & Kamar")
+
+    # 6) Mengambil pakaian kotor penghuni asrama untuk diserahkan ke Loundry (Ceklist nama Gedung, nomor kamar)
+    item6_laundry_kotor = models.JSONField(default=list, blank=True, verbose_name="6. Ambil Pakaian Kotor ke Laundry")
+
+    # 7) Menyerahkan pakaian bersih dari Loundry kepada penghuni asrama (Ceklist nama Gedung, nomor kamar)
+    item7_laundry_bersih = models.JSONField(default=list, blank=True, verbose_name="7. Serahkan Pakaian Bersih dari Laundry")
+
+    # 8) Melakukan Kebersihan di Lingkungan Asrama (isi manual)
+    item8_kebersihan_lingkungan = models.TextField(blank=True, verbose_name="8. Kebersihan Lingkungan Asrama")
+
+    # 9) Membuat Laporan Kerusakan (otomatis terisi jika melaporkan kerusakan)
+    item9_laporan_kerusakan = models.TextField(blank=True, verbose_name="9. Laporan Kerusakan")
+
+    # 10) Membuat Laporan Perbaikan (otomatis terisi jika melaporkan kerusakan)
+    item10_laporan_perbaikan = models.TextField(blank=True, verbose_name="10. Laporan Perbaikan")
+
+    # 11) Catatan Temuan (Otomatis terisi jika ada yang melaporkan Kerusakan)
+    item11_catatan_temuan = models.TextField(blank=True, verbose_name="11. Catatan Temuan")
+
+    # Catatan Masa Lampau (Kerusakan yang belum terselesaikan dari masa lampau)
+    catatan_masa_lampau = models.TextField(blank=True, verbose_name="Catatan Masa Lampau (Kerusakan Belum Terselesaikan)")
+
+    # 12) Melakukan evaluasi (Area Asrama & Kamar, Ruang Makan, Ruang Kelas)
+    # a. Area Ruang Asrama & Kamar
+    eval_asrama_kebersihan = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi Asrama - Kebersihan")
+    eval_asrama_ketertiban = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi Asrama - Ketertiban")
+    eval_asrama_listrik_air = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi Asrama - Listrik & Air")
+    eval_asrama_toilet = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi Asrama - Toilet")
+
+    # b. Area Ruang Makan
+    eval_makan_kebersihan = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Makan - Kebersihan")
+    eval_makan_keamanan = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Makan - Keamanan")
+    eval_makan_ketertiban = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Makan - Ketertiban")
+    eval_makan_listrik_air = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Makan - Listrik & Air")
+    eval_makan_toilet = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Makan - Toilet")
+
+    # c. Area Ruang Kelas
+    eval_kelas_kebersihan = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Kelas - Kebersihan")
+    eval_kelas_keamanan = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Kelas - Keamanan")
+    eval_kelas_ketertiban = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Kelas - Ketertiban")
+    eval_kelas_listrik_air = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Kelas - Listrik & Air")
+    eval_kelas_toilet = models.CharField(max_length=30, choices=EVAL_CHOICES, default=EVAL_BAIK, verbose_name="Evaluasi R.Kelas - Toilet")
+
+    # Pengesahan & Tanda Tangan
+    officer_signature = models.TextField(blank=True, default='', verbose_name="Tanda Tangan Digital Petugas (Base64)")
+    show_kanit_signature = models.BooleanField(default=True, verbose_name="Tampilkan Tanda Tangan Kanit Asrama")
+
+    # File PDF
+    pdf_file = models.FileField(upload_to='lapor_pa/pdf/', blank=True, null=True, verbose_name="File PDF Lapor PA")
+    pdf_updated_at = models.DateTimeField(null=True, blank=True, verbose_name="Waktu Update PDF")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Laporan Petugas Asrama (LAPOR PA)"
+        verbose_name_plural = "Daftar LAPOR PA"
+        unique_together = ('officer', 'report_date')
+        ordering = ['-report_date', '-created_at']
+
+    def __str__(self):
+        return f"LAPOR PA - {self.officer.full_name or self.officer.username} ({self.report_date})"
+
+
+class LaporPASetting(models.Model):
+    """
+    Pengaturan Global Lapor PA (dikontrol oleh Admin):
+    - Kontrol visibilitas tanda tangan Kanit Asrama (ADE SUGANDI)
+    """
+    show_kanit_signature = models.BooleanField(default=True, verbose_name="Tampilkan TTD Kanit Asrama Secara Bawaan")
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Diperbarui Oleh")
+
+    class Meta:
+        verbose_name = "Pengaturan Lapor PA"
+        verbose_name_plural = "Pengaturan Lapor PA"
+
+    def __str__(self):
+        status = "Aktif (Ditampilkan)" if self.show_kanit_signature else "Nonaktif (Disembunyikan)"
+        return f"Pengaturan TTD Kanit: {status}"
+
+    @classmethod
+    def get_setting(cls):
+        obj, _ = cls.objects.get_or_create(id=1, defaults={'show_kanit_signature': True})
+        return obj

@@ -1,0 +1,127 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login Penghuni Asrama - SADEWA BP3 Curug</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#1e3a8a',
+                        secondary: '#0284c7',
+                        accent: '#f59e0b',
+                        dark: '#0f172a',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-900 text-slate-100 flex items-center justify-center min-h-screen p-4 font-sans bg-cover bg-center bg-no-repeat relative"
+      style="background-image: url('{% static 'image/background1.jpg' %}');">
+
+    <!-- Overlay Gelap dengan Efek Blur -->
+    <div class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm z-0"></div>
+
+    <!-- Kotak Form Login Penghuni -->
+    <div class="max-w-md w-full bg-slate-950/90 border border-slate-800 rounded-3xl shadow-2xl p-7 sm:p-9 space-y-6 relative z-10 backdrop-blur-md">
+
+        <!-- Logo & Header Brand -->
+        <div class="text-center space-y-3">
+            <div class="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-blue-500/20 border border-amber-500/30 flex items-center justify-center mx-auto shadow-xl shadow-amber-500/10">
+                <i class="fa-solid fa-hotel text-3xl text-amber-400"></i>
+            </div>
+            <div>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-[11px] font-bold text-amber-300 mb-1.5">
+                    <i class="fa-solid fa-key text-[10px]"></i> Akses Tamu & Penghuni
+                </span>
+                <h1 class="text-2xl font-black tracking-tight text-white">Login Penghuni Asrama</h1>
+                <p class="text-xs text-slate-400 mt-1">
+                    Masuk menggunakan <strong>Kode Reservasi</strong> kamar Asrama BP3 Curug
+                </p>
+            </div>
+        </div>
+
+        <!-- Flash Messages (Sukses / Galat) -->
+        {% if messages %}
+        <div class="space-y-2">
+            {% for message in messages %}
+            <div class="p-3.5 text-xs rounded-xl flex items-start gap-2.5 {% if message.tags == 'error' %}bg-rose-950/80 text-rose-200 border border-rose-800{% elif message.tags == 'warning' %}bg-amber-950/80 text-amber-200 border border-amber-800{% else %}bg-emerald-950/80 text-emerald-200 border border-emerald-800{% endif %}">
+                <i class="{% if message.tags == 'error' %}fa-solid fa-triangle-exclamation text-rose-400{% elif message.tags == 'warning' %}fa-solid fa-circle-exclamation text-amber-400{% else %}fa-solid fa-circle-check text-emerald-400{% endif %} text-sm mt-0.5 flex-shrink-0"></i>
+                <div class="leading-relaxed">{{ message }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Form Login Kode Reservasi -->
+        <form method="POST" action="{% url 'login_resident' %}" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <div>
+                <label class="block font-bold text-slate-300 mb-1.5 flex items-center justify-between">
+                    <span>Kode Reservasi / Kode Pemesanan</span>
+                    <span class="text-[10px] text-slate-400 font-normal">Sesuai Invoice / Bukti Sewa</span>
+                </label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-500">
+                        <i class="fa-solid fa-ticket text-sm"></i>
+                    </span>
+                    <input type="text" name="reservation_code" required
+                        value="{{ reservation_code|default:'' }}"
+                        placeholder="Contoh: RSV-XXXXXXXX atau BK-XXXXXXXX"
+                        class="w-full pl-10 pr-3.5 py-3 bg-slate-900 border border-slate-700/80 rounded-xl text-white placeholder-slate-500 uppercase tracking-wider font-mono font-bold focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition">
+                </div>
+                <p class="text-[11px] text-slate-400 mt-1.5 flex items-start gap-1">
+                    <i class="fa-solid fa-circle-info text-amber-400 mt-0.5"></i>
+                    <span>Kode dapat ditemukan pada lembar Invoice atau konfirmasi WhatsApp dari petugas.</span>
+                </p>
+            </div>
+
+            <!-- Kartu Ketentuan Akses Sewa -->
+            <div class="p-3.5 rounded-xl bg-blue-950/40 border border-blue-900/60 text-[11px] text-blue-200/90 space-y-1.5">
+                <div class="font-bold text-blue-300 flex items-center gap-1.5">
+                    <i class="fa-solid fa-shield-halved"></i> Syarat Akses Login Penghuni:
+                </div>
+                <ul class="space-y-1 text-slate-300 pl-1">
+                    <li class="flex items-start gap-1.5">
+                        <i class="fa-solid fa-check text-emerald-400 text-[10px] mt-0.5"></i>
+                        <span>Pemesanan kamar telah berstatus <strong>Sudah Dikonfirmasi</strong> oleh petugas.</span>
+                    </li>
+                    <li class="flex items-start gap-1.5">
+                        <i class="fa-solid fa-check text-emerald-400 text-[10px] mt-0.5"></i>
+                        <span>Berada dalam <strong>periode sewa aktif</strong> (antara tanggal Check-In s.d Check-Out).</span>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- Tombol Masuk -->
+            <button type="submit"
+                class="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black rounded-xl shadow-lg shadow-amber-500/20 hover:shadow-amber-500/40 transition active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2">
+                <i class="fa-solid fa-right-to-bracket text-sm"></i>
+                <span>Masuk sebagai Penghuni</span>
+            </button>
+        </form>
+
+        <!-- Navigasi Alternatif -->
+        <div class="pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+            <a href="{% url 'login' %}" class="hover:text-blue-400 transition flex items-center gap-1.5 font-medium">
+                <i class="fa-solid fa-user-shield text-blue-400"></i>
+                <span>Login Petugas / Staf</span>
+            </a>
+            <a href="{% url 'public_booking' %}" target="_blank" class="hover:text-amber-400 transition flex items-center gap-1.5 font-medium">
+                <i class="fa-solid fa-calendar-plus text-amber-400"></i>
+                <span>Pesan Kamar Baru</span>
+            </a>
+        </div>
+
+    </div>
+
+</body>
+</html>

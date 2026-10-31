@@ -32,7 +32,7 @@ class Migration(migrations.Migration):
                 ('is_active', models.BooleanField(default=True, help_text='Designates whether this user should be treated as active. Unselect this instead of deleting accounts.', verbose_name='active')),
                 ('date_joined', models.DateTimeField(default=django.utils.timezone.now, verbose_name='date joined')),
                 ('full_name', models.CharField(max_length=150, verbose_name='Nama Lengkap')),
-                ('role', models.CharField(choices=[('Admin', 'Admin'), ('Petugas', 'Petugas'), ('UPU', 'Unit Pengembangan Usaha (UPU)'), ('Teknisi', 'Teknisi'), ('User', 'User (Internal)'), ('Viewer', 'Viewer'), ('Kitchen', 'Kitchen'), ('Penjual', 'Penjual'), ('TO', 'Tour Operator (TO)')], default='User', max_length=20, verbose_name='Peran')),
+                ('role', models.CharField(choices=[('Admin', 'Admin'), ('Petugas', 'Petugas'), ('UPU', 'Unit Pengembangan Usaha (UPU)'), ('Teknisi', 'Teknisi'), ('User', 'User (Internal)'), ('Viewer', 'Viewer'), ('Kitchen', 'Kitchen'), ('Penjual', 'Penjual'), ('TO', 'Training Officer (TO)')], default='User', max_length=20, verbose_name='Peran')),
                 ('status', models.CharField(choices=[('pending', 'Menunggu Persetujuan'), ('active', 'Aktif'), ('inactive', 'Nonaktif')], default='pending', max_length=20, verbose_name='Status Akun')),
                 ('nik', models.CharField(blank=True, max_length=30, null=True, unique=True, verbose_name='NIK')),
                 ('phone_wa', models.CharField(blank=True, max_length=25, verbose_name='Nomor WhatsApp')),

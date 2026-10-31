@@ -1,96 +1,604 @@
 {% extends 'base.html' %}
+{% load static %}
 
-{% block title %}Lembar Kerja - SADEWA{% endblock %}
-{% block header_title %}Lembar Kerja Harian Petugas (F-KR-4){% endblock %}
+{% block title %}LAPOR PA (Laporan Petugas Asrama) - SADEWA{% endblock %}
+{% block header_title %}LAPOR PA (Laporan Petugas Asrama){% endblock %}
 
 {% block content %}
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="space-y-6">
 
-    <!-- Form Isian Lembar Kerja -->
-    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
-        <div>
-            <h3 class="font-bold text-sm text-slate-800">Isian Lembar Kerja Harian</h3>
-            <p class="text-xs text-slate-500">Pekerjaan operasional kamar & kebersihan</p>
+    <!-- Header Banner LAPOR PA -->
+    <div class="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
+            <div class="space-y-1">
+                <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 text-blue-200 text-xs font-semibold backdrop-blur-sm">
+                    <i class="fa-solid fa-clipboard-check"></i>
+                    <span>Lembar Kerja Petugas Operasional &amp; Fasilitas</span>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-black tracking-tight">LAPOR PA (Laporan Petugas Asrama)</h2>
+                <p class="text-xs text-blue-100 max-w-2xl">
+                    Balai Pendidikan dan Pelatihan Penerbangan Curug. Laporan harian tersimpan dalam format PDF dan otomatis menimpa file di hari berjalan bila terdapat perubahan data.
+                </p>
+            </div>
+
+            <!-- Tombol Aksi PDF Cepat -->
+            <div class="flex flex-wrap items-center gap-2">
+                {% if report.pdf_file %}
+                <a href="{% url 'lapor_pa_pdf' report.id %}" target="_blank"
+                    class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-sm flex items-center space-x-2">
+                    <i class="fa-solid fa-file-pdf text-sm"></i>
+                    <span>Lihat / Cetak PDF Hari Ini</span>
+                </a>
+                {% endif %}
+                <a href="#riwayatLaporSection" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>Riwayat Lapor Saya</span>
+                </a>
+            </div>
         </div>
 
-        <form method="POST" class="space-y-4 text-xs">
-            {% csrf_token %}
+        <!-- Info Bar Petugas -->
+        <div class="mt-4 pt-4 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Shift Tugas *</label>
-                <select name="shift" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                    <option value="Pagi">Pagi</option>
-                    <option value="Siang">Siang</option>
-                    <option value="Malam">Malam</option>
-                </select>
+                <span class="text-blue-300 text-[11px] block">Petugas Asrama:</span>
+                <span class="font-bold text-white">{{ request.user.full_name|default:request.user.username }}</span>
             </div>
-
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Pilih Gedung</label>
-                <select name="building_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                    <option value="">-- Pilih Gedung --</option>
-                    {% for b in buildings %}
-                        <option value="{{ b.id }}">{{ b.name }}</option>
-                    {% endfor %}
-                </select>
+                <span class="text-blue-300 text-[11px] block">Tanggal Tugas:</span>
+                <span class="font-bold text-white">{{ today|date:"l, d F Y" }}</span>
             </div>
-
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Pilih Kamar (Opsional)</label>
-                <select name="room_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                    <option value="">-- Area Umum / Semua Kamar --</option>
-                    {% for r in rooms %}
-                        <option value="{{ r.id }}">{{ r.key }}</option>
-                    {% endfor %}
-                </select>
+                <span class="text-blue-300 text-[11px] block">Status File PDF:</span>
+                <span class="font-bold {% if report.pdf_file %}text-emerald-300{% else %}text-amber-300{% endif %}">
+                    {% if report.pdf_file %}Tersimpan (1 File / Hari){% else %}Menunggu Simpan{% endif %}
+                </span>
             </div>
-
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Uraian Pekerjaan / Checklist *</label>
-                <textarea name="notes" rows="3" required placeholder="Contoh: Pembersihan sprei, cek kran air, pembuangan sampah kamar..."
-                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500"></textarea>
+                <span class="text-blue-300 text-[11px] block">Terakhir Disimpan:</span>
+                <span class="font-bold text-white">{{ report.pdf_updated_at|date:"H:i WIB"|default:"Baru Dibuat" }}</span>
             </div>
-
-            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm transition">
-                <i class="fa-solid fa-check mr-1"></i> Simpan Isian Lembar Kerja
-            </button>
-        </form>
+        </div>
     </div>
 
-    <!-- Riwayat Lembar Kerja Hari Ini -->
-    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 bg-slate-50">
-            <h3 class="font-bold text-sm text-slate-800">Isian Lembar Kerja Hari Ini ({{ today|date:"d F Y" }})</h3>
+    <!-- Form Pengisian Lapor PA -->
+    <form method="POST" id="laporPAForm" class="space-y-6">
+        {% csrf_token %}
+
+        <!-- ========================================================================= -->
+        <!-- BAGIAN 1: CEKLIST OPERASIONAL & KEBERSIHAN ASRAMA                         -->
+        <!-- ========================================================================= -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">I</span>
+                    <h3 class="font-bold text-sm text-slate-800">Kegiatan &amp; Operasional Harian Asrama</h3>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-500">Ceklist gedung dan nomor kamar</span>
+            </div>
+
+            <div class="p-5 sm:p-6 space-y-6 text-xs">
+                <!-- 1) Melakukan kegiatan kebersihan kamar asrama (otomatis terceklist) -->
+                <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-start space-x-3">
+                    <div class="pt-0.5">
+                        <input type="checkbox" id="item1_kebersihan_kamar" name="item1_kebersihan_kamar" checked disabled
+                            class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-not-allowed">
+                    </div>
+                    <div>
+                        <label for="item1_kebersihan_kamar" class="font-bold text-slate-900 block text-xs cursor-pointer">
+                            1) Melakukan kegiatan kebersihan kamar asrama
+                        </label>
+                        <p class="text-[11px] text-emerald-800 mt-0.5">
+                            <i class="fa-solid fa-circle-check mr-1"></i>
+                            <strong>Otomatis Terceklist:</strong> Tugas kebersihan kamar rutin tercatat aktif secara otomatis untuk jadwal hari ini.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 2) Menyiapkan air mineral di kamar asrama -->
+                <div class="space-y-2 border-t border-slate-100 pt-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <label class="font-bold text-slate-800 text-xs">
+                            2) Menyiapkan air mineral di kamar asrama <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
+                        </label>
+                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_air_mineral">
+                            {{ report.item2_air_mineral|length }} Kamar Dipilih
+                        </span>
+                    </div>
+                    {% include 'workorders/inc_room_selector.html' with field_name="item2_air_mineral" selected_rooms=report.item2_air_mineral prefix="air" %}
+                </div>
+
+                <!-- 3) Mengganti handuk kotor penghuni asrama dengan handuk bersih -->
+                <div class="space-y-2 border-t border-slate-100 pt-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <label class="font-bold text-slate-800 text-xs">
+                            3) Mengganti handuk kotor penghuni asrama dengan handuk bersih <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
+                        </label>
+                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_handuk">
+                            {{ report.item3_handuk_bersih|length }} Kamar Dipilih
+                        </span>
+                    </div>
+                    {% include 'workorders/inc_room_selector.html' with field_name="item3_handuk_bersih" selected_rooms=report.item3_handuk_bersih prefix="hdk" %}
+                </div>
+
+                <!-- 4) Mengganti sprei kotor penghuni asrama dengan sprei bersih -->
+                <div class="space-y-2 border-t border-slate-100 pt-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <label class="font-bold text-slate-800 text-xs">
+                            4) Mengganti sprei kotor penghuni asrama dengan sprei bersih <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
+                        </label>
+                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_sprei">
+                            {{ report.item4_sprei_bersih|length }} Kamar Dipilih
+                        </span>
+                    </div>
+                    {% include 'workorders/inc_room_selector.html' with field_name="item4_sprei_bersih" selected_rooms=report.item4_sprei_bersih prefix="spr" %}
+                </div>
+
+                <!-- 5) Mengatur dan Menyiapkan kunci-kunci ruangan dan kamar asrama -->
+                <div class="space-y-2 border-t border-slate-100 pt-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <label class="font-bold text-slate-800 text-xs">
+                            5) Mengatur dan Menyiapkan kunci-kunci ruangan dan kamar asrama <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
+                        </label>
+                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_kunci">
+                            {{ report.item5_kunci_kamar|length }} Kamar Dipilih
+                        </span>
+                    </div>
+                    {% include 'workorders/inc_room_selector.html' with field_name="item5_kunci_kamar" selected_rooms=report.item5_kunci_kamar prefix="knc" %}
+                </div>
+
+                <!-- 6) Mengambil pakaian kotor penghuni asrama untuk diserahkan ke Laundry -->
+                <div class="space-y-2 border-t border-slate-100 pt-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <label class="font-bold text-slate-800 text-xs">
+                            6) Mengambil pakaian kotor penghuni asrama untuk diserahkan ke Laundry <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
+                        </label>
+                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_laundry_kotor">
+                            {{ report.item6_laundry_kotor|length }} Kamar Dipilih
+                        </span>
+                    </div>
+                    {% include 'workorders/inc_room_selector.html' with field_name="item6_laundry_kotor" selected_rooms=report.item6_laundry_kotor prefix="ldk" %}
+                </div>
+
+                <!-- 7) Menyerahkan pakaian bersih dari Laundry kepada penghuni asrama -->
+                <div class="space-y-2 border-t border-slate-100 pt-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <label class="font-bold text-slate-800 text-xs">
+                            7) Menyerahkan pakaian bersih dari Laundry kepada penghuni asrama <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
+                        </label>
+                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_laundry_bersih">
+                            {{ report.item7_laundry_bersih|length }} Kamar Dipilih
+                        </span>
+                    </div>
+                    {% include 'workorders/inc_room_selector.html' with field_name="item7_laundry_bersih" selected_rooms=report.item7_laundry_bersih prefix="ldb" %}
+                </div>
+
+                <!-- 8) Melakukan Kebersihan di Lingkungan Asrama (isi manual) -->
+                <div class="space-y-2 border-t border-slate-100 pt-4">
+                    <label class="font-bold text-slate-800 text-xs block">
+                        8) Melakukan Kebersihan di Lingkungan Asrama <span class="text-red-500 font-bold">*</span> <span class="text-slate-400 font-normal">(Isi manual rincian kegiatan lingkungan)</span>
+                    </label>
+                    <textarea name="item8_kebersihan_lingkungan" rows="3" required placeholder="Tuliskan kegiatan kebersihan lingkungan asrama yang dilakukan (misal: penyapuan selasar gedung, pembersihan selokan, penataan tanaman, dsb)..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800 bg-white font-medium">{{ report.item8_kebersihan_lingkungan }}</textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- BAGIAN 2: LAPORAN KERUSAKAN, PERBAIKAN & CATATAN TEMUAN                   -->
+        <!-- ========================================================================= -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs">II</span>
+                    <h3 class="font-bold text-sm text-slate-800">Laporan Kerusakan, Perbaikan &amp; Catatan Temuan</h3>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-500">Otomatis terisi jika ada laporan hari ini</span>
+            </div>
+
+            <div class="p-5 sm:p-6 space-y-5 text-xs">
+                <!-- 9) Membuat Laporan Kerusakan -->
+                <div>
+                    <label class="font-bold text-slate-800 text-xs block mb-1">
+                        9) Membuat Laporan Kerusakan <span class="text-slate-400 font-normal">(Otomatis terisi jika melaporkan kerusakan)</span>
+                    </label>
+                    <textarea name="item9_laporan_kerusakan" rows="2" placeholder="Laporan kerusakan fasilitas hari ini..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800 bg-slate-50/50 font-medium">{{ report.item9_laporan_kerusakan }}</textarea>
+                </div>
+
+                <!-- 10) Membuat Laporan Perbaikan -->
+                <div>
+                    <label class="font-bold text-slate-800 text-xs block mb-1">
+                        10) Membuat Laporan Perbaikan <span class="text-slate-400 font-normal">(Otomatis terisi jika melaporkan kerusakan / tindakan perbaikan)</span>
+                    </label>
+                    <textarea name="item10_laporan_perbaikan" rows="2" placeholder="Tindakan atau status perbaikan kerusakan hari ini..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800 bg-slate-50/50 font-medium">{{ report.item10_laporan_perbaikan }}</textarea>
+                </div>
+
+                <!-- 11) Catatan Temuan -->
+                <div>
+                    <label class="font-bold text-slate-800 text-xs block mb-1">
+                        11) Catatan Temuan <span class="text-indigo-600 font-normal">(Otomatis terisi dari setiap laporan kerusakan sebagai catatan temuan)</span>
+                    </label>
+                    <textarea name="item11_catatan_temuan" rows="2" placeholder="Catatan temuan khusus petugas asrama..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800 bg-indigo-50/20 font-medium">{{ report.item11_catatan_temuan }}</textarea>
+                </div>
+
+                <!-- Catatan Masa Lampau (Kerusakan yang Belum Terselesaikan) -->
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="font-bold text-slate-800 text-xs block">
+                            Catatan Masa Lampau <span class="text-amber-600 font-semibold">(Laporan Kerusakan yang Belum Terselesaikan)</span>
+                        </label>
+                        <span class="text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                            Otomatis dari kerusakan masa lampau yang belum selesai
+                        </span>
+                    </div>
+                    <textarea name="catatan_masa_lampau" rows="2" placeholder="Laporan kerusakan masa lampau yang belum terselesaikan..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800 bg-amber-50/20 font-medium">{{ report.catatan_masa_lampau }}</textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- BAGIAN 3: MELAKUKAN EVALUASI FASILITAS AREA ASRAMA                        -->
+        <!-- ========================================================================= -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-xs">III</span>
+                    <h3 class="font-bold text-sm text-slate-800">Melakukan Evaluasi Fasilitas Area Asrama</h3>
+                </div>
+                <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    Otomatis Terisi "Baik" Jika Tidak Diisi
+                </span>
+            </div>
+
+            <div class="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
+                <!-- a. Area Ruang Asrama & Kamar -->
+                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
+                    <div class="flex items-center space-x-2 border-b border-slate-200 pb-2">
+                        <i class="fa-solid fa-bed text-indigo-600"></i>
+                        <h4 class="font-bold text-slate-800">a. Area Ruang Asrama &amp; Kamar</h4>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">i. Kebersihan</label>
+                            <select name="eval_asrama_kebersihan" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_asrama_kebersihan == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_asrama_kebersihan == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ii. Ketertiban</label>
+                            <select name="eval_asrama_ketertiban" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_asrama_ketertiban == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_asrama_ketertiban == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">iii. Listrik dan Air</label>
+                            <select name="eval_asrama_listrik_air" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_asrama_listrik_air == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_asrama_listrik_air == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">iv. Toilet</label>
+                            <select name="eval_asrama_toilet" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_asrama_toilet == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_asrama_toilet == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- b. Area Ruang Makan -->
+                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
+                    <div class="flex items-center space-x-2 border-b border-slate-200 pb-2">
+                        <i class="fa-solid fa-utensils text-emerald-600"></i>
+                        <h4 class="font-bold text-slate-800">b. Area Ruang Makan</h4>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">i. Kebersihan</label>
+                            <select name="eval_makan_kebersihan" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_makan_kebersihan == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_makan_kebersihan == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ii. Keamanan</label>
+                            <select name="eval_makan_keamanan" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_makan_keamanan == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_makan_keamanan == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">iii. Ketertiban</label>
+                            <select name="eval_makan_ketertiban" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_makan_ketertiban == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_makan_ketertiban == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">iv. Listrik dan Air</label>
+                            <select name="eval_makan_listrik_air" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_makan_listrik_air == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_makan_listrik_air == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">v. Toilet</label>
+                            <select name="eval_makan_toilet" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_makan_toilet == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_makan_toilet == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- c. Area Ruang Kelas -->
+                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
+                    <div class="flex items-center space-x-2 border-b border-slate-200 pb-2">
+                        <i class="fa-solid fa-chalkboard-user text-amber-600"></i>
+                        <h4 class="font-bold text-slate-800">c. Area Ruang Kelas</h4>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">i. Kebersihan</label>
+                            <select name="eval_kelas_kebersihan" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_kelas_kebersihan == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_kelas_kebersihan == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ii. Keamanan</label>
+                            <select name="eval_kelas_keamanan" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_kelas_keamanan == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_kelas_keamanan == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">iii. Ketertiban</label>
+                            <select name="eval_kelas_ketertiban" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_kelas_ketertiban == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_kelas_ketertiban == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">iv. Listrik dan Air</label>
+                            <select name="eval_kelas_listrik_air" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_kelas_listrik_air == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_kelas_listrik_air == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">v. Toilet</label>
+                            <select name="eval_kelas_toilet" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800">
+                                <option value="Baik" {% if report.eval_kelas_toilet == 'Baik' %}selected{% endif %}>Baik</option>
+                                <option value="Perlu Perbaikan" {% if report.eval_kelas_toilet == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- BAGIAN 4: PENGESAHAN & TANDA TANGAN LEMBAR KERJA                          -->
+        <!-- ========================================================================= -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">IV</span>
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-800">Pengesahan &amp; Tanda Tangan Laporan</h3>
+                        <p class="text-[11px] text-slate-500">Tanda tangan petugas langsung &amp; pengesahan Kepala Unit Asrama</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    {% if is_admin %}
+                    <span class="text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full flex items-center gap-1.5">
+                        <i class="fa-solid fa-user-shield"></i>
+                        <span>Panel Kontrol Admin</span>
+                    </span>
+                    {% else %}
+                    <span class="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
+                        <i class="fa-solid fa-circle-check"></i>
+                        <span>Tervalidasi Unit Asrama</span>
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="p-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+                    <!-- ========================================================= -->
+                    <!-- Kolom Kiri: Mengetahui Kepala Unit Asrama (ADE SUGANDI)   -->
+                    <!-- ========================================================= -->
+                    <div class="text-center p-5 rounded-2xl bg-slate-50/80 border border-slate-200 flex flex-col items-center">
+                        <p class="text-xs text-slate-600">Mengetahui,</p>
+                        <p class="text-xs font-bold text-slate-900 mt-0.5">Kepala Unit Asrama</p>
+
+                        <!-- Tombol / Kontrol Admin untuk Show/Hide TTD Kanit -->
+                        <div class="mt-2 mb-3 flex flex-wrap items-center justify-center gap-2">
+                            <span id="kanit_badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold {% if report.show_kanit_signature %}bg-emerald-100 text-emerald-800 border border-emerald-200{% else %}bg-amber-100 text-amber-800 border border-amber-200{% endif %}">
+                                {% if report.show_kanit_signature %}
+                                    <i class="fa-solid fa-eye mr-1"></i> TTD Ditampilkan
+                                {% else %}
+                                    <i class="fa-solid fa-eye-slash mr-1"></i> TTD Disembunyikan
+                                {% endif %}
+                            </span>
+
+                            {% if is_admin %}
+                            <button type="button" id="btn_toggle_kanit" onclick="toggleKanitSignature()"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition shadow-sm {% if report.show_kanit_signature %}bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100{% else %}bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100{% endif %}"
+                                title="Klik untuk menampilkan atau menyembunyikan tanda tangan Kanit Asrama pada laporan &amp; PDF">
+                                <i class="fa-solid {% if report.show_kanit_signature %}fa-eye-slash{% else %}fa-eye{% endif %} mr-1"></i>
+                                <span id="btn_toggle_kanit_text">{% if report.show_kanit_signature %}Sembunyikan TTD Kanit{% else %}Tampilkan TTD Kanit{% endif %}</span>
+                            </button>
+                            <input type="hidden" name="show_kanit_signature_submitted" value="1">
+                            <input type="hidden" name="show_kanit_signature" id="input_show_kanit" value="{% if report.show_kanit_signature %}1{% else %}0{% endif %}">
+                            {% endif %}
+                        </div>
+
+                        <!-- Area Tanda Tangan Kanit (Tampil / Sembunyi) -->
+                        <div class="my-2 flex items-center justify-center h-24 w-full">
+                            <img id="kanit_signature_img" src="{% static 'image/ttd_kepala_asrama.png' %}"
+                                alt="Tanda Tangan Kepala Unit Asrama"
+                                class="{% if not report.show_kanit_signature %}hidden{% endif %} max-h-24 max-w-[200px] object-contain drop-shadow-sm">
+                            <div id="kanit_signature_hidden_box"
+                                class="{% if report.show_kanit_signature %}hidden{% endif %} h-24 w-full flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-xl bg-slate-100/70 text-slate-400 text-xs italic px-3 text-center">
+                                <i class="fa-solid fa-eye-slash text-slate-400 text-base mb-1"></i>
+                                <span>Tanda tangan Kanit disembunyikan oleh Admin</span>
+                            </div>
+                        </div>
+
+                        <p class="text-xs font-bold text-slate-900 uppercase tracking-wide mt-2"><u>ADE SUGANDI</u></p>
+                    </div>
+
+                    <!-- ========================================================= -->
+                    <!-- Kolom Kanan: Petugas Asrama Pelapor (Tanda Tangan Langsung)-->
+                    <!-- ========================================================= -->
+                    <div class="text-center p-5 rounded-2xl bg-slate-50/80 border border-slate-200 flex flex-col items-center">
+                        <p class="text-xs text-slate-600">Curug, {{ today|date:"d F Y" }}</p>
+                        <p class="text-xs font-bold text-slate-900 mt-0.5">Petugas Asrama Pelapor,</p>
+
+                        <!-- Area Display Tanda Tangan Petugas -->
+                        <div id="officer_sig_display" class="my-3 flex items-center justify-center h-24 w-full border border-dashed border-slate-300 rounded-xl bg-white/80 p-2 relative overflow-hidden">
+                            <img id="officer_sig_img" src="{{ report.officer_signature }}"
+                                alt="Tanda Tangan Petugas"
+                                class="{% if not report.officer_signature %}hidden{% endif %} max-h-20 max-w-[200px] object-contain drop-shadow-sm">
+                            <div id="officer_sig_empty_hint" class="{% if report.officer_signature %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center px-2">
+                                <i class="fa-solid fa-pen-nib text-slate-300 text-lg mb-1"></i>
+                                <span>Belum ada tanda tangan. Klik tombol di bawah untuk membubuhkan tanda tangan langsung.</span>
+                            </div>
+                        </div>
+
+                        <!-- Tombol Aksi Tanda Tangan Petugas -->
+                        <div class="flex flex-wrap items-center justify-center gap-2 mb-2">
+                            <button type="button" onclick="openSignatureModal()"
+                                class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-pen-nib"></i>
+                                <span>Tanda Tangan Langsung</span>
+                            </button>
+
+                            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
+                                <span>Unggah Berkas</span>
+                                <input type="file" id="officer_sig_file" accept="image/png,image/jpeg" class="hidden" onchange="handleSignatureFileUpload(event)">
+                            </label>
+
+                            <button type="button" id="btn_clear_officer_sig" onclick="clearOfficerSignature()"
+                                class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition {% if not report.officer_signature %}hidden{% endif %}"
+                                title="Hapus tanda tangan saat ini">
+                                <i class="fa-solid fa-trash-can mr-1"></i>Hapus
+                            </button>
+                        </div>
+
+                        <!-- Hidden fields untuk menyimpan tanda tangan base64 -->
+                        <input type="hidden" name="officer_signature" id="officer_signature_field" value="{{ report.officer_signature|default:'' }}">
+                        <input type="hidden" name="clear_officer_signature" id="clear_officer_signature_flag" value="0">
+
+                        <p class="text-xs font-bold text-slate-900 uppercase tracking-wide mt-1">
+                            <u>{{ request.user.full_name|default:request.user.username }}</u>
+                        </p>
+                        <p class="text-[11px] text-slate-500 mt-0.5">{{ request.user.role|default:"Petugas Asrama" }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tombol Simpan Perubahan -->
+        <div class="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center space-x-2 text-xs text-slate-500">
+                <i class="fa-solid fa-shield-halved text-emerald-600 text-sm"></i>
+                <span>File PDF otomatis diperbarui dan menimpa file hari ini saat Anda menekan tombol simpan.</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                {% if report.pdf_file %}
+                <a href="{% url 'lapor_pa_pdf' report.id %}" target="_blank"
+                    class="px-5 py-2.5 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Buka PDF Terakhir</span>
+                </a>
+                {% endif %}
+
+                <button type="submit"
+                    class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shadow-md flex items-center space-x-2">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </div>
+    </form>
+
+    <!-- ========================================================================= -->
+    <!-- BAGIAN 5: RIWAYAT ARSIP LAPOR PA SAYA (TERISOLASI PER PEMILIK AKUN)       -->
+    <!-- ========================================================================= -->
+    <div id="riwayatLaporSection" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Riwayat Berkas LAPOR PA Saya</h3>
+                <p class="text-xs text-slate-500">Hanya dapat diakses dan dilihat oleh pemilik akun Anda.</p>
+            </div>
+            <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                {{ my_reports|length }} Dokumen Tersimpan
+            </span>
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-600">
-                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
-                    <tr>
-                        <th class="py-3 px-4">Petugas</th>
-                        <th class="py-3 px-4">Shift</th>
-                        <th class="py-3 px-4">Lokasi</th>
-                        <th class="py-3 px-4">Uraian Tugas</th>
-                        <th class="py-3 px-4 text-center">Status</th>
+            <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                    <tr class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                        <th class="py-3.5 px-4 w-12 text-center">No</th>
+                        <th class="py-3.5 px-4">Tanggal Laporan</th>
+                        <th class="py-3.5 px-4">Kebersihan Lingkungan</th>
+                        <th class="py-3.5 px-4 text-center">Evaluasi Kamar</th>
+                        <th class="py-3.5 px-4 text-center">Waktu Update File</th>
+                        <th class="py-3.5 px-4 text-center">Dokumen PDF</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    {% for e in entries %}
+                    {% for r in my_reports %}
                     <tr class="hover:bg-slate-50 transition">
-                        <td class="py-3 px-4 font-semibold text-slate-800">{{ e.officer.username }}</td>
-                        <td class="py-3 px-4">
-                            <span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700">{{ e.shift }}</span>
+                        <td class="py-3 px-4 text-center text-slate-500 font-bold">{{ forloop.counter }}</td>
+                        <td class="py-3 px-4 font-bold text-slate-900">
+                            {{ r.report_date|date:"l, d F Y" }}
+                            {% if r.report_date == today %}
+                            <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Hari Ini</span>
+                            {% endif %}
                         </td>
-                        <td class="py-3 px-4 font-bold text-blue-600">
-                            {% if e.room %}{{ e.room.key }}{% elif e.building %}Gedung {{ e.building.name }}{% else %}Area Umum{% endif %}
-                        </td>
-                        <td class="py-3 px-4 text-slate-700">{{ e.notes }}</td>
+                        <td class="py-3 px-4 text-slate-700 max-w-xs truncate">{{ r.item8_kebersihan_lingkungan|default:"-" }}</td>
                         <td class="py-3 px-4 text-center">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">{{ e.status }}</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if r.eval_asrama_kebersihan == 'Baik' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-rose-50 text-rose-700 border border-rose-200{% endif %}">
+                                {{ r.eval_asrama_kebersihan }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-center text-slate-500 font-mono text-[11px]">
+                            {{ r.pdf_updated_at|date:"d/m/Y H:i"|default:"-" }}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            {% if r.pdf_file %}
+                            <a href="{% url 'lapor_pa_pdf' r.id %}" target="_blank"
+                                class="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] shadow-sm transition">
+                                <i class="fa-solid fa-file-pdf"></i>
+                                <span>Unduh PDF</span>
+                            </a>
+                            {% else %}
+                            <span class="text-slate-400 italic">Belum Ada PDF</span>
+                            {% endif %}
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="5" class="text-center py-6 text-slate-400">Belum ada isian lembar kerja hari ini.</td>
+                        <td colspan="6" class="text-center py-8 text-slate-400">
+                            Belum ada riwayat berkas LAPOR PA sebelumnya.
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -98,5 +606,321 @@
         </div>
     </div>
 
+    <!-- ========================================================================= -->
+    <!-- MODAL CANVAS TANDA TANGAN LANGSUNG PETUGAS                                -->
+    <!-- ========================================================================= -->
+    <div id="signatureModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all">
+            <!-- Modal Header -->
+            <div class="p-5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">
+                        <i class="fa-solid fa-pen-nib"></i>
+                    </span>
+                    <div>
+                        <h4 class="font-bold text-sm text-slate-800">Tanda Tangan Langsung Petugas</h4>
+                        <p class="text-[11px] text-slate-500">Tandatangani pada kotak kanvas di bawah menggunakan sentuhan atau mouse.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSignatureModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body Canvas -->
+            <div class="p-6 space-y-4">
+                <div class="relative bg-white rounded-2xl border-2 border-dashed border-indigo-200 shadow-inner overflow-hidden">
+                    <canvas id="signaturePadCanvas" width="460" height="180" class="w-full h-44 bg-white touch-none cursor-crosshair block"></canvas>
+                    <div id="canvasEmptyHint" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-300 text-xs">
+                        <span><i class="fa-solid fa-signature mr-1.5"></i>Tandatangani di sini...</span>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-slate-500">
+                    <span><i class="fa-solid fa-circle-info text-indigo-600 mr-1"></i>Otomatis berlatar transparan untuk PDF &amp; sistem</span>
+                    <button type="button" onclick="clearCanvasPad()" class="text-rose-600 hover:text-rose-700 font-semibold flex items-center space-x-1">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>Bersihkan Kanvas</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end space-x-2">
+                <button type="button" onclick="closeSignatureModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition">
+                    Batal
+                </button>
+                <button type="button" onclick="applyCanvasSignature()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Terapkan Tanda Tangan</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
 </div>
+
+<script>
+    const countIdMap = {
+        'air': 'count_air_mineral',
+        'hdk': 'count_handuk',
+        'spr': 'count_sprei',
+        'knc': 'count_kunci',
+        'ldk': 'count_laundry_kotor',
+        'ldb': 'count_laundry_bersih',
+    };
+
+    function updateRoomCount(prefix, countElId) {
+        const chks = document.querySelectorAll(`input[data-prefix="${prefix}"]:checked`);
+        const el = document.getElementById(countElId);
+        if (el) {
+            el.innerText = `${chks.length} Kamar Dipilih`;
+        }
+    }
+
+    function onRoomItemChanged(prefix) {
+        if (countIdMap[prefix]) {
+            updateRoomCount(prefix, countIdMap[prefix]);
+        }
+    }
+
+    function toggleBuildingRooms(btnEl, prefix, buildingId) {
+        const container = document.getElementById(`bldg_box_${prefix}_${buildingId}`);
+        if (!container) return;
+        const chks = container.querySelectorAll('input[type="checkbox"]');
+        const allChecked = Array.from(chks).every(c => c.checked);
+        chks.forEach(c => c.checked = !allChecked);
+
+        if (countIdMap[prefix]) {
+            updateRoomCount(prefix, countIdMap[prefix]);
+        }
+    }
+
+    // =========================================================================
+    // KONTROL ADMIN: TOGGLE TAMPILAN TANDA TANGAN KANIT ASRAMA (ADE SUGANDI)
+    // =========================================================================
+    function toggleKanitSignature() {
+        const reportId = {{ report.id }};
+        const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+        if (!csrfToken) return;
+
+        const url = `/pemeliharaan/lapor-pa/${reportId}/toggle-kanit-ttd/`;
+
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                const isShown = data.show_kanit_signature;
+                const inputEl = document.getElementById('input_show_kanit');
+                if (inputEl) inputEl.value = isShown ? '1' : '0';
+
+                const badgeEl = document.getElementById('kanit_badge');
+                if (badgeEl) {
+                    if (isShown) {
+                        badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200';
+                        badgeEl.innerHTML = '<i class="fa-solid fa-eye mr-1"></i> TTD Ditampilkan';
+                    } else {
+                        badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200';
+                        badgeEl.innerHTML = '<i class="fa-solid fa-eye-slash mr-1"></i> TTD Disembunyikan';
+                    }
+                }
+
+                const btnEl = document.getElementById('btn_toggle_kanit');
+                if (btnEl) {
+                    if (isShown) {
+                        btnEl.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition shadow-sm bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100';
+                        btnEl.innerHTML = '<i class="fa-solid fa-eye-slash mr-1"></i><span id="btn_toggle_kanit_text">Sembunyikan TTD Kanit</span>';
+                    } else {
+                        btnEl.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition shadow-sm bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100';
+                        btnEl.innerHTML = '<i class="fa-solid fa-eye mr-1"></i><span id="btn_toggle_kanit_text">Tampilkan TTD Kanit</span>';
+                    }
+                }
+
+                const imgEl = document.getElementById('kanit_signature_img');
+                const boxEl = document.getElementById('kanit_signature_hidden_box');
+                if (imgEl && boxEl) {
+                    if (isShown) {
+                        imgEl.classList.remove('hidden');
+                        boxEl.classList.add('hidden');
+                    } else {
+                        imgEl.classList.add('hidden');
+                        boxEl.classList.remove('hidden');
+                    }
+                }
+            } else {
+                alert(data.message || 'Gagal mengubah tampilan tanda tangan.');
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            alert('Terjadi kesalahan koneksi saat mengubah status tanda tangan Kanit.');
+        });
+    }
+
+    // =========================================================================
+    // KANVAS TANDA TANGAN LANGSUNG PETUGAS ASRAMA
+    // =========================================================================
+    let sigCanvas, sigCtx;
+    let isDrawing = false;
+    let hasDrawnOnPad = false;
+
+    function initSignatureCanvas() {
+        sigCanvas = document.getElementById('signaturePadCanvas');
+        if (!sigCanvas) return;
+        sigCtx = sigCanvas.getContext('2d');
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = sigCanvas.getBoundingClientRect();
+        sigCanvas.width = rect.width * dpr;
+        sigCanvas.height = rect.height * dpr;
+        sigCtx.scale(dpr, dpr);
+
+        sigCtx.strokeStyle = '#0F172A';
+        sigCtx.lineWidth = 2.6;
+        sigCtx.lineCap = 'round';
+        sigCtx.lineJoin = 'round';
+
+        function getPos(e) {
+            const r = sigCanvas.getBoundingClientRect();
+            if (e.touches && e.touches.length > 0) {
+                return {
+                    x: e.touches[0].clientX - r.left,
+                    y: e.touches[0].clientY - r.top
+                };
+            }
+            return {
+                x: e.clientX - r.left,
+                y: e.clientY - r.top
+            };
+        }
+
+        function startDraw(e) {
+            e.preventDefault();
+            isDrawing = true;
+            const pos = getPos(e);
+            sigCtx.beginPath();
+            sigCtx.moveTo(pos.x, pos.y);
+            document.getElementById('canvasEmptyHint')?.classList.add('hidden');
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            const pos = getPos(e);
+            sigCtx.lineTo(pos.x, pos.y);
+            sigCtx.stroke();
+            hasDrawnOnPad = true;
+        }
+
+        function stopDraw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            isDrawing = false;
+            sigCtx.closePath();
+        }
+
+        sigCanvas.onmousedown = startDraw;
+        sigCanvas.onmousemove = draw;
+        sigCanvas.onmouseup = stopDraw;
+        sigCanvas.onmouseleave = stopDraw;
+
+        sigCanvas.addEventListener('touchstart', startDraw, { passive: false });
+        sigCanvas.addEventListener('touchmove', draw, { passive: false });
+        sigCanvas.addEventListener('touchend', stopDraw, { passive: false });
+        sigCanvas.addEventListener('touchcancel', stopDraw, { passive: false });
+    }
+
+    function openSignatureModal() {
+        const modal = document.getElementById('signatureModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            initSignatureCanvas();
+            clearCanvasPad();
+        }, 60);
+    }
+
+    function closeSignatureModal() {
+        const modal = document.getElementById('signatureModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function clearCanvasPad() {
+        if (!sigCanvas || !sigCtx) return;
+        const dpr = window.devicePixelRatio || 1;
+        sigCtx.clearRect(0, 0, sigCanvas.width / dpr, sigCanvas.height / dpr);
+        hasDrawnOnPad = false;
+        document.getElementById('canvasEmptyHint')?.classList.remove('hidden');
+    }
+
+    function applyCanvasSignature() {
+        if (!hasDrawnOnPad) {
+            alert('Silakan goreskan tanda tangan Anda pada kanvas terlebih dahulu.');
+            return;
+        }
+        const dataURL = sigCanvas.toDataURL('image/png');
+        setOfficerSignature(dataURL);
+        closeSignatureModal();
+    }
+
+    function setOfficerSignature(base64Data) {
+        document.getElementById('officer_signature_field').value = base64Data;
+        document.getElementById('clear_officer_signature_flag').value = '0';
+
+        const imgEl = document.getElementById('officer_sig_img');
+        const hintEl = document.getElementById('officer_sig_empty_hint');
+        const clearBtn = document.getElementById('btn_clear_officer_sig');
+
+        if (imgEl) {
+            imgEl.src = base64Data;
+            imgEl.classList.remove('hidden');
+        }
+        if (hintEl) {
+            hintEl.classList.add('hidden');
+        }
+        if (clearBtn) {
+            clearBtn.classList.remove('hidden');
+        }
+    }
+
+    function handleSignatureFileUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            alert('Silakan pilih berkas gambar tanda tangan (PNG atau JPG).');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            setOfficerSignature(e.target.result);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function clearOfficerSignature() {
+        if (!confirm('Hapus tanda tangan petugas dari laporan ini?')) return;
+        document.getElementById('officer_signature_field').value = '';
+        document.getElementById('clear_officer_signature_flag').value = '1';
+
+        const imgEl = document.getElementById('officer_sig_img');
+        const hintEl = document.getElementById('officer_sig_empty_hint');
+        const clearBtn = document.getElementById('btn_clear_officer_sig');
+
+        if (imgEl) {
+            imgEl.src = '';
+            imgEl.classList.add('hidden');
+        }
+        if (hintEl) {
+            hintEl.classList.remove('hidden');
+        }
+        if (clearBtn) {
+            clearBtn.classList.add('hidden');
+        }
+    }
+</script>
 {% endblock %}

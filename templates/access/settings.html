@@ -1,57 +1,511 @@
 {% extends 'base.html' %}
 
-{% block title %}Pengaturan Hak Akses - SADEWA{% endblock %}
-{% block header_title %}Pengaturan Hak Akses Menu per Peran (F-IN-3, Bab 7 & 18){% endblock %}
+{% block title %}Pengaturan Hak Akses Role - SADEWA{% endblock %}
+{% block header_title %}Pengaturan Hak Akses Role (Menubar, Sub Menu &amp; Tabel){% endblock %}
 
 {% block content %}
-<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-    <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-        <div>
-            <h3 class="font-bold text-sm text-slate-800">Matriks Hak Akses Menu</h3>
-            <p class="text-xs text-slate-500">Centang kotak untuk membuka hak akses menu bagi role yang bersangkutan.</p>
+<div class="space-y-5">
+
+    <!-- Header & Ringkasan Kontrol Super Admin -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-1">
+                <div class="flex items-center space-x-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-rose-100 text-rose-700 border border-rose-200">
+                        <i class="fa-solid fa-user-shield mr-1"></i> Super Admin Control
+                    </span>
+                    <h3 class="font-extrabold text-base text-slate-800">
+                        Matriks Hak Akses Role: Menubar, Sub Menu &amp; Tabel
+                    </h3>
+                </div>
+                <p class="text-xs text-slate-500">
+                    Atur hak akses <strong>Lihat</strong>, <strong>Ubah</strong>, <strong>Tambah</strong>, dan <strong>Hapus</strong> untuk setiap <strong>Role</strong> pada seluruh <strong>Menubar</strong>, <strong>Sub Menu</strong>, dan <strong>Tabel</strong>.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <form method="POST" onsubmit="return confirm('Kembalikan pengaturan hak akses ke nilai bawaan sistem?');" class="inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action_type" value="reset_defaults">
+                    <input type="hidden" name="target_role" id="resetTargetRoleInput" value="ALL">
+                    <input type="hidden" name="active_role_tab" id="resetActiveRoleTab" value="{{ selected_role_tab }}">
+                    <button type="submit" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold rounded-xl text-xs transition flex items-center space-x-1.5">
+                        <i class="fa-solid fa-rotate-left text-slate-500"></i>
+                        <span id="resetBtnLabel">Reset Bawaan (Semua Role)</span>
+                    </button>
+                </form>
+
+                <button form="matrixForm" type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center space-x-2">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span id="saveBtnLabel">Simpan Pengaturan Hak Akses</span>
+                </button>
+            </div>
         </div>
-        <button form="matrixForm" type="submit" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs shadow-sm transition">
-            <i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Matriks Hak Akses
-        </button>
+
+        <!-- Bar Pilihan Role (Tab Filter Role) -->
+        <div class="mt-4 pt-4 border-t border-slate-100 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <i class="fa-solid fa-users-gear mr-1 text-indigo-600"></i> Pilih Role yang Dikonfigurasi:
+                </span>
+                <label class="inline-flex items-center space-x-2 text-xs text-slate-600 cursor-pointer select-none">
+                    <input type="checkbox" id="chkCascadeChildren" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5">
+                    <span>Otomatis terapkan perubahan <strong>Menubar / Sub Menu</strong> ke turunan di bawahnya</span>
+                </label>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5" id="roleTabsContainer">
+                <button type="button" onclick="selectRoleTab('ALL')" data-role-tab="ALL"
+                    class="role-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-table-cells"></i>
+                    <span>Semua Role ({{ roles|length }})</span>
+                </button>
+                {% for r in role_meta %}
+                <button type="button" onclick="selectRoleTab('{{ r.code }}')" data-role-tab="{{ r.code }}"
+                    class="role-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5">
+                    <i class="fa-solid {% if r.code == 'Admin' %}fa-crown text-amber-500{% else %}fa-user-tag text-[10px]{% endif %}"></i>
+                    <span>{{ r.badge }}</span>
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Bar Filter Level Komponen (Menubar / Sub Menu / Tabel), Pencarian, & Aksi Cepat -->
+        <div class="mt-3 pt-3 border-t border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-bold text-slate-500 mr-1">Tampilkan Level:</span>
+                <button type="button" onclick="setCategoryFilter('ALL')" data-cat-btn="ALL"
+                    class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition bg-slate-800 text-white border-slate-800">
+                    Semua (Menubar, Sub Menu &amp; Tabel)
+                </button>
+                <button type="button" onclick="setCategoryFilter('menubar')" data-cat-btn="menubar"
+                    class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition bg-white text-slate-600 border-slate-300 hover:bg-slate-50">
+                    <i class="fa-solid fa-bars mr-1 text-indigo-600"></i> Menubar
+                </button>
+                <button type="button" onclick="setCategoryFilter('submenu')" data-cat-btn="submenu"
+                    class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition bg-white text-slate-600 border-slate-300 hover:bg-slate-50">
+                    <i class="fa-regular fa-window-maximize mr-1 text-sky-600"></i> Sub Menu
+                </button>
+                <button type="button" onclick="setCategoryFilter('table')" data-cat-btn="table"
+                    class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition bg-white text-slate-600 border-slate-300 hover:bg-slate-50">
+                    <i class="fa-solid fa-table mr-1 text-emerald-600"></i> Tabel
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Tombol Preset Cepat untuk Role yang sedang aktif -->
+                <div class="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
+                    <span class="text-[10px] font-bold uppercase text-slate-500">Aksi Cepat:</span>
+                    <button type="button" onclick="bulkSetVisiblePermissions('FULL')"
+                        class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition"
+                        title="Centang Lihat, Ubah, Tambah, dan Hapus pada tampilan saat ini">
+                        <i class="fa-solid fa-check-double mr-1"></i> Pilih Semua (Penuh)
+                    </button>
+                    <button type="button" onclick="bulkSetVisiblePermissions('VIEW_ONLY')"
+                        class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold transition"
+                        title="Centang hanya Lihat (matikan Ubah, Tambah, Hapus) pada tampilan saat ini">
+                        <i class="fa-solid fa-eye mr-1"></i> Hanya Lihat
+                    </button>
+                    <button type="button" onclick="bulkSetVisiblePermissions('NONE')"
+                        class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition"
+                        title="Kosongkan semua izin pada tampilan saat ini">
+                        <i class="fa-solid fa-ban mr-1"></i> Tutup Semua
+                    </button>
+                </div>
+
+                <!-- Pencarian -->
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="inpSearchAccess" oninput="applyAccessFilters()"
+                        placeholder="Cari menubar, sub menu, tabel..."
+                        class="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-600 focus:outline-none w-56">
+                </div>
+            </div>
+        </div>
     </div>
 
-    <form id="matrixForm" method="POST">
+    <!-- Form Utama Matriks Hak Akses (Lihat, Ubah, Tambah, Hapus) -->
+    <form id="matrixForm" method="POST" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         {% csrf_token %}
-        <input type="hidden" name="action_type" value="update_menu_permissions">
-        <div class="overflow-x-auto max-h-[70vh]">
-            <table class="w-full text-left text-xs text-slate-600 border-collapse">
-                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider sticky top-0 z-10 border-b border-slate-200">
-                    <tr>
-                        <th class="py-3 px-4 bg-slate-100">Kunci Menu (Menu Key)</th>
-                        {% for role in roles %}
-                        <th class="py-3 px-3 text-center bg-slate-100">{{ role }}</th>
+        <input type="hidden" name="action_type" value="update_rbac_permissions">
+        <input type="hidden" name="rbac_mode" value="full_crud">
+        <input type="hidden" name="target_role" id="formTargetRole" value="ALL">
+        <input type="hidden" name="active_role_tab" id="formActiveRoleTab" value="{{ selected_role_tab }}">
+
+        <div class="overflow-x-auto max-h-[72vh]">
+            <table class="w-full text-left text-xs text-slate-700 border-collapse">
+                <thead class="bg-slate-900 text-white uppercase text-[10px] font-bold tracking-wider sticky top-0 z-20">
+                    <tr class="border-b border-slate-800">
+                        <th rowspan="2" class="py-3.5 px-4 bg-slate-900 min-w-[300px] sticky left-0 z-30 border-r border-slate-800">
+                            Menubar / Sub Menu / Tabel
+                        </th>
+                        <th rowspan="2" class="py-3.5 px-3 bg-slate-900 text-center w-28 border-r border-slate-800">
+                            Level Objek
+                        </th>
+                        {% for r in role_meta %}
+                        <th colspan="4" data-role-col="{{ r.code }}" class="role-col-header py-2.5 px-3 text-center border-r border-slate-800 bg-slate-900">
+                            <div class="flex flex-col items-center">
+                                <span class="text-xs font-extrabold text-amber-300">{{ r.badge }}</span>
+                                <span class="text-[9px] font-normal text-slate-300 normal-case">{{ r.label }}</span>
+                            </div>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                    <tr class="bg-slate-800 text-[10px] border-b border-slate-700">
+                        {% for r in role_meta %}
+                        <th data-role-col="{{ r.code }}" class="role-col-sub py-2 px-2 text-center text-sky-300 w-16">Lihat</th>
+                        <th data-role-col="{{ r.code }}" class="role-col-sub py-2 px-2 text-center text-amber-300 w-16">Ubah</th>
+                        <th data-role-col="{{ r.code }}" class="role-col-sub py-2 px-2 text-center text-emerald-300 w-16">Tambah</th>
+                        <th data-role-col="{{ r.code }}" class="role-col-sub py-2 px-2 text-center text-rose-300 w-16 border-r border-slate-700">Hapus</th>
                         {% endfor %}
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for menu in menu_keys %}
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="py-2.5 px-4 font-mono font-medium text-slate-800 bg-slate-50/50">
-                            {{ menu }}
+
+                <tbody class="divide-y divide-slate-200">
+                    {% for group in grouped_catalog %}
+                    <!-- Header Seksi Grup Menubar -->
+                    <tr class="menubar-section-banner bg-slate-100/90 border-y border-slate-300" data-menubar-group="{{ group.menubar_key }}">
+                        <td colspan="40" class="py-2 px-4 font-extrabold text-xs text-slate-800 tracking-wide">
+                            <i class="fa-solid fa-layer-group text-indigo-600 mr-1.5"></i>
+                            {{ group.menubar_title }}
                         </td>
-                        {% for role in roles %}
-                        <td class="py-2.5 px-3 text-center">
-                            {% if role == 'Admin' %}
-                                <i class="fa-solid fa-check text-emerald-600" title="Admin selalu memiliki akses penuh (B17)"></i>
+                    </tr>
+
+                    {% for item in group.items %}
+                    <tr class="access-item-row transition {% if item.category == 'menubar' %}bg-indigo-50/60 hover:bg-indigo-50 font-bold{% elif item.category == 'submenu' %}bg-white hover:bg-slate-50{% else %}bg-slate-50/50 hover:bg-slate-100/70{% endif %}"
+                        data-key="{{ item.key }}"
+                        data-category="{{ item.category }}"
+                        data-menubar="{{ item.menubar_key }}"
+                        data-parent="{{ item.parent_key }}"
+                        data-search="{{ item.label|lower }} {{ item.key|lower }}">
+
+                        <!-- Kolom Nama & Hirarki Objek -->
+                        <td class="py-2.5 px-4 sticky left-0 z-10 border-r border-slate-200 {% if item.category == 'menubar' %}bg-indigo-50{% elif item.category == 'submenu' %}bg-white pl-7{% else %}bg-slate-50 pl-11{% endif %}">
+                            <div class="flex items-start space-x-2">
+                                {% if item.category == 'menubar' %}
+                                    <i class="fa-solid fa-bars text-indigo-600 mt-0.5 text-xs"></i>
+                                {% elif item.category == 'submenu' %}
+                                    <i class="fa-regular fa-window-maximize text-sky-600 mt-0.5 text-xs"></i>
+                                {% else %}
+                                    <i class="fa-solid fa-table text-emerald-600 mt-0.5 text-xs"></i>
+                                {% endif %}
+                                <div>
+                                    <div class="text-slate-800 {% if item.category == 'menubar' %}font-extrabold text-xs{% elif item.category == 'submenu' %}font-bold text-xs{% else %}font-semibold text-[11px] text-slate-700{% endif %}">
+                                        {{ item.label }}
+                                    </div>
+                                    <span class="font-mono text-[10px] text-slate-400">{{ item.key }}</span>
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Kolom Badge Kategori -->
+                        <td class="py-2.5 px-3 text-center border-r border-slate-200 whitespace-nowrap">
+                            {% if item.category == 'menubar' %}
+                                <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 border border-indigo-200 font-extrabold text-[10px] uppercase">
+                                    Menubar
+                                </span>
+                            {% elif item.category == 'submenu' %}
+                                <span class="px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-200 font-bold text-[10px] uppercase">
+                                    Sub Menu
+                                </span>
                             {% else %}
-                                <input type="checkbox" name="perm_{{ role }}_{{ menu }}"
-                                    class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer w-4 h-4"
-                                    {% if role == 'Petugas' or role == 'UPU' %}
-                                        checked
-                                    {% endif %}>
+                                <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px] uppercase">
+                                    Tabel
+                                </span>
                             {% endif %}
                         </td>
+
+                        <!-- 4 Kolom Aksi (Lihat, Ubah, Tambah, Hapus) untuk setiap Role -->
+                        {% for rp in item.role_perms %}
+                            {% if rp.is_locked %}
+                                <!-- Proteksi Super Admin pada halaman Pengaturan Hak Akses -->
+                                <td data-role-col="{{ rp.role }}" class="role-cell py-2.5 px-2 text-center bg-emerald-50/40" title="Pengaturan Hak Akses selalu aktif untuk Super Admin">
+                                    <input type="hidden" name="perm_{{ rp.role }}_{{ item.key }}_view" value="on">
+                                    <i class="fa-solid fa-lock text-emerald-600 text-xs"></i>
+                                </td>
+                                <td data-role-col="{{ rp.role }}" class="role-cell py-2.5 px-2 text-center bg-emerald-50/40" title="Pengaturan Hak Akses selalu aktif untuk Super Admin">
+                                    <input type="hidden" name="perm_{{ rp.role }}_{{ item.key }}_edit" value="on">
+                                    <i class="fa-solid fa-lock text-emerald-600 text-xs"></i>
+                                </td>
+                                <td data-role-col="{{ rp.role }}" class="role-cell py-2.5 px-2 text-center bg-emerald-50/40" title="Pengaturan Hak Akses selalu aktif untuk Super Admin">
+                                    <input type="hidden" name="perm_{{ rp.role }}_{{ item.key }}_add" value="on">
+                                    <i class="fa-solid fa-lock text-emerald-600 text-xs"></i>
+                                </td>
+                                <td data-role-col="{{ rp.role }}" class="role-cell py-2.5 px-2 text-center bg-emerald-50/40 border-r border-slate-200" title="Pengaturan Hak Akses selalu aktif untuk Super Admin">
+                                    <input type="hidden" name="perm_{{ rp.role }}_{{ item.key }}_delete" value="on">
+                                    <i class="fa-solid fa-lock text-emerald-600 text-xs"></i>
+                                </td>
+                            {% else %}
+                                <!-- Lihat (view) -->
+                                <td data-role-col="{{ rp.role }}" class="role-cell py-2.5 px-2 text-center">
+                                    <input type="checkbox"
+                                        name="perm_{{ rp.role }}_{{ item.key }}_view"
+                                        data-role="{{ rp.role }}"
+                                        data-key="{{ item.key }}"
+                                        data-category="{{ item.category }}"
+                                        data-menubar="{{ item.menubar_key }}"
+                                        data-parent="{{ item.parent_key }}"
+                                        data-action="view"
+                                        onchange="onPermissionCheckboxChange(this)"
+                                        class="perm-checkbox rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer w-4 h-4"
+                                        {% if rp.view %}checked{% endif %}>
+                                </td>
+                                <!-- Ubah (edit) -->
+                                <td data-role-col="{{ rp.role }}" class="role-cell py-2.5 px-2 text-center">
+                                    <input type="checkbox"
+                                        name="perm_{{ rp.role }}_{{ item.key }}_edit"
+                                        data-role="{{ rp.role }}"
+                                        data-key="{{ item.key }}"
+                                        data-category="{{ item.category }}"
+                                        data-menubar="{{ item.menubar_key }}"
+                                        data-parent="{{ item.parent_key }}"
+                                        data-action="edit"
+                                        onchange="onPermissionCheckboxChange(this)"
+                                        class="perm-checkbox rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer w-4 h-4"
+                                        {% if rp.edit %}checked{% endif %}>
+                                </td>
+                                <!-- Tambah (add) -->
+                                <td data-role-col="{{ rp.role }}" class="role-cell py-2.5 px-2 text-center">
+                                    <input type="checkbox"
+                                        name="perm_{{ rp.role }}_{{ item.key }}_add"
+                                        data-role="{{ rp.role }}"
+                                        data-key="{{ item.key }}"
+                                        data-category="{{ item.category }}"
+                                        data-menubar="{{ item.menubar_key }}"
+                                        data-parent="{{ item.parent_key }}"
+                                        data-action="add"
+                                        onchange="onPermissionCheckboxChange(this)"
+                                        class="perm-checkbox rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer w-4 h-4"
+                                        {% if rp.add %}checked{% endif %}>
+                                </td>
+                                <!-- Hapus (delete) -->
+                                <td data-role-col="{{ rp.role }}" class="role-cell py-2.5 px-2 text-center border-r border-slate-200">
+                                    <input type="checkbox"
+                                        name="perm_{{ rp.role }}_{{ item.key }}_delete"
+                                        data-role="{{ rp.role }}"
+                                        data-key="{{ item.key }}"
+                                        data-category="{{ item.category }}"
+                                        data-menubar="{{ item.menubar_key }}"
+                                        data-parent="{{ item.parent_key }}"
+                                        data-action="delete"
+                                        onchange="onPermissionCheckboxChange(this)"
+                                        class="perm-checkbox rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer w-4 h-4"
+                                        {% if rp.delete %}checked{% endif %}>
+                                </td>
+                            {% endif %}
                         {% endfor %}
                     </tr>
+                    {% endfor %}
                     {% endfor %}
                 </tbody>
             </table>
         </div>
+
+        <!-- Footer Simpan -->
+        <div class="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+                <span class="inline-flex items-center space-x-1.5">
+                    <span class="w-3 h-3 rounded bg-sky-600 inline-block"></span>
+                    <span><strong>Lihat:</strong> Tampil di menubar, sub menu &amp; tabel</span>
+                </span>
+                <span class="inline-flex items-center space-x-1.5">
+                    <span class="w-3 h-3 rounded bg-amber-500 inline-block"></span>
+                    <span><strong>Ubah:</strong> Edit / konfirmasi / ubah status data</span>
+                </span>
+                <span class="inline-flex items-center space-x-1.5">
+                    <span class="w-3 h-3 rounded bg-emerald-600 inline-block"></span>
+                    <span><strong>Tambah:</strong> Input / tambah data baru</span>
+                </span>
+                <span class="inline-flex items-center space-x-1.5">
+                    <span class="w-3 h-3 rounded bg-rose-600 inline-block"></span>
+                    <span><strong>Hapus:</strong> Hapus / batalkan data</span>
+                </span>
+            </div>
+
+            <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center space-x-2">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span id="saveBtnLabelBottom">Simpan Seluruh Perubahan</span>
+            </button>
+        </div>
     </form>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let activeRoleTab = '{{ selected_role_tab|default:"ALL" }}';
+    let activeCategoryFilter = 'ALL';
+
+    function selectRoleTab(roleCode) {
+        activeRoleTab = roleCode || 'ALL';
+
+        // Sinkronkan input hidden target role pada form
+        const formTargetRole = document.getElementById('formTargetRole');
+        if (formTargetRole) formTargetRole.value = activeRoleTab;
+        const formActiveTab = document.getElementById('formActiveRoleTab');
+        if (formActiveTab) formActiveTab.value = activeRoleTab;
+        const resetActiveTab = document.getElementById('resetActiveRoleTab');
+        if (resetActiveTab) resetActiveTab.value = activeRoleTab;
+        const resetTargetRole = document.getElementById('resetTargetRoleInput');
+        if (resetTargetRole) resetTargetRole.value = activeRoleTab;
+
+        const roleLabel = activeRoleTab === 'Admin' ? 'Super Admin' : activeRoleTab;
+
+        const resetBtnLabel = document.getElementById('resetBtnLabel');
+        if (resetBtnLabel) {
+            resetBtnLabel.innerText = activeRoleTab === 'ALL'
+                ? 'Reset Bawaan (Semua Role)'
+                : `Reset Bawaan (${roleLabel})`;
+        }
+
+        const saveBtnLabel = document.getElementById('saveBtnLabel');
+        if (saveBtnLabel) {
+            saveBtnLabel.innerText = activeRoleTab === 'ALL'
+                ? 'Simpan Matriks (Semua Role)'
+                : `Simpan Hak Akses (${roleLabel})`;
+        }
+
+        const saveBtnLabelBottom = document.getElementById('saveBtnLabelBottom');
+        if (saveBtnLabelBottom) {
+            saveBtnLabelBottom.innerText = activeRoleTab === 'ALL'
+                ? 'Simpan Matriks (Semua Role)'
+                : `Simpan Hak Akses (${roleLabel})`;
+        }
+
+        // Update tampilan tombol tab Role
+        document.querySelectorAll('.role-tab-btn').forEach(btn => {
+            const isSelected = btn.getAttribute('data-role-tab') === activeRoleTab;
+            btn.className = isSelected
+                ? 'role-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                : 'role-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold border transition flex items-center space-x-1.5 bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
+        });
+
+        // Tampilkan / sembunyikan kolom role pada tabel
+        document.querySelectorAll('[data-role-col]').forEach(cell => {
+            const colRole = cell.getAttribute('data-role-col');
+            if (activeRoleTab === 'ALL' || colRole === activeRoleTab) {
+                cell.classList.remove('hidden');
+            } else {
+                cell.classList.add('hidden');
+            }
+        });
+    }
+
+    function setCategoryFilter(cat) {
+        activeCategoryFilter = cat || 'ALL';
+        document.querySelectorAll('.cat-filter-btn').forEach(btn => {
+            const isSelected = btn.getAttribute('data-cat-btn') === activeCategoryFilter;
+            btn.className = isSelected
+                ? 'cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition bg-slate-800 text-white border-slate-800'
+                : 'cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold border transition bg-white text-slate-600 border-slate-300 hover:bg-slate-50';
+        });
+        applyAccessFilters();
+    }
+
+    function applyAccessFilters() {
+        const searchInput = document.getElementById('inpSearchAccess');
+        const q = String(searchInput ? searchInput.value : '').trim().toLowerCase();
+
+        const visibleGroupCounts = {};
+
+        document.querySelectorAll('.access-item-row').forEach(row => {
+            const cat = row.getAttribute('data-category');
+            const hay = row.getAttribute('data-search') || '';
+            const mb = row.getAttribute('data-menubar');
+
+            const catMatch = (activeCategoryFilter === 'ALL' || cat === activeCategoryFilter);
+            const searchMatch = (!q || hay.includes(q));
+
+            if (catMatch && searchMatch) {
+                row.classList.remove('hidden');
+                visibleGroupCounts[mb] = (visibleGroupCounts[mb] || 0) + 1;
+            } else {
+                row.classList.add('hidden');
+            }
+        });
+
+        document.querySelectorAll('.menubar-section-banner').forEach(banner => {
+            const mb = banner.getAttribute('data-menubar-group');
+            if (visibleGroupCounts[mb]) {
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        });
+    }
+
+    function syncRowViewDependency(role, key, changedAction, isChecked) {
+        const viewCb = document.querySelector(`.perm-checkbox[data-role="${role}"][data-key="${key}"][data-action="view"]`);
+        const editCb = document.querySelector(`.perm-checkbox[data-role="${role}"][data-key="${key}"][data-action="edit"]`);
+        const addCb = document.querySelector(`.perm-checkbox[data-role="${role}"][data-key="${key}"][data-action="add"]`);
+        const delCb = document.querySelector(`.perm-checkbox[data-role="${role}"][data-key="${key}"][data-action="delete"]`);
+
+        if (changedAction === 'view' && !isChecked) {
+            // Jika Lihat dimatikan, maka Ubah, Tambah, Hapus otomatis dimatikan
+            if (editCb) editCb.checked = false;
+            if (addCb) addCb.checked = false;
+            if (delCb) delCb.checked = false;
+        } else if (changedAction !== 'view' && isChecked) {
+            // Jika Ubah / Tambah / Hapus diaktifkan, otomatis aktifkan Lihat
+            if (viewCb) viewCb.checked = true;
+        }
+    }
+
+    function onPermissionCheckboxChange(cb) {
+        const role = cb.getAttribute('data-role');
+        const key = cb.getAttribute('data-key');
+        const category = cb.getAttribute('data-category');
+        const action = cb.getAttribute('data-action');
+        const isChecked = cb.checked;
+
+        syncRowViewDependency(role, key, action, isChecked);
+
+        // Jika opsi sinkronisasi induk -> turunan aktif
+        const cascadeEl = document.getElementById('chkCascadeChildren');
+        if (cascadeEl && cascadeEl.checked) {
+            if (category === 'menubar') {
+                document.querySelectorAll(`.perm-checkbox[data-role="${role}"][data-menubar="${key}"][data-action="${action}"]`).forEach(childCb => {
+                    childCb.checked = isChecked;
+                    syncRowViewDependency(role, childCb.getAttribute('data-key'), action, isChecked);
+                });
+            } else if (category === 'submenu') {
+                document.querySelectorAll(`.perm-checkbox[data-role="${role}"][data-parent="${key}"][data-action="${action}"]`).forEach(childCb => {
+                    childCb.checked = isChecked;
+                    syncRowViewDependency(role, childCb.getAttribute('data-key'), action, isChecked);
+                });
+            }
+        }
+    }
+
+    function bulkSetVisiblePermissions(mode) {
+        document.querySelectorAll('.access-item-row:not(.hidden) .perm-checkbox').forEach(cb => {
+            const role = cb.getAttribute('data-role');
+            if (activeRoleTab !== 'ALL' && role !== activeRoleTab) return;
+
+            const act = cb.getAttribute('data-action');
+            if (mode === 'FULL') {
+                cb.checked = true;
+            } else if (mode === 'VIEW_ONLY') {
+                cb.checked = (act === 'view');
+            } else if (mode === 'NONE') {
+                cb.checked = false;
+            }
+        });
+    }
+
+    // Tangani submit form: saat memilih tab role tertentu, nonaktifkan input role lain agar payload hanya mengirim role tersebut
+    const matrixForm = document.getElementById('matrixForm');
+    if (matrixForm) {
+        matrixForm.addEventListener('submit', function(e) {
+            if (activeRoleTab !== 'ALL') {
+                document.querySelectorAll(`.perm-checkbox:not([data-role="${activeRoleTab}"])`).forEach(input => {
+                    input.disabled = true;
+                });
+            }
+        });
+    }
+
+    // Inisialisasi tab awal
+    selectRoleTab(activeRoleTab);
+</script>
 {% endblock %}

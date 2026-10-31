@@ -1,118 +1,727 @@
 {% extends 'base.html' %}
 
-{% block title %}Makanan Berbayar - SADEWA{% endblock %}
-{% block header_title %}Kantin & Makanan Berbayar Asrama (F-MK-4, B11){% endblock %}
+{% block title %}Makanan & Minuman Berbayar - SADEWA{% endblock %}
+{% block header_title %}Kantin & Makanan Berbayar Asrama {% endblock %}
 
 {% block content %}
 <div class="space-y-6">
 
-    <!-- Filter Kategori (B11) -->
-    <div class="flex items-center space-x-2 text-xs overflow-x-auto pb-1">
-        <a href="{% url 'paid_food' %}" class="px-3 py-1.5 rounded-lg font-semibold transition {% if not selected_category %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
-            Semua Produk
-        </a>
-        <a href="{% url 'paid_food' %}?category=Makanan" class="px-3 py-1.5 rounded-lg font-semibold transition {% if selected_category == 'Makanan' %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
-            Makanan
-        </a>
-        <a href="{% url 'paid_food' %}?category=Minuman" class="px-3 py-1.5 rounded-lg font-semibold transition {% if selected_category == 'Minuman' %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
-            Minuman
-        </a>
-        <a href="{% url 'paid_food' %}?category=Snack" class="px-3 py-1.5 rounded-lg font-semibold transition {% if selected_category == 'Snack' %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
-            Snack
-        </a>
-        <a href="{% url 'paid_food' %}?category=Oleh-Oleh" class="px-3 py-1.5 rounded-lg font-semibold transition {% if selected_category == 'Oleh-Oleh' %}bg-blue-600 text-white shadow-sm{% else %}bg-white text-slate-700 border border-slate-200 hover:bg-slate-50{% endif %}">
-            Oleh-Oleh
-        </a>
-        <a href="{% url 'paid_food_orders' %}" class="ml-auto px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold shadow-sm transition">
-            <i class="fa-solid fa-receipt mr-1"></i> Pesanan Saya / Masuk
-        </a>
-    </div>
+    <!-- ========================================================================= -->
+    <!-- HEADER BANNER & ACTION BAR                                                -->
+    <!-- ========================================================================= -->
+    <div class="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+        <div class="absolute -right-8 -bottom-8 w-44 h-44 rounded-full bg-white/10 pointer-events-none blur-xl"></div>
+        <div class="absolute right-24 -top-8 w-32 h-32 rounded-full bg-teal-400/20 pointer-events-none blur-lg"></div>
 
-    <!-- Grid Produk Makanan Berbayar -->
-    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {% for item in items %}
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between p-4 space-y-3">
-            <div class="space-y-2">
-                <div class="h-28 bg-slate-100 rounded-lg flex items-center justify-center text-slate-400 text-3xl overflow-hidden">
-                    {% if item.photo %}
-                        <img src="{{ item.photo.url }}" class="w-full h-full object-cover">
-                    {% else %}
-                        <i class="fa-solid fa-bowl-food"></i>
-                    {% endif %}
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-store"></i> Kantin &amp; Kuliner Asrama BP3 Curug
                 </div>
-                <div class="flex items-center justify-between">
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">{{ item.category }}</span>
-                    <span class="font-black text-sm text-blue-600">Rp {{ item.price|floatformat:0 }}</span>
-                </div>
-                <h4 class="font-bold text-sm text-slate-800 leading-tight">{{ item.name }}</h4>
-                <p class="text-xs text-slate-500 line-clamp-2">{{ item.description|default:"Produk segar siap santap." }}</p>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Katalog Makanan &amp; Minuman Berbayar</h1>
+                <p class="text-xs md:text-sm text-teal-100 max-w-2xl mt-1">
+                    Pesan aneka hidangan makanan, minuman segar, snack, dan oleh-oleh khas asrama dengan sistem pembayaran QRIS resmi.
+                </p>
             </div>
 
-            <button onclick="orderItemModal({{ item.id }}, '{{ item.name }}', {{ item.price }})" class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs shadow-sm transition">
-                <i class="fa-solid fa-cart-plus mr-1"></i> Pesan Sekarang
+            <div class="flex flex-wrap items-center gap-2 pt-2 md:pt-0">
+                {% if can_manage_paid %}
+                <button type="button" onclick="openAddPaidFoodModal()"
+                    class="px-4 py-2.5 bg-white hover:bg-teal-50 text-teal-800 rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fa-solid fa-circle-plus text-teal-600 text-sm"></i>
+                    <span>Tambah Produk</span>
+                </button>
+                {% endif %}
+                <a href="{% url 'paid_food_orders' %}"
+                    class="px-4 py-2.5 bg-black/25 hover:bg-black/40 text-white rounded-xl text-xs font-semibold backdrop-blur-xs border border-white/20 transition-all flex items-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-receipt text-amber-300"></i>
+                    <span>Pesanan Saya / Masuk</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Django Notification Messages -->
+    {% if messages %}
+    <div class="space-y-2">
+        {% for message in messages %}
+        <div class="p-4 rounded-xl text-xs font-medium flex items-center justify-between shadow-xs transition-all
+            {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+            {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+            {% elif message.tags == 'warning' %}bg-amber-50 text-amber-800 border border-amber-200
+            {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+            <div class="flex items-center gap-2.5">
+                {% if message.tags == 'success' %}
+                <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
+                {% elif message.tags == 'error' %}
+                <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm"></i>
+                {% elif message.tags == 'warning' %}
+                <i class="fa-solid fa-triangle-exclamation text-amber-600 text-sm"></i>
+                {% else %}
+                <i class="fa-solid fa-circle-info text-blue-600 text-sm"></i>
+                {% endif %}
+                <span>{{ message }}</span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
             </button>
         </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- ========================================================================= -->
+    <!-- TOOLBAR: FILTER KATEGORI & PENCARIAN REAL-TIME                            -->
+    <!-- ========================================================================= -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <!-- Filter Kategori Tabs (B11) -->
+            <div class="flex items-center gap-1.5 text-xs overflow-x-auto pb-1 scrollbar-thin">
+                <button type="button" onclick="selectCategoryFilter('')" id="catBtnAll"
+                    class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if not selected_category %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    <i class="fa-solid fa-layer-group"></i>
+                    <span>Semua Produk</span>
+                </button>
+                <button type="button" onclick="selectCategoryFilter('Makanan')" id="catBtnMakanan"
+                    class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if selected_category == 'Makanan' %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    <i class="fa-solid fa-bowl-food"></i>
+                    <span>Makanan</span>
+                </button>
+                <button type="button" onclick="selectCategoryFilter('Minuman')" id="catBtnMinuman"
+                    class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if selected_category == 'Minuman' %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    <i class="fa-solid fa-mug-hot"></i>
+                    <span>Minuman</span>
+                </button>
+                <button type="button" onclick="selectCategoryFilter('Snack')" id="catBtnSnack"
+                    class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if selected_category == 'Snack' %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    <i class="fa-solid fa-cookie"></i>
+                    <span>Snack</span>
+                </button>
+                <button type="button" onclick="selectCategoryFilter('Oleh-Oleh')" id="catBtnOlehOleh"
+                    class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if selected_category == 'Oleh-Oleh' %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    <i class="fa-solid fa-gift"></i>
+                    <span>Oleh-Oleh</span>
+                </button>
+            </div>
+
+            <!-- Kolom Pencarian Real-Time & Count Badge -->
+            <div class="flex items-center gap-3">
+                <div class="relative w-full sm:w-80">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="paidFoodSearchInput" onkeyup="filterPaidFoodCards()" placeholder="Cari makanan, minuman, harga, deskripsi..."
+                        class="w-full pl-9 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                    <button type="button" id="clearPaidSearchBtn" onclick="clearPaidFoodSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <span class="text-xs px-3 py-2 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold whitespace-nowrap" id="paidFoodCountBadge">
+                    {{ total_count }} Produk
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- GRID PRODUK MAKANAN / MINUMAN BERBAYAR                                    -->
+    <!-- ========================================================================= -->
+    <div id="paidFoodGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+        {% for item in items %}
+        <div class="paid-food-card bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-300 overflow-hidden flex flex-col justify-between group"
+            data-id="{{ item.id }}"
+            data-name="{{ item.name|lower }}"
+            data-category="{{ item.category|lower }}"
+            data-desc="{{ item.description|lower }}"
+            data-price="{{ item.price }}"
+            data-available="{% if item.is_available %}1{% else %}0{% endif %}">
+
+            <!-- Card Top: Foto & Overlay Badge Harga -->
+            <div>
+                <!-- Kontainer Foto Produk dengan Harga Tertera Langsung pada Foto -->
+                <div class="relative w-full h-48 bg-slate-100 overflow-hidden">
+                    {% if item.photo %}
+                    <img src="{{ item.photo.url }}" alt="{{ item.name }}"
+                        class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                    {% else %}
+                    <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-emerald-50 via-teal-50 to-slate-100 text-teal-600">
+                        <span class="w-14 h-14 rounded-2xl bg-white shadow-2xs flex items-center justify-center text-2xl mb-1 text-teal-600">
+                            {% if item.category == 'Minuman' %}
+                                <i class="fa-solid fa-mug-hot"></i>
+                            {% elif item.category == 'Snack' %}
+                                <i class="fa-solid fa-cookie"></i>
+                            {% elif item.category == 'Oleh-Oleh' %}
+                                <i class="fa-solid fa-gift"></i>
+                            {% else %}
+                                <i class="fa-solid fa-bowl-food"></i>
+                            {% endif %}
+                        </span>
+                        <span class="text-[11px] font-semibold text-slate-400">Tidak ada foto</span>
+                    </div>
+                    {% endif %}
+
+                    <!-- BADGE KATEGORI (KIRI ATAS FOTO) -->
+                    <div class="absolute top-2.5 left-2.5 z-10">
+                        <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-slate-900/75 backdrop-blur-md text-white border border-white/20 shadow-sm flex items-center gap-1">
+                            {% if item.category == 'Minuman' %}
+                                <i class="fa-solid fa-glass-water text-cyan-300 text-[10px]"></i>
+                            {% elif item.category == 'Snack' %}
+                                <i class="fa-solid fa-cookie text-amber-300 text-[10px]"></i>
+                            {% elif item.category == 'Oleh-Oleh' %}
+                                <i class="fa-solid fa-gift text-purple-300 text-[10px]"></i>
+                            {% else %}
+                                <i class="fa-solid fa-utensils text-emerald-300 text-[10px]"></i>
+                            {% endif %}
+                            <span>{{ item.category }}</span>
+                        </span>
+                    </div>
+
+                    <!-- BADGE STATUS TERSEDIA / HABIS (KANAN ATAS FOTO) -->
+                    <div class="absolute top-2.5 right-2.5 z-10">
+                        {% if item.is_available %}
+                        <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600/90 backdrop-blur-md text-white border border-white/20 shadow-sm flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                            <span>Tersedia</span>
+                        </span>
+                        {% else %}
+                        <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-rose-600/90 backdrop-blur-md text-white border border-white/20 shadow-sm flex items-center gap-1">
+                            <i class="fa-solid fa-ban text-[10px]"></i>
+                            <span>Habis</span>
+                        </span>
+                        {% endif %}
+                    </div>
+
+                    <!-- BADGE HARGA RESMI YANG TERTERA LANGSUNG PADA FOTO (KANAN BAWAH FOTO) -->
+                    <div class="absolute bottom-2.5 right-2.5 z-10 px-3 py-1.5 rounded-xl bg-slate-950/85 backdrop-blur-md text-amber-300 font-black text-xs sm:text-sm shadow-xl border border-amber-400/40 flex items-center gap-1.5">
+                        <span class="text-[10px] font-bold text-amber-200/80">Rp</span>
+                        <span class="tracking-tight">{{ item.price|floatformat:0 }}</span>
+                    </div>
+                </div>
+
+                <!-- Konten Teks Kartu -->
+                <div class="p-4 space-y-2">
+                    <h3 class="font-bold text-sm text-slate-800 leading-snug line-clamp-1 group-hover:text-emerald-700 transition" title="{{ item.name }}">
+                        {{ item.name }}
+                    </h3>
+
+                    <p class="text-xs text-slate-500 line-clamp-2 leading-relaxed min-h-[2.5rem]">
+                        {{ item.description|default:"Sajian lezat dan berkualitas untuk memenuhi kebutuhan makan & minum Anda." }}
+                    </p>
+                </div>
+            </div>
+
+            <!-- Card Bottom: Aksi Pesan & Kontrol Kelola (Ubah / Hapus) -->
+            <div class="p-4 pt-0 space-y-2">
+                <!-- Tombol Pesan Sekarang -->
+                {% if item.is_available %}
+                <button type="button" onclick="orderItemModal({{ item.id }}, '{{ item.name|escapejs }}', {{ item.price }}, '{{ item.category|escapejs }}')"
+                    class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-sm hover:shadow transition flex items-center justify-center gap-2 cursor-pointer active:scale-98">
+                    <i class="fa-solid fa-cart-plus"></i>
+                    <span>Pesan Sekarang</span>
+                </button>
+                {% else %}
+                <button type="button" disabled
+                    class="w-full py-2.5 bg-slate-100 text-slate-400 font-semibold rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-circle-xmark"></i>
+                    <span>Stok Sedang Habis</span>
+                </button>
+                {% endif %}
+
+                <!-- Tombol Admin/Petugas: Ubah & Hapus -->
+                {% if can_edit_paid or can_delete_paid %}
+                <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
+                    {% if can_edit_paid %}
+                    <button type="button"
+                        onclick="openEditPaidFoodModal({{ item.id }}, '{{ item.name|escapejs }}', '{{ item.category|escapejs }}', {{ item.price }}, '{{ item.description|escapejs }}', {% if item.is_available %}true{% else %}false{% endif %}, '{% if item.photo %}{{ item.photo.url }}{% endif %}')"
+                        class="flex-1 py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer">
+                        <i class="fa-solid fa-pen-to-square text-amber-600"></i>
+                        <span>Ubah</span>
+                    </button>
+                    {% endif %}
+
+                    {% if can_delete_paid %}
+                    <button type="button"
+                        onclick="openDeletePaidFoodModal({{ item.id }}, '{{ item.name|escapejs }}')"
+                        class="py-1.5 px-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer"
+                        title="Hapus Produk">
+                        <i class="fa-solid fa-trash-can text-rose-600"></i>
+                    </button>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+
+        </div>
         {% empty %}
-        <div class="col-span-full text-center py-12 text-slate-400 text-xs">
-            Tidak ada produk makanan berbayar yang tersedia pada kategori ini.
+        <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400 space-y-3">
+            <div class="w-16 h-16 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400 text-2xl">
+                <i class="fa-solid fa-store-slash"></i>
+            </div>
+            <p class="font-bold text-slate-700 text-sm">Belum ada produk pada kategori ini</p>
+            <p class="text-xs text-slate-500 max-w-sm mx-auto">
+                Silakan pilih kategori lain atau klik tombol Tambah Produk untuk menambahkan menu makanan dan minuman berbayar.
+            </p>
         </div>
         {% endfor %}
     </div>
 
+    <!-- Empty State Pencarian Real-Time -->
+    <div id="noSearchMatchMessage" class="hidden bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400 space-y-3">
+        <div class="w-16 h-16 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400 text-2xl">
+            <i class="fa-solid fa-magnifying-glass"></i>
+        </div>
+        <p class="font-bold text-slate-700 text-sm">Tidak ditemukan produk yang cocok</p>
+        <p class="text-xs text-slate-500">Coba gunakan kata kunci pencarian yang lain atau bersihkan kotak pencarian.</p>
+        <button type="button" onclick="clearPaidFoodSearch()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition">
+            Bersihkan Pencarian
+        </button>
+    </div>
+
 </div>
 
-<!-- Modal Pesan Makanan & QRIS -->
-<div id="orderModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+<!-- ========================================================================= -->
+<!-- MODAL 1: TAMBAH PRODUK MAKANAN / MINUMAN BERBAYAR                         -->
+<!-- ========================================================================= -->
+<div id="modalAddPaidFood" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5 my-8 transform transition-all">
+        <!-- Header Modal -->
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 class="font-bold text-sm text-slate-800">Pesan Makanan & Bayar QRIS</h3>
-            <button onclick="closeOrderModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
-        </div>
-
-        <div class="bg-slate-50 p-3 rounded-lg text-xs space-y-1">
-            <p id="orderItemName" class="font-bold text-slate-800"></p>
-            <p id="orderItemPrice" class="text-blue-600 font-bold"></p>
-        </div>
-
-        <!-- QRIS Info -->
-        <div class="text-center p-3 bg-blue-50 border border-blue-200 rounded-xl space-y-2">
-            <p class="text-[11px] font-bold text-blue-900">Scan QRIS Resmi BP3 Curug</p>
-            <div class="w-32 h-32 bg-white rounded-lg mx-auto flex items-center justify-center border border-slate-300 text-slate-400">
-                <i class="fa-solid fa-qrcode text-5xl text-slate-700"></i>
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-base">
+                    <i class="fa-solid fa-plus"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm text-slate-800">Tambah Produk Makanan / Minuman</h3>
+                    <p class="text-[11px] text-slate-500">Katalog kantin dan makanan berbayar asrama</p>
+                </div>
             </div>
-            <p class="text-[10px] text-blue-700">Scan via GoPay, OVO, Dana, BCA, atau Mobile Banking</p>
+            <button type="button" onclick="closeAddPaidFoodModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold p-1 cursor-pointer">&times;</button>
         </div>
 
-        <form onsubmit="submitOrder(event)" class="space-y-3 text-xs">
+        <form method="POST" action="{% url 'paid_food' %}" enctype="multipart/form-data" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add">
+
+            <!-- Nama Produk -->
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Jumlah Porsi *</label>
-                <input type="number" id="orderQty" min="1" max="50" value="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                <label class="block font-bold text-slate-700 mb-1">Nama Produk / Makanan / Minuman <span class="text-rose-500">*</span></label>
+                <input type="text" name="name" required placeholder="Misal: Nasi Goreng Spesial, Es Teh Manis, Keripik Pisang"
+                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
             </div>
 
+            <!-- Kategori & Harga -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Kategori <span class="text-rose-500">*</span></label>
+                    <select name="category" required
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                        <option value="Makanan">Makanan</option>
+                        <option value="Minuman">Minuman</option>
+                        <option value="Snack">Snack</option>
+                        <option value="Oleh-Oleh">Oleh-Oleh</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Harga Satuan (Rp) <span class="text-rose-500">*</span></label>
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">Rp</span>
+                        <input type="number" name="price" required min="0" step="500" placeholder="15000"
+                            class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Keterangan / Deskripsi -->
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Kamar / Lokasi Pengantaran *</label>
-                <input type="text" id="orderRoom" required placeholder="Misal: Arjuna-102" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                <label class="block font-bold text-slate-700 mb-1">Keterangan / Komposisi</label>
+                <textarea name="description" rows="2" placeholder="Tuliskan keterangan porsi, rasa, atau bahan hidangan..."
+                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"></textarea>
             </div>
 
-            <div class="flex justify-end space-x-2 pt-2">
-                <button type="button" onclick="closeOrderModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
-                <button type="submit" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">Kirim Pesanan</button>
+            <!-- Upload Foto Produk -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Foto Makanan / Minuman</label>
+                <div id="dropzoneAddPaid" class="border-2 border-dashed border-slate-300 rounded-2xl p-4 text-center bg-slate-50 hover:bg-slate-100 transition cursor-pointer">
+                    <input type="file" name="photo" id="addPaidPhotoInput" accept="image/*" class="hidden" onchange="previewAddPaidPhoto(this)">
+                    <div id="previewAddPaidContainer" class="hidden mb-2">
+                        <img id="previewAddPaidImg" class="max-h-40 mx-auto rounded-xl object-cover shadow-sm border border-slate-200">
+                    </div>
+                    <div id="dropzoneAddPaidPrompt" class="space-y-1">
+                        <div class="w-10 h-10 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <p class="font-bold text-slate-700 text-xs">Pilih Foto atau Drag &amp; Drop ke sini</p>
+                        <p class="text-[11px] text-slate-400">Format JPG, PNG, WEBP (Maksimal 10 MB)</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Status Ketersediaan -->
+            <div class="flex items-center gap-2 pt-1">
+                <input type="checkbox" name="is_available" id="addIsAvailable" checked value="1"
+                    class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer">
+                <label for="addIsAvailable" class="font-bold text-slate-700 cursor-pointer">
+                    Produk Tersedia untuk Dipesan
+                </label>
+            </div>
+
+            <!-- Footer Modal -->
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeAddPaidFoodModal()"
+                    class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm hover:shadow transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Produk</span>
+                </button>
             </div>
         </form>
     </div>
 </div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 2: UBAH PRODUK MAKANAN / MINUMAN BERBAYAR (EDIT)                    -->
+<!-- ========================================================================= -->
+<div id="modalEditPaidFood" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5 my-8 transform transition-all">
+        <!-- Header Modal -->
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-base">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm text-slate-800">Ubah Produk Makanan / Minuman</h3>
+                    <p class="text-[11px] text-slate-500">Perbarui informasi, harga, atau foto produk</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeEditPaidFoodModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold p-1 cursor-pointer">&times;</button>
+        </div>
+
+        <form method="POST" action="{% url 'paid_food' %}" enctype="multipart/form-data" class="space-y-4 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="edit">
+            <input type="hidden" name="item_id" id="editItemId">
+            <input type="hidden" name="clear_photo" id="editClearPhoto" value="0">
+
+            <!-- Nama Produk -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Nama Produk / Makanan / Minuman <span class="text-rose-500">*</span></label>
+                <input type="text" name="name" id="editItemName" required
+                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition">
+            </div>
+
+            <!-- Kategori & Harga -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Kategori <span class="text-rose-500">*</span></label>
+                    <select name="category" id="editItemCategory" required
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition">
+                        <option value="Makanan">Makanan</option>
+                        <option value="Minuman">Minuman</option>
+                        <option value="Snack">Snack</option>
+                        <option value="Oleh-Oleh">Oleh-Oleh</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Harga Satuan (Rp) <span class="text-rose-500">*</span></label>
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">Rp</span>
+                        <input type="number" name="price" id="editItemPrice" required min="0" step="500"
+                            class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Keterangan / Deskripsi -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Keterangan / Komposisi</label>
+                <textarea name="description" id="editItemDesc" rows="2"
+                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"></textarea>
+            </div>
+
+            <!-- Upload / Ganti Foto Produk -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Foto Produk</label>
+                <div id="dropzoneEditPaid" class="border-2 border-dashed border-slate-300 rounded-2xl p-4 text-center bg-slate-50 hover:bg-slate-100 transition cursor-pointer">
+                    <input type="file" name="photo" id="editPaidPhotoInput" accept="image/*" class="hidden" onchange="previewEditPaidPhoto(this)">
+                    <div id="previewEditPaidContainer" class="hidden mb-2 relative">
+                        <img id="previewEditPaidImg" class="max-h-40 mx-auto rounded-xl object-cover shadow-sm border border-slate-200">
+                        <button type="button" onclick="removeEditPaidPhoto(event)" title="Hapus Foto"
+                            class="absolute top-1 right-1 sm:right-16 bg-rose-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs hover:bg-rose-700 shadow cursor-pointer">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    <div id="dropzoneEditPaidPrompt" class="space-y-1">
+                        <div class="w-10 h-10 mx-auto rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-image"></i>
+                        </div>
+                        <p class="font-bold text-slate-700 text-xs">Pilih Foto Baru atau Drag &amp; Drop</p>
+                        <p class="text-[11px] text-slate-400">Kosongkan jika tidak ingin mengubah foto</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Status Ketersediaan -->
+            <div class="flex items-center gap-2 pt-1">
+                <input type="checkbox" name="is_available" id="editIsAvailable" value="1"
+                    class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer">
+                <label for="editIsAvailable" class="font-bold text-slate-700 cursor-pointer">
+                    Produk Tersedia untuk Dipesan
+                </label>
+            </div>
+
+            <!-- Footer Modal -->
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeEditPaidFoodModal()"
+                    class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl shadow-sm hover:shadow transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 3: HAPUS PRODUK MAKANAN / MINUMAN (DELETE)                          -->
+<!-- ========================================================================= -->
+<div id="modalDeletePaidFood" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center transform transition-all">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl shadow-xs">
+            <i class="fa-solid fa-trash-can"></i>
+        </div>
+
+        <div>
+            <h3 class="font-black text-base text-slate-800">Hapus Produk?</h3>
+            <p class="text-xs text-slate-500 mt-1">
+                Apakah Anda yakin ingin menghapus produk <span id="deleteItemName" class="font-bold text-slate-800"></span>?
+            </p>
+            <p class="text-[11px] text-slate-400 mt-1">
+                Jika produk memiliki riwayat pesanan sebelumnya, statusnya akan otomatis diubah menjadi Tidak Tersedia.
+            </p>
+        </div>
+
+        <form method="POST" action="{% url 'paid_food' %}" class="flex items-center justify-center gap-2 pt-2">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="item_id" id="deleteItemId">
+
+            <button type="button" onclick="closeDeletePaidFoodModal()"
+                class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer">
+                Batal
+            </button>
+            <button type="submit"
+                class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs shadow-sm hover:shadow transition cursor-pointer">
+                Ya, Hapus
+            </button>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 4: PESAN MAKANAN & QRIS PEMBAYARAN                                  -->
+<!-- ========================================================================= -->
+<div id="orderModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 my-8 transform transition-all">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2">
+                <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-cart-shopping"></i>
+                </span>
+                <h3 class="font-black text-sm text-slate-800">Pesan Makanan &amp; QRIS</h3>
+            </div>
+            <button type="button" onclick="closeOrderModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer">&times;</button>
+        </div>
+
+        <!-- Ringkasan Produk yang Dipilih -->
+        <div class="bg-emerald-50/70 border border-emerald-200/80 p-3.5 rounded-xl text-xs space-y-1">
+            <div class="flex items-center justify-between">
+                <span id="orderItemCategory" class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider">Makanan</span>
+                <span class="text-slate-500 text-[11px]">Harga Satuan</span>
+            </div>
+            <p id="orderItemName" class="font-extrabold text-slate-800 text-sm mt-1"></p>
+            <p id="orderItemPrice" class="text-emerald-700 font-black text-sm"></p>
+        </div>
+
+        <!-- Area Informasi QRIS -->
+        <div class="text-center p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+            <div class="flex items-center justify-center gap-1.5 text-[11px] font-extrabold text-slate-800">
+                <i class="fa-solid fa-qrcode text-emerald-600"></i>
+                <span>Scan QRIS Resmi BP3 Curug</span>
+            </div>
+            <div class="w-36 h-36 bg-white rounded-xl mx-auto flex items-center justify-center border border-slate-200 shadow-2xs overflow-hidden p-1">
+                {% if payment_setting and payment_setting.qris_image %}
+                    <img src="{{ payment_setting.qris_image.url }}" alt="QRIS BP3 Curug" class="w-full h-full object-contain">
+                {% else %}
+                    <div class="flex flex-col items-center justify-center text-slate-400">
+                        <i class="fa-solid fa-qrcode text-5xl text-slate-700"></i>
+                        <span class="text-[9px] text-slate-500 font-semibold mt-1">QRIS Siap Scan</span>
+                    </div>
+                {% endif %}
+            </div>
+            <p class="text-[10px] text-slate-500">
+                Mendukung GoPay, OVO, Dana, ShopeePay, BCA, Mandiri &amp; Mobile Banking lainnya.
+            </p>
+        </div>
+
+        <!-- Form Pemesanan Backend Action -->
+        <form method="POST" action="{% url 'paid_food' %}" class="space-y-3 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="order">
+            <input type="hidden" name="item_id" id="orderItemId">
+
+            <div class="grid grid-cols-2 gap-3 items-center">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Jumlah Porsi <span class="text-rose-500">*</span></label>
+                    <input type="number" name="quantity" id="orderQty" min="1" max="50" value="1" required
+                        oninput="recalculateOrderTotal()"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Total Pembayaran</label>
+                    <div id="orderTotalDisplay" class="px-3 py-2 bg-slate-100 rounded-xl font-black text-emerald-700 text-xs border border-slate-200 truncate">
+                        Rp 0
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Kamar / Lokasi Pengantaran <span class="text-rose-500">*</span></label>
+                <input type="text" name="room_info" id="orderRoom" required placeholder="Contoh: Gedung Sadewa - Kamar 204"
+                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeOrderModal()"
+                    class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-paper-plane text-xs"></i>
+                    <span>Kirim Pesanan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
-    let activeItemId = null;
-    let activeItemPrice = 0;
+    // =========================================================================
+    // STATE & VARIABLES
+    // =========================================================================
+    let activeFilterCategory = '{{ selected_category|default:"" }}'.toLowerCase();
+    let currentOrderPrice = 0;
 
-    function orderItemModal(id, name, price) {
-        activeItemId = id;
-        activeItemPrice = price;
+    // =========================================================================
+    // LIVE SEARCH & FILTER PRODUK MAKANAN BERBAYAR
+    // =========================================================================
+    function filterPaidFoodCards() {
+        const query = (document.getElementById('paidFoodSearchInput')?.value || '').toLowerCase().trim();
+        const cards = document.querySelectorAll('.paid-food-card');
+        const clearBtn = document.getElementById('clearPaidSearchBtn');
+        const noMatchMsg = document.getElementById('noSearchMatchMessage');
+        const countBadge = document.getElementById('paidFoodCountBadge');
+
+        if (clearBtn) {
+            clearBtn.classList.toggle('hidden', query === '');
+        }
+
+        let visibleCount = 0;
+
+        cards.forEach(card => {
+            const name = card.getAttribute('data-name') || '';
+            const desc = card.getAttribute('data-desc') || '';
+            const category = card.getAttribute('data-category') || '';
+            const price = card.getAttribute('data-price') || '';
+
+            // Cek kecocokan kategori aktif
+            const matchCategory = !activeFilterCategory || category === activeFilterCategory;
+
+            // Cek kecocokan teks pencarian
+            const matchQuery = !query ||
+                name.includes(query) ||
+                desc.includes(query) ||
+                category.includes(query) ||
+                price.includes(query);
+
+            if (matchCategory && matchQuery) {
+                card.classList.remove('hidden');
+                visibleCount++;
+            } else {
+                card.classList.add('hidden');
+            }
+        });
+
+        if (countBadge) {
+            countBadge.innerText = `${visibleCount} Produk`;
+        }
+
+        if (noMatchMsg) {
+            if (visibleCount === 0 && cards.length > 0) {
+                noMatchMsg.classList.remove('hidden');
+            } else {
+                noMatchMsg.classList.add('hidden');
+            }
+        }
+    }
+
+    function clearPaidFoodSearch() {
+        const input = document.getElementById('paidFoodSearchInput');
+        if (input) {
+            input.value = '';
+            filterPaidFoodCards();
+            input.focus();
+        }
+    }
+
+    function selectCategoryFilter(cat) {
+        activeFilterCategory = (cat || '').toLowerCase();
+
+        // Update button active styles
+        const buttons = [
+            { id: 'catBtnAll', key: '' },
+            { id: 'catBtnMakanan', key: 'makanan' },
+            { id: 'catBtnMinuman', key: 'minuman' },
+            { id: 'catBtnSnack', key: 'snack' },
+            { id: 'catBtnOlehOleh', key: 'oleh-oleh' }
+        ];
+
+        buttons.forEach(btnInfo => {
+            const btn = document.getElementById(btnInfo.id);
+            if (btn) {
+                if (btnInfo.key === activeFilterCategory) {
+                    btn.className = "category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer bg-emerald-600 text-white shadow-sm";
+                } else {
+                    btn.className = "category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700";
+                }
+            }
+        });
+
+        filterPaidFoodCards();
+    }
+
+    // =========================================================================
+    // MODAL PESAN MAKANAN & QRIS
+    // =========================================================================
+    function orderItemModal(id, name, price, category) {
+        currentOrderPrice = price;
+        document.getElementById('orderItemId').value = id;
         document.getElementById('orderItemName').innerText = name;
-        document.getElementById('orderItemPrice').innerText = `Harga: Rp ${price.toLocaleString('id-ID')}`;
+        document.getElementById('orderItemCategory').innerText = category || 'Makanan';
+        document.getElementById('orderItemPrice').innerText = `Rp ${Number(price).toLocaleString('id-ID')}`;
+        document.getElementById('orderQty').value = 1;
+        recalculateOrderTotal();
+
         document.getElementById('orderModal').classList.remove('hidden');
     }
 
@@ -120,11 +729,158 @@
         document.getElementById('orderModal').classList.add('hidden');
     }
 
-    function submitOrder(e) {
-        e.preventDefault();
-        alert('Pesanan berhasil dibuat! Penjual akan segera memproses pesanan Anda.');
-        closeOrderModal();
-        window.location.href = "{% url 'paid_food_orders' %}";
+    function recalculateOrderTotal() {
+        const qtyInput = document.getElementById('orderQty');
+        let qty = parseInt(qtyInput.value) || 1;
+        if (qty < 1) qty = 1;
+        const total = qty * currentOrderPrice;
+        document.getElementById('orderTotalDisplay').innerText = `Rp ${total.toLocaleString('id-ID')}`;
     }
+
+    // =========================================================================
+    // MODAL TAMBAH PRODUK
+    // =========================================================================
+    function openAddPaidFoodModal() {
+        document.getElementById('modalAddPaidFood').classList.remove('hidden');
+    }
+
+    function closeAddPaidFoodModal() {
+        document.getElementById('modalAddPaidFood').classList.add('hidden');
+    }
+
+    function previewAddPaidPhoto(input) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('previewAddPaidImg').src = e.target.result;
+                document.getElementById('previewAddPaidContainer').classList.remove('hidden');
+                document.getElementById('dropzoneAddPaidPrompt').classList.add('hidden');
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    // Drag and Drop untuk Tambah Produk
+    const dzAdd = document.getElementById('dropzoneAddPaid');
+    const inputAdd = document.getElementById('addPaidPhotoInput');
+    if (dzAdd && inputAdd) {
+        dzAdd.addEventListener('click', () => inputAdd.click());
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dzAdd.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dzAdd.classList.add('border-emerald-500', 'bg-emerald-50/50');
+            });
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            dzAdd.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dzAdd.classList.remove('border-emerald-500', 'bg-emerald-50/50');
+            });
+        });
+        dzAdd.addEventListener('drop', (e) => {
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                inputAdd.files = e.dataTransfer.files;
+                previewAddPaidPhoto(inputAdd);
+            }
+        });
+    }
+
+    // =========================================================================
+    // MODAL UBAH PRODUK (EDIT)
+    // =========================================================================
+    function openEditPaidFoodModal(id, name, category, price, desc, isAvailable, photoUrl) {
+        document.getElementById('editItemId').value = id;
+        document.getElementById('editItemName').value = name;
+        document.getElementById('editItemCategory').value = category;
+        document.getElementById('editItemPrice').value = price;
+        document.getElementById('editItemDesc').value = desc || '';
+        document.getElementById('editIsAvailable').checked = isAvailable;
+        document.getElementById('editClearPhoto').value = '0';
+
+        const prevContainer = document.getElementById('previewEditPaidContainer');
+        const prevImg = document.getElementById('previewEditPaidImg');
+        const promptBox = document.getElementById('dropzoneEditPaidPrompt');
+
+        if (photoUrl) {
+            prevImg.src = photoUrl;
+            prevContainer.classList.remove('hidden');
+            promptBox.classList.add('hidden');
+        } else {
+            prevImg.src = '';
+            prevContainer.classList.add('hidden');
+            promptBox.classList.remove('hidden');
+        }
+
+        document.getElementById('modalEditPaidFood').classList.remove('hidden');
+    }
+
+    function closeEditPaidFoodModal() {
+        document.getElementById('modalEditPaidFood').classList.add('hidden');
+    }
+
+    function previewEditPaidPhoto(input) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('previewEditPaidImg').src = e.target.result;
+                document.getElementById('previewEditPaidContainer').classList.remove('hidden');
+                document.getElementById('dropzoneEditPaidPrompt').classList.add('hidden');
+                document.getElementById('editClearPhoto').value = '0';
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    function removeEditPaidPhoto(e) {
+        e.stopPropagation();
+        document.getElementById('editClearPhoto').value = '1';
+        document.getElementById('editPaidPhotoInput').value = '';
+        document.getElementById('previewEditPaidContainer').classList.add('hidden');
+        document.getElementById('previewEditPaidImg').src = '';
+        document.getElementById('dropzoneEditPaidPrompt').classList.remove('hidden');
+    }
+
+    // Drag and Drop untuk Edit Produk
+    const dzEdit = document.getElementById('dropzoneEditPaid');
+    const inputEdit = document.getElementById('editPaidPhotoInput');
+    if (dzEdit && inputEdit) {
+        dzEdit.addEventListener('click', () => inputEdit.click());
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dzEdit.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dzEdit.classList.add('border-amber-500', 'bg-amber-50/50');
+            });
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            dzEdit.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dzEdit.classList.remove('border-amber-500', 'bg-amber-50/50');
+            });
+        });
+        dzEdit.addEventListener('drop', (e) => {
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                inputEdit.files = e.dataTransfer.files;
+                previewEditPaidPhoto(inputEdit);
+            }
+        });
+    }
+
+    // =========================================================================
+    // MODAL HAPUS PRODUK (DELETE)
+    // =========================================================================
+    function openDeletePaidFoodModal(id, name) {
+        document.getElementById('deleteItemId').value = id;
+        document.getElementById('deleteItemName').innerText = `"${name}"`;
+        document.getElementById('modalDeletePaidFood').classList.remove('hidden');
+    }
+
+    function closeDeletePaidFoodModal() {
+        document.getElementById('modalDeletePaidFood').classList.add('hidden');
+    }
+
+    // Inisialisasi awal saat halaman termuat
+    document.addEventListener('DOMContentLoaded', () => {
+        filterPaidFoodCards();
+    });
 </script>
 {% endblock %}

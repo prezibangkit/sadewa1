@@ -1,8 +1,10 @@
+{% load static %}
 <!DOCTYPE html>
-<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1e3a8a">
+    <link rel="manifest" href="{% url 'manifest' %}">
     <title>{% block title %}SADEWA - Asrama BP3 Curug{% endblock %}</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -26,93 +28,154 @@
     </script>
     <style>
         [x-cloak] { display: none !important; }
+        .custom-sidebar-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-sidebar-scroll::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        .custom-sidebar-scroll::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+        .custom-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
-<body class="bg-slate-100 text-slate-800 flex h-screen overflow-hidden font-sans">
+<body class="bg-slate-100 text-slate-800 flex h-screen overflow-hidden font-sans relative">
 
-    <!-- Sidebar Navigasi -->
-    <aside class="w-64 bg-slate-900 text-slate-200 flex flex-col flex-shrink-0 border-r border-slate-800 transition-all duration-300 select-none">
+    <!-- Sidebar Backdrop Overlay -->
+    <div id="sidebarBackdrop" onclick="closeSidebar()"
+        class="fixed inset-0 bg-slate-950/60 backdrop-blur-2xs z-40 opacity-0 pointer-events-none transition-opacity duration-300">
+    </div>
+
+    <!-- Sidebar Navigasi (Auto Hide/Unhide) -->
+    <aside id="appSidebar"
+        class="fixed inset-y-0 left-0 z-50 w-64 bg-slate-900 text-slate-200 flex flex-col flex-shrink-0 border-r border-slate-800 transform -translate-x-full transition-transform duration-300 ease-in-out select-none shadow-2xl">
         <!-- Logo & Brand Header -->
-        <div class="h-16 flex items-center px-4 bg-slate-950 border-b border-slate-800 space-x-3">
-            <div class="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white text-lg shadow-md">
-                <i class="fa-solid fa-hotel"></i>
+        <div class="h-16 flex items-center justify-between px-4 bg-slate-950 border-b border-slate-800">
+            <div class="flex items-center space-x-3">
+               <div class="w-12 h-12 rounded-2xl flex items-center justify-center overflow-hidden mx-auto">
+    		  <img src="{% static 'image/logo1.png' %}" alt="Logo SADEWA" class="w-full h-full object-contain">
+            	 </div>
+                <div>
+                    <h1 class="font-bold text-base leading-tight text-white tracking-wide">SADEWA</h1>
+                    <p class="text-[11px] text-slate-400">Asrama BP3 Curug</p>
+                </div>
             </div>
-            <div>
-                <h1 class="font-bold text-base leading-tight text-white tracking-wide">SADEWA</h1>
-                <p class="text-[11px] text-slate-400">Asrama BP3 Curug</p>
-            </div>
+            <!-- Tombol Tutup Sidebar -->
+            <button type="button" onclick="closeSidebar()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition cursor-pointer" title="Tutup Sidebar (Esc)">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
         </div>
 
         <!-- Menu Navigation List -->
-        <nav class="flex-1 overflow-y-auto p-3 space-y-6 text-xs">
-            <!-- Group 1: Dashboard -->
+        <nav id="sidebarNav" class="flex-1 overflow-y-auto p-3 space-y-6 text-xs custom-sidebar-scroll">
+            <!-- Group 1: Utama -->
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_utama %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Utama</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.dashboard %}
                     <a href="{% url 'dashboard' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-gauge-high w-5 text-blue-400"></i>
                         <span>Dashboard</span>
                     </a>
-                    {% if user_perms.analytics %}
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.analytics %}
                     <a href="{% url 'analytics_diagram' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-chart-pie w-5 text-indigo-400"></i>
                         <span>Diagram Keseluruhan</span>
                     </a>
                     {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.display_fullscreen %}
                     <a href="{% url 'display_fullscreen' %}" target="_blank" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-amber-400 hover:text-amber-300 transition">
                         <i class="fa-solid fa-tv w-5"></i>
                         <span>Layar Display Live</span>
                     </a>
+                    <a href="{% url 'display_settings' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-sliders w-5 text-sky-400"></i>
+                        <span>Pengaturan Display</span>
+                    </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.notification_history %}
+                    <a href="{% url 'notification_history' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-bell w-5 text-amber-400"></i>
+                        <span>Riwayat Notifikasi</span>
+                    </a>
+                    {% endif %}
                 </div>
             </div>
+            {% endif %}
 
             <!-- Group 2: Kamar & Hunian -->
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_kamar %}
             <div>
-                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Kamar & Hunian</p>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Kamar &amp; Hunian</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.mapping_room %}
                     <a href="{% url 'mapping_room' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-bed w-5 text-emerald-400"></i>
                         <span>Mapping Room</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.room_history %}
                     <a href="{% url 'room_history' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-clock-rotate-left w-5 text-cyan-400"></i>
                         <span>Riwayat Kamar</span>
                     </a>
+                    {% endif %}
                 </div>
             </div>
+            {% endif %}
 
             <!-- Group 3: Pemesanan -->
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_pemesanan %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Pemesanan</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.booking_list %}
                     <a href="{% url 'booking_list' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-calendar-check w-5 text-sky-400"></i>
                         <span>Daftar Pemesanan</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.to_quota_list %}
+                    <a href="{% url 'to_quota_list' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-users-rectangle w-5 text-indigo-400"></i>
+                        <span>Kuota Kamar Diklat (TO)</span>
+                    </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.actual_checkout %}
                     <a href="{% url 'actual_checkout' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-right-from-bracket w-5 text-rose-400"></i>
                         <span>Checkout Aktual</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.public_booking %}
                     <a href="{% url 'public_booking' %}" target="_blank" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white transition">
                         <i class="fa-solid fa-globe w-5 text-amber-400"></i>
                         <span>Tautan Publik</span>
                     </a>
+                    {% endif %}
                 </div>
             </div>
+            {% endif %}
 
             <!-- Group 4: Keuangan -->
-            {% if user_perms.invoices or user_perms.rent_recap %}
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_keuangan %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Keuangan</p>
                 <div class="space-y-0.5">
-                    {% if user_perms.invoices %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.invoices %}
                     <a href="{% url 'invoices' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-file-invoice-dollar w-5 text-green-400"></i>
-                        <span>Invoice & Kwitansi</span>
+                        <span>Invoice &amp; Kwitansi</span>
                     </a>
                     {% endif %}
-                    {% if user_perms.rent_recap %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.rent_recap %}
                     <a href="{% url 'rent_recap' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-receipt w-5 text-teal-400"></i>
                         <span>Rekap Sewa</span>
@@ -122,15 +185,18 @@
             </div>
             {% endif %}
 
-            <!-- Group 5: Kehadiran -->
+            <!-- Group 5: Presensi -->
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_presensi %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Presensi</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.attendance %}
                     <a href="{% url 'attendance' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-user-check w-5 text-violet-400"></i>
                         <span>Presensi Petugas</span>
                     </a>
-                    {% if user_perms.attendance_recap %}
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.attendance_recap %}
                     <a href="{% url 'attendance_recap' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-clipboard-user w-5 text-purple-400"></i>
                         <span>Rekap Kehadiran</span>
@@ -138,97 +204,176 @@
                     {% endif %}
                 </div>
             </div>
+            {% endif %}
 
             <!-- Group 6: Pemeliharaan -->
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_pemeliharaan %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Pemeliharaan</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.damage_report %}
                     <a href="{% url 'damage_report' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-triangle-exclamation w-5 text-amber-500"></i>
                         <span>Lapor Kerusakan</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.repair_status %}
                     <a href="{% url 'repair_status' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-wrench w-5 text-orange-400"></i>
                         <span>Status Perbaikan</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.workorders %}
                     <a href="{% url 'workorders' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
-                        <i class="fa-solid fa-list-check w-5 text-blue-400"></i>
-                        <span>Lembar Kerja</span>
+                        <i class="fa-solid fa-clipboard-check w-5 text-blue-400"></i>
+                        <span>Lapor PA</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.facility_care %}
                     <a href="{% url 'facility_care' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-spray-can-sparkles w-5 text-pink-400"></i>
                         <span>Perawatan Fasilitas</span>
                     </a>
+                    {% endif %}
                 </div>
             </div>
+            {% endif %}
 
-            <!-- Group 7: Makanan -->
+            <!-- Group 7: Konsumsi -->
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_konsumsi %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Konsumsi</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.food_menu %}
                     <a href="{% url 'food_menu' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-utensils w-5 text-yellow-400"></i>
                         <span>Menu Makanan</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.food_poll %}
                     <a href="{% url 'food_poll' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-square-poll-vertical w-5 text-lime-400"></i>
                         <span>Polling Makanan</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.food_qc %}
+                    <a href="{% url 'food_qc' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-clipboard-check w-5 text-emerald-400"></i>
+                        <span>QC Permakanan</span>
+                    </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.food_allergies %}
                     <a href="{% url 'food_allergies' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-shield-halved w-5 text-rose-400"></i>
                         <span>Data Alergi</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.paid_food %}
                     <a href="{% url 'paid_food' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-store w-5 text-emerald-400"></i>
                         <span>Makanan Berbayar</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.paid_food_orders %}
                     <a href="{% url 'paid_food_orders' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-bag-shopping w-5 text-teal-400"></i>
                         <span>Pesanan Masuk</span>
                     </a>
+                    {% endif %}
                 </div>
             </div>
+            {% endif %}
 
             <!-- Group 8: Informasi -->
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_informasi %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Informasi</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.facilities %}
                     <a href="{% url 'facilities' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-building-circle-check w-5 text-blue-400"></i>
                         <span>Fasilitas Asrama</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.documentation %}
                     <a href="{% url 'documentation' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-images w-5 text-purple-400"></i>
                         <span>Dokumentasi</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.documents %}
                     <a href="{% url 'documents' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-folder-open w-5 text-amber-400"></i>
-                        <span>Dokumen & SOP</span>
+                        <span>Dokumen &amp; SOP</span>
                     </a>
-                    <a href="{% url 'inventory' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
-                        <i class="fa-solid fa-boxes-stacked w-5 text-indigo-400"></i>
-                        <span>Inventaris</span>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.inventory or user_perms.inventory_rooms or user_perms.inventory_household %}
+                    <div class="pt-1">
+                        <div class="px-3 py-1 flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                            <span class="flex items-center gap-1.5">
+                                <i class="fa-solid fa-boxes-stacked text-indigo-400 text-xs"></i>
+                                <span>Inventaris</span>
+                            </span>
+                        </div>
+                        <div class="pl-3 space-y-0.5 border-l border-slate-800 ml-3 mt-0.5">
+                            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.inventory_rooms or user_perms.inventory %}
+                            <a href="{% url 'inventory_rooms' %}" class="flex items-center px-2 py-1.5 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white text-xs transition {% if '/inventaris/ruangan' in request.path or request.resolver_match.url_name == 'inventory_rooms' %}bg-slate-800 text-white font-medium{% endif %}">
+                                <i class="fa-solid fa-door-open w-4 text-indigo-300 text-[11px]"></i>
+                                <span>Daftar Inventaris Ruangan</span>
+                            </a>
+                            {% endif %}
+                            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.inventory_household or user_perms.inventory %}
+                            <a href="{% url 'inventory_household' %}" class="flex items-center px-2 py-1.5 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white text-xs transition {% if '/inventaris/rumah-tangga' in request.path or request.resolver_match.url_name == 'inventory_household' %}bg-slate-800 text-white font-medium{% endif %}">
+                                <i class="fa-solid fa-boxes-packing w-4 text-emerald-400 text-[11px]"></i>
+                                <span>Barang Rumah Tangga</span>
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.overtime_report %}
+                    <a href="{% url 'overtime_reports' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-business-time w-5 text-amber-400"></i>
+                        <span>Laporan Lembur</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.need_report %}
+                    <a href="{% url 'need_reports' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-clipboard-list w-5 text-cyan-400"></i>
+                        <span>Laporan Kebutuhan</span>
+                    </a>
+                    {% endif %}
                 </div>
             </div>
+            {% endif %}
 
-            <!-- Group 9: Administrasi (Admin Only) -->
-            {% if request.user.role == 'Admin' or request.user.is_superuser %}
+            <!-- Group 9: Administrasi -->
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_administrasi %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Administrasi</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.accounts %}
                     <a href="{% url 'account_management' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-users-gear w-5 text-blue-400"></i>
                         <span>Manajemen Akun</span>
                     </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.access_settings %}
                     <a href="{% url 'access_settings' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-user-shield w-5 text-rose-400"></i>
                         <span>Pengaturan Hak Akses</span>
+                    </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                    <a href="{% url 'notification_settings' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-brands fa-whatsapp w-5 text-emerald-400"></i>
+                        <span>Pengaturan WA &amp; Lonceng</span>
                     </a>
                     <a href="/admin/" target="_blank" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-database w-5 text-emerald-400"></i>
                         <span>Django Admin Panel</span>
                     </a>
+                    {% endif %}
                 </div>
             </div>
             {% endif %}
@@ -256,17 +401,79 @@
     <!-- Main Content Area -->
     <div class="flex-1 flex flex-col overflow-hidden">
         <!-- Top Navbar -->
-        <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 flex-shrink-0 shadow-sm z-10">
-            <div class="flex items-center space-x-4">
-                <h2 class="text-lg font-bold text-slate-800">{% block header_title %}SADEWA BP3 Curug{% endblock %}</h2>
+        <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 sm:px-6 flex-shrink-0 shadow-xs z-10">
+            <div class="flex items-center space-x-3 sm:space-x-4">
+                <!-- Tombol Toggle Hide/Unhide Sidebar -->
+                <button id="sidebarToggleBtn" type="button" onclick="toggleSidebar()"
+                    class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 flex items-center gap-2 transition shadow-2xs cursor-pointer group focus:outline-none"
+                    title="Buka / Tutup Menu Navigasi (Alt + M)">
+                    <i class="fa-solid fa-bars text-sm group-hover:scale-110 transition-transform text-slate-700 group-hover:text-blue-700"></i>
+                    <span class="text-xs font-bold hidden sm:inline">Menu</span>
+                </button>
+
+                <div class="flex items-center space-x-2 truncate">
+                    <span class="font-extrabold text-blue-900 tracking-wide text-base hidden md:inline">SADEWA</span>
+                    <span class="text-xs text-slate-300 hidden md:inline">|</span>
+                    <h2 class="text-sm sm:text-base md:text-lg font-bold text-slate-800 truncate">{% block header_title %}SADEWA BP3 Curug{% endblock %}</h2>
+                </div>
             </div>
-            <div class="flex items-center space-x-4 text-xs text-slate-600">
+            <div class="flex items-center space-x-2 sm:space-x-3 text-xs text-slate-600">
                 <div class="flex items-center space-x-1.5 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
                     <i class="fa-regular fa-clock text-blue-600"></i>
                     <span id="liveClock" class="font-medium text-slate-700">WIB</span>
                 </div>
-                <a href="{% url 'change_password' %}" class="text-slate-500 hover:text-blue-600 font-medium transition">
-                    <i class="fa-solid fa-key mr-1"></i> Ganti Sandi
+
+                <!-- Notifikasi Lonceng (Bell Dropdown) -->
+                <div class="relative" id="bellNotificationContainer">
+                    <button type="button" id="bellBtn" onclick="toggleBellDropdown()"
+                        class="relative p-2 rounded-xl text-slate-600 hover:text-blue-600 hover:bg-slate-100 transition cursor-pointer focus:outline-none"
+                        title="Notifikasi Lonceng SADEWA">
+                        <i class="fa-solid fa-bell text-base"></i>
+                        <span id="bellBadge" class="hidden absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-white animate-pulse shadow-xs">
+                            0
+                        </span>
+                    </button>
+
+                    <!-- Dropdown Notifikasi -->
+                    <div id="bellDropdownMenu" class="hidden absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden text-xs transform transition-all">
+                        <div class="p-3.5 bg-slate-900 text-white flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-xs">
+                                    <i class="fa-solid fa-bell"></i>
+                                </span>
+                                <h4 class="font-bold text-xs tracking-wide">Notifikasi Masuk</h4>
+                            </div>
+                            <button type="button" onclick="markAllNotificationsRead()" class="text-[11px] text-blue-300 hover:text-white font-medium hover:underline cursor-pointer">
+                                Tandai Dibaca
+                            </button>
+                        </div>
+
+                        <!-- Daftar Item Notifikasi -->
+                        <div id="bellNotificationList" class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                            <div class="p-6 text-center text-slate-400">
+                                <i class="fa-regular fa-bell-slash text-2xl mb-1 text-slate-300 block"></i>
+                                <span>Tidak ada notifikasi baru</span>
+                            </div>
+                        </div>
+
+                        <!-- Footer Dropdown -->
+                        <div class="p-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.notification_settings %}
+                            <a href="{% url 'notification_settings' %}" class="text-slate-500 hover:text-blue-600 flex items-center gap-1 font-medium">
+                                <i class="fa-solid fa-gear text-[10px]"></i> Pengaturan WA
+                            </a>
+                            {% endif %}
+                            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.notification_history %}
+                            <a href="{% url 'notification_history' %}" class="font-bold text-blue-600 hover:text-blue-800 ml-auto flex items-center gap-1">
+                                <span>Semua Notifikasi</span> <i class="fa-solid fa-chevron-right text-[9px]"></i>
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <a href="{% url 'change_password' %}" class="text-slate-500 hover:text-blue-600 font-medium transition whitespace-nowrap">
+                    <i class="fa-solid fa-key mr-1"></i> <span class="hidden sm:inline">Ganti Sandi</span>
                 </a>
             </div>
         </header>
@@ -287,12 +494,12 @@
         {% endif %}
 
         <!-- Body Content -->
-        <main class="flex-1 overflow-y-auto p-6 bg-slate-50">
+        <main id="mainPageContent" class="flex-1 overflow-y-auto p-6 bg-slate-50">
             {% block content %}{% endblock %}
         </main>
     </div>
 
-    <!-- Live Clock Script -->
+    <!-- Live Clock & Penegakan Hak Akses (Lihat, Ubah, Tambah, Hapus) pada Tabel/Tombol -->
     <script>
         function updateClock() {
             const now = new Date();
@@ -303,6 +510,570 @@
         }
         setInterval(updateClock, 1000);
         updateClock();
+
+        const isUserAdmin = {% if request.user.role == 'Admin' or request.user.is_superuser %}true{% else %}false{% endif %};
+        const currentPageAccess = {{ current_page_access_json|default:"{}"|safe }};
+
+        function enforcePageRolePermissions() {
+            // Admin dan Super Admin selalu memiliki akses penuh tanpa pembatasan
+            if (isUserAdmin) return;
+            if (!currentPageAccess || !currentPageAccess.submenu_key) return;
+            if (currentPageAccess.submenu_key === 'access_settings') return;
+
+            const mainEl = document.getElementById('mainPageContent');
+            if (!mainEl) return;
+
+            // 1. Kontrol Hak Akses LIHAT TABEL (view_table)
+            if (currentPageAccess.view_table === false) {
+                mainEl.querySelectorAll('table').forEach(tbl => {
+                    if (tbl.dataset.rbacHidden === '1') return;
+                    tbl.dataset.rbacHidden = '1';
+                    tbl.classList.add('hidden');
+                    const notice = document.createElement('div');
+                    notice.className = 'p-5 my-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center space-x-2.5';
+                    notice.innerHTML = '<i class="fa-solid fa-eye-slash text-amber-600 text-sm"></i><span>Akses Tabel Dibatasi: Role Anda tidak memiliki izin <strong>Lihat</strong> pada tabel ini.</span>';
+                    tbl.parentNode.insertBefore(notice, tbl);
+                });
+            }
+
+            // 2. Kontrol Hak Akses HAPUS (delete)
+            if (currentPageAccess.delete === false) {
+                mainEl.querySelectorAll('button, a, input[type="submit"]').forEach(el => {
+                    const txt = (el.innerText || el.value || el.title || '').toLowerCase();
+                    const onclickAttr = (el.getAttribute('onclick') || '').toLowerCase();
+                    if (
+                        txt.includes('hapus') ||
+                        txt.includes('batalkan') ||
+                        txt.includes('nonaktifkan') ||
+                        onclickAttr.includes('delete') ||
+                        onclickAttr.includes('hapus') ||
+                        onclickAttr.includes('cancel')
+                    ) {
+                        el.classList.add('hidden');
+                        el.disabled = true;
+                    }
+                });
+            }
+
+            // 3. Kontrol Hak Akses UBAH (edit)
+            if (currentPageAccess.edit === false) {
+                mainEl.querySelectorAll('button, a, input[type="submit"], select').forEach(el => {
+                    const txt = (el.innerText || el.value || el.title || '').toLowerCase();
+                    const onclickAttr = (el.getAttribute('onclick') || '').toLowerCase();
+                    if (
+                        txt.includes('ubah') ||
+                        txt.includes('edit') ||
+                        txt.includes('konfirmasi') ||
+                        txt.includes('pindah') ||
+                        txt.includes('setujui') ||
+                        onclickAttr.includes('edit') ||
+                        onclickAttr.includes('update') ||
+                        onclickAttr.includes('confirm') ||
+                        onclickAttr.includes('transfer') ||
+                        onclickAttr.includes('move')
+                    ) {
+                        if (el.tagName === 'SELECT') {
+                            el.disabled = true;
+                        } else {
+                            el.classList.add('hidden');
+                            el.disabled = true;
+                        }
+                    }
+                });
+            }
+
+            // 4. Kontrol Hak Akses TAMBAH (add)
+            if (currentPageAccess.add === false) {
+                mainEl.querySelectorAll('button[type="submit"], button, input[type="submit"]').forEach(el => {
+                    const txt = (el.innerText || el.value || el.title || '').toLowerCase();
+                    const onclickAttr = (el.getAttribute('onclick') || '').toLowerCase();
+                    if (
+                        txt.includes('tambah') ||
+                        txt.includes('simpan') ||
+                        txt.includes('buat') ||
+                        txt.includes('ajukan') ||
+                        txt.includes('kirim') ||
+                        onclickAttr.includes('create') ||
+                        onclickAttr.includes('add')
+                    ) {
+                        el.classList.add('hidden');
+                        el.disabled = true;
+                    }
+                });
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            enforcePageRolePermissions();
+            initSidebar();
+            const mainEl = document.getElementById('mainPageContent');
+            if (!isUserAdmin && mainEl && window.MutationObserver && (
+                currentPageAccess.view_table === false ||
+                currentPageAccess.edit === false ||
+                currentPageAccess.add === false ||
+                currentPageAccess.delete === false
+            )) {
+                const obs = new MutationObserver(() => enforcePageRolePermissions());
+                obs.observe(mainEl, { childList: true, subtree: true });
+            }
+        });
+
+        // =========================================================================
+        // SIDEBAR AUTO HIDE / UNHIDE & SCROLL POSITION PERSISTENCE
+        // =========================================================================
+        function openSidebar() {
+            const sidebar = document.getElementById('appSidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            if (sidebar) {
+                sidebar.classList.remove('-translate-x-full');
+                sidebar.classList.add('translate-x-0');
+            }
+            if (backdrop) {
+                backdrop.classList.remove('opacity-0', 'pointer-events-none');
+                backdrop.classList.add('opacity-100', 'pointer-events-auto');
+            }
+            restoreSidebarScroll();
+        }
+
+        function closeSidebar() {
+            const sidebar = document.getElementById('appSidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            if (sidebar) {
+                sidebar.classList.remove('translate-x-0');
+                sidebar.classList.add('-translate-x-full');
+            }
+            if (backdrop) {
+                backdrop.classList.remove('opacity-100', 'pointer-events-auto');
+                backdrop.classList.add('opacity-0', 'pointer-events-none');
+            }
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('appSidebar');
+            if (sidebar && sidebar.classList.contains('translate-x-0')) {
+                closeSidebar();
+            } else {
+                openSidebar();
+            }
+        }
+
+        function saveSidebarScroll() {
+            const nav = document.getElementById('sidebarNav');
+            if (nav) {
+                sessionStorage.setItem('sadewa_sidebar_scroll', nav.scrollTop);
+            }
+        }
+
+        function restoreSidebarScroll() {
+            const nav = document.getElementById('sidebarNav');
+            if (!nav) return;
+            const savedScroll = sessionStorage.getItem('sadewa_sidebar_scroll');
+            if (savedScroll !== null) {
+                nav.scrollTop = parseInt(savedScroll, 10);
+            } else {
+                const active = nav.querySelector('.sidebar-active');
+                if (active) {
+                    active.scrollIntoView({ block: 'center' });
+                }
+            }
+        }
+
+        function initSidebar() {
+            const nav = document.getElementById('sidebarNav');
+            if (nav) {
+                // 1. Simpan posisi scroll secara real-time saat discroll
+                nav.addEventListener('scroll', saveSidebarScroll, { passive: true });
+
+                // 2. Setiap klik menu link: simpan posisi scroll dan otomatis tutup sidebar
+                nav.querySelectorAll('a').forEach(link => {
+                    link.addEventListener('click', () => {
+                        saveSidebarScroll();
+                        closeSidebar();
+                    });
+                });
+
+                // 3. Tandai menu yang aktif berdasarkan pathname
+                const currentPath = window.location.pathname;
+                nav.querySelectorAll('a').forEach(link => {
+                    const href = link.getAttribute('href');
+                    if (href && href !== '#' && href !== '/' && currentPath.startsWith(href)) {
+                        link.classList.add('bg-blue-600/30', 'text-white', 'font-semibold', 'sidebar-active', 'border-l-2', 'border-blue-400');
+                    } else if (href === '/' && currentPath === '/') {
+                        link.classList.add('bg-blue-600/30', 'text-white', 'font-semibold', 'sidebar-active', 'border-l-2', 'border-blue-400');
+                    }
+                });
+
+                // 4. Pulihkan scroll position pada inisialisasi awal
+                restoreSidebarScroll();
+            }
+
+            // Shortcut Keyboard: Escape untuk menutup sidebar, Alt+M untuk toggle
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    closeSidebar();
+                } else if (e.altKey && (e.key === 'm' || e.key === 'M')) {
+                    e.preventDefault();
+                    toggleSidebar();
+                }
+            });
+
+            // Simpan posisi scroll sebelum halaman dibongkar/pindah
+            window.addEventListener('beforeunload', saveSidebarScroll);
+        }
+
+        // =========================================================================
+        // SISTEM NOTIFIKASI LONCENG & DESKTOP REAL-TIME SADEWA
+        // =========================================================================
+        let lastUnreadCount = null;
+        let isBellSoundAllowed = true;
+        let notificationBellAudio = null;
+        let hasUnlockedAudio = false;
+
+        try {
+            notificationBellAudio = new Audio('/static/audio/notification_bell.mp3');
+            notificationBellAudio.preload = 'auto';
+        } catch (e) {
+            console.warn('Inisialisasi audio lonceng:', e);
+        }
+
+        // Buka izin autoplay audio browser pada interaksi klik atau tombol pertama pengguna
+        function unlockAudioContext() {
+            if (hasUnlockedAudio) return;
+            hasUnlockedAudio = true;
+            if (notificationBellAudio) {
+                notificationBellAudio.load();
+            }
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    const dummyCtx = new AudioCtx();
+                    if (dummyCtx.state === 'suspended') {
+                        dummyCtx.resume();
+                    }
+                }
+            } catch(e) {}
+        }
+        document.addEventListener('click', unlockAudioContext, { once: true });
+        document.addEventListener('keydown', unlockAudioContext, { once: true });
+
+        // Fungsi request izin Desktop Notification Windows / Browser
+        function requestDesktopNotificationPermission() {
+            if ('Notification' in window) {
+                if (Notification.permission === 'default') {
+                    Notification.requestPermission().then(permission => {
+                        if (permission === 'granted') {
+                            showDesktopNotification(
+                                'SADEWA: Notifikasi Desktop Aktif',
+                                'Suara lonceng dan pemberitahuan akan tetap muncul di Windows saat browser di latar belakang.',
+                                '{% url "notification_history" %}'
+                            );
+                        }
+                    });
+                }
+            }
+        }
+
+        // Tampilkan Desktop Notification Banner Windows
+        function showDesktopNotification(title, message, linkUrl) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            try {
+                if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                    navigator.serviceWorker.controller.postMessage({
+                        type: 'SHOW_NOTIFICATION',
+                        title: title,
+                        message: message,
+                        link_url: linkUrl || '{% url "notification_history" %}'
+                    });
+                } else {
+                    const notif = new Notification(title, {
+                        body: message,
+                        icon: '/static/image/logo1.png',
+                        badge: '/static/image/logo1.png',
+                        tag: 'sadewa-notif-' + Date.now(),
+                        requireInteraction: true,
+                        silent: false
+                    });
+                    notif.onclick = function() {
+                        window.focus();
+                        if (linkUrl && linkUrl !== '#') {
+                            window.location.href = linkUrl;
+                        }
+                        notif.close();
+                    };
+                }
+            } catch(e) {
+                console.warn('Gagal memicu desktop notification:', e);
+            }
+        }
+
+        function playNotificationChime() {
+            if (!isBellSoundAllowed) return;
+            try {
+                if (notificationBellAudio) {
+                    notificationBellAudio.currentTime = 0;
+                    const playPromise = notificationBellAudio.play();
+                    if (playPromise !== undefined) {
+                        playPromise.catch(function(err) {
+                            // Jika autoplay diblokir browser, fallback ke Web Audio synthesizer
+                            synthesizeBellChime();
+                        });
+                    }
+                    return;
+                }
+            } catch(e) {
+                synthesizeBellChime();
+            }
+            synthesizeBellChime();
+        }
+
+        function synthesizeBellChime() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+
+                // Nada 1: D5 (587.33 Hz)
+                const osc1 = ctx.createOscillator();
+                const gain1 = ctx.createGain();
+                osc1.type = 'sine';
+                osc1.frequency.setValueAtTime(587.33, ctx.currentTime);
+                gain1.gain.setValueAtTime(0.18, ctx.currentTime);
+                gain1.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+                osc1.connect(gain1);
+                gain1.connect(ctx.destination);
+                osc1.start(ctx.currentTime);
+                osc1.stop(ctx.currentTime + 0.45);
+
+                // Nada 2: A5 (880 Hz)
+                const osc2 = ctx.createOscillator();
+                const gain2 = ctx.createGain();
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(880, ctx.currentTime + 0.1);
+                gain2.gain.setValueAtTime(0.22, ctx.currentTime + 0.1);
+                gain2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7);
+                osc2.connect(gain2);
+                gain2.connect(ctx.destination);
+                osc2.start(ctx.currentTime + 0.1);
+                osc2.stop(ctx.currentTime + 0.7);
+            } catch(e) {}
+        }
+
+        function toggleBellDropdown() {
+            const menu = document.getElementById('bellDropdownMenu');
+            if (!menu) return;
+            const isHidden = menu.classList.contains('hidden');
+            if (isHidden) {
+                menu.classList.remove('hidden');
+                fetchNotifications(true);
+                // Minta izin notifikasi desktop saat pengguna membuka lonceng
+                if ('Notification' in window && Notification.permission === 'default') {
+                    requestDesktopNotificationPermission();
+                }
+            } else {
+                menu.classList.add('hidden');
+            }
+        }
+
+        // Tutup dropdown saat klik di luar area
+        document.addEventListener('click', (e) => {
+            const container = document.getElementById('bellNotificationContainer');
+            const menu = document.getElementById('bellDropdownMenu');
+            if (container && menu && !container.contains(e.target)) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        async function fetchNotifications(forceRender = false) {
+            try {
+                const res = await fetch('{% url "api_notifications_unread" %}');
+                if (!res.ok) return;
+                const data = await res.json();
+
+                const badge = document.getElementById('bellBadge');
+                const count = data.unread_count || 0;
+                isBellSoundAllowed = data.sound_enabled !== false;
+
+                if (badge) {
+                    if (count > 0) {
+                        badge.innerText = count > 99 ? '99+' : count;
+                        badge.classList.remove('hidden');
+                    } else {
+                        badge.classList.add('hidden');
+                    }
+                }
+
+                // Jika ada notifikasi baru bertambah, bunyikan lonceng dan kirim notifikasi desktop
+                if (lastUnreadCount !== null && count > lastUnreadCount) {
+                    playNotificationChime();
+                    if (data.notifications && data.notifications.length > 0) {
+                        const latest = data.notifications[0];
+                        showDesktopNotification(
+                            latest.title,
+                            latest.message,
+                            latest.link_url
+                        );
+                    }
+                }
+                lastUnreadCount = count;
+
+                // Render isi dropdown jika terbuka atau dipaksa render
+                const menu = document.getElementById('bellDropdownMenu');
+                const list = document.getElementById('bellNotificationList');
+                if (list && (forceRender || (menu && !menu.classList.contains('hidden')))) {
+                    if (!data.notifications || data.notifications.length === 0) {
+                        list.innerHTML = `
+                            <div class="p-6 text-center text-slate-400">
+                                <i class="fa-regular fa-bell-slash text-2xl mb-1 text-slate-300 block"></i>
+                                <span>Tidak ada notifikasi baru</span>
+                            </div>
+                        `;
+                        return;
+                    }
+
+                    let html = '';
+                    data.notifications.forEach(n => {
+                        let iconClass = 'fa-solid fa-bell text-slate-500';
+                        let bgIcon = 'bg-slate-100';
+                        let badgeLabel = 'Umum';
+                        let badgeColor = 'bg-slate-100 text-slate-700';
+
+                        if (n.category === 'booking') {
+                            iconClass = 'fa-solid fa-bed text-blue-600';
+                            bgIcon = 'bg-blue-100';
+                            badgeLabel = 'Kamar';
+                            badgeColor = 'bg-blue-50 text-blue-700 border border-blue-200';
+                        } else if (n.category === 'food') {
+                            iconClass = 'fa-solid fa-utensils text-amber-600';
+                            bgIcon = 'bg-amber-100';
+                            badgeLabel = 'Makanan';
+                            badgeColor = 'bg-amber-50 text-amber-700 border border-amber-200';
+                        } else if (n.category === 'damage') {
+                            iconClass = 'fa-solid fa-screwdriver-wrench text-rose-600';
+                            bgIcon = 'bg-rose-100';
+                            badgeLabel = 'Kerusakan';
+                            badgeColor = 'bg-rose-50 text-rose-700 border border-rose-200';
+                        }
+
+                        html += `
+                            <div onclick="markNotificationAndGo(${n.id}, '${n.link_url}')"
+                                class="p-3.5 flex items-start gap-3 hover:bg-slate-50 cursor-pointer transition ${n.is_read ? 'opacity-70' : 'bg-blue-50/20 font-medium'}">
+                                <div class="w-8 h-8 rounded-lg ${bgIcon} flex items-center justify-center flex-shrink-0 text-xs mt-0.5">
+                                    <i class="${iconClass}"></i>
+                                </div>
+                                <div class="flex-1 min-w-0 space-y-0.5">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase ${badgeColor}">${badgeLabel}</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">${n.time_ago}</span>
+                                    </div>
+                                    <h5 class="text-xs font-bold text-slate-800 truncate">${escapeNotificationHtml(n.title)}</h5>
+                                    <p class="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">${escapeNotificationHtml(n.message)}</p>
+                                </div>
+                                ${!n.is_read ? '<span class="w-2 h-2 rounded-full bg-rose-500 mt-2 flex-shrink-0"></span>' : ''}
+                            </div>
+                        `;
+                    });
+                    list.innerHTML = html;
+                }
+            } catch(e) {}
+        }
+
+        async function markNotificationAndGo(id, linkUrl) {
+            try {
+                await fetch('{% url "api_notifications_mark_read" %}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getNotificationCsrfToken()
+                    },
+                    body: JSON.stringify({ id: id })
+                });
+            } catch(e) {}
+            if (linkUrl && linkUrl !== '#') {
+                window.location.href = linkUrl;
+            } else {
+                fetchNotifications(true);
+            }
+        }
+
+        async function markAllNotificationsRead() {
+            try {
+                await fetch('{% url "api_notifications_mark_read" %}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getNotificationCsrfToken()
+                    },
+                    body: JSON.stringify({ all: true })
+                });
+                fetchNotifications(true);
+            } catch(e) {}
+        }
+
+        function getNotificationCsrfToken() {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, 10) === 'csrftoken=') {
+                        cookieValue = decodeURIComponent(cookie.substring(10));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        function escapeNotificationHtml(text) {
+            if (!text) return '';
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Jalankan polling dan inisialisasi Service Worker & Web Worker timer
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchNotifications();
+
+            // 1. Daftarkan Service Worker untuk integrasi Desktop & PWA
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('{% url "service_worker" %}', { scope: '/' })
+                    .catch(e => console.warn('Pendaftaran Service Worker:', e));
+            }
+
+            // 2. Minta izin notifikasi desktop secara otomatis jika belum ditentukan
+            if ('Notification' in window && Notification.permission === 'default') {
+                setTimeout(requestDesktopNotificationPermission, 4000);
+            }
+
+            // 3. Gunakan Web Worker untuk polling berkala agar tidak di-throttle oleh browser di tab background
+            try {
+                const workerScript = `
+                    let pollInterval = null;
+                    self.onmessage = function(e) {
+                        if (e.data === 'start') {
+                            if (pollInterval) clearInterval(pollInterval);
+                            pollInterval = setInterval(function() {
+                                self.postMessage('poll');
+                            }, 10000);
+                        } else if (e.data === 'stop') {
+                            if (pollInterval) clearInterval(pollInterval);
+                        }
+                    };
+                `;
+                const blob = new Blob([workerScript], { type: 'application/javascript' });
+                const worker = new Worker(URL.createObjectURL(blob));
+                worker.onmessage = function() {
+                    fetchNotifications();
+                };
+                worker.postMessage('start');
+            } catch (e) {
+                setInterval(fetchNotifications, 10000);
+            }
+        });
     </script>
     {% block extra_scripts %}{% endblock %}
 </body>

@@ -22,7 +22,7 @@ class User(AbstractUser):
         (VIEWER, 'Viewer'),
         (KITCHEN, 'Kitchen'),
         (PENJUAL, 'Penjual'),
-        (TO, 'Tour Operator (TO)'),
+        (TO, 'Training Officer (TO)'),
     ]
 
     STATUS_PENDING = 'pending'
@@ -40,6 +40,8 @@ class User(AbstractUser):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING, verbose_name="Status Akun")
     nik = models.CharField(max_length=30, blank=True, null=True, unique=True, verbose_name="NIK")
     phone_wa = models.CharField(max_length=25, blank=True, verbose_name="Nomor WhatsApp")
+    reservation_code = models.CharField(max_length=50, blank=True, default='', verbose_name="Kode Reservasi Terkait")
+    check_out_date = models.DateField(null=True, blank=True, verbose_name="Batas Akhir Masa Sewa")
     approved_by = models.ForeignKey(
         'self', on_delete=models.SET_NULL, null=True, blank=True, related_name='approved_users', verbose_name="Disetujui Oleh"
     )

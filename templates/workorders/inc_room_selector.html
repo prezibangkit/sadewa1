@@ -1,0 +1,47 @@
+<div class="space-y-2 mt-2">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        {% for bldg in buildings %}
+        <details class="border border-slate-200 rounded-xl bg-white shadow-sm overflow-hidden text-xs">
+            <summary class="flex items-center justify-between px-3 py-2 bg-slate-50 hover:bg-slate-100 cursor-pointer select-none transition">
+                <span class="font-bold text-slate-700 flex items-center gap-1.5">
+                    <i class="fa-solid fa-hotel text-slate-400"></i>
+                    {{ bldg.name }}
+                    <span class="text-[10px] px-1.5 py-0.5 rounded-full {% if bldg.room_type == 'Executive' %}bg-amber-100 text-amber-800 border border-amber-200{% else %}bg-blue-100 text-blue-800 border border-blue-200{% endif %} font-medium">
+                        {{ bldg.room_type }}
+                    </span>
+                </span>
+                <span class="text-[11px] text-slate-400">
+                    {{ bldg.rooms.count }} kamar <i class="fa-solid fa-chevron-down ml-1 text-[10px]"></i>
+                </span>
+            </summary>
+            
+            <div id="bldg_box_{{ prefix }}_{{ bldg.id }}" class="p-2.5 border-t border-slate-100 bg-white">
+                <div class="flex items-center justify-between mb-2 pb-1 border-b border-slate-100">
+                    <span class="text-[11px] text-slate-500 italic">Kamar {{ bldg.name }}:</span>
+                    <button type="button" 
+                            onclick="toggleBuildingRooms(this, '{{ prefix }}', '{{ bldg.id }}')"
+                            class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-indigo-50 text-indigo-700 hover:text-indigo-800 text-[10px] font-semibold transition border border-slate-200 hover:border-indigo-200">
+                        <i class="fa-solid fa-check-double mr-1"></i>Pilih Semua / Batal
+                    </button>
+                </div>
+                <div class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-1.5">
+                    {% for room in bldg.rooms.all %}
+                    <label class="flex items-center justify-start gap-1.5 px-2 py-1 rounded-md border border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/40 cursor-pointer transition select-none text-[11px]">
+                        <input type="checkbox" 
+                               name="{{ field_name }}" 
+                               value="{{ room.key }}" 
+                               data-prefix="{{ prefix }}"
+                               class="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                               {% if room.key in selected_rooms %}checked{% endif %}
+                               onchange="onRoomItemChanged('{{ prefix }}')">
+                        <span class="font-medium text-slate-700">{{ room.number }}</span>
+                    </label>
+                    {% empty %}
+                    <span class="col-span-full text-slate-400 text-center py-2 text-[11px]">Tidak ada data kamar</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </details>
+        {% endfor %}
+    </div>
+</div>

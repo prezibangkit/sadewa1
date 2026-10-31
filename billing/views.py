@@ -5,8 +5,18 @@ from rest_framework import status
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.http import HttpResponse
 from django.utils import timezone
+from django.db.models import Q
+from decimal import Decimal
+from datetime import datetime
 from .models import RoomTariff, InvoiceMeta, InvoiceDocument
+from .export_utils import (
+    generate_rent_recap_excel,
+    generate_rent_recap_pdf,
+    format_room_bed_from_rsv,
+    clean_filename
+)
 from bookings.models import Reservation
 from access.permissions import can_view, can_do
 from display.models import ChangeStamp
@@ -67,7 +77,7 @@ class InvoiceMetaAPIView(APIView):
         extra_bed_count = request.data.get('extra_bed_count')
 
         if deposit is not None:
-            invoice.deposit = float(deposit)
+            invoice.deposit = Decimal(str(deposit or 0))
         if paid_status is not None and paid_status in dict(InvoiceMeta.PAID_CHOICES):
             invoice.paid_status = paid_status
             if paid_status == InvoiceMeta.PAID_LUNAS and not invoice.paid_at:
@@ -82,6 +92,35 @@ class InvoiceMetaAPIView(APIView):
         return Response({'message': 'Invoice berhasil diperbarui.', 'total_due': float(invoice.total_due), 'status': invoice.paid_status})
 
 
+def _ensure_invoices_for_reservations():
+    """
+    Pastikan setiap reservasi berstatus Sudah Dikonfirmasi / Selesai memiliki InvoiceMeta.
+    """
+    tariff = RoomTariff.objects.filter(is_active=True).first()
+    if not tariff:
+        tariff = RoomTariff.objects.create()
+
+    missing_rsvs = Reservation.objects.filter(
+        status__in=['Sudah Dikonfirmasi', 'Selesai'],
+        invoice_meta__isnull=True,
+    ).select_related('room', 'room__building')
+
+    for rsv in missing_rsvs:
+        nights = max(1, (rsv.check_out - rsv.check_in).days)
+        room_type = rsv.room.building.room_type if (rsv.room_id and rsv.room.building_id) else rsv.room_type
+        rate = tariff.executive if room_type == 'Executive' else tariff.standard
+        InvoiceMeta.objects.get_or_create(
+            reservation=rsv,
+            defaults={
+                'night_count': nights,
+                'room_rate': rate,
+                'extra_bed_count': 1 if rsv.extra_bed else 0,
+                'extra_bed_price': tariff.extra_bed,
+            }
+        )
+    return tariff
+
+
 @login_required
 def invoice_list_view(request):
     """
@@ -91,7 +130,10 @@ def invoice_list_view(request):
         messages.error(request, 'Anda tidak memiliki hak akses untuk melihat menu Invoice.')
         return redirect('dashboard')
 
-    invoices = InvoiceMeta.objects.filter(deleted_at__isnull=True).select_related('reservation', 'reservation__room')
+    _ensure_invoices_for_reservations()
+    invoices = InvoiceMeta.objects.filter(deleted_at__isnull=True).select_related(
+        'reservation', 'reservation__room', 'reservation__bed'
+    )
     return render(request, 'billing/invoices.html', {'invoices': invoices})
 
 
@@ -100,18 +142,275 @@ def invoice_detail_print_view(request, pk):
     """
     Tampilan cetak / PDF dokumen Invoice (F-IV-2).
     """
-    invoice = get_object_or_404(InvoiceMeta, pk=pk)
+    invoice = get_object_or_404(
+        InvoiceMeta.objects.select_related('reservation', 'reservation__room', 'reservation__bed'),
+        pk=pk
+    )
     return render(request, 'billing/invoice_print.html', {'invoice': invoice})
+
+
+def _prepare_invoice_dict(inv, today=None):
+    if today is None:
+        today = timezone.localdate()
+    rsv = getattr(inv, 'reservation', None)
+
+    # 1. Alamat / Unit Kerja
+    alamat = '-'
+    if rsv:
+        if rsv.institution:
+            alamat = rsv.institution.strip()
+        elif rsv.booking_request and rsv.booking_request.institution_address:
+            alamat = rsv.booking_request.institution_address.strip()
+
+    # 2. Nama Diklat / Kegiatan
+    nama_diklat = '-'
+    if rsv:
+        if rsv.training_name:
+            nama_diklat = rsv.training_name.strip()
+        elif rsv.to_assignment and rsv.to_assignment.training_name:
+            nama_diklat = rsv.to_assignment.training_name.strip()
+        elif rsv.booking_request and rsv.booking_request.note:
+            nama_diklat = rsv.booking_request.note.strip()
+
+    # 3. Format Kamar & Gedung (Arjuna-101 Bed A)
+    room_label = format_room_bed_from_rsv(rsv)
+
+    # 4. Type Kamar
+    room_type = 'Standard'
+    if rsv:
+        if rsv.room_id and hasattr(rsv.room, 'building') and rsv.room.building_id:
+            room_type = rsv.room.building.room_type or rsv.room_type or 'Standard'
+        else:
+            room_type = rsv.room_type or 'Standard'
+
+    # 5. Status Keaktifan Penghuni (Aktif vs Tidak Aktif / Selesai)
+    is_active = False
+    guest_status_label = 'Tidak Aktif'
+    if rsv:
+        if rsv.status == 'Sudah Dikonfirmasi' and rsv.check_out >= today:
+            is_active = True
+            guest_status_label = 'Aktif'
+        elif rsv.status == 'Sudah Dikonfirmasi':
+            is_active = True
+            guest_status_label = 'Aktif'
+        elif rsv.status == 'Selesai':
+            guest_status_label = 'Selesai'
+        elif rsv.status == 'Batal':
+            guest_status_label = 'Batal'
+        elif rsv.status == 'Check Out Dipercepat':
+            guest_status_label = 'Checkout Cepat'
+
+    check_in_str = rsv.check_in.strftime('%d/%m/%Y') if (rsv and rsv.check_in) else '-'
+    check_out_str = rsv.check_out.strftime('%d/%m/%Y') if (rsv and rsv.check_out) else '-'
+    paid_at_str = timezone.localtime(inv.paid_at).strftime('%d/%m/%Y %H:%M') if inv.paid_at else '-'
+
+    return {
+        'id': inv.id,
+        'invoice_number': inv.invoice_number,
+        'guest_name': rsv.guest_name if rsv else '-',
+        'training_name': nama_diklat,
+        'institution': alamat,
+        'check_in': check_in_str,
+        'check_out': check_out_str,
+        'check_in_raw': rsv.check_in.isoformat() if (rsv and rsv.check_in) else '',
+        'check_out_raw': rsv.check_out.isoformat() if (rsv and rsv.check_out) else '',
+        'room_label': room_label,
+        'room_type': room_type,
+        'night_count': inv.night_count,
+        'subtotal': float(inv.subtotal),
+        'deposit': float(inv.deposit),
+        'total_due': float(inv.total_due),
+        'paid_status': inv.paid_status,
+        'paid_at': paid_at_str,
+        'is_active': is_active,
+        'guest_status': guest_status_label,
+        'rsv_status': rsv.status if rsv else '-',
+    }
+
+
+def _get_filtered_invoices_queryset(request):
+    """Filter queryset InvoiceMeta berdasarkan parameter pencarian."""
+    _ensure_invoices_for_reservations()
+    qs = InvoiceMeta.objects.filter(deleted_at__isnull=True).select_related(
+        'reservation',
+        'reservation__room',
+        'reservation__room__building',
+        'reservation__bed',
+        'reservation__to_assignment',
+        'reservation__booking_request',
+    ).order_by('-reservation__check_in', '-created_at')
+
+    start_date = request.GET.get('start_date') or request.POST.get('start_date')
+    end_date = request.GET.get('end_date') or request.POST.get('end_date')
+    q_name = (request.GET.get('q_name') or request.POST.get('q_name') or '').strip()
+    q_diklat_alamat = (request.GET.get('q_diklat_alamat') or request.POST.get('q_diklat_alamat') or '').strip()
+    guest_status = request.GET.get('guest_status') or request.POST.get('guest_status') or ''
+    room_type = request.GET.get('room_type') or request.POST.get('room_type') or ''
+
+    # Filter Periode Tanggal
+    if start_date:
+        try:
+            sd = datetime.strptime(start_date, '%Y-%m-%d').date()
+            qs = qs.filter(reservation__check_out__gte=sd)
+        except ValueError:
+            pass
+    if end_date:
+        try:
+            ed = datetime.strptime(end_date, '%Y-%m-%d').date()
+            qs = qs.filter(reservation__check_in__lte=ed)
+        except ValueError:
+            pass
+
+    # Filter Nama Penghuni
+    if q_name:
+        qs = qs.filter(reservation__guest_name__icontains=q_name)
+
+    # Filter Nama Diklat / Alamat
+    if q_diklat_alamat:
+        qs = qs.filter(
+            Q(reservation__training_name__icontains=q_diklat_alamat) |
+            Q(reservation__to_assignment__training_name__icontains=q_diklat_alamat) |
+            Q(reservation__booking_request__note__icontains=q_diklat_alamat) |
+            Q(reservation__institution__icontains=q_diklat_alamat) |
+            Q(reservation__booking_request__institution_address__icontains=q_diklat_alamat)
+        )
+
+    # Filter Status Penghuni (Aktif / Tidak Aktif)
+    if guest_status == 'Aktif':
+        qs = qs.filter(reservation__status='Sudah Dikonfirmasi')
+    elif guest_status == 'Tidak Aktif':
+        qs = qs.filter(reservation__status__in=['Selesai', 'Check Out Dipercepat', 'Batal'])
+
+    # Filter Type Kamar
+    if room_type in ['Executive', 'Standard']:
+        qs = qs.filter(
+            Q(reservation__room_type=room_type) |
+            Q(reservation__room__building__room_type=room_type)
+        )
+
+    return qs
 
 
 @login_required
 def rent_recap_view(request):
     """
-    Laporan Rekap Sewa Kamar Asrama (F-IV-3).
+    Laporan Rekap Sewa Kamar Asrama (F-IV-3):
+    - Kolom Check In & Check Out, Alamat, Nama Diklat
+    - Filter berdasarkan periode tanggal, Nama Penghuni, Nama Diklat/Alamat, Penghuni Aktif/Tidak Aktif, Type Kamar
+    - Dukungan export PDF dan Excel dengan pemilihan baris & kolom
     """
-    invoices = InvoiceMeta.objects.filter(deleted_at__isnull=True).select_related('reservation')
-    total_revenue = sum(inv.total_due for inv in invoices if inv.paid_status == InvoiceMeta.PAID_LUNAS)
+    if not can_view(request.user, 'rent_recap'):
+        messages.error(request, 'Anda tidak memiliki hak akses untuk melihat menu Rekap Sewa.')
+        return redirect('dashboard')
+
+    qs = _get_filtered_invoices_queryset(request)
+    today = timezone.localdate()
+
+    items = []
+    total_revenue_lunas = Decimal('0')
+    total_tagihan_all = Decimal('0')
+    active_count = 0
+
+    for inv in qs:
+        item = _prepare_invoice_dict(inv, today=today)
+        items.append(item)
+        if inv.paid_status == InvoiceMeta.PAID_LUNAS:
+            total_revenue_lunas += inv.total_due
+        total_tagihan_all += inv.total_due
+        if item['is_active']:
+            active_count += 1
+
+    filters = {
+        'start_date': request.GET.get('start_date', ''),
+        'end_date': request.GET.get('end_date', ''),
+        'q_name': request.GET.get('q_name', ''),
+        'q_diklat_alamat': request.GET.get('q_diklat_alamat', ''),
+        'guest_status': request.GET.get('guest_status', ''),
+        'room_type': request.GET.get('room_type', ''),
+    }
+
     return render(request, 'billing/rent_recap.html', {
-        'invoices': invoices,
-        'total_revenue': total_revenue,
+        'items': items,
+        'total_revenue': total_revenue_lunas,
+        'total_tagihan': total_tagihan_all,
+        'total_count': len(items),
+        'active_count': active_count,
+        'filters': filters,
     })
+
+
+@login_required
+def rent_recap_export_view(request):
+    """
+    Export Rekap Sewa Kamar ke Excel (.xlsx) atau PDF (A4 Landscape):
+    - Memilih baris (selected_ids)
+    - Memilih kolom (columns)
+    - Full colour dengan Navy Header
+    """
+    if not can_view(request.user, 'rent_recap'):
+        messages.error(request, 'Anda tidak memiliki hak akses untuk mengekspor Rekap Sewa.')
+        return redirect('dashboard')
+
+    export_format = (request.GET.get('format') or request.POST.get('format') or 'excel').lower()
+    include_ttd = str(request.GET.get('include_ttd') or request.POST.get('include_ttd') or '').lower() in ('1', 'true', 'yes', 'on')
+
+    # Ambil kolom yang dipilih
+    columns_raw = request.GET.get('columns') or request.POST.get('columns')
+    selected_columns = [c.strip() for c in columns_raw.split(',') if c.strip()] if columns_raw else None
+
+    # Ambil baris yang dipilih (selected_ids)
+    selected_ids_raw = request.GET.get('selected_ids') or request.POST.get('selected_ids')
+    selected_ids = []
+    if selected_ids_raw:
+        try:
+            selected_ids = [int(i.strip()) for i in selected_ids_raw.split(',') if i.strip()]
+        except ValueError:
+            selected_ids = []
+
+    # Ambil data queryset terfilter
+    qs = _get_filtered_invoices_queryset(request)
+    if selected_ids:
+        qs = qs.filter(id__in=selected_ids)
+
+    today = timezone.localdate()
+    invoices_data = []
+    total_lunas = Decimal('0')
+
+    for inv in qs:
+        item = _prepare_invoice_dict(inv, today=today)
+        invoices_data.append(item)
+        if inv.paid_status == InvoiceMeta.PAID_LUNAS:
+            total_lunas += inv.total_due
+
+    start_date = request.GET.get('start_date') or request.POST.get('start_date') or ''
+    end_date = request.GET.get('end_date') or request.POST.get('end_date') or ''
+    if start_date and end_date:
+        period_str = f"{start_date} s.d {end_date}"
+    elif start_date:
+        period_str = f"Mulai {start_date}"
+    elif end_date:
+        period_str = f"Sampai {end_date}"
+    else:
+        period_str = "Semua Periode"
+
+    meta_info = {
+        'period_str': period_str,
+        'total_lunas': total_lunas,
+    }
+
+    timestamp = timezone.localtime().strftime('%Y%m%d_%H%M%S')
+    filename = f"Rekap_Sewa_Kamar_{timestamp}"
+
+    if export_format == 'pdf':
+        pdf_bytes = generate_rent_recap_pdf(invoices_data, meta_info, selected_columns, include_ttd)
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{filename}.pdf"'
+        return response
+    else:
+        excel_bytes = generate_rent_recap_excel(invoices_data, meta_info, selected_columns, include_ttd)
+        response = HttpResponse(
+            excel_bytes,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        response['Content-Disposition'] = f'attachment; filename="{filename}.xlsx"'
+        return response

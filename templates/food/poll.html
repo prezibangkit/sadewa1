@@ -1,57 +1,166 @@
 {% extends 'base.html' %}
 
 {% block title %}Polling Makanan - SADEWA{% endblock %}
-{% block header_title %}Polling Menu Makanan Harian (F-MK-2){% endblock %}
+{% block header_title %}Polling Menu Makanan Harian {% endblock %}
 
 {% block content %}
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="space-y-6">
 
-    <!-- Card Vote Menu -->
-    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
-        <div>
-            <h3 class="font-bold text-sm text-slate-800">Berikan Suara Menu Pilihan Anda</h3>
-            <p class="text-xs text-slate-500">Satu pengguna hanya dapat memilih 1 menu per hari</p>
-        </div>
+    <!-- Header Banner & Action Bar -->
+    <div class="bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-square-poll-vertical"></i> Suara &amp; Aspirasi Santap
+                </div>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Polling Menu Makanan Harian</h1>
+                <p class="text-xs md:text-sm text-amber-100 max-w-2xl mt-1">
+                    Berikan suara untuk hidangan favorit Anda hari ini guna membantu tim dapur menentukan sajian menu terbaik.
+                </p>
+            </div>
 
-        {% if my_vote %}
-        <div class="bg-amber-50 p-4 rounded-xl border border-amber-200 text-xs space-y-1">
-            <p class="font-bold text-amber-900">Pilihan Anda Hari Ini:</p>
-            <p class="text-sm font-black text-amber-700">{{ my_vote.menu.name }}</p>
-            <p class="text-[10px] text-amber-600 mt-1">Anda dapat mengubah pilihan dengan memilih menu lain di bawah ini.</p>
-        </div>
-        {% endif %}
-
-        <div class="space-y-2">
-            {% for m in menus %}
-            <button onclick="voteMenu({{ m.id }})" class="w-full p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/50 flex items-center justify-between text-left transition group">
-                <span class="font-semibold text-xs text-slate-700 group-hover:text-amber-700">{{ m.name }}</span>
-                <span class="text-xs text-slate-400 group-hover:text-amber-600 font-bold">Pilih &rarr;</span>
-            </button>
-            {% endfor %}
+            <!-- Kolom Pencarian Submenu Polling -->
+            <div class="flex items-center gap-2">
+                <div class="relative w-full sm:w-72">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-white/70 text-xs"></i>
+                    <input type="text" id="pollSearchInput" onkeyup="filterPollMenus()" placeholder="Cari nama menu hidangan..."
+                        class="w-full pl-9 pr-8 py-2.5 bg-white/20 hover:bg-white/25 focus:bg-white text-white focus:text-slate-800 placeholder-white/70 focus:placeholder-slate-400 rounded-xl text-xs backdrop-blur-xs border border-white/20 focus:outline-none focus:ring-2 focus:ring-white transition">
+                    <button type="button" id="clearPollSearchBtn" onclick="clearPollSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-white hover:text-amber-200 text-xs cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
-    <!-- Hasil Polling Hari Ini -->
-    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 bg-slate-50">
-            <h3 class="font-bold text-sm text-slate-800">Hasil Pemungutan Suara Menu Hari Ini</h3>
+    <!-- Django Notification Messages -->
+    {% if messages %}
+    <div class="space-y-2">
+        {% for message in messages %}
+        <div class="p-4 rounded-xl text-xs font-medium flex items-center justify-between shadow-xs transition-all
+            {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+            {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+            {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-circle-info text-blue-600 text-sm"></i>
+                <span>{{ message }}</span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Konten Polling Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- Card Vote Menu -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h3 class="font-black text-sm text-slate-800">Pilih Menu Hidangan</h3>
+                    <p class="text-xs text-slate-500">1 pengguna dapat memberikan 1 suara per hari</p>
+                </div>
+                <span id="voteOptionsCount" class="text-xs px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold">
+                    {{ menus|length }} Menu
+                </span>
+            </div>
+
+            {% if my_vote %}
+            <div class="bg-gradient-to-r from-amber-50 to-orange-50 p-4 rounded-2xl border border-amber-200 text-xs space-y-1.5 shadow-2xs">
+                <div class="flex items-center gap-1.5 text-amber-900 font-extrabold text-[11px] uppercase tracking-wide">
+                    <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                    <span>Pilihan Anda Hari Ini:</span>
+                </div>
+                <p class="text-base font-black text-amber-800">{{ my_vote.menu.name }}</p>
+                <p class="text-[11px] text-amber-700/90 leading-tight">
+                    Anda dapat mengubah pilihan suara kapan saja dengan memilih menu lain di daftar bawah ini.
+                </p>
+            </div>
+            {% endif %}
+
+            <div class="space-y-2 max-h-[460px] overflow-y-auto pr-1 scrollbar-thin" id="voteMenuList">
+                {% for m in menus %}
+                <button type="button" onclick="voteMenu({{ m.id }})"
+                    class="vote-menu-item w-full p-3.5 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/60 flex items-center justify-between text-left transition group cursor-pointer"
+                    data-name="{{ m.name|lower }}">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-xs group-hover:bg-amber-200 transition">
+                            <i class="fa-solid fa-utensils"></i>
+                        </span>
+                        <span class="font-bold text-xs text-slate-700 group-hover:text-amber-800 transition">{{ m.name }}</span>
+                    </div>
+                    <span class="text-xs text-slate-400 group-hover:text-amber-600 font-extrabold flex items-center gap-1 transition">
+                        <span>Pilih</span>
+                        <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                    </span>
+                </button>
+                {% empty %}
+                <p class="text-center py-8 text-xs text-slate-400">Belum ada menu aktif yang dapat dipilih.</p>
+                {% endfor %}
+
+                <p id="noVoteMenuMatch" class="hidden text-center py-6 text-xs text-slate-400">
+                    Tidak ada menu yang cocok dengan kata kunci pencarian.
+                </p>
+            </div>
         </div>
 
-        <div class="p-6 space-y-4">
-            {% for r in poll_results %}
-            <div class="space-y-1">
-                <div class="flex items-center justify-between text-xs">
-                    <span class="font-bold text-slate-800">{{ r.menu.name }}</span>
-                    <span class="font-bold text-amber-600">{{ r.votes }} Suara</span>
+        <!-- Hasil Polling Hari Ini -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between">
+            <div>
+                <div class="p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-black text-sm text-slate-800">Hasil Pemungutan Suara Hari Ini</h3>
+                        <p class="text-xs text-slate-500">Persentase perolehan suara menu makanan harian peserta</p>
+                    </div>
+                    <span class="text-xs px-3 py-1 rounded-full bg-slate-200/80 text-slate-700 font-bold">
+                        Hari Ini
+                    </span>
                 </div>
-                <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                    <div class="bg-amber-500 h-2 rounded-full" style="width: {% if r.votes > 0 %}{{ r.votes }}0%{% else %}0%{% endif %}"></div>
+
+                <div class="p-6 space-y-4 max-h-[500px] overflow-y-auto pr-2 scrollbar-thin" id="pollResultsList">
+                    {% for r in poll_results %}
+                    <div class="poll-result-item space-y-1.5 p-3 rounded-xl border border-slate-100 hover:bg-slate-50/80 transition"
+                        data-name="{{ r.menu.name|lower }}">
+                        <div class="flex items-center justify-between text-xs">
+                            <div class="flex items-center gap-2">
+                                <span class="w-6 h-6 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center text-[10px] font-bold">
+                                    {{ forloop.counter }}
+                                </span>
+                                <span class="font-bold text-slate-800">{{ r.menu.name }}</span>
+                            </div>
+                            <span class="font-black text-amber-600 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200/80 text-xs">
+                                {{ r.votes }} Suara
+                            </span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                            <div class="bg-gradient-to-r from-amber-500 to-orange-500 h-2.5 rounded-full transition-all duration-500"
+                                style="width: {% if r.votes > 0 %}{% widthratio r.votes 20 100 %}%{% else %}0%{% endif %}"></div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="text-center py-12 text-slate-400 space-y-2">
+                        <i class="fa-solid fa-chart-pie text-3xl text-slate-300 block"></i>
+                        <p class="text-xs">Belum ada pemungutan suara yang tercatat hari ini.</p>
+                    </div>
+                    {% endfor %}
+
+                    <p id="noPollResultMatch" class="hidden text-center py-6 text-xs text-slate-400">
+                        Tidak ada hasil polling yang cocok dengan pencarian.
+                    </p>
                 </div>
             </div>
-            {% empty %}
-            <p class="text-center py-6 text-xs text-slate-400">Belum ada pemungutan suara hari ini.</p>
-            {% endfor %}
+
+            <div class="p-4 bg-slate-50 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
+                <span class="text-[11px]"><i class="fa-solid fa-circle-info text-amber-600 mr-1"></i>Data diperbarui secara langsung saat pemilih memberikan suara.</span>
+                <a href="{% url 'food_menu' %}" class="text-amber-700 hover:text-amber-800 font-bold text-xs">
+                    Lihat Sajian Hari Ini &rarr;
+                </a>
+            </div>
         </div>
+
     </div>
 
 </div>
@@ -59,6 +168,64 @@
 
 {% block extra_scripts %}
 <script>
+    // Live Search Filter Menu Polling
+    function filterPollMenus() {
+        const query = (document.getElementById('pollSearchInput')?.value || '').toLowerCase().trim();
+        const clearBtn = document.getElementById('clearPollSearchBtn');
+        const voteItems = document.querySelectorAll('.vote-menu-item');
+        const resultItems = document.querySelectorAll('.poll-result-item');
+        const noVoteMatch = document.getElementById('noVoteMenuMatch');
+        const noResultMatch = document.getElementById('noPollResultMatch');
+        const voteCountBadge = document.getElementById('voteOptionsCount');
+
+        if (clearBtn) {
+            clearBtn.classList.toggle('hidden', query === '');
+        }
+
+        let visibleVoteCount = 0;
+        voteItems.forEach(item => {
+            const name = item.getAttribute('data-name') || '';
+            if (!query || name.includes(query)) {
+                item.classList.remove('hidden');
+                visibleVoteCount++;
+            } else {
+                item.classList.add('hidden');
+            }
+        });
+
+        if (voteCountBadge) {
+            voteCountBadge.innerText = `${visibleVoteCount} Menu`;
+        }
+
+        if (noVoteMatch) {
+            noVoteMatch.classList.toggle('hidden', visibleVoteCount > 0 || voteItems.length === 0);
+        }
+
+        let visibleResultCount = 0;
+        resultItems.forEach(item => {
+            const name = item.getAttribute('data-name') || '';
+            if (!query || name.includes(query)) {
+                item.classList.remove('hidden');
+                visibleResultCount++;
+            } else {
+                item.classList.add('hidden');
+            }
+        });
+
+        if (noResultMatch) {
+            noResultMatch.classList.toggle('hidden', visibleResultCount > 0 || resultItems.length === 0);
+        }
+    }
+
+    function clearPollSearch() {
+        const input = document.getElementById('pollSearchInput');
+        if (input) {
+            input.value = '';
+            filterPollMenus();
+            input.focus();
+        }
+    }
+
     async function voteMenu(menuId) {
         try {
             const res = await fetch('/api/food/poll/vote/', {
@@ -71,7 +238,7 @@
             });
             const data = await res.json();
             if (res.ok) {
-                alert(data.message);
+                alert(data.message || 'Pilihan suara Anda berhasil dicatat!');
                 window.location.reload();
             } else {
                 alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));

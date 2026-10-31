@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import WorkTemplate, WorkEntry, WorkPdf
+from .models import WorkTemplate, WorkEntry, WorkPdf, LaporPAReport, LaporPASetting
 
 
 @admin.register(WorkTemplate)
@@ -18,3 +18,15 @@ class WorkEntryAdmin(admin.ModelAdmin):
 @admin.register(WorkPdf)
 class WorkPdfAdmin(admin.ModelAdmin):
     list_display = ('work_date', 'file', 'generated_at')
+
+
+@admin.register(LaporPAReport)
+class LaporPAReportAdmin(admin.ModelAdmin):
+    list_display = ('officer', 'report_date', 'show_kanit_signature', 'item1_kebersihan_kamar', 'pdf_updated_at', 'pdf_file')
+    list_filter = ('report_date', 'show_kanit_signature', 'officer')
+    search_fields = ('officer__username', 'officer__full_name', 'item8_kebersihan_lingkungan')
+
+
+@admin.register(LaporPASetting)
+class LaporPASettingAdmin(admin.ModelAdmin):
+    list_display = ('id', 'show_kanit_signature', 'updated_at', 'updated_by')

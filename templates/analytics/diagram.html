@@ -7,59 +7,74 @@
 <div class="space-y-6">
 
     <!-- Kontrol Pengaturan Diagram (Bab 5.3 & B15) -->
-    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div>
-            <h3 class="font-bold text-sm text-slate-800">Pengaturan Diagram & Target</h3>
-            <p class="text-xs text-slate-500">Konfigurasi seragam untuk seluruh pengguna dan Display (Tersimpan di Server)</p>
+    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800 flex items-center space-x-2">
+                    <i class="fa-solid fa-sliders text-blue-600"></i>
+                    <span>Pengaturan Diagram &amp; Target</span>
+                </h3>
+                <p class="text-xs text-slate-500">Konfigurasi target okupansi, target pendapatan bulanan, dan rentang tren analitik (Tersimpan di Server)</p>
+            </div>
+
+            <!-- Toast / Notifikasi Feedback Inline -->
+            <div id="analyticsFeedback" class="hidden text-xs px-3 py-1.5 rounded-lg font-medium transition-all duration-300"></div>
         </div>
 
-        <form id="analyticsSettingsForm" class="flex flex-wrap items-center gap-3 text-xs">
+        <form id="analyticsSettingsForm" class="flex flex-wrap items-center gap-3 text-xs border-t border-slate-100 pt-3">
+            {% csrf_token %}
             <!-- Target Okupansi -->
             <div class="flex items-center space-x-1.5">
-                <label class="font-medium text-slate-600">Target Okupansi:</label>
-                <div class="relative">
+                <label for="setting_target_occupancy" class="font-medium text-slate-600">Target Okupansi:</label>
+                <div class="relative flex items-center">
                     <input type="number" id="setting_target_occupancy" min="1" max="100" value="{{ setting.target_occupancy }}"
-                        {% if not is_admin %}disabled title="Hanya Admin yang dapat mengubah target"{% endif %}
-                        class="w-16 px-2 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-700 text-center disabled:bg-slate-100 disabled:text-slate-400">
-                    <span class="text-slate-400 text-xs ml-0.5">%</span>
+                        {% if not can_edit %}disabled title="Hanya pengguna berwenang yang dapat mengubah target"{% endif %}
+                        class="w-16 px-2 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-700 text-center disabled:bg-slate-100 disabled:text-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    <span class="text-slate-400 text-xs ml-1 font-semibold">%</span>
                 </div>
             </div>
 
             <!-- Target Pendapatan -->
-            {% if is_admin %}
+            {% if can_revenue %}
             <div class="flex items-center space-x-1.5">
-                <label class="font-medium text-slate-600">Target Pendapatan (Bln Ini):</label>
-                <div class="relative">
-                    <span class="text-slate-400 text-xs mr-0.5">Rp</span>
+                <label for="setting_target_revenue" class="font-medium text-slate-600">Target Pendapatan (Bln Ini):</label>
+                <div class="relative flex items-center">
+                    <span class="text-slate-500 text-xs mr-1 font-semibold">Rp</span>
                     <input type="number" id="setting_target_revenue" min="0" step="500000" value="{{ setting.target_revenue|floatformat:0 }}"
-                        class="w-32 px-2 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-700 text-right">
+                        {% if not can_edit %}disabled title="Hanya pengguna berwenang yang dapat mengubah target"{% endif %}
+                        class="w-36 px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-700 text-right disabled:bg-slate-100 disabled:text-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-none">
                 </div>
             </div>
             {% endif %}
 
             <!-- Rentang Tren -->
             <div class="flex items-center space-x-1.5">
-                <label class="font-medium text-slate-600">Rentang Tren:</label>
-                <select id="setting_trend_range" {% if not is_admin %}disabled{% endif %} class="px-2 py-1.5 rounded-lg border border-slate-300 font-medium text-slate-700 disabled:bg-slate-100">
-                    <option value="3" {% if setting.trend_range == 3 %}selected{% endif %}>3 Bulan</option>
-                    <option value="6" {% if setting.trend_range == 6 %}selected{% endif %}>6 Bulan</option>
-                    <option value="12" {% if setting.trend_range == 12 %}selected{% endif %}>12 Bulan</option>
+                <label for="setting_trend_range" class="font-medium text-slate-600">Rentang Tren:</label>
+                <select id="setting_trend_range" {% if not can_edit %}disabled{% endif %} class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-medium text-slate-700 disabled:bg-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    <option value="3" {% if setting.trend_range == 3 %}selected{% endif %}>3 Bulan Terakhir</option>
+                    <option value="6" {% if setting.trend_range == 6 %}selected{% endif %}>6 Bulan Terakhir</option>
+                    <option value="12" {% if setting.trend_range == 12 %}selected{% endif %}>12 Bulan Terakhir</option>
                 </select>
             </div>
 
-            {% if is_admin %}
-            <button type="submit" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm transition">
-                <i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Pengaturan
-            </button>
-            {% else %}
-            <span class="text-[11px] text-slate-400 italic bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
-                <i class="fa-solid fa-lock mr-1"></i> Terkunci (Hanya Admin)
-            </span>
-            {% endif %}
+            <div class="flex items-center gap-2 ml-auto">
+                {% if can_edit %}
+                <button type="submit" id="btnSaveSettings" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Pengaturan</span>
+                </button>
+                {% else %}
+                <span class="text-[11px] text-slate-500 font-medium bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 flex items-center space-x-1">
+                    <i class="fa-solid fa-lock text-slate-400"></i>
+                    <span>Terkunci (Hanya Admin / Petugas Berizin)</span>
+                </span>
+                {% endif %}
 
-            <button type="button" onclick="fetchAndRenderDiagrams()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg border border-slate-200 transition">
-                <i class="fa-solid fa-rotate mr-1"></i> Perbarui
-            </button>
+                <button type="button" onclick="fetchAndRenderDiagrams()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg border border-slate-200 transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-rotate"></i>
+                    <span>Perbarui Diagram</span>
+                </button>
+            </div>
         </form>
     </div>
 
@@ -145,7 +160,10 @@
         <!-- Batang Okupansi Gedung -->
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <div class="flex items-center justify-between mb-4">
-                <h4 class="font-bold text-sm text-slate-800">Capaian Okupansi per Gedung (%)</h4>
+                <div>
+                    <h4 class="font-bold text-sm text-slate-800">Capaian Okupansi per Gedung (%)</h4>
+                    <p class="text-xs text-slate-400 mt-0.5">Dibandingkan garis target okupansi yang ditetapkan</p>
+                </div>
                 <span class="text-xs text-blue-600 font-semibold bg-blue-50 px-2 py-0.5 rounded">Gedung Visible</span>
             </div>
             <div class="h-64">
@@ -157,7 +175,7 @@
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <div class="flex items-center justify-between mb-4">
                 <h4 class="font-bold text-sm text-slate-800">Tren Laporan vs Perbaikan Selesai</h4>
-                <span id="label-trend-damages" class="text-xs text-slate-500 font-medium">Bulan</span>
+                <span id="label-trend-damages" class="text-xs text-slate-500 font-semibold bg-slate-100 px-2.5 py-1 rounded-md">Tren Bulanan</span>
             </div>
             <div class="h-64">
                 <canvas id="chartTrenKerusakan"></canvas>
@@ -171,7 +189,7 @@
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
             <div class="flex items-center justify-between mb-4">
                 <h4 class="font-bold text-sm text-slate-800">Tren Pendapatan Sewa (Rp)</h4>
-                <span id="label-trend-revenue" class="text-xs text-slate-500 font-medium">Lunas vs Belum</span>
+                <span id="label-trend-revenue" class="text-xs text-slate-500 font-semibold bg-slate-100 px-2.5 py-1 rounded-md">Lunas vs Belum</span>
             </div>
             <div class="h-64 flex items-center justify-center" id="revenueChartContainer">
                 <canvas id="chartTrenPendapatan"></canvas>
@@ -203,16 +221,62 @@
     let chartTrenPendapatanInstance = null;
     let chartPresensi14Instance = null;
 
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    function getCsrfToken() {
+        const input = document.querySelector('#analyticsSettingsForm input[name=csrfmiddlewaretoken]');
+        if (input && input.value) return input.value;
+        return getCookie('csrftoken') || '';
+    }
+
+    function showFeedback(type, message) {
+        const fb = document.getElementById('analyticsFeedback');
+        if (!fb) return;
+        fb.className = 'text-xs px-3 py-1.5 rounded-lg font-medium transition-all duration-300 ' +
+            (type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200');
+        fb.innerHTML = (type === 'success' ? '<i class="fa-solid fa-circle-check mr-1.5"></i>' : '<i class="fa-solid fa-circle-exclamation mr-1.5"></i>') + message;
+        fb.classList.remove('hidden');
+        setTimeout(() => {
+            fb.classList.add('hidden');
+        }, 6000);
+    }
+
     async function fetchAndRenderDiagrams() {
         try {
             const res = await fetch('/api/analytics/summary/');
+            if (!res.ok) throw new Error('Status server ' + res.status);
             const data = await res.json();
 
             // Update Cards
             const c = data.cards;
+            const targetOccValue = c.target_occupancy || 80;
+
             document.getElementById('diag-okupansi').innerText = c.occupancy_pct + '%';
-            document.getElementById('diag-target-occ').innerText = `/ ${c.target_occupancy}%`;
-            document.getElementById('diag-progress-occ').style.width = Math.min(100, c.occupancy_pct) + '%';
+            document.getElementById('diag-target-occ').innerText = `/ ${targetOccValue}%`;
+
+            const isTargetReached = c.occupancy_pct >= targetOccValue;
+            const progressEl = document.getElementById('diag-progress-occ');
+            progressEl.style.width = Math.min(100, c.occupancy_pct) + '%';
+            if (isTargetReached) {
+                progressEl.className = 'bg-emerald-500 h-1.5 rounded-full transition-all duration-500';
+                document.getElementById('diag-okupansi').className = 'text-2xl font-black text-emerald-600';
+            } else {
+                progressEl.className = 'bg-blue-600 h-1.5 rounded-full transition-all duration-500';
+                document.getElementById('diag-okupansi').className = 'text-2xl font-black text-blue-600';
+            }
 
             document.getElementById('diag-tersedia').innerText = c.tersedia_pct + '%';
             document.getElementById('diag-tersedia-count').innerText = `${c.kamar_tersedia} kamar`;
@@ -225,6 +289,25 @@
 
             document.getElementById('diag-perbaikan').innerText = c.repair_completed_pct + '%';
             document.getElementById('diag-invoice').innerText = c.invoice_paid_pct + '%';
+
+            // Keterangan target pendapatan pada kartu
+            if (data.revenue_allowed && c.target_revenue !== null && c.revenue_this_month !== null) {
+                const curStr = Number(c.revenue_this_month).toLocaleString('id-ID');
+                const tgtStr = Number(c.target_revenue).toLocaleString('id-ID');
+                const tgtPct = c.target_revenue > 0 ? Math.round((c.revenue_this_month / c.target_revenue) * 100) : 0;
+                document.getElementById('diag-revenue-desc').innerHTML = `
+                    <span class="font-bold text-slate-700">Rp ${curStr}</span> / <span class="text-slate-500">Rp ${tgtStr}</span> <span class="text-xs font-semibold ${tgtPct >= 100 ? 'text-emerald-600' : 'text-blue-600'}">(${tgtPct}%)</span>
+                `;
+            }
+
+            // Update Labels Tren
+            const trendLabel = `Tren ${data.trends.trend_range} Bulan Terakhir`;
+            if (document.getElementById('label-trend-damages')) {
+                document.getElementById('label-trend-damages').innerText = trendLabel;
+            }
+            if (document.getElementById('label-trend-revenue')) {
+                document.getElementById('label-trend-revenue').innerText = trendLabel;
+            }
 
             // 1. Chart Status Kamar (Doughnut)
             if (chartStatusKamarInstance) chartStatusKamarInstance.destroy();
@@ -274,25 +357,39 @@
                     datasets: [{
                         label: 'Laporan Kerusakan',
                         data: data.proportions.damages_per_building.map(d => d.count),
-                        backgroundColor: '#f59e0b'
+                        backgroundColor: '#f59e0b',
+                        borderRadius: 4
                     }]
                 },
                 options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false }
             });
 
-            // 4. Okupansi Tiap Gedung (Bar Vertikal)
+            // 4. Okupansi Tiap Gedung vs Target (Bar Vertikal + Garis Target)
             if (chartOkupansiGedungInstance) chartOkupansiGedungInstance.destroy();
             const ctxOcc = document.getElementById('chartOkupansiGedung').getContext('2d');
             chartOkupansiGedungInstance = new Chart(ctxOcc, {
-                type: 'bar',
                 data: {
                     labels: data.building_occupancy.map(b => b.building),
-                    datasets: [{
-                        label: 'Okupansi (%)',
-                        data: data.building_occupancy.map(b => b.occupancy_pct),
-                        backgroundColor: '#3b82f6',
-                        borderRadius: 6
-                    }]
+                    datasets: [
+                        {
+                            type: 'bar',
+                            label: 'Capaian Okupansi (%)',
+                            data: data.building_occupancy.map(b => b.occupancy_pct),
+                            backgroundColor: data.building_occupancy.map(b => b.occupancy_pct >= targetOccValue ? '#10b981' : '#3b82f6'),
+                            borderRadius: 6
+                        },
+                        {
+                            type: 'line',
+                            label: `Target Okupansi (${targetOccValue}%)`,
+                            data: data.building_occupancy.map(() => targetOccValue),
+                            borderColor: '#ef4444',
+                            borderWidth: 2,
+                            borderDash: [6, 4],
+                            pointRadius: 3,
+                            pointBackgroundColor: '#ef4444',
+                            fill: false
+                        }
+                    ]
                 },
                 options: {
                     responsive: true,
@@ -332,27 +429,46 @@
                 options: { responsive: true, maintainAspectRatio: false }
             });
 
-            // 6. Tren Pendapatan (Bar Berkelompok) jika diizinkan
+            // 6. Tren Pendapatan (Bar Berkelompok + Garis Target) jika diizinkan
             const revContainer = document.getElementById('revenueChartContainer');
             if (data.revenue_allowed) {
                 if (chartTrenPendapatanInstance) chartTrenPendapatanInstance.destroy();
                 const ctxRev = document.getElementById('chartTrenPendapatan').getContext('2d');
+
+                const revDatasets = [
+                    {
+                        type: 'bar',
+                        label: 'Terbayar (Rp)',
+                        data: data.trends.revenue.map(r => r.paid),
+                        backgroundColor: '#10b981',
+                        borderRadius: 4
+                    },
+                    {
+                        type: 'bar',
+                        label: 'Belum Lunas (Rp)',
+                        data: data.trends.revenue.map(r => r.unpaid),
+                        backgroundColor: '#f43f5e',
+                        borderRadius: 4
+                    }
+                ];
+
+                if (c.target_revenue && c.target_revenue > 0) {
+                    revDatasets.push({
+                        type: 'line',
+                        label: `Target Bulanan (Rp ${Number(c.target_revenue).toLocaleString('id-ID')})`,
+                        data: data.trends.revenue.map(() => c.target_revenue),
+                        borderColor: '#8b5cf6',
+                        borderWidth: 2,
+                        borderDash: [6, 4],
+                        pointRadius: 2,
+                        fill: false
+                    });
+                }
+
                 chartTrenPendapatanInstance = new Chart(ctxRev, {
-                    type: 'bar',
                     data: {
                         labels: data.trends.revenue.map(r => r.month),
-                        datasets: [
-                            {
-                                label: 'Terbayar (Rp)',
-                                data: data.trends.revenue.map(r => r.paid),
-                                backgroundColor: '#10b981'
-                            },
-                            {
-                                label: 'Belum Lunas (Rp)',
-                                data: data.trends.revenue.map(r => r.unpaid),
-                                backgroundColor: '#f43f5e'
-                            }
-                        ]
+                        datasets: revDatasets
                     },
                     options: { responsive: true, maintainAspectRatio: false }
                 });
@@ -382,56 +498,60 @@
         }
     }
 
-    // Handle Form Submit Pengaturan Diagram (Admin Only)
+    // Handle Form Submit Pengaturan Diagram & Target
     const settingsForm = document.getElementById('analyticsSettingsForm');
     if (settingsForm) {
         settingsForm.addEventListener('submit', async (e) => {
             e.preventDefault();
+            const btn = document.getElementById('btnSaveSettings');
+            const originalBtnHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
+            }
+
             const targetOcc = document.getElementById('setting_target_occupancy').value;
             const targetRevEl = document.getElementById('setting_target_revenue');
-            const targetRev = targetRevEl ? targetRevEl.value : 0;
+            const targetRev = targetRevEl ? targetRevEl.value : null;
             const trendRange = document.getElementById('setting_trend_range').value;
+
+            const payload = {
+                target_occupancy: parseInt(targetOcc, 10),
+                trend_range: parseInt(trendRange, 10),
+            };
+            if (targetRev !== null && targetRev !== '') {
+                payload.target_revenue = parseFloat(targetRev);
+            }
 
             try {
                 const res = await fetch('/api/analytics/settings/', {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRFToken': getCookie('csrftoken'),
+                        'X-CSRFToken': getCsrfToken(),
                     },
-                    body: JSON.stringify({
-                        target_occupancy: targetOcc,
-                        target_revenue: targetRev,
-                        trend_range: trendRange,
-                    })
+                    body: JSON.stringify(payload)
                 });
 
+                const data = await res.json().catch(() => ({}));
+
                 if (res.ok) {
-                    alert('Pengaturan Diagram berhasil disimpan di server!');
-                    fetchAndRenderDiagrams();
+                    showFeedback('success', data.message || 'Pengaturan Diagram & Target berhasil disimpan di server!');
+                    await fetchAndRenderDiagrams();
                 } else {
-                    const err = await res.json();
-                    alert('Gagal menyimpan: ' + (err.error || 'Terjadi kesalahan'));
+                    const errorMsg = data.error || data.detail || 'Terjadi kesalahan saat menyimpan pengaturan.';
+                    showFeedback('error', 'Gagal menyimpan: ' + errorMsg);
                 }
             } catch (err) {
-                alert('Gagal menghubungi server.');
-            }
-        });
-    }
-
-    function getCookie(name) {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== '') {
-            const cookies = document.cookie.split(';');
-            for (let i = 0; i < cookies.length; i++) {
-                const cookie = cookies[i].trim();
-                if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                    break;
+                console.error(err);
+                showFeedback('error', 'Gagal menghubungi server.');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = originalBtnHtml;
                 }
             }
-        }
-        return cookieValue;
+        });
     }
 
     fetchAndRenderDiagrams();

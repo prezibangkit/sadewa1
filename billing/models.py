@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
+from decimal import Decimal
 import uuid
 
 
@@ -66,10 +67,15 @@ class InvoiceMeta(models.Model):
         """
         Hitung otomatis subtotal dan total due.
         """
-        room_total = self.room_rate * self.night_count
-        extra_total = self.extra_bed_price * self.extra_bed_count * self.night_count
+        room_rate = Decimal(str(self.room_rate or 0))
+        extra_price = Decimal(str(self.extra_bed_price or 0))
+        deposit = Decimal(str(self.deposit or 0))
+        nights = int(self.night_count or 1)
+        extra_count = int(self.extra_bed_count or 0)
+        room_total = room_rate * nights
+        extra_total = extra_price * extra_count * nights
         self.subtotal = room_total + extra_total
-        self.total_due = max(0, self.subtotal - self.deposit)
+        self.total_due = max(Decimal('0'), self.subtotal - deposit)
 
     def save(self, *args, **kwargs):
         if not self.invoice_number:

@@ -1,3 +1,4 @@
+from datetime import datetime, time
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
@@ -5,11 +6,15 @@ from rest_framework import status
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.http import FileResponse, HttpResponse, HttpResponseForbidden
 from django.utils import timezone
 from .models import (
     FoodMenu, TodayMenu, MenuPoll, FoodAllergy,
-    PaidFoodItem, PaidFoodOrder, PaidFoodOrderLine, PaidFoodChat, PaymentSetting
+    PaidFoodItem, PaidFoodOrder, PaidFoodOrderLine, PaidFoodChat, PaymentSetting,
+    FoodQCInspection
 )
+from .qc_pdf_generator import save_food_qc_pdf_file, generate_food_qc_pdf_bytes
+from access.permissions import can_view, can_do
 from display.models import ChangeStamp
 
 
@@ -65,14 +70,246 @@ class PaidFoodChatAPIView(APIView):
 @login_required
 def food_menu_view(request):
     """
-    Katalog Menu Makanan & Menu Hari Ini (F-MK-1).
+    Katalog Menu Makanan & Sajian Hari Ini (F-MK-1).
+    Mendukung Tambah, Ubah, Hapus Menu Makanan dengan Nama, Foto/Gambar, dan Keterangan.
+    Serta pengaturan sajian menu harian (Pagi, Siang, Malam).
     """
+    can_manage_food = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas', 'Kitchen']
+        or can_do(request.user, 'food_menu', 'add')
+    )
+    can_edit_food = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas', 'Kitchen']
+        or can_do(request.user, 'food_menu', 'edit')
+    )
+    can_delete_food = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas', 'Kitchen']
+        or can_do(request.user, 'food_menu', 'delete')
+    )
+
     today = timezone.localdate()
-    today_menus = TodayMenu.objects.filter(date=today).prefetch_related('menus')
-    all_menus = FoodMenu.objects.filter(is_active=True)
+
+    if request.method == 'POST':
+        action = request.POST.get('action', 'add_menu')
+
+        # -------------------------------------------------------------
+        # 1. TAMBAH MENU MAKANAN (ADD)
+        # -------------------------------------------------------------
+        if action == 'add_menu':
+            if not can_manage_food:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk menambah menu makanan.')
+                return redirect('food_menu')
+
+            name = request.POST.get('name', '').strip()
+            if not name:
+                messages.error(request, 'Nama makanan wajib diisi.')
+                return redirect('food_menu')
+
+            description = request.POST.get('description', '').strip()
+            is_active = request.POST.get('is_active') in ['1', 'on', 'true', True]
+            if 'is_active' not in request.POST:
+                is_active = True
+
+            photo_file = request.FILES.get('photo') or request.FILES.get('image')
+            if photo_file:
+                ext = photo_file.name.split('.')[-1].lower() if '.' in photo_file.name else ''
+                if ext not in ['jpg', 'jpeg', 'png', 'webp', 'gif']:
+                    messages.error(request, 'Format gambar tidak didukung. Gunakan JPG, PNG, atau WEBP.')
+                    return redirect('food_menu')
+                if photo_file.size > 8 * 1024 * 1024:
+                    messages.error(request, 'Ukuran foto maksimal 8 MB.')
+                    return redirect('food_menu')
+
+            menu = FoodMenu.objects.create(
+                name=name,
+                description=description,
+                photo=photo_file,
+                is_active=is_active
+            )
+
+            # Opsi: Langsung sajikan untuk menu hari ini
+            serve_today_meals = request.POST.getlist('serve_today')
+            for meal in serve_today_meals:
+                if meal in ['Pagi', 'Siang', 'Malam']:
+                    tm, _ = TodayMenu.objects.get_or_create(
+                        date=today,
+                        meal_time=meal,
+                        defaults={'set_by': request.user}
+                    )
+                    tm.menus.add(menu)
+
+            try:
+                ChangeStamp.bump('food')
+            except Exception:
+                pass
+
+            messages.success(request, f"Menu makanan '{name}' berhasil ditambahkan ke katalog!")
+            return redirect('food_menu')
+
+        # -------------------------------------------------------------
+        # 2. UBAH MENU MAKANAN (EDIT)
+        # -------------------------------------------------------------
+        elif action == 'edit_menu':
+            if not can_edit_food:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk mengubah menu makanan.')
+                return redirect('food_menu')
+
+            menu_id = request.POST.get('menu_id')
+            menu = get_object_or_404(FoodMenu, pk=menu_id)
+
+            name = request.POST.get('name', '').strip()
+            if not name:
+                messages.error(request, 'Nama makanan tidak boleh kosong.')
+                return redirect('food_menu')
+
+            menu.name = name
+            menu.description = request.POST.get('description', '').strip()
+            menu.is_active = request.POST.get('is_active') in ['1', 'on', 'true', True]
+
+            if request.POST.get('clear_photo') == '1':
+                if menu.photo:
+                    try:
+                        menu.photo.delete(save=False)
+                    except Exception:
+                        pass
+                menu.photo = None
+
+            photo_file = request.FILES.get('photo') or request.FILES.get('image')
+            if photo_file:
+                ext = photo_file.name.split('.')[-1].lower() if '.' in photo_file.name else ''
+                if ext not in ['jpg', 'jpeg', 'png', 'webp', 'gif']:
+                    messages.error(request, 'Format gambar tidak didukung. Gunakan JPG, PNG, atau WEBP.')
+                    return redirect('food_menu')
+                if photo_file.size > 8 * 1024 * 1024:
+                    messages.error(request, 'Ukuran foto maksimal 8 MB.')
+                    return redirect('food_menu')
+                menu.photo = photo_file
+
+            menu.save()
+            try:
+                ChangeStamp.bump('food')
+            except Exception:
+                pass
+
+            messages.success(request, f"Menu makanan '{name}' berhasil diperbarui!")
+            return redirect('food_menu')
+
+        # -------------------------------------------------------------
+        # 3. HAPUS MENU MAKANAN (DELETE)
+        # -------------------------------------------------------------
+        elif action == 'delete_menu':
+            if not can_delete_food:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk menghapus menu makanan.')
+                return redirect('food_menu')
+
+            menu_id = request.POST.get('menu_id')
+            menu = get_object_or_404(FoodMenu, pk=menu_id)
+            m_name = menu.name
+            if menu.photo:
+                try:
+                    menu.photo.delete(save=False)
+                except Exception:
+                    pass
+            menu.delete()
+            try:
+                ChangeStamp.bump('food')
+            except Exception:
+                pass
+
+            messages.success(request, f"Menu makanan '{m_name}' berhasil dihapus.")
+            return redirect('food_menu')
+
+        # -------------------------------------------------------------
+        # 4. ATUR SAJIAN HARI INI (SET TODAY'S MEAL)
+        # -------------------------------------------------------------
+        elif action == 'set_today_menu':
+            if not can_manage_food:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk mengatur sajian menu.')
+                return redirect('food_menu')
+
+            meal_time = request.POST.get('meal_time')
+            if meal_time not in ['Pagi', 'Siang', 'Malam']:
+                messages.error(request, 'Waktu makan tidak valid.')
+                return redirect('food_menu')
+
+            menu_ids = request.POST.getlist('menu_ids')
+            tm, _ = TodayMenu.objects.get_or_create(
+                date=today,
+                meal_time=meal_time,
+                defaults={'set_by': request.user}
+            )
+            tm.menus.set(menu_ids)
+            tm.set_by = request.user
+            tm.save()
+            try:
+                ChangeStamp.bump('food')
+            except Exception:
+                pass
+
+            messages.success(request, f"Sajian menu {tm.get_meal_time_display()} untuk hari ini berhasil diperbarui!")
+            return redirect('food_menu')
+
+    # Query menus
+    if can_manage_food:
+        all_menus = FoodMenu.objects.all().order_by('-id')
+    else:
+        all_menus = FoodMenu.objects.filter(is_active=True).order_by('name')
+
+    active_menus = FoodMenu.objects.filter(is_active=True).order_by('name')
+
+    today_menus_qs = TodayMenu.objects.filter(date=today).prefetch_related('menus')
+    today_menus_dict = {tm.meal_time: tm for tm in today_menus_qs}
+
+    today_sessions = [
+        {
+            'key': 'Pagi',
+            'label': 'Sarapan Pagi',
+            'icon': 'fa-solid fa-mug-hot',
+            'badge_bg': 'bg-amber-100',
+            'badge_text': 'text-amber-800',
+            'border_color': 'border-amber-200',
+            'time_range': '06:00 - 08:30 WIB',
+            'entry': today_menus_dict.get('Pagi'),
+        },
+        {
+            'key': 'Siang',
+            'label': 'Makan Siang',
+            'icon': 'fa-solid fa-utensils',
+            'badge_bg': 'bg-emerald-100',
+            'badge_text': 'text-emerald-800',
+            'border_color': 'border-emerald-200',
+            'time_range': '11:30 - 13:30 WIB',
+            'entry': today_menus_dict.get('Siang'),
+        },
+        {
+            'key': 'Malam',
+            'label': 'Makan Malam',
+            'icon': 'fa-solid fa-bowl-food',
+            'badge_bg': 'bg-indigo-100',
+            'badge_text': 'text-indigo-800',
+            'border_color': 'border-indigo-200',
+            'time_range': '18:00 - 20:00 WIB',
+            'entry': today_menus_dict.get('Malam'),
+        },
+    ]
+
+    active_count = active_menus.count()
+    total_count = FoodMenu.objects.count()
+
     return render(request, 'food/menu_list.html', {
-        'today_menus': today_menus,
+        'today': today,
+        'today_sessions': today_sessions,
+        'today_menus': today_menus_qs,
         'all_menus': all_menus,
+        'active_menus': active_menus,
+        'active_count': active_count,
+        'total_count': total_count,
+        'can_manage_food': can_manage_food,
+        'can_edit_food': can_edit_food,
+        'can_delete_food': can_delete_food,
     })
 
 
@@ -132,17 +369,227 @@ def paid_food_store_view(request):
     """
     Katalog Makanan Berbayar & Pemesanan (F-MK-4).
     Kategori: Makanan, Minuman, Snack, Oleh-Oleh (B11).
+    Mendukung Tambah, Edit, Hapus menu makanan/minuman berbayar serta pencarian.
     """
+    can_manage_paid = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Penjual', 'Petugas', 'Kitchen']
+        or can_do(request.user, 'paid_food', 'add')
+    )
+    can_edit_paid = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Penjual', 'Petugas', 'Kitchen']
+        or can_do(request.user, 'paid_food', 'edit')
+    )
+    can_delete_paid = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Penjual', 'Petugas', 'Kitchen']
+        or can_do(request.user, 'paid_food', 'delete')
+    )
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        # -------------------------------------------------------------
+        # 1. TAMBAH MENU MAKANAN / MINUMAN (ADD)
+        # -------------------------------------------------------------
+        if action == 'add':
+            if not can_manage_paid:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk menambah produk.')
+                return redirect('paid_food')
+
+            name = request.POST.get('name', '').strip()
+            if not name:
+                messages.error(request, 'Nama produk wajib diisi.')
+                return redirect('paid_food')
+
+            category = request.POST.get('category', 'Makanan')
+            if category not in ['Makanan', 'Minuman', 'Snack', 'Oleh-Oleh']:
+                category = 'Makanan'
+
+            try:
+                price = int(request.POST.get('price', 0) or 0)
+            except (ValueError, TypeError):
+                price = 0
+
+            description = request.POST.get('description', '').strip()
+            is_available = request.POST.get('is_available') in ['1', 'on', 'true', True]
+            if 'is_available' not in request.POST:
+                is_available = True
+
+            photo_file = request.FILES.get('photo')
+            if photo_file:
+                ext = photo_file.name.split('.')[-1].lower() if '.' in photo_file.name else ''
+                if ext not in ['jpg', 'jpeg', 'png', 'webp', 'gif']:
+                    messages.error(request, 'Format foto tidak didukung. Gunakan JPG, PNG, atau WEBP.')
+                    return redirect('paid_food')
+                if photo_file.size > 10 * 1024 * 1024:
+                    messages.error(request, 'Ukuran foto maksimal 10 MB.')
+                    return redirect('paid_food')
+
+            PaidFoodItem.objects.create(
+                name=name,
+                category=category,
+                price=price,
+                description=description,
+                photo=photo_file,
+                owner=request.user,
+                is_available=is_available
+            )
+
+            try:
+                ChangeStamp.bump('paid_food')
+            except Exception:
+                pass
+
+            messages.success(request, f"Produk '{name}' berhasil ditambahkan ke katalog makanan berbayar!")
+            return redirect('paid_food')
+
+        # -------------------------------------------------------------
+        # 2. UBAH MENU MAKANAN / MINUMAN (EDIT)
+        # -------------------------------------------------------------
+        elif action == 'edit':
+            if not can_edit_paid:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk mengubah produk.')
+                return redirect('paid_food')
+
+            item_id = request.POST.get('item_id')
+            item = get_object_or_404(PaidFoodItem, pk=item_id)
+
+            name = request.POST.get('name', '').strip()
+            if not name:
+                messages.error(request, 'Nama produk tidak boleh kosong.')
+                return redirect('paid_food')
+
+            category = request.POST.get('category', item.category)
+            if category not in ['Makanan', 'Minuman', 'Snack', 'Oleh-Oleh']:
+                category = item.category
+
+            try:
+                item.price = int(request.POST.get('price', item.price) or item.price)
+            except (ValueError, TypeError):
+                pass
+
+            item.name = name
+            item.category = category
+            item.description = request.POST.get('description', '').strip()
+            item.is_available = request.POST.get('is_available') in ['1', 'on', 'true', True]
+
+            if request.POST.get('clear_photo') == '1':
+                if item.photo:
+                    try:
+                        item.photo.delete(save=False)
+                    except Exception:
+                        pass
+                item.photo = None
+
+            photo_file = request.FILES.get('photo')
+            if photo_file:
+                ext = photo_file.name.split('.')[-1].lower() if '.' in photo_file.name else ''
+                if ext not in ['jpg', 'jpeg', 'png', 'webp', 'gif']:
+                    messages.error(request, 'Format foto tidak didukung. Gunakan JPG, PNG, atau WEBP.')
+                    return redirect('paid_food')
+                if photo_file.size > 10 * 1024 * 1024:
+                    messages.error(request, 'Ukuran foto maksimal 10 MB.')
+                    return redirect('paid_food')
+                item.photo = photo_file
+
+            item.save()
+
+            try:
+                ChangeStamp.bump('paid_food')
+            except Exception:
+                pass
+
+            messages.success(request, f"Produk '{name}' berhasil diperbarui!")
+            return redirect('paid_food')
+
+        # -------------------------------------------------------------
+        # 3. HAPUS MENU MAKANAN / MINUMAN (DELETE)
+        # -------------------------------------------------------------
+        elif action == 'delete':
+            if not can_delete_paid:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk menghapus produk.')
+                return redirect('paid_food')
+
+            item_id = request.POST.get('item_id')
+            item = get_object_or_404(PaidFoodItem, pk=item_id)
+            p_name = item.name
+
+            try:
+                if item.photo:
+                    try:
+                        item.photo.delete(save=False)
+                    except Exception:
+                        pass
+                item.delete()
+                messages.success(request, f"Produk '{p_name}' berhasil dihapus.")
+            except Exception:
+                item.is_available = False
+                item.save()
+                messages.warning(request, f"Produk '{p_name}' memiliki riwayat pesanan, statusnya diubah menjadi Tidak Tersedia.")
+
+            try:
+                ChangeStamp.bump('paid_food')
+            except Exception:
+                pass
+
+            return redirect('paid_food')
+
+        # -------------------------------------------------------------
+        # 4. BUAT PESANAN (ORDER)
+        # -------------------------------------------------------------
+        elif action == 'order':
+            item_id = request.POST.get('item_id')
+            item = get_object_or_404(PaidFoodItem, pk=item_id)
+
+            try:
+                qty = max(1, int(request.POST.get('quantity', 1) or 1))
+            except (ValueError, TypeError):
+                qty = 1
+
+            room_info = request.POST.get('room_info', '').strip()
+            total_price = item.price * qty
+
+            order = PaidFoodOrder.objects.create(
+                buyer=request.user,
+                buyer_name=request.user.full_name or request.user.username,
+                room_info=room_info,
+                total_price=total_price,
+                status=PaidFoodOrder.STATUS_MENUNGGU
+            )
+
+            PaidFoodOrderLine.objects.create(
+                order=order,
+                item=item,
+                unit_price=item.price,
+                quantity=qty,
+                subtotal=total_price
+            )
+
+            messages.success(request, f"Pesanan '{item.name}' ({qty} porsi) berhasil dibuat! Kode Pesanan: {order.order_code}")
+            return redirect('paid_food_orders')
+
     category = request.GET.get('category')
-    items_qs = PaidFoodItem.objects.filter(is_available=True)
+    if can_manage_paid:
+        items_qs = PaidFoodItem.objects.all().order_by('category', 'name')
+    else:
+        items_qs = PaidFoodItem.objects.filter(is_available=True).order_by('category', 'name')
+
     if category:
         items_qs = items_qs.filter(category=category)
 
     payment_setting = PaymentSetting.objects.first()
+    total_count = items_qs.count()
+
     return render(request, 'food/paid_store.html', {
         'items': items_qs,
         'selected_category': category,
         'payment_setting': payment_setting,
+        'total_count': total_count,
+        'can_manage_paid': can_manage_paid,
+        'can_edit_paid': can_edit_paid,
+        'can_delete_paid': can_delete_paid,
     })
 
 
@@ -157,3 +604,194 @@ def paid_food_orders_view(request):
         orders = PaidFoodOrder.objects.filter(buyer=request.user).prefetch_related('items', 'chats')
 
     return render(request, 'food/paid_orders.html', {'orders': orders})
+
+
+@login_required
+def food_qc_view(request):
+    """
+    Quality Control (QC) Permakanan Peserta Diklat:
+    - 3 Sesi dalam 1 hari: Pagi, Siang, Sore
+    - Ceklist 11 poin standar kualitas makanan
+    - Default ceklist bernilai L (Lolos) semua
+    - Nama petugas QC terisi otomatis sesuai nama akun yang login
+    - Tanda tangan digital langsung / unggah tanda tangan
+    - Foto dokumentasi 1 & 2
+    - Berkas PDF otomatis tersimpan pada saat simpan perubahan
+    """
+    if not can_view(request.user, 'food_qc'):
+        messages.error(request, 'Anda tidak memiliki hak akses ke menu QC Permakanan.')
+        return redirect('dashboard')
+
+    today = timezone.localdate()
+
+    # 1. Parameter tanggal & sesi
+    date_param = request.GET.get('tanggal')
+    if date_param:
+        try:
+            selected_date = datetime.strptime(date_param, '%Y-%m-%d').date()
+        except ValueError:
+            selected_date = today
+    else:
+        selected_date = today
+
+    # Tentukan default sesi berdasarkan waktu lokal jika tidak dispesifikasikan
+    current_hour = timezone.localtime().hour
+    if current_hour < 10:
+        default_sesi = 'Pagi'
+    elif current_hour < 15:
+        default_sesi = 'Siang'
+    else:
+        default_sesi = 'Sore'
+
+    selected_sesi = request.GET.get('sesi', default_sesi)
+    if selected_sesi not in ['Pagi', 'Siang', 'Sore']:
+        selected_sesi = 'Pagi'
+
+    # Ambil data inspeksi untuk tanggal dan sesi yang dipilih jika sudah ada
+    inspection = FoodQCInspection.objects.filter(date=selected_date, meal_time=selected_sesi).first()
+
+    # Otomatis saran menu dari TodayMenu jika menu_name masih kosong
+    suggested_menu = ""
+    if not inspection or not inspection.menu_name:
+        meal_map = {'Pagi': 'Pagi', 'Siang': 'Siang', 'Sore': 'Malam'}
+        tm = TodayMenu.objects.filter(date=selected_date, meal_time=meal_map.get(selected_sesi, selected_sesi)).first()
+        if tm and tm.menus.exists():
+            suggested_menu = ", ".join(m.name for m in tm.menus.all())
+
+    # Ambil tanda tangan terakhir petugas jika ada
+    last_sig = ""
+    if not inspection or not inspection.signature_data:
+        last_qc = FoodQCInspection.objects.filter(inspector=request.user).exclude(signature_data='').order_by('-date').first()
+        if last_qc and last_qc.signature_data:
+            last_sig = last_qc.signature_data
+        else:
+            try:
+                from workorders.models import LaporPAReport
+                last_pa = LaporPAReport.objects.filter(officer=request.user).exclude(officer_signature='').order_by('-report_date').first()
+                if last_pa and last_pa.officer_signature:
+                    last_sig = last_pa.officer_signature
+            except Exception:
+                pass
+
+    if request.method == 'POST':
+        post_date_str = request.POST.get('date')
+        try:
+            post_date = datetime.strptime(post_date_str, '%Y-%m-%d').date() if post_date_str else selected_date
+        except ValueError:
+            post_date = selected_date
+
+        post_sesi = request.POST.get('meal_time', selected_sesi)
+        if post_sesi not in ['Pagi', 'Siang', 'Sore']:
+            post_sesi = 'Pagi'
+
+        post_time_str = request.POST.get('inspection_time')
+        try:
+            post_time = datetime.strptime(post_time_str, '%H:%M').time() if post_time_str else timezone.localtime().time()
+        except ValueError:
+            post_time = timezone.localtime().time()
+
+        # Ambil atau buat objek FoodQCInspection
+        inspection_obj, _ = FoodQCInspection.objects.get_or_create(
+            date=post_date,
+            meal_time=post_sesi,
+            defaults={
+                'inspector': request.user,
+                'inspector_name': request.user.full_name or request.user.username,
+                'inspection_time': post_time,
+            }
+        )
+
+        inspection_obj.inspection_time = post_time
+        inspection_obj.menu_name = request.POST.get('menu_name', '').strip()
+        try:
+            inspection_obj.sample_count = int(request.POST.get('sample_count', 1))
+        except ValueError:
+            inspection_obj.sample_count = 1
+
+        inspection_obj.inspector = request.user
+        inspection_obj.inspector_name = (request.user.full_name or request.user.username).strip()
+
+        # Update 11 checklist items
+        for cat in inspection_obj.get_structured_items():
+            for item in cat['items']:
+                field_prefix = item['field']
+                status_val = request.POST.get(f"{field_prefix}_status", 'L')
+                if status_val not in ['L', 'G']:
+                    status_val = 'L'
+                notes_val = request.POST.get(f"{field_prefix}_notes", '').strip()
+                setattr(inspection_obj, f"{field_prefix}_status", status_val)
+                setattr(inspection_obj, f"{field_prefix}_notes", notes_val)
+
+        # Foto Dokumentasi
+        if 'photo_1' in request.FILES:
+            inspection_obj.photo_1 = request.FILES['photo_1']
+        elif request.POST.get('clear_photo_1') == '1':
+            inspection_obj.photo_1 = None
+
+        if 'photo_2' in request.FILES:
+            inspection_obj.photo_2 = request.FILES['photo_2']
+        elif request.POST.get('clear_photo_2') == '1':
+            inspection_obj.photo_2 = None
+
+        # Tanda Tangan
+        sig_post = request.POST.get('signature_data', '').strip()
+        if sig_post:
+            inspection_obj.signature_data = sig_post
+        elif request.POST.get('clear_signature') == '1':
+            inspection_obj.signature_data = ''
+
+        inspection_obj.save()
+
+        # Otomatis buat dan simpan berkas PDF
+        try:
+            save_food_qc_pdf_file(inspection_obj)
+        except Exception as e:
+            print("Gagal generate PDF QC:", e)
+
+        messages.success(request, f"Inspeksi QC Permakanan sesi {post_sesi} ({post_date.strftime('%d/%m/%Y')}) berhasil disimpan dan berkas PDF otomatis tersimpan!")
+        return redirect(f"/makanan/qc/?tanggal={post_date.strftime('%Y-%m-%d')}&sesi={post_sesi}")
+
+    # Ambil status ke-3 sesi untuk tanggal yang dipilih
+    daily_sessions = {}
+    for s in ['Pagi', 'Siang', 'Sore']:
+        s_obj = FoodQCInspection.objects.filter(date=selected_date, meal_time=s).first()
+        daily_sessions[s] = s_obj
+
+    # Riwayat arsip QC terbaru (20 data terakhir)
+    recent_inspections = FoodQCInspection.objects.all().order_by('-date', 'meal_time')[:20]
+
+    now_time = timezone.localtime().strftime('%H:%M')
+
+    return render(request, 'food/qc_form.html', {
+        'today': today,
+        'now_time': now_time,
+        'selected_date': selected_date,
+        'selected_sesi': selected_sesi,
+        'inspection': inspection,
+        'suggested_menu': suggested_menu,
+        'last_sig': last_sig,
+        'daily_sessions': daily_sessions,
+        'recent_inspections': recent_inspections,
+    })
+
+
+@login_required
+def food_qc_pdf_view(request, pk):
+    """Unduh / Lihat Berkas PDF QC Permakanan."""
+    inspection = get_object_or_404(FoodQCInspection, pk=pk)
+
+    # Selalu pastikan file PDF diperbarui dengan data terbaru
+    save_food_qc_pdf_file(inspection)
+
+    try:
+        inspection.pdf_file.open('rb')
+        response = FileResponse(inspection.pdf_file, content_type='application/pdf')
+        filename = f"QC_{inspection.meal_time}_{inspection.date.strftime('%Y%m%d')}.pdf"
+        response['Content-Disposition'] = f'inline; filename="{filename}"'
+        return response
+    except Exception:
+        pdf_bytes = generate_food_qc_pdf_bytes(inspection)
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        filename = f"QC_{inspection.meal_time}_{inspection.date.strftime('%Y%m%d')}.pdf"
+        response['Content-Disposition'] = f'inline; filename="{filename}"'
+        return response

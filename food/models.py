@@ -174,3 +174,153 @@ class PaymentSetting(models.Model):
     class Meta:
         verbose_name = "Pengaturan Pembayaran & Notifikasi"
         verbose_name_plural = "Pengaturan Pembayaran & Notifikasi"
+
+
+class FoodQCInspection(models.Model):
+    """
+    Quality Control (QC) Permakanan Peserta Diklat - BP3 Curug:
+    - Dilakukan 3 kali sehari (Pagi, Siang, Sore)
+    - Pengecekan 11 poin (Sensory & Organoleptik, Fisik & Higiene, Pengemasan)
+    - Default status adalah L (Lolos)
+    - Dilengkapi dokumentasi foto 1 & 2 dan tanda tangan digital petugas
+    - Berkas PDF otomatis digenerate dan disimpan ke arsip
+    """
+    MEAL_PAGI = 'Pagi'
+    MEAL_SIANG = 'Siang'
+    MEAL_SORE = 'Sore'
+    MEAL_CHOICES = [
+        (MEAL_PAGI, 'Pagi'),
+        (MEAL_SIANG, 'Siang'),
+        (MEAL_SORE, 'Sore'),
+    ]
+
+    STATUS_LOLOS = 'L'
+    STATUS_GAGAL = 'G'
+    STATUS_CHOICES = [
+        (STATUS_LOLOS, 'Lolos (L)'),
+        (STATUS_GAGAL, 'Gagal (G)'),
+    ]
+
+    date = models.DateField(default=timezone.now, verbose_name="Tanggal Pemeriksaan")
+    meal_time = models.CharField(max_length=20, choices=MEAL_CHOICES, default=MEAL_PAGI, verbose_name="Waktu Makan / Sesi")
+    inspection_time = models.TimeField(default=timezone.now, verbose_name="Jam Pemeriksaan")
+
+    # Informasi Produk & Petugas
+    menu_name = models.TextField(verbose_name="Nama Produk (Menu)")
+    sample_count = models.PositiveIntegerField(default=1, verbose_name="Jumlah Sampel")
+    inspector = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='food_qc_inspections',
+        verbose_name="Petugas QC"
+    )
+    inspector_name = models.CharField(max_length=150, verbose_name="Nama Petugas QC")
+
+    # =========================================================================
+    # I. SENSORY & ORGANOLEPTIK (Default: L)
+    # =========================================================================
+    item_1_1_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="1.1 Warna")
+    item_1_1_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 1.1")
+
+    item_1_2_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="1.2 Tata Saji / Presentasi")
+    item_1_2_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 1.2")
+
+    item_1_3_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="1.3 Aroma (Bau)")
+    item_1_3_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 1.3")
+
+    item_1_4_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="1.4 Cita Rasa (Rasa)")
+    item_1_4_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 1.4")
+
+    item_1_5_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="1.5 Tekstur (Konsistensi)")
+    item_1_5_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 1.5")
+
+    # =========================================================================
+    # II. FISIK & HIGIENE (Default: L)
+    # =========================================================================
+    item_2_1_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="2.1 Kebersihan Produk")
+    item_2_1_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 2.1")
+
+    item_2_2_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="2.2 Suhu Produk")
+    item_2_2_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 2.2")
+
+    item_2_3_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="2.3 Porsi / Berat")
+    item_2_3_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 2.3")
+
+    # =========================================================================
+    # III. PENGEMASAN (Default: L)
+    # =========================================================================
+    item_3_1_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="3.1 Wadah (Kemasan Primer)")
+    item_3_1_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 3.1")
+
+    item_3_2_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="3.2 Penutupan (Segel / Tutup)")
+    item_3_2_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 3.2")
+
+    item_3_3_status = models.CharField(max_length=5, choices=STATUS_CHOICES, default=STATUS_LOLOS, verbose_name="3.3 Pelabelan Informasi")
+    item_3_3_notes = models.CharField(max_length=255, blank=True, default='', verbose_name="Catatan 3.3")
+
+    # Foto Dokumentasi
+    photo_1 = models.ImageField(upload_to='food/qc_photos/', null=True, blank=True, verbose_name="Foto Dokumentasi 1")
+    photo_2 = models.ImageField(upload_to='food/qc_photos/', null=True, blank=True, verbose_name="Foto Dokumentasi 2")
+
+    # Tanda Tangan Petugas QC
+    signature_data = models.TextField(blank=True, default='', verbose_name="Tanda Tangan Petugas QC (Base64 PNG)")
+
+    # Berkas PDF Otomatis
+    pdf_file = models.FileField(upload_to='food/qc_pdf/', blank=True, null=True, verbose_name="Berkas PDF QC")
+    pdf_updated_at = models.DateTimeField(null=True, blank=True, verbose_name="Waktu Berkas PDF Diperbarui")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "QC Permakanan"
+        verbose_name_plural = "Daftar QC Permakanan"
+        unique_together = ('date', 'meal_time')
+        ordering = ['-date', 'meal_time']
+
+    def __str__(self):
+        return f"QC Permakanan {self.meal_time} - {self.date.strftime('%d/%m/%Y')} ({self.inspector_name})"
+
+    @property
+    def is_all_passed(self):
+        statuses = [
+            self.item_1_1_status, self.item_1_2_status, self.item_1_3_status, self.item_1_4_status, self.item_1_5_status,
+            self.item_2_1_status, self.item_2_2_status, self.item_2_3_status,
+            self.item_3_1_status, self.item_3_2_status, self.item_3_3_status,
+        ]
+        return all(s == self.STATUS_LOLOS for s in statuses)
+
+    def get_structured_items(self):
+        return [
+            {
+                'category_num': 'I',
+                'category_name': 'SENSORY & ORGANOLEPTIK',
+                'items': [
+                    {'no': '1.1', 'name': 'Warna', 'target': 'Warna cerah alami, tidak kusam, tidak gosong.', 'status': self.item_1_1_status, 'notes': self.item_1_1_notes, 'field': 'item_1_1'},
+                    {'no': '1.2', 'name': 'Tata saji / Presentasi', 'target': 'Rapi, menarik, tidak berantakan.', 'status': self.item_1_2_status, 'notes': self.item_1_2_notes, 'field': 'item_1_2'},
+                    {'no': '1.3', 'name': 'Aroma (Bau)', 'target': 'Harum khas masakan, tidak langu.', 'status': self.item_1_3_status, 'notes': self.item_1_3_notes, 'field': 'item_1_3'},
+                    {'no': '1.4', 'name': 'Cita rasa (rasa)', 'target': 'Seimbang (asin, manis, gurih pas).', 'status': self.item_1_4_status, 'notes': self.item_1_4_notes, 'field': 'item_1_4'},
+                    {'no': '1.5', 'name': 'Tekstur (Konsistensi)', 'target': 'Matang sempurna, tekstur pas.', 'status': self.item_1_5_status, 'notes': self.item_1_5_notes, 'field': 'item_1_5'},
+                ]
+            },
+            {
+                'category_num': 'II',
+                'category_name': 'FISIK & HIGIENE',
+                'items': [
+                    {'no': '2.1', 'name': 'Kebersihan produk', 'target': 'Bebas dari benda asing.', 'status': self.item_2_1_status, 'notes': self.item_2_1_notes, 'field': 'item_2_1'},
+                    {'no': '2.2', 'name': 'Suhu Produk', 'target': 'Makanan hangat, disajikan kondisi hangat.', 'status': self.item_2_2_status, 'notes': self.item_2_2_notes, 'field': 'item_2_2'},
+                    {'no': '2.3', 'name': 'Porsi / Berat', 'target': 'Akurasi porsi, berat atau volume sesuai kebutuhan.', 'status': self.item_2_3_status, 'notes': self.item_2_3_notes, 'field': 'item_2_3'},
+                ]
+            },
+            {
+                'category_num': 'III',
+                'category_name': 'PENGEMASAN',
+                'items': [
+                    {'no': '3.1', 'name': 'Wadah (Kemasan Primer)', 'target': 'Bersih, utuh, tidak rusak, food-grade.', 'status': self.item_3_1_status, 'notes': self.item_3_1_notes, 'field': 'item_3_1'},
+                    {'no': '3.2', 'name': 'Penutupan (Segel / Tutup)', 'target': 'Tertutup rapat, kedap udara, tidak bocor/tumpah.', 'status': self.item_3_2_status, 'notes': self.item_3_2_notes, 'field': 'item_3_2'},
+                    {'no': '3.3', 'name': 'Pelabelan Informasi', 'target': 'Lengkap (nama produk, tgl produksi, expired date).', 'status': self.item_3_3_status, 'notes': self.item_3_3_notes, 'field': 'item_3_3'},
+                ]
+            },
+        ]

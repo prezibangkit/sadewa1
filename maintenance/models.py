@@ -56,5 +56,11 @@ class DamageReport(models.Model):
             return self.room.key
         return self.other_area or "Area Umum"
 
+    @property
+    def repair_officer_name(self):
+        if self.repair_officer:
+            return self.repair_officer.full_name or self.repair_officer.username
+        return ""
+
     def __str__(self):
         return f"{self.code} - {self.location_name} ({self.get_progress_display()})"

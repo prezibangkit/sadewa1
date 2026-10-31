@@ -1,41 +1,1194 @@
 {% extends 'base.html' %}
 
 {% block title %}Fasilitas Asrama - SADEWA{% endblock %}
-{% block header_title %}Katalog Sarana & Fasilitas Asrama BP3 Curug (F-IN-1){% endblock %}
+{% block header_title %}Katalog Sarana & Fasilitas Asrama BP3 Curug {% endblock %}
 
 {% block content %}
 <div class="space-y-6">
 
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+    <!-- Header Banner & Action Bar -->
+    <div class="bg-gradient-to-r from-blue-700 via-indigo-700 to-sky-700 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+        <div class="absolute -right-8 -bottom-8 w-44 h-44 rounded-full bg-white/10 pointer-events-none blur-xl"></div>
+        <div class="absolute right-28 -top-8 w-32 h-32 rounded-full bg-cyan-400/20 pointer-events-none blur-lg"></div>
+
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
-                <h3 class="font-bold text-sm text-slate-800">Daftar Fasilitas Asrama</h3>
-                <p class="text-xs text-slate-500">Sarana pendukung kenyamanan peserta diklat dan tamu</p>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-hotel"></i> Sarana & Prasarana Asrama
+                </div>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Katalog Fasilitas Asrama BP3 Curug</h1>
+                <p class="text-xs md:text-sm text-blue-100 max-w-2xl mt-1">
+                    Kelola foto, nama fasilitas, keterangan sarana, ukuran visual foto, serta urutan susunan fasilitas asrama dengan fitur seret dan lepas (drag & drop).
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-2 md:pt-0">
+                {% if can_manage_facility %}
+                <button type="button" onclick="openAddFacilityModal()"
+                    class="px-4 py-2.5 bg-white hover:bg-blue-50 text-blue-900 rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fa-solid fa-circle-plus text-blue-600 text-sm"></i>
+                    <span>Tambah Fasilitas Baru</span>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Django Notification Messages -->
+    {% if messages %}
+    <div class="space-y-2">
+        {% for message in messages %}
+        <div class="p-4 rounded-xl text-xs font-medium flex items-center justify-between shadow-xs transition-all
+            {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+            {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+            {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+            <div class="flex items-center gap-2.5">
+                {% if message.tags == 'success' %}
+                <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
+                {% elif message.tags == 'error' %}
+                <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm"></i>
+                {% else %}
+                <i class="fa-solid fa-circle-info text-blue-600 text-sm"></i>
+                {% endif %}
+                <span>{{ message }}</span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Toast Notification untuk Drag and Drop Reorder -->
+    <div id="dragDropToast" class="hidden fixed bottom-6 right-6 z-50 bg-slate-900/90 backdrop-blur-md text-white px-4 py-3 rounded-xl shadow-2xl text-xs flex items-center gap-3 border border-slate-700 animate-slideUp">
+        <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-check"></i>
+        </span>
+        <span id="dragDropToastMsg">Urutan susunan fasilitas berhasil disimpan.</span>
+    </div>
+
+    <!-- Daftar Katalog Fasilitas Asrama -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
+        <!-- Toolbar & Filter -->
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 pb-4">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <h2 class="font-extrabold text-base text-slate-800 tracking-tight">Daftar Fasilitas Asrama</h2>
+                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-extrabold" id="totalFacilityBadge">
+                        {{ facilities|length }} Fasilitas Terdaftar
+                    </span>
+                </div>
+                <p class="text-xs text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
+                    <span>Sarana pendukung kenyamanan kegiatan diklat dan asrama.</span>
+                    {% if can_edit_facility %}
+                    <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                        <i class="fa-solid fa-arrows-up-down-left-right text-[10px]"></i> Tahan dan geser kartu untuk mengubah susunan urutan tampilan (Drag & Drop)
+                    </span>
+                    {% endif %}
+                </p>
+            </div>
+
+            <!-- Search input -->
+            <div class="flex items-center gap-2.5">
+                <div class="relative w-full sm:w-72">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="facilitySearchInput" onkeyup="filterFacilities()" placeholder="Cari fasilitas atau keterangan..."
+                        class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    <button type="button" id="clearFacilitySearchBtn" onclick="clearFacilitySearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                {% if can_manage_facility %}
+                <button type="button" onclick="openAddFacilityModal()"
+                    class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs hover:shadow-sm transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Tambah</span>
+                </button>
+                {% endif %}
             </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Grid Cards Fasilitas dengan Drag and Drop Reordering -->
+        <div id="facilityGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {% for f in facilities %}
-            <div class="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden flex flex-col justify-between p-4 space-y-3">
-                <div class="h-40 bg-slate-200 rounded-lg flex items-center justify-center text-slate-400 text-3xl overflow-hidden">
-                    {% if f.photo %}
-                        <img src="{{ f.photo.url }}" class="w-full h-full object-cover">
-                    {% else %}
-                        <i class="fa-solid fa-building-circle-check"></i>
+            <div class="facility-card bg-white rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition-all duration-300 flex flex-col justify-between overflow-hidden group select-none relative
+                {% if can_edit_facility %}cursor-grab active:cursor-grabbing{% endif %}"
+                data-id="{{ f.id }}"
+                data-order="{{ f.order }}"
+                data-name="{{ f.name|lower }}"
+                data-desc="{{ f.description|lower }}"
+                {% if can_edit_facility %}draggable="true"{% endif %}>
+
+                <!-- Bagian Atas: Drag Handle, Badge Ukuran & Gambar -->
+                <div>
+                    <!-- Header Kartu: Drag Handle & Dimensi Info -->
+                    <div class="px-4 py-2 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                        <div class="flex items-center gap-2">
+                            {% if can_edit_facility %}
+                            <span class="text-slate-400 hover:text-blue-600 cursor-grab active:cursor-grabbing p-1" title="Geser untuk memindahkan urutan">
+                                <i class="fa-solid fa-grip-vertical"></i>
+                            </span>
+                            {% endif %}
+                            <span class="font-bold text-slate-700">Urutan #<span class="order-number-display">{{ f.order }}</span></span>
+                        </div>
+
+                        <!-- Ukuran Foto Tag -->
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold text-slate-600 shadow-2xs"
+                            title="Dimensi foto yang disetel (Lebar × Tinggi)">
+                            <i class="fa-regular fa-image mr-0.5 text-blue-500"></i>
+                            {% if f.photo_width > 0 %}{{ f.photo_width }}px{% else %}Auto (100%){% endif %} × {{ f.photo_height|default:220 }}px
+                        </span>
+                    </div>
+
+                    <!-- Wadah Foto yang Dikonfigurasi Lebar dan Tingginya -->
+                    <div class="p-3 bg-slate-50/40 flex items-center justify-center">
+                        <div class="relative overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 flex items-center justify-center shadow-2xs transition-all mx-auto"
+                            style="{% if f.photo_width > 0 %}max-width: {{ f.photo_width }}px; width: 100%;{% else %}width: 100%;{% endif %} height: {{ f.photo_height|default:220 }}px;">
+                            {% if f.photo %}
+                            <img src="{{ f.photo.url }}" alt="{{ f.name }}"
+                                onclick="openDetailFacilityModal('{{ f.id }}', '{{ f.name|escapejs }}', '{{ f.description|escapejs }}', '{{ f.photo.url }}', '{{ f.photo_width }}', '{{ f.photo_height }}', '{{ f.photo_fit }}')"
+                                class="w-full h-full object-{{ f.photo_fit|default:'cover' }} cursor-pointer group-hover:scale-105 transition-transform duration-500">
+                            {% else %}
+                            <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 text-blue-500">
+                                <span class="w-14 h-14 rounded-2xl bg-white/80 shadow-2xs flex items-center justify-center text-2xl mb-2 text-blue-600">
+                                    <i class="fa-solid fa-building-circle-check"></i>
+                                </span>
+                                <span class="text-[11px] font-semibold text-blue-800/60">Foto Belum Diunggah</span>
+                            </div>
+                            {% endif %}
+
+                            <!-- Tombol Pratinjau Cepat Floating -->
+                            <button type="button"
+                                onclick="openDetailFacilityModal('{{ f.id }}', '{{ f.name|escapejs }}', '{{ f.description|escapejs }}', '{% if f.photo %}{{ f.photo.url }}{% endif %}', '{{ f.photo_width }}', '{{ f.photo_height }}', '{{ f.photo_fit }}')"
+                                title="Lihat Pratinjau Penuh"
+                                class="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-sm flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-all cursor-pointer hover:scale-110">
+                                <i class="fa-solid fa-magnifying-glass-plus"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Informasi Nama & Keterangan Fasilitas -->
+                    <div class="p-4 space-y-2">
+                        <h3 class="font-extrabold text-sm text-slate-800 hover:text-blue-700 transition cursor-pointer line-clamp-1"
+                            title="{{ f.name }}"
+                            onclick="openDetailFacilityModal('{{ f.id }}', '{{ f.name|escapejs }}', '{{ f.description|escapejs }}', '{% if f.photo %}{{ f.photo.url }}{% endif %}', '{{ f.photo_width }}', '{{ f.photo_height }}', '{{ f.photo_fit }}')">
+                            {{ f.name }}
+                        </h3>
+
+                        <p class="text-xs text-slate-500 line-clamp-3 leading-relaxed min-h-[44px]">
+                            {% if f.description %}
+                                {{ f.description }}
+                            {% else %}
+                                <span class="italic text-slate-400">Tidak ada keterangan fasilitas tambahan.</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Bagian Bawah: Aksi (Detail, Ubah, Hapus) -->
+                <div class="p-4 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 bg-slate-50/30">
+                    <button type="button"
+                        onclick="openDetailFacilityModal('{{ f.id }}', '{{ f.name|escapejs }}', '{{ f.description|escapejs }}', '{% if f.photo %}{{ f.photo.url }}{% endif %}', '{{ f.photo_width }}', '{{ f.photo_height }}', '{{ f.photo_fit }}')"
+                        class="text-xs font-semibold text-slate-600 hover:text-blue-700 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg transition flex items-center gap-1 cursor-pointer">
+                        <i class="fa-regular fa-eye"></i> Detail
+                    </button>
+
+                    {% if can_manage_facility %}
+                    <div class="flex items-center gap-1.5">
+                        {% if can_edit_facility %}
+                        <button type="button"
+                            onclick="openEditFacilityModal('{{ f.id }}', '{{ f.name|escapejs }}', '{{ f.description|escapejs }}', '{% if f.photo %}{{ f.photo.url }}{% endif %}', '{{ f.photo_width }}', '{{ f.photo_height }}', '{{ f.photo_fit }}', '{{ f.order }}')"
+                            title="Ubah Data Fasilitas"
+                            class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold border border-slate-200 hover:border-blue-300 transition flex items-center gap-1 cursor-pointer shadow-2xs">
+                            <i class="fa-solid fa-pen text-[10px]"></i>
+                            <span>Ubah</span>
+                        </button>
+                        {% endif %}
+
+                        {% if can_delete_facility %}
+                        <button type="button"
+                            onclick="openDeleteFacilityModal('{{ f.id }}', '{{ f.name|escapejs }}')"
+                            title="Hapus Fasilitas"
+                            class="w-7 h-7 rounded-lg bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 text-xs border border-slate-200 hover:border-rose-300 transition flex items-center justify-center cursor-pointer shadow-2xs">
+                            <i class="fa-regular fa-trash-can"></i>
+                        </button>
+                        {% endif %}
+                    </div>
                     {% endif %}
                 </div>
-                <div>
-                    <h4 class="font-bold text-sm text-slate-800">{{ f.name }}</h4>
-                    <p class="text-xs text-slate-500 mt-1">{{ f.description|default:"Fasilitas unggulan asrama." }}</p>
-                </div>
+
             </div>
             {% empty %}
-            <div class="col-span-full text-center py-12 text-slate-400 text-xs">
-                Belum ada data fasilitas yang ditambahkan.
+            <div class="col-span-full py-16 text-center space-y-3 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                <div class="w-16 h-16 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-2xl mx-auto shadow-2xs">
+                    <i class="fa-solid fa-building-circle-check"></i>
+                </div>
+                <h4 class="font-bold text-sm text-slate-700">Belum Ada Fasilitas Asrama</h4>
+                <p class="text-xs text-slate-500 max-w-sm mx-auto">
+                    Katalog fasilitas masih kosong. Silakan tambahkan fasilitas baru lengkap dengan foto, nama, keterangan, dan ukuran foto yang diinginkan.
+                </p>
+                {% if can_manage_facility %}
+                <button type="button" onclick="openAddFacilityModal()"
+                    class="mt-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition inline-flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-circle-plus"></i> Tambah Fasilitas Baru
+                </button>
+                {% endif %}
             </div>
             {% endfor %}
+        </div>
+
+        <!-- Empty Search Result -->
+        <div id="noSearchFacilityResult" class="hidden py-14 text-center space-y-2 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            <i class="fa-solid fa-magnifying-glass text-2xl text-slate-300"></i>
+            <h4 class="font-bold text-xs text-slate-700">Fasilitas tidak ditemukan</h4>
+            <p class="text-[11px] text-slate-400">Tidak ada fasilitas asrama yang sesuai dengan kata kunci pencarian Anda.</p>
+            <button type="button" onclick="clearFacilitySearch()" class="text-xs text-blue-600 hover:underline font-bold mt-1 cursor-pointer">
+                Tampilkan Semua Fasilitas
+            </button>
         </div>
     </div>
 
 </div>
+
+<!-- ========================================================================= -->
+<!-- MODAL 1: TAMBAH FASILITAS BARU (DENGAN DRAG & DROP FOTO & RESIZE UKURAN)  -->
+<!-- ========================================================================= -->
+{% if can_manage_facility %}
+<div id="modalAddFacility" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="relative bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+        <!-- Header -->
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-blue-50 to-indigo-50">
+            <div class="flex items-center gap-3">
+                <span class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg shadow-sm">
+                    <i class="fa-solid fa-building-circle-check"></i>
+                </span>
+                <div>
+                    <h3 class="font-extrabold text-sm text-slate-800">Tambah Fasilitas Asrama Baru</h3>
+                    <p class="text-xs text-slate-500">Unggah foto (drag & drop), atur lebar & tinggi foto, serta lengkapi nama dan keterangan.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeAddFacilityModal()"
+                class="w-8 h-8 rounded-lg bg-white/80 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center text-lg leading-none transition cursor-pointer">&times;</button>
+        </div>
+
+        <!-- Form Tambah Fasilitas -->
+        <form method="POST" action="{% url 'facilities' %}" enctype="multipart/form-data" class="p-6 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add">
+
+            <!-- 1. Nama Fasilitas -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Nama Fasilitas <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" name="name" required placeholder="Contoh: Lapangan Tenis, Ruang Gym, Musholla Asrama, Kantin..."
+                    class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+            </div>
+
+            <!-- 2. Foto Fasilitas dengan Drag and Drop Zone -->
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs font-bold text-slate-700">
+                        Foto Fasilitas (Drag & Drop)
+                    </label>
+                    <span class="text-[10px] text-slate-400">JPG, PNG, WEBP (Maks 10 MB)</span>
+                </div>
+
+                <!-- Dropzone Interaktif -->
+                <div id="addFacilityDropzone"
+                    ondragover="handleDropzoneDragOver(event, 'addFacilityDropzone')"
+                    ondragleave="handleDropzoneDragLeave(event, 'addFacilityDropzone')"
+                    ondrop="handleDropzoneFileDrop(event, 'addPhotoInput', 'addPhotoPreviewImg', 'addPhotoPreviewWrapper', 'addFacilityDropzone', updateAddPreviewDimensions)"
+                    onclick="document.getElementById('addPhotoInput').click()"
+                    class="border-2 border-dashed border-blue-300 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50/80 rounded-xl p-5 text-center cursor-pointer transition-all group">
+                    <i class="fa-solid fa-cloud-arrow-up text-3xl text-blue-500 group-hover:scale-110 transition-transform mb-1"></i>
+                    <p class="text-xs font-bold text-blue-900">Seret & Lepas (Drag and Drop) Foto ke Sini</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">atau <span class="text-blue-600 underline font-semibold">klik untuk memilih dari komputer</span></p>
+                </div>
+                <input type="file" name="photo" id="addPhotoInput" accept="image/png, image/jpeg, image/jpg, image/webp" class="hidden"
+                    onchange="handleFileInputChange(event, 'addPhotoPreviewImg', 'addPhotoPreviewWrapper', 'addFacilityDropzone', updateAddPreviewDimensions)">
+
+                <!-- Pratinjau Foto Langsung dengan Kontrol Dimensi Realtime -->
+                <div id="addPhotoPreviewWrapper" class="hidden space-y-2 mt-2">
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden">
+                        <div id="addLivePreviewBox" class="relative overflow-hidden rounded-lg border border-slate-300 bg-slate-200 transition-all flex items-center justify-center"
+                            style="width: 100%; height: 220px;">
+                            <img id="addPhotoPreviewImg" src="" alt="Pratinjau Foto Fasilitas" class="w-full h-full object-cover">
+                            
+                            <div class="absolute bottom-2 right-2 flex items-center gap-1.5">
+                                <button type="button" onclick="document.getElementById('addPhotoInput').click()"
+                                    class="px-2.5 py-1 bg-white/90 hover:bg-white text-slate-800 font-bold text-[11px] rounded-lg shadow-sm transition cursor-pointer">
+                                    <i class="fa-solid fa-camera mr-1"></i> Ganti
+                                </button>
+                                <button type="button" onclick="clearAddFacilityPhoto()"
+                                    class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] rounded-lg shadow-sm transition cursor-pointer">
+                                    <i class="fa-solid fa-trash mr-1"></i> Hapus
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Pengaturan Lebar & Tinggi Foto (Ukuran Visual) -->
+            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3.5">
+                <div class="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-maximize text-blue-600 text-xs"></i>
+                        <label class="text-xs font-bold text-slate-800">Atur Ukuran Tampilan Foto (Lebar & Tinggi)</label>
+                    </div>
+                    <span class="text-[10px] text-slate-500">Pratinjau otomatis menyesuaikan</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Lebar Foto -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[11px] font-bold text-slate-700">Lebar Foto (Width)</label>
+                            <span class="text-[10px] font-extrabold text-blue-700 bg-blue-100 px-2 py-0.5 rounded" id="addWidthDisplay">Auto (100%)</span>
+                        </div>
+                        <input type="number" name="photo_width" id="addPhotoWidth" value="0" min="0" max="1200" step="10"
+                            oninput="updateAddPreviewDimensions()"
+                            class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <!-- Preset Lebar Cepat -->
+                        <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button type="button" onclick="setAddWidth(0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">100% (Auto)</button>
+                            <button type="button" onclick="setAddWidth(240)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">240px</button>
+                            <button type="button" onclick="setAddWidth(320)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">320px</button>
+                            <button type="button" onclick="setAddWidth(480)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">480px</button>
+                        </div>
+                    </div>
+
+                    <!-- Tinggi Foto -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[11px] font-bold text-slate-700">Tinggi Foto (Height)</label>
+                            <span class="text-[10px] font-extrabold text-blue-700 bg-blue-100 px-2 py-0.5 rounded" id="addHeightDisplay">220 px</span>
+                        </div>
+                        <input type="number" name="photo_height" id="addPhotoHeight" value="220" min="100" max="800" step="10"
+                            oninput="updateAddPreviewDimensions()"
+                            class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <!-- Preset Tinggi Cepat -->
+                        <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button type="button" onclick="setAddHeight(160)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">160px</button>
+                            <button type="button" onclick="setAddHeight(220)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">220px</button>
+                            <button type="button" onclick="setAddHeight(280)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">280px</button>
+                            <button type="button" onclick="setAddHeight(360)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">360px</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Penyesuaian Foto (Object Fit) -->
+                <div class="pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs">
+                    <span class="font-bold text-slate-700 text-[11px]">Kerapihan Tampilan (Fit):</span>
+                    <div class="flex items-center gap-3">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="photo_fit" value="cover" checked onchange="updateAddPreviewDimensions()" class="w-3.5 h-3.5 text-blue-600">
+                            <span class="text-[11px] text-slate-700">Cover (Penuh Proporsional)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="photo_fit" value="contain" onchange="updateAddPreviewDimensions()" class="w-3.5 h-3.5 text-blue-600">
+                            <span class="text-[11px] text-slate-700">Contain (Tampil Utuh)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Keterangan Fasilitas -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Keterangan Fasilitas
+                </label>
+                <textarea name="description" rows="3" placeholder="Informasi jam operasional, lokasi gedung, kapasitas, perlengkapan yang tersedia, atau tata tertib penggunaan..."
+                    class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"></textarea>
+            </div>
+
+            <!-- 5. Urutan Penayangan -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Nomor Urut Tampilan (Order)
+                </label>
+                <input type="number" name="order" value="{{ facilities|length|add:1 }}" min="0"
+                    class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <p class="text-[10px] text-slate-400">Urutan juga dapat disesuaikan langsung dengan cara drag & drop kartu pada halaman.</p>
+            </div>
+
+            <!-- Footer / Buttons -->
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button type="button" onclick="closeAddFacilityModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Fasilitas</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- MODAL 2: UBAH FASILITAS (EDIT FASILITAS, RESIZE & GANTI FOTO)             -->
+<!-- ========================================================================= -->
+{% if can_edit_facility %}
+<div id="modalEditFacility" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="relative bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+        <!-- Header -->
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-blue-50/60">
+            <div class="flex items-center gap-3">
+                <span class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center text-base shadow-sm">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                </span>
+                <div>
+                    <h3 class="font-extrabold text-sm text-slate-800">Ubah Data Fasilitas Asrama</h3>
+                    <p class="text-xs text-slate-500">Perbarui nama, keterangan, ukuran lebar & tinggi foto, atau ganti foto fasilitas.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeEditFacilityModal()"
+                class="w-8 h-8 rounded-lg bg-white hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center text-lg leading-none transition cursor-pointer">&times;</button>
+        </div>
+
+        <!-- Form Edit Fasilitas -->
+        <form method="POST" action="{% url 'facilities' %}" enctype="multipart/form-data" class="p-6 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="edit">
+            <input type="hidden" name="facility_id" id="editFacilityId">
+            <input type="hidden" name="clear_photo" id="editClearPhotoFlag" value="0">
+
+            <!-- 1. Nama Fasilitas -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Nama Fasilitas <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" name="name" id="editFacilityName" required
+                    class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+            </div>
+
+            <!-- 2. Foto Fasilitas Saat Ini & Upload Baru -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Foto Fasilitas
+                </label>
+
+                <!-- Box Foto Saat Ini -->
+                <div id="editCurrentPhotoBox" class="hidden p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img id="editCurrentPhotoImg" src="" alt="Foto Saat Ini" class="w-14 h-14 rounded-lg object-cover border border-slate-200 flex-shrink-0">
+                        <div class="min-w-0">
+                            <span class="text-[10px] uppercase font-bold text-slate-400 block">Foto Saat Ini</span>
+                            <span class="text-xs text-slate-700 font-medium truncate block">Foto aktif fasilitas asrama</span>
+                        </div>
+                    </div>
+                    <button type="button" onclick="setEditRemoveFacilityPhoto()"
+                        class="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 font-bold px-2.5 py-1.5 rounded-lg border border-rose-200 transition cursor-pointer">
+                        <i class="fa-solid fa-trash-can mr-1"></i> Hapus Foto
+                    </button>
+                </div>
+
+                <!-- Notifikasi Foto akan dihapus -->
+                <div id="editPhotoRemovedNotice" class="hidden p-3 bg-rose-50 text-rose-700 rounded-xl border border-rose-200 text-xs flex items-center justify-between">
+                    <span><i class="fa-solid fa-circle-info mr-1"></i> Foto akan dihapus saat disimpan.</span>
+                    <button type="button" onclick="cancelEditRemoveFacilityPhoto()" class="font-bold underline cursor-pointer">Batal</button>
+                </div>
+
+                <!-- Dropzone Upload Ganti Foto (Drag & Drop) -->
+                <div id="editFacilityDropzone"
+                    ondragover="handleDropzoneDragOver(event, 'editFacilityDropzone')"
+                    ondragleave="handleDropzoneDragLeave(event, 'editFacilityDropzone')"
+                    ondrop="handleDropzoneFileDrop(event, 'editPhotoInput', 'editNewPhotoPreviewImg', 'editNewPhotoPreviewWrapper', 'editFacilityDropzone', updateEditPreviewDimensions)"
+                    onclick="document.getElementById('editPhotoInput').click()"
+                    class="border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/60 hover:bg-blue-50/50 rounded-xl p-3.5 text-center cursor-pointer transition group">
+                    <i class="fa-solid fa-cloud-arrow-up text-xl text-blue-500 mb-0.5"></i>
+                    <p class="text-xs font-bold text-slate-700" id="editUploadBtnLabel">Pilih / Seret (Drag & Drop) Foto Baru</p>
+                    <p class="text-[10px] text-slate-400">Biarkan kosong jika tidak ingin mengganti foto saat ini.</p>
+                </div>
+                <input type="file" name="photo" id="editPhotoInput" accept="image/png, image/jpeg, image/jpg, image/webp" class="hidden"
+                    onchange="handleFileInputChange(event, 'editNewPhotoPreviewImg', 'editNewPhotoPreviewWrapper', 'editFacilityDropzone', updateEditPreviewDimensions)">
+
+                <!-- Pratinjau Foto Baru -->
+                <div id="editNewPhotoPreviewWrapper" class="hidden space-y-2 mt-2">
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden">
+                        <div id="editLivePreviewBox" class="relative overflow-hidden rounded-lg border border-slate-300 bg-slate-200 transition-all flex items-center justify-center"
+                            style="width: 100%; height: 220px;">
+                            <img id="editNewPhotoPreviewImg" src="" alt="Pratinjau Foto Baru" class="w-full h-full object-cover">
+                            <div class="absolute bottom-2 right-2">
+                                <button type="button" onclick="clearEditNewFacilityPhoto()"
+                                    class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] rounded-lg shadow-sm transition cursor-pointer">
+                                    <i class="fa-solid fa-xmark mr-1"></i> Batal Foto Baru
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Pengaturan Lebar & Tinggi Foto (Ukuran Visual) -->
+            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3.5">
+                <div class="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-maximize text-blue-600 text-xs"></i>
+                        <label class="text-xs font-bold text-slate-800">Atur Ukuran Tampilan Foto (Lebar & Tinggi)</label>
+                    </div>
+                    <span class="text-[10px] text-slate-500">Sesuaikan tampilan kartu</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Lebar Foto -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[11px] font-bold text-slate-700">Lebar Foto (Width)</label>
+                            <span class="text-[10px] font-extrabold text-blue-700 bg-blue-100 px-2 py-0.5 rounded" id="editWidthDisplay">Auto (100%)</span>
+                        </div>
+                        <input type="number" name="photo_width" id="editPhotoWidth" value="0" min="0" max="1200" step="10"
+                            oninput="updateEditPreviewDimensions()"
+                            class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <!-- Preset Lebar Cepat -->
+                        <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button type="button" onclick="setEditWidth(0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">100% (Auto)</button>
+                            <button type="button" onclick="setEditWidth(240)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">240px</button>
+                            <button type="button" onclick="setEditWidth(320)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">320px</button>
+                            <button type="button" onclick="setEditWidth(480)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">480px</button>
+                        </div>
+                    </div>
+
+                    <!-- Tinggi Foto -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-[11px] font-bold text-slate-700">Tinggi Foto (Height)</label>
+                            <span class="text-[10px] font-extrabold text-blue-700 bg-blue-100 px-2 py-0.5 rounded" id="editHeightDisplay">220 px</span>
+                        </div>
+                        <input type="number" name="photo_height" id="editPhotoHeight" value="220" min="100" max="800" step="10"
+                            oninput="updateEditPreviewDimensions()"
+                            class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <!-- Preset Tinggi Cepat -->
+                        <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button type="button" onclick="setEditHeight(160)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">160px</button>
+                            <button type="button" onclick="setEditHeight(220)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">220px</button>
+                            <button type="button" onclick="setEditHeight(280)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">280px</button>
+                            <button type="button" onclick="setEditHeight(360)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 cursor-pointer">360px</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Penyesuaian Foto (Object Fit) -->
+                <div class="pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs">
+                    <span class="font-bold text-slate-700 text-[11px]">Kerapihan Tampilan (Fit):</span>
+                    <div class="flex items-center gap-3">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="photo_fit" id="editPhotoFitCover" value="cover" onchange="updateEditPreviewDimensions()" class="w-3.5 h-3.5 text-blue-600">
+                            <span class="text-[11px] text-slate-700">Cover (Penuh Proporsional)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="photo_fit" id="editPhotoFitContain" value="contain" onchange="updateEditPreviewDimensions()" class="w-3.5 h-3.5 text-blue-600">
+                            <span class="text-[11px] text-slate-700">Contain (Tampil Utuh)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Keterangan Fasilitas -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Keterangan Fasilitas
+                </label>
+                <textarea name="description" id="editFacilityDesc" rows="3"
+                    class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"></textarea>
+            </div>
+
+            <!-- 5. Urutan Penayangan -->
+            <div class="space-y-1.5">
+                <label class="block text-xs font-bold text-slate-700">
+                    Nomor Urut Tampilan (Order)
+                </label>
+                <input type="number" name="order" id="editFacilityOrder" min="0"
+                    class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <!-- Footer / Buttons -->
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button type="button" onclick="closeEditFacilityModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- MODAL 3: HAPUS FASILITAS (DELETE CONFIRMATION)                            -->
+<!-- ========================================================================= -->
+{% if can_delete_facility %}
+<div id="modalDeleteFacility" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="relative bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
+        <form method="POST" action="{% url 'facilities' %}" class="p-6 text-center space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="facility_id" id="deleteFacilityId">
+
+            <div class="w-14 h-14 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-2xl mx-auto shadow-2xs">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+
+            <div class="space-y-1">
+                <h3 class="font-extrabold text-base text-slate-800">Hapus Fasilitas Asrama?</h3>
+                <p class="text-xs text-slate-500">
+                    Fasilitas <span id="deleteFacilityNameDisplay" class="font-bold text-slate-800">-</span> beserta fotonya akan dihapus dari katalog asrama.
+                </p>
+                <p class="text-[11px] text-rose-600 font-medium">Tindakan ini tidak dapat dibatalkan.</p>
+            </div>
+
+            <div class="pt-2 flex items-center justify-center gap-2.5">
+                <button type="button" onclick="closeDeleteFacilityModal()"
+                    class="w-1/2 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="w-1/2 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm hover:shadow transition cursor-pointer">
+                    Ya, Hapus
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- MODAL 4: DETAIL PRATINJAU FASILITAS ASRAMA                               -->
+<!-- ========================================================================= -->
+<div id="modalDetailFacility" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="relative bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-8 animate-fadeIn">
+        <!-- Close button floating -->
+        <button type="button" onclick="closeDetailFacilityModal()"
+            class="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-slate-900/60 hover:bg-slate-900 text-white flex items-center justify-center text-sm transition cursor-pointer">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+
+        <!-- Big Photo Container -->
+        <div id="detailFacilityPhotoContainer" class="w-full bg-slate-100 relative flex items-center justify-center overflow-hidden min-h-[220px]">
+            <img id="detailFacilityPhotoImg" src="" alt="Foto Fasilitas" class="w-full h-full object-cover hidden">
+            <div id="detailFacilityNoPhoto" class="w-full h-56 flex flex-col items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 text-blue-500">
+                <span class="w-16 h-16 rounded-2xl bg-white/80 shadow-2xs flex items-center justify-center text-3xl mb-2 text-blue-600">
+                    <i class="fa-solid fa-building-circle-check"></i>
+                </span>
+                <span class="text-xs font-semibold text-blue-800/60">Tidak Ada Foto</span>
+            </div>
+        </div>
+
+        <!-- Body Details -->
+        <div class="p-6 space-y-4">
+            <div class="space-y-1">
+                <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-800">
+                        Fasilitas Asrama BP3 Curug
+                    </span>
+                    <span id="detailDimensionsTag" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600">
+                        Dimensi Foto: -
+                    </span>
+                </div>
+                <h3 id="detailFacilityName" class="font-extrabold text-lg text-slate-800 leading-snug">-</h3>
+            </div>
+
+            <div class="space-y-1.5 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Keterangan & Spesifikasi</span>
+                <p id="detailFacilityDesc" class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">-</p>
+            </div>
+
+            <div class="pt-2 flex items-center justify-end">
+                <button type="button" onclick="closeDetailFacilityModal()"
+                    class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Tutup Pratinjau
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- JAVASCRIPT: DRAG & DROP FOTO, DRAG & DROP URUTAN KARTU, RESIZE & FILTER -->
+<!-- ========================================================================= -->
+<script>
+    // -------------------------------------------------------------------------
+    // 1. DRAG AND DROP KARTU FASILITAS (REORDER URUTAN TAMPILAN)
+    // -------------------------------------------------------------------------
+    let draggedCard = null;
+
+    function initCardDragAndDrop() {
+        const grid = document.getElementById('facilityGrid');
+        if (!grid) return;
+
+        const cards = grid.querySelectorAll('.facility-card');
+
+        cards.forEach(card => {
+            // Drag start
+            card.addEventListener('dragstart', function(e) {
+                draggedCard = card;
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', card.getAttribute('data-id'));
+                card.classList.add('opacity-40', 'scale-95', 'ring-2', 'ring-blue-500');
+            });
+
+            // Drag end
+            card.addEventListener('dragend', function(e) {
+                card.classList.remove('opacity-40', 'scale-95', 'ring-2', 'ring-blue-500');
+                cards.forEach(c => c.classList.remove('border-blue-500', 'border-dashed', 'bg-blue-50/20'));
+                draggedCard = null;
+            });
+
+            // Drag over
+            card.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (draggedCard && draggedCard !== card) {
+                    card.classList.add('border-blue-500', 'border-dashed', 'bg-blue-50/20');
+                }
+            });
+
+            // Drag leave
+            card.addEventListener('dragleave', function(e) {
+                card.classList.remove('border-blue-500', 'border-dashed', 'bg-blue-50/20');
+            });
+
+            // Drop
+            card.addEventListener('drop', function(e) {
+                e.preventDefault();
+                card.classList.remove('border-blue-500', 'border-dashed', 'bg-blue-50/20');
+
+                if (draggedCard && draggedCard !== card) {
+                    // Tentukan posisi sebelum atau sesudah berdasarkan posisi mouse
+                    const rect = card.getBoundingClientRect();
+                    const midpoint = rect.top + rect.height / 2;
+
+                    if (e.clientY < midpoint) {
+                        grid.insertBefore(draggedCard, card);
+                    } else {
+                        grid.insertBefore(draggedCard, card.nextSibling);
+                    }
+
+                    // Perbarui tampilan nomor urutan di kartu
+                    updateCardOrderNumbers();
+
+                    // Simpan urutan baru ke server melalui AJAX
+                    saveNewCardOrder();
+                }
+            });
+        });
+    }
+
+    function updateCardOrderNumbers() {
+        const cards = document.querySelectorAll('#facilityGrid .facility-card');
+        cards.forEach((card, index) => {
+            const numEl = card.querySelector('.order-number-display');
+            if (numEl) numEl.textContent = index + 1;
+            card.setAttribute('data-order', index + 1);
+        });
+    }
+
+    function saveNewCardOrder() {
+        const cards = document.querySelectorAll('#facilityGrid .facility-card');
+        const orderIds = Array.from(cards).map(card => card.getAttribute('data-id'));
+
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '{{ csrf_token }}';
+
+        const formData = new FormData();
+        formData.append('action', 'reorder');
+        formData.append('csrfmiddlewaretoken', csrfToken);
+        orderIds.forEach(id => formData.append('order[]', id));
+
+        fetch('{% url "facilities" %}', {
+            method: 'POST',
+            body: formData,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(res => res.json())
+        .then(data => {
+            showDragDropToast(data.message || 'Urutan susunan fasilitas berhasil disimpan.');
+        })
+        .catch(err => {
+            console.error('Gagal menyimpan urutan:', err);
+        });
+    }
+
+    function showDragDropToast(msg) {
+        const toast = document.getElementById('dragDropToast');
+        const toastMsg = document.getElementById('dragDropToastMsg');
+        if (toast && toastMsg) {
+            toastMsg.textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+    }
+
+    // Inisialisasi drag & drop saat halaman siap
+    document.addEventListener('DOMContentLoaded', function() {
+        initCardDragAndDrop();
+    });
+
+    // -------------------------------------------------------------------------
+    // 2. DRAG AND DROP FILE UPLOAD PADA MODAL
+    // -------------------------------------------------------------------------
+    function handleDropzoneDragOver(event, dropzoneId) {
+        event.preventDefault();
+        event.stopPropagation();
+        const dropzone = document.getElementById(dropzoneId);
+        if (dropzone) {
+            dropzone.classList.add('border-blue-500', 'bg-blue-100/60', 'scale-[1.01]');
+        }
+    }
+
+    function handleDropzoneDragLeave(event, dropzoneId) {
+        event.preventDefault();
+        event.stopPropagation();
+        const dropzone = document.getElementById(dropzoneId);
+        if (dropzone) {
+            dropzone.classList.remove('border-blue-500', 'bg-blue-100/60', 'scale-[1.01]');
+        }
+    }
+
+    function handleDropzoneFileDrop(event, inputId, previewImgId, previewWrapperId, dropzoneId, updateCallback) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const dropzone = document.getElementById(dropzoneId);
+        if (dropzone) {
+            dropzone.classList.remove('border-blue-500', 'bg-blue-100/60', 'scale-[1.01]');
+        }
+
+        const files = event.dataTransfer.files;
+        if (!files || files.length === 0) return;
+
+        const file = files[0];
+        if (!file.type.startsWith('image/')) {
+            alert('File yang diunggah harus berupa gambar (JPG, PNG, atau WEBP).');
+            return;
+        }
+
+        const input = document.getElementById(inputId);
+        if (input) {
+            // Pasang file ke elemen input
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(file);
+            input.files = dataTransfer.files;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const previewImg = document.getElementById(previewImgId);
+            const wrapper = document.getElementById(previewWrapperId);
+            if (previewImg) previewImg.src = e.target.result;
+            if (wrapper) wrapper.classList.remove('hidden');
+            if (dropzone) dropzone.classList.add('hidden');
+            if (typeof updateCallback === 'function') updateCallback();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function handleFileInputChange(event, previewImgId, previewWrapperId, dropzoneId, updateCallback) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const previewImg = document.getElementById(previewImgId);
+            const wrapper = document.getElementById(previewWrapperId);
+            const dropzone = document.getElementById(dropzoneId);
+
+            if (previewImg) previewImg.src = e.target.result;
+            if (wrapper) wrapper.classList.remove('hidden');
+            if (dropzone) dropzone.classList.add('hidden');
+            if (typeof updateCallback === 'function') updateCallback();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. KONTROL DIMENSI REALTIME (LEBAR, TINGGI, FIT) - MODAL TAMBAH
+    // -------------------------------------------------------------------------
+    function updateAddPreviewDimensions() {
+        const widthVal = parseInt(document.getElementById('addPhotoWidth').value, 10) || 0;
+        const heightVal = parseInt(document.getElementById('addPhotoHeight').value, 10) || 220;
+        const fitVal = document.querySelector('input[name="photo_fit"]:checked') ? document.querySelector('input[name="photo_fit"]:checked').value : 'cover';
+
+        const box = document.getElementById('addLivePreviewBox');
+        const img = document.getElementById('addPhotoPreviewImg');
+        const widthDisplay = document.getElementById('addWidthDisplay');
+        const heightDisplay = document.getElementById('addHeightDisplay');
+
+        if (widthDisplay) widthDisplay.textContent = (widthVal > 0) ? `${widthVal} px` : 'Auto (100%)';
+        if (heightDisplay) heightDisplay.textContent = `${heightVal} px`;
+
+        if (box) {
+            box.style.height = `${heightVal}px`;
+            if (widthVal > 0) {
+                box.style.maxWidth = `${widthVal}px`;
+                box.style.width = '100%';
+            } else {
+                box.style.maxWidth = '100%';
+                box.style.width = '100%';
+            }
+        }
+
+        if (img) {
+            img.style.objectFit = fitVal;
+        }
+    }
+
+    function setAddWidth(val) {
+        document.getElementById('addPhotoWidth').value = val;
+        updateAddPreviewDimensions();
+    }
+
+    function setAddHeight(val) {
+        document.getElementById('addPhotoHeight').value = val;
+        updateAddPreviewDimensions();
+    }
+
+    function openAddFacilityModal() {
+        const modal = document.getElementById('modalAddFacility');
+        if (modal) modal.classList.remove('hidden');
+        updateAddPreviewDimensions();
+    }
+
+    function closeAddFacilityModal() {
+        const modal = document.getElementById('modalAddFacility');
+        if (modal) modal.classList.add('hidden');
+        clearAddFacilityPhoto();
+    }
+
+    function clearAddFacilityPhoto() {
+        const input = document.getElementById('addPhotoInput');
+        if (input) input.value = '';
+        const wrapper = document.getElementById('addPhotoPreviewWrapper');
+        if (wrapper) wrapper.classList.add('hidden');
+        const img = document.getElementById('addPhotoPreviewImg');
+        if (img) img.src = '';
+        const dropzone = document.getElementById('addFacilityDropzone');
+        if (dropzone) dropzone.classList.remove('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. KONTROL DIMENSI REALTIME - MODAL UBAH
+    // -------------------------------------------------------------------------
+    function updateEditPreviewDimensions() {
+        const widthVal = parseInt(document.getElementById('editPhotoWidth').value, 10) || 0;
+        const heightVal = parseInt(document.getElementById('editPhotoHeight').value, 10) || 220;
+        const fitVal = document.querySelector('input[name="photo_fit"]:checked') ? document.querySelector('input[name="photo_fit"]:checked').value : 'cover';
+
+        const box = document.getElementById('editLivePreviewBox');
+        const img = document.getElementById('editNewPhotoPreviewImg');
+        const widthDisplay = document.getElementById('editWidthDisplay');
+        const heightDisplay = document.getElementById('editHeightDisplay');
+
+        if (widthDisplay) widthDisplay.textContent = (widthVal > 0) ? `${widthVal} px` : 'Auto (100%)';
+        if (heightDisplay) heightDisplay.textContent = `${heightVal} px`;
+
+        if (box) {
+            box.style.height = `${heightVal}px`;
+            if (widthVal > 0) {
+                box.style.maxWidth = `${widthVal}px`;
+                box.style.width = '100%';
+            } else {
+                box.style.maxWidth = '100%';
+                box.style.width = '100%';
+            }
+        }
+
+        if (img) {
+            img.style.objectFit = fitVal;
+        }
+    }
+
+    function setEditWidth(val) {
+        document.getElementById('editPhotoWidth').value = val;
+        updateEditPreviewDimensions();
+    }
+
+    function setEditHeight(val) {
+        document.getElementById('editPhotoHeight').value = val;
+        updateEditPreviewDimensions();
+    }
+
+    function openEditFacilityModal(id, name, desc, photoUrl, photoWidth, photoHeight, photoFit, order) {
+        document.getElementById('editFacilityId').value = id;
+        document.getElementById('editFacilityName').value = name;
+        document.getElementById('editFacilityDesc').value = desc;
+        document.getElementById('editFacilityOrder').value = order || 0;
+
+        const w = parseInt(photoWidth, 10) || 0;
+        const h = parseInt(photoHeight, 10) || 220;
+        document.getElementById('editPhotoWidth').value = w;
+        document.getElementById('editPhotoHeight').value = h;
+
+        if (photoFit === 'contain') {
+            document.getElementById('editPhotoFitContain').checked = true;
+        } else {
+            document.getElementById('editPhotoFitCover').checked = true;
+        }
+
+        // Reset flag hapus foto
+        document.getElementById('editClearPhotoFlag').value = '0';
+        document.getElementById('editPhotoRemovedNotice').classList.add('hidden');
+        clearEditNewFacilityPhoto();
+
+        // Cek foto saat ini
+        const currentBox = document.getElementById('editCurrentPhotoBox');
+        const currentImg = document.getElementById('editCurrentPhotoImg');
+        if (photoUrl && photoUrl !== '') {
+            currentImg.src = photoUrl;
+            currentBox.classList.remove('hidden');
+        } else {
+            currentBox.classList.add('hidden');
+            currentImg.src = '';
+        }
+
+        const modal = document.getElementById('modalEditFacility');
+        if (modal) modal.classList.remove('hidden');
+
+        updateEditPreviewDimensions();
+    }
+
+    function closeEditFacilityModal() {
+        const modal = document.getElementById('modalEditFacility');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function setEditRemoveFacilityPhoto() {
+        document.getElementById('editClearPhotoFlag').value = '1';
+        document.getElementById('editCurrentPhotoBox').classList.add('hidden');
+        document.getElementById('editPhotoRemovedNotice').classList.remove('hidden');
+    }
+
+    function cancelEditRemoveFacilityPhoto() {
+        document.getElementById('editClearPhotoFlag').value = '0';
+        document.getElementById('editCurrentPhotoBox').classList.remove('hidden');
+        document.getElementById('editPhotoRemovedNotice').classList.add('hidden');
+    }
+
+    function clearEditNewFacilityPhoto() {
+        const input = document.getElementById('editPhotoInput');
+        if (input) input.value = '';
+        const wrapper = document.getElementById('editNewPhotoPreviewWrapper');
+        if (wrapper) wrapper.classList.add('hidden');
+        const img = document.getElementById('editNewPhotoPreviewImg');
+        if (img) img.src = '';
+        const dropzone = document.getElementById('editFacilityDropzone');
+        if (dropzone) dropzone.classList.remove('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. MODAL HAPUS FASILITAS
+    // -------------------------------------------------------------------------
+    function openDeleteFacilityModal(id, name) {
+        document.getElementById('deleteFacilityId').value = id;
+        document.getElementById('deleteFacilityNameDisplay').textContent = `"${name}"`;
+        const modal = document.getElementById('modalDeleteFacility');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeDeleteFacilityModal() {
+        const modal = document.getElementById('modalDeleteFacility');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. MODAL DETAIL PRATINJAU FASILITAS
+    // -------------------------------------------------------------------------
+    function openDetailFacilityModal(id, name, desc, photoUrl, width, height, fit) {
+        document.getElementById('detailFacilityName').textContent = name || '-';
+        document.getElementById('detailFacilityDesc').textContent = desc || 'Tidak ada keterangan tambahan untuk sarana fasilitas ini.';
+
+        const wDisplay = (parseInt(width, 10) > 0) ? `${width}px` : 'Auto (100%)';
+        const hDisplay = `${height || 220}px`;
+        document.getElementById('detailDimensionsTag').textContent = `Dimensi Foto: ${wDisplay} × ${hDisplay} (${fit || 'cover'})`;
+
+        const imgEl = document.getElementById('detailFacilityPhotoImg');
+        const noPhotoEl = document.getElementById('detailFacilityNoPhoto');
+
+        if (photoUrl && photoUrl !== '') {
+            imgEl.src = photoUrl;
+            imgEl.style.objectFit = fit || 'cover';
+            imgEl.classList.remove('hidden');
+            noPhotoEl.classList.add('hidden');
+        } else {
+            imgEl.src = '';
+            imgEl.classList.add('hidden');
+            noPhotoEl.classList.remove('hidden');
+        }
+
+        const modal = document.getElementById('modalDetailFacility');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeDetailFacilityModal() {
+        const modal = document.getElementById('modalDetailFacility');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. PENCARIAN LIVE FASILITAS
+    // -------------------------------------------------------------------------
+    function filterFacilities() {
+        const query = (document.getElementById('facilitySearchInput').value || '').toLowerCase().trim();
+        const clearBtn = document.getElementById('clearFacilitySearchBtn');
+        if (clearBtn) {
+            if (query.length > 0) clearBtn.classList.remove('hidden');
+            else clearBtn.classList.add('hidden');
+        }
+
+        const cards = document.querySelectorAll('.facility-card');
+        let visibleCount = 0;
+
+        cards.forEach(card => {
+            const name = card.getAttribute('data-name') || '';
+            const desc = card.getAttribute('data-desc') || '';
+
+            if (name.includes(query) || desc.includes(query)) {
+                card.classList.remove('hidden');
+                visibleCount++;
+            } else {
+                card.classList.add('hidden');
+            }
+        });
+
+        const noResult = document.getElementById('noSearchFacilityResult');
+        if (noResult) {
+            if (visibleCount === 0 && cards.length > 0) {
+                noResult.classList.remove('hidden');
+            } else {
+                noResult.classList.add('hidden');
+            }
+        }
+    }
+
+    function clearFacilitySearch() {
+        const input = document.getElementById('facilitySearchInput');
+        if (input) input.value = '';
+        filterFacilities();
+    }
+
+    // Shortcut ESC untuk menutup semua modal
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeAddFacilityModal();
+            closeEditFacilityModal();
+            closeDeleteFacilityModal();
+            closeDetailFacilityModal();
+        }
+    });
+</script>
 {% endblock %}

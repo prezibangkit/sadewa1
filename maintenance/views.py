@@ -1,11 +1,14 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework import status
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
+from django.db import transaction
+from django.db.models import Q
 from .models import DamageReport
 from rooms.models import Room
 from display.models import ChangeStamp
@@ -14,13 +17,28 @@ from display.models import ChangeStamp
 class CompleteDamageReportAPIView(APIView):
     """
     Menyelesaikan laporan kerusakan dengan tindakan dan foto hasil (F-KR-2).
+    Mencatat tindakan perbaikan, bukti foto hasil perbaikan, dan petugas perbaikan sesuai nama akun login.
     """
     permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
-    def post(self, request, pk):
-        report = get_object_or_404(DamageReport, pk=pk)
-        action_taken = request.data.get('action_taken', '')
+    def post(self, request, pk=None):
+        report_id = pk or request.data.get('report_id') or request.POST.get('report_id')
+        if not report_id:
+            return Response(
+                {'error': 'Silakan pilih laporan kerusakan yang akan dilaporkan/diperbaiki.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        report = get_object_or_404(DamageReport, pk=report_id)
+        action_taken = (request.data.get('action_taken') or request.POST.get('action_taken') or '').strip()
         repair_photo = request.FILES.get('repair_photo')
+
+        if not action_taken:
+            return Response(
+                {'error': 'Keterangan tindakan perbaikan wajib diisi.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         report.progress = DamageReport.PROGRESS_SELESAI
         report.completed_at = timezone.now()
@@ -30,19 +48,115 @@ class CompleteDamageReportAPIView(APIView):
             report.repair_photo = repair_photo
         report.save()
 
-        # Jika kerusakan terjadi di kamar dan status kamar rusak, kembalikan ke tersedia jika tidak ada kerusakan lain
+        # Jika kerusakan terjadi di kamar dan status kamar rusak, kembalikan ke tersedia jika tidak ada kerusakan lain yang aktif
         if report.room and report.room.status == Room.STATUS_RUSAK:
             has_other_damage = DamageReport.objects.filter(
                 room=report.room,
                 progress__in=[DamageReport.PROGRESS_MENUNGGU, DamageReport.PROGRESS_ON_PROCESS]
-            ).exists()
+            ).exclude(pk=report.pk).exists()
             if not has_other_damage:
                 report.room.status = Room.STATUS_TERSEDIA
                 report.room.save()
 
         ChangeStamp.bump('sync')
         ChangeStamp.bump('analytics')
-        return Response({'message': f"Laporan {report.code} berhasil diselesaikan."})
+
+        officer_display = request.user.full_name or request.user.username
+        return Response({
+            'success': True,
+            'message': f"Laporan perbaikan {report.code} berhasil dilaporkan dan diselesaikan.",
+            'code': report.code,
+            'repair_officer': officer_display,
+            'repair_officer_username': request.user.username,
+        }, status=status.HTTP_200_OK)
+
+
+class DamageReportDeleteAPIView(APIView):
+    """
+    API bagi Admin untuk menghapus satu atau beberapa laporan kerusakan fasilitas.
+    Mendukung penghapusan massal (bulk) berdasarkan checklist ID yang dipilih.
+    Memeriksa dan memulihkan status kamar jika kamar tidak lagi memiliki kerusakan aktif.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk=None):
+        return self.delete(request, pk=pk)
+
+    def delete(self, request, pk=None):
+        is_admin_allowed = bool(
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin',)
+        )
+        if not is_admin_allowed:
+            return Response(
+                {'error': 'Hanya Admin yang berwenang menghapus data laporan kerusakan.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        ids = request.data.get('ids') if isinstance(request.data, dict) else None
+        if not ids and pk:
+            ids = [pk]
+        if not ids and isinstance(request.data, dict) and request.data.get('id'):
+            ids = [request.data.get('id')]
+
+        if not ids or not isinstance(ids, list):
+            return Response(
+                {'error': 'Silakan pilih atau checklist minimal satu baris laporan kerusakan yang ingin dihapus.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        clean_ids = []
+        for i in ids:
+            try:
+                clean_ids.append(int(i))
+            except (ValueError, TypeError):
+                continue
+
+        if not clean_ids:
+            return Response(
+                {'error': 'ID laporan kerusakan tidak valid.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        with transaction.atomic():
+            reports = list(DamageReport.objects.filter(id__in=clean_ids).select_related('room'))
+            if not reports:
+                return Response(
+                    {'error': 'Tidak ada laporan kerusakan yang ditemukan untuk dihapus.'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+
+            rooms_to_check = set()
+            deleted_codes = []
+            for rep in reports:
+                deleted_codes.append(rep.code)
+                if rep.room:
+                    rooms_to_check.add(rep.room)
+                rep.delete()
+
+            # Pulihkan status kamar jika tidak ada lagi laporan kerusakan aktif
+            for room in rooms_to_check:
+                if room.status == Room.STATUS_RUSAK:
+                    has_other_damage = DamageReport.objects.filter(
+                        room=room,
+                        progress__in=[DamageReport.PROGRESS_MENUNGGU, DamageReport.PROGRESS_ON_PROCESS]
+                    ).exists()
+                    if not has_other_damage:
+                        room.status = Room.STATUS_TERSEDIA
+                        room.save()
+
+            ChangeStamp.bump('sync')
+            ChangeStamp.bump('analytics')
+
+        code_preview = ', '.join(deleted_codes[:3])
+        if len(deleted_codes) > 3:
+            code_preview += f' dan {len(deleted_codes) - 3} lainnya'
+
+        return Response({
+            'success': True,
+            'message': f"Berhasil menghapus {len(deleted_codes)} laporan kerusakan ({code_preview}).",
+            'deleted_count': len(deleted_codes),
+            'deleted_ids': clean_ids,
+        }, status=status.HTTP_200_OK)
 
 
 @login_required
@@ -77,7 +191,8 @@ def damage_report_view(request):
         messages.success(request, f"Laporan kerusakan #{report.code} berhasil dikirim!")
         return redirect('repair_status')
 
-    rooms = Room.objects.all().order_by('key')
+    # Hanya tampilkan kamar dari gedung yang aktif/visible
+    rooms = Room.objects.filter(building__visible=True).select_related('building').order_by('key')
     return render(request, 'maintenance/report_form.html', {'rooms': rooms})
 
 
@@ -85,6 +200,117 @@ def damage_report_view(request):
 def repair_status_view(request):
     """
     Daftar status penanganan perbaikan kerusakan (F-KR-2).
+    Mendukung pelaporan perbaikan berdasarkan laporan kerusakan yang masuk,
+    penghapusan baris (single/bulk delete) oleh Admin,
+    serta pengaturan halaman (paginasi).
     """
-    damages = DamageReport.objects.select_related('room', 'reporter', 'repair_officer').all()
-    return render(request, 'maintenance/repair_status.html', {'damages': damages})
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        # 1. Hapus Laporan Kerusakan oleh Admin
+        if action == 'delete':
+            is_admin_allowed = bool(
+                request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin',)
+            )
+            if not is_admin_allowed:
+                messages.error(request, "Hanya Admin yang berwenang menghapus data laporan kerusakan.")
+                return redirect('repair_status')
+
+            ids = request.POST.getlist('selected_ids') or request.POST.getlist('ids')
+            if not ids and request.POST.get('report_id'):
+                ids = [request.POST.get('report_id')]
+
+            clean_ids = []
+            for i in ids:
+                try:
+                    clean_ids.append(int(i))
+                except (ValueError, TypeError):
+                    continue
+
+            if not clean_ids:
+                messages.error(request, "Silakan pilih minimal satu baris yang ingin dihapus.")
+                return redirect('repair_status')
+
+            with transaction.atomic():
+                reports = list(DamageReport.objects.filter(id__in=clean_ids).select_related('room'))
+                rooms_to_check = set()
+                deleted_count = 0
+                for rep in reports:
+                    if rep.room:
+                        rooms_to_check.add(rep.room)
+                    rep.delete()
+                    deleted_count += 1
+
+                for room in rooms_to_check:
+                    if room.status == Room.STATUS_RUSAK:
+                        has_active = DamageReport.objects.filter(
+                            room=room,
+                            progress__in=[DamageReport.PROGRESS_MENUNGGU, DamageReport.PROGRESS_ON_PROCESS]
+                        ).exists()
+                        if not has_active:
+                            room.status = Room.STATUS_TERSEDIA
+                            room.save()
+
+                ChangeStamp.bump('sync')
+                ChangeStamp.bump('analytics')
+
+            messages.success(request, f"Berhasil menghapus {deleted_count} data laporan kerusakan.")
+            return redirect('repair_status')
+
+        # 2. Form Submit Pelaporan Perbaikan (Fallback)
+        report_id = request.POST.get('report_id')
+        action_taken = (request.POST.get('action_taken') or '').strip()
+        repair_photo = request.FILES.get('repair_photo')
+
+        if not report_id:
+            messages.error(request, "Silakan pilih laporan kerusakan yang akan dilaporkan/diperbaiki.")
+            return redirect('repair_status')
+
+        if not action_taken:
+            messages.error(request, "Keterangan tindakan perbaikan wajib diisi.")
+            return redirect('repair_status')
+
+        report = get_object_or_404(DamageReport, pk=report_id)
+        report.progress = DamageReport.PROGRESS_SELESAI
+        report.completed_at = timezone.now()
+        report.action_taken = action_taken
+        report.repair_officer = request.user
+        if repair_photo:
+            report.repair_photo = repair_photo
+        report.save()
+
+        if report.room and report.room.status == Room.STATUS_RUSAK:
+            has_other_damage = DamageReport.objects.filter(
+                room=report.room,
+                progress__in=[DamageReport.PROGRESS_MENUNGGU, DamageReport.PROGRESS_ON_PROCESS]
+            ).exclude(pk=report.pk).exists()
+            if not has_other_damage:
+                report.room.status = Room.STATUS_TERSEDIA
+                report.room.save()
+
+        ChangeStamp.bump('sync')
+        ChangeStamp.bump('analytics')
+        officer_name = request.user.full_name or request.user.username
+        messages.success(request, f"Laporan perbaikan {report.code} berhasil disimpan oleh {officer_name}!")
+        return redirect('repair_status')
+
+    damages = DamageReport.objects.select_related('room', 'reporter', 'repair_officer').filter(
+        Q(room__isnull=True) | Q(room__building__visible=True)
+    )
+
+    pending_damages = damages.filter(
+        progress__in=[DamageReport.PROGRESS_MENUNGGU, DamageReport.PROGRESS_ON_PROCESS]
+    )
+
+    stats = {
+        'total': damages.count(),
+        'menunggu': damages.filter(progress=DamageReport.PROGRESS_MENUNGGU).count(),
+        'process': damages.filter(progress=DamageReport.PROGRESS_ON_PROCESS).count(),
+        'selesai': damages.filter(progress=DamageReport.PROGRESS_SELESAI).count(),
+    }
+
+    return render(request, 'maintenance/repair_status.html', {
+        'damages': damages,
+        'pending_damages': pending_damages,
+        'stats': stats,
+    })

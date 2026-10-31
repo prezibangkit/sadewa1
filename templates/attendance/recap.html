@@ -1,48 +1,710 @@
 {% extends 'base.html' %}
 
 {% block title %}Rekap Kehadiran - SADEWA{% endblock %}
-{% block header_title %}Rekap Kehadiran Petugas Jaga Asrama (F-PR-2){% endblock %}
+{% block header_title %}Rekap Kehadiran Petugas Jaga Asrama {% endblock %}
 
 {% block content %}
-<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-    <div class="p-4 border-b border-slate-100 bg-slate-50">
-        <h3 class="font-bold text-sm text-slate-800">Daftar Sesi Kerja & Shift Petugas</h3>
-        <p class="text-xs text-slate-500">Mencakup jam masuk, jam pulang, dan shift operasional</p>
+<div class="space-y-4">
+
+    <!-- Filter Card: Periode Tanggal, Shift, dan Petugas -->
+    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <form id="recapFilterForm" method="get" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                <!-- Dari Tanggal -->
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                        <i class="fa-regular fa-calendar text-blue-600"></i>
+                        <span>Dari Tanggal</span>
+                    </label>
+                    <input type="date" name="start_date" id="filterStartDate" value="{{ start_date|default:date_filter }}"
+                        class="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+
+                <!-- Sampai Tanggal -->
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                        <i class="fa-regular fa-calendar-check text-blue-600"></i>
+                        <span>Sampai Tanggal</span>
+                    </label>
+                    <input type="date" name="end_date" id="filterEndDate" value="{{ end_date|default:date_filter }}"
+                        class="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+
+                <!-- Shift -->
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                        <i class="fa-solid fa-clock text-blue-600"></i>
+                        <span>Shift Jaga</span>
+                    </label>
+                    <select name="shift" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                        <option value="">Semua Shift</option>
+                        <option value="Pagi" {% if shift_filter == 'Pagi' %}selected{% endif %}>Pagi (07:00 - 15:00)</option>
+                        <option value="Siang" {% if shift_filter == 'Siang' %}selected{% endif %}>Siang (15:00 - 23:00)</option>
+                        <option value="Malam" {% if shift_filter == 'Malam' %}selected{% endif %}>Malam (23:00 - 07:00)</option>
+                    </select>
+                </div>
+
+                <!-- Cari Petugas -->
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1 flex items-center gap-1">
+                        <i class="fa-solid fa-user text-blue-600"></i>
+                        <span>Cari Petugas</span>
+                    </label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        </span>
+                        <input type="text" name="officer" value="{{ officer_filter }}" placeholder="Nama / username..."
+                            class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Preset Cepat Periode Tanggal & Tombol Aksi Filter -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-slate-500 font-semibold text-[11px] mr-1">Preset Periode:</span>
+                    <button type="button" onclick="setQuickDatePreset('today')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 font-medium transition text-[11px]">
+                        Hari Ini
+                    </button>
+                    <button type="button" onclick="setQuickDatePreset('7days')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 font-medium transition text-[11px]">
+                        7 Hari Terakhir
+                    </button>
+                    <button type="button" onclick="setQuickDatePreset('this_month')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 font-medium transition text-[11px]">
+                        Bulan Ini
+                    </button>
+                    <button type="button" onclick="setQuickDatePreset('all')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 font-medium transition text-[11px]">
+                        Semua Periode
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button type="submit" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-xs transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-filter"></i>
+                        <span>Terapkan Filter</span>
+                    </button>
+                    {% if start_date or end_date or date_filter or shift_filter or officer_filter %}
+                    <a href="{% url 'attendance_recap' %}" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition font-medium flex items-center gap-1" title="Reset Filter">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>Reset</span>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </form>
     </div>
 
-    <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs text-slate-600">
-            <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
-                <tr>
-                    <th class="py-3 px-4">Nama Petugas</th>
-                    <th class="py-3 px-4">Tanggal</th>
-                    <th class="py-3 px-4">Shift</th>
-                    <th class="py-3 px-4">Masuk</th>
-                    <th class="py-3 px-4">Pulang</th>
-                    <th class="py-3 px-4">Catatan</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                {% for att in attendances %}
-                <tr class="hover:bg-slate-50 transition">
-                    <td class="py-3 px-4 font-semibold text-slate-800">
-                        {{ att.officer.full_name|default:att.officer.username }}
-                    </td>
-                    <td class="py-3 px-4">{{ att.work_date|date:"d/m/Y" }}</td>
-                    <td class="py-3 px-4">
-                        <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">{{ att.shift }}</span>
-                    </td>
-                    <td class="py-3 px-4 text-emerald-600 font-medium">{{ att.departure_at|date:"H:i:s"|default:"-" }}</td>
-                    <td class="py-3 px-4 text-rose-600 font-medium">{{ att.return_at|date:"H:i:s"|default:"-" }}</td>
-                    <td class="py-3 px-4 text-slate-500">{{ att.notes|default:"-" }}</td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="6" class="text-center py-6 text-slate-400">Belum ada data presensi.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <!-- Table Card: Rekap Kehadiran Petugas -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <span>Daftar Sesi Kerja &amp; Shift Petugas</span>
+                    <span id="selectedCountBadge" class="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                        {{ attendances|length }} Terpilih
+                    </span>
+                </h3>
+                <p class="text-xs text-slate-500">Mencakup jam masuk/pulang, foto kamera langsung, titik area lokasi GPS, dan durasi kerja</p>
+            </div>
+
+            <!-- Tombol Aksi Export PDF & Excel -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openAttendanceExportModal('pdf')"
+                    class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Export PDF</span>
+                </button>
+                <button type="button" onclick="openAttendanceExportModal('excel')"
+                    class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Export Excel</span>
+                </button>
+                <span class="text-xs text-slate-500 font-medium bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg shadow-2xs">
+                    Total: <strong>{{ total_count|default:attendances|length }}</strong> data
+                </span>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-3 w-8 text-center">
+                            <input type="checkbox" id="chkAllAttendanceRows" onchange="toggleSelectAllAttendanceRows(this)" checked title="Pilih Semua Baris">
+                        </th>
+                        <th class="py-3 px-3 w-10 text-center">No</th>
+                        <th class="py-3 px-3">Nama Petugas</th>
+                        <th class="py-3 px-3">Tanggal / Shift</th>
+                        <th class="py-3 px-3">Presensi Masuk (Foto &amp; GPS)</th>
+                        <th class="py-3 px-3">Presensi Pulang (Foto &amp; GPS)</th>
+                        <th class="py-3 px-3 text-center">Durasi Kerja</th>
+                        <th class="py-3 px-3">Catatan</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for att in attendances %}
+                    <tr class="hover:bg-slate-50 transition att-row" id="row-{{ att.id }}">
+                        <!-- Checkbox Pemilihan Baris -->
+                        <td class="py-3 px-3 text-center">
+                            <input type="checkbox" class="att-row-chk rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                value="{{ att.id }}" checked onchange="updateAttendanceSelectedCount()">
+                        </td>
+                        <td class="py-3 px-3 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
+                        <td class="py-3 px-3">
+                            <span class="font-bold text-slate-800 text-xs block">
+                                {{ att.officer.full_name|default:att.officer.username }}
+                            </span>
+                            <span class="text-[10px] text-slate-400">@{{ att.officer.username }}</span>
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap">
+                            <span class="font-semibold text-slate-700 block">{{ att.work_date|date:"d M Y" }}</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 inline-block mt-0.5">
+                                Shift {{ att.shift }}
+                            </span>
+                        </td>
+                        <!-- Masuk -->
+                        <td class="py-3 px-3">
+                            {% if att.departure_at %}
+                            <div class="flex items-start gap-2">
+                                {% if att.departure_photo %}
+                                <img src="{{ att.departure_photo.url }}" onclick="openImageModal('{{ att.departure_photo.url }}', 'Foto Masuk: {{ att.officer.full_name|default:att.officer.username }} - {{ att.work_date|date:"d M Y" }} ({{ att.departure_at|date:"H:i" }} WIB)')"
+                                    class="w-10 h-10 rounded-lg object-cover border border-slate-200 shadow-xs cursor-pointer hover:scale-105 transition flex-shrink-0" alt="Foto Masuk">
+                                {% else %}
+                                <div class="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-300 flex-shrink-0">
+                                    <i class="fa-solid fa-camera text-xs"></i>
+                                </div>
+                                {% endif %}
+                                <div class="text-[11px] min-w-0">
+                                    <span class="font-bold text-emerald-700 block">{{ att.departure_at|date:"H:i:s" }} WIB</span>
+                                    {% if att.departure_location %}
+                                    <span class="text-[10px] text-slate-600 block leading-tight truncate max-w-[160px]" title="{{ att.departure_location }}">{{ att.departure_location }}</span>
+                                    {% endif %}
+                                    {% if att.departure_gps %}
+                                    <a href="https://www.google.com/maps?q={{ att.departure_gps }}" target="_blank" class="text-[9px] text-blue-600 hover:underline inline-flex items-center gap-0.5 font-semibold">
+                                        <i class="fa-solid fa-location-dot"></i> {{ att.departure_gps }}
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% else %}
+                            <span class="text-slate-400 italic">Belum Presensi</span>
+                            {% endif %}
+                        </td>
+                        <!-- Pulang -->
+                        <td class="py-3 px-3">
+                            {% if att.return_at %}
+                            <div class="flex items-start gap-2">
+                                {% if att.return_photo %}
+                                <img src="{{ att.return_photo.url }}" onclick="openImageModal('{{ att.return_photo.url }}', 'Foto Pulang: {{ att.officer.full_name|default:att.officer.username }} - {{ att.work_date|date:"d M Y" }} ({{ att.return_at|date:"H:i" }} WIB)')"
+                                    class="w-10 h-10 rounded-lg object-cover border border-slate-200 shadow-xs cursor-pointer hover:scale-105 transition flex-shrink-0" alt="Foto Pulang">
+                                {% else %}
+                                <div class="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-300 flex-shrink-0">
+                                    <i class="fa-solid fa-camera text-xs"></i>
+                                </div>
+                                {% endif %}
+                                <div class="text-[11px] min-w-0">
+                                    <span class="font-bold text-rose-700 block">{{ att.return_at|date:"H:i:s" }} WIB</span>
+                                    {% if att.return_location %}
+                                    <span class="text-[10px] text-slate-600 block leading-tight truncate max-w-[160px]" title="{{ att.return_location }}">{{ att.return_location }}</span>
+                                    {% endif %}
+                                    {% if att.return_gps %}
+                                    <a href="https://www.google.com/maps?q={{ att.return_gps }}" target="_blank" class="text-[9px] text-blue-600 hover:underline inline-flex items-center gap-0.5 font-semibold">
+                                        <i class="fa-solid fa-location-dot"></i> {{ att.return_gps }}
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% else %}
+                            <span class="text-amber-600 font-semibold text-[11px] inline-flex items-center gap-1">
+                                <i class="fa-solid fa-spinner fa-spin text-[10px]"></i> Sedang Bertugas
+                            </span>
+                            {% endif %}
+                        </td>
+                        <!-- Durasi Kerja -->
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            {% if att.departure_at and att.return_at %}
+                            <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                {{ att.return_at|timeuntil:att.departure_at }}
+                            </span>
+                            {% elif att.departure_at %}
+                            <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                Berjalan
+                            </span>
+                            {% else %}
+                            <span class="text-slate-400">-</span>
+                            {% endif %}
+                        </td>
+                        <!-- Catatan -->
+                        <td class="py-3 px-3 text-slate-500 text-[11px] max-w-[180px] truncate" title="{{ att.notes }}">
+                            {{ att.notes|default:"-" }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-10 text-slate-400">
+                            <i class="fa-solid fa-clipboard-user text-3xl mb-2 text-slate-300 block"></i>
+                            Belum ada data rekap presensi yang sesuai kriteria filter.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- MODAL EXPORT PDF & EXCEL DENGAN PEMILIHAN BARIS DAN KOLOM -->
+<div id="attendanceExportModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="relative bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
+        <!-- Header Modal -->
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
+            <div class="flex items-center gap-3">
+                <div id="attExportIconBox" class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg shadow-xs">
+                    <i id="attExportIcon" class="fa-solid fa-file-export"></i>
+                </div>
+                <div>
+                    <h4 id="attExportTitle" class="text-sm font-extrabold text-slate-800">Export Rekap Presensi</h4>
+                    <p id="attExportSubtitle" class="text-xs text-slate-500">Tentukan kolom dan baris yang akan disertakan dalam dokumen.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeAttendanceExportModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center text-lg leading-none transition cursor-pointer">&times;</button>
+        </div>
+
+        <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
+            <!-- 1. Bagian Pemilihan Baris -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-list-check text-blue-600"></i>
+                        <span>1. Pemilihan Baris Data</span>
+                    </span>
+                    <span id="attModalSelectedCountBadge" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                        0 Data Terpilih
+                    </span>
+                </div>
+                <p class="text-[11px] text-slate-500">
+                    Hanya baris yang dicentang di tabel yang akan dimasukkan ke dokumen ekspor. Anda juga dapat memilih seluruh baris hasil filter saat ini.
+                </p>
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="button" onclick="selectAllAttendanceModalRows(true)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition cursor-pointer">
+                        <i class="fa-regular fa-square-check mr-1 text-emerald-600"></i> Pilih Semua Baris
+                    </button>
+                    <button type="button" onclick="selectAllAttendanceModalRows(false)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition cursor-pointer">
+                        <i class="fa-regular fa-square mr-1 text-rose-500"></i> Kosongkan Pilihan
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. Bagian Pemilihan Kolom -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-table-columns text-blue-600"></i>
+                        <span>2. Pemilihan Kolom yang Diexport</span>
+                    </span>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="setAttendanceColumnPreset('all')" class="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer">Semua Kolom</button>
+                        <span class="text-slate-300">&bull;</span>
+                        <button type="button" onclick="setAttendanceColumnPreset('standard')" class="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer">Standar</button>
+                        <span class="text-slate-300">&bull;</span>
+                        <button type="button" onclick="setAttendanceColumnPreset('minimal')" class="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer">Ringkas</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <!-- No -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_no" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Nomor Urut</span>
+                    </label>
+
+                    <!-- Nama Petugas -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_officer_name" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Nama Petugas</span>
+                    </label>
+
+                    <!-- Username / NIP -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_officer_username" class="rounded text-blue-600 focus:ring-blue-500">
+                        <span class="font-medium text-slate-700">Username / NIP</span>
+                    </label>
+
+                    <!-- Tanggal Tugas -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_work_date" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Tanggal Tugas</span>
+                    </label>
+
+                    <!-- Shift Jaga -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_shift" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Shift Jaga</span>
+                    </label>
+
+                    <!-- Jam Masuk -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_departure_time" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Jam Masuk</span>
+                    </label>
+
+                    <!-- Status Masuk -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_departure_status" class="rounded text-blue-600 focus:ring-blue-500">
+                        <span class="font-medium text-slate-700">Status Masuk</span>
+                    </label>
+
+                    <!-- Lokasi Masuk -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_departure_location" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Lokasi Masuk</span>
+                    </label>
+
+                    <!-- GPS Masuk -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_departure_gps" class="rounded text-blue-600 focus:ring-blue-500">
+                        <span class="font-medium text-slate-700">Titik GPS Masuk</span>
+                    </label>
+
+                    <!-- Jam Pulang -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_return_time" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Jam Pulang</span>
+                    </label>
+
+                    <!-- Status Pulang -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_return_status" class="rounded text-blue-600 focus:ring-blue-500">
+                        <span class="font-medium text-slate-700">Status Pulang</span>
+                    </label>
+
+                    <!-- Lokasi Pulang -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_return_location" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Lokasi Pulang</span>
+                    </label>
+
+                    <!-- GPS Pulang -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_return_gps" class="rounded text-blue-600 focus:ring-blue-500">
+                        <span class="font-medium text-slate-700">Titik GPS Pulang</span>
+                    </label>
+
+                    <!-- Durasi Kerja -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_work_duration" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Durasi Jam Kerja</span>
+                    </label>
+
+                    <!-- Catatan -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input type="checkbox" id="col_notes" class="rounded text-blue-600 focus:ring-blue-500" checked>
+                        <span class="font-medium text-slate-700">Catatan</span>
+                    </label>
+
+                    <!-- Kolom Tanda Tangan / Paraf -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-amber-200 bg-amber-50/40 hover:bg-amber-50 cursor-pointer">
+                        <input type="checkbox" id="col_ttd" class="rounded text-amber-600 focus:ring-amber-500">
+                        <span class="font-bold text-amber-900">Kolom Paraf / TTD</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tombol Aksi Modal -->
+        <div class="p-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/80">
+            <button type="button" onclick="closeAttendanceExportModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                Batal
+            </button>
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnDownloadPdf" onclick="triggerAttendanceExport('pdf')"
+                    class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Unduh PDF</span>
+                </button>
+                <button type="button" id="btnDownloadExcel" onclick="triggerAttendanceExport('excel')"
+                    class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Unduh Excel</span>
+                </button>
+            </div>
+        </div>
     </div>
 </div>
+
+<!-- Modal Pratinjau Foto Penuh -->
+<div id="imagePreviewModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="relative bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl animate-fadeIn">
+        <div class="p-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-image text-blue-600"></i>
+                <span>Foto Bukti Presensi</span>
+            </h4>
+            <button type="button" onclick="closeImageModal()" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+        <div class="p-3 bg-slate-900 flex items-center justify-center">
+            <img id="modalPreviewImg" src="" class="max-h-[65vh] w-auto object-contain rounded-lg" alt="Foto Presensi">
+        </div>
+        <div class="p-3 bg-white text-[11px] text-slate-600 flex items-center justify-between">
+            <span id="modalPreviewCaption" class="truncate font-medium">-</span>
+            <button type="button" onclick="closeImageModal()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-semibold text-xs transition cursor-pointer">Tutup</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let currentAttendanceExportFormat = 'excel';
+
+    // Pratinjau Foto
+    function openImageModal(imgUrl, caption) {
+        document.getElementById('modalPreviewImg').src = imgUrl;
+        document.getElementById('modalPreviewCaption').textContent = caption || '-';
+        document.getElementById('imagePreviewModal').classList.remove('hidden');
+    }
+
+    function closeImageModal() {
+        document.getElementById('imagePreviewModal').classList.add('hidden');
+        document.getElementById('modalPreviewImg').src = '';
+    }
+
+    // Preset Periode Tanggal
+    function setQuickDatePreset(preset) {
+        const startInput = document.getElementById('filterStartDate');
+        const endInput = document.getElementById('filterEndDate');
+        const today = new Date();
+
+        function formatDate(d) {
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        if (preset === 'today') {
+            const todayStr = formatDate(today);
+            startInput.value = todayStr;
+            endInput.value = todayStr;
+        } else if (preset === '7days') {
+            const prior = new Date();
+            prior.setDate(today.getDate() - 6);
+            startInput.value = formatDate(prior);
+            endInput.value = formatDate(today);
+        } else if (preset === 'this_month') {
+            const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+            startInput.value = formatDate(firstDay);
+            endInput.value = formatDate(today);
+        } else if (preset === 'all') {
+            startInput.value = '';
+            endInput.value = '';
+        }
+
+        document.getElementById('recapFilterForm').submit();
+    }
+
+    // Pemilihan Baris Data
+    function toggleSelectAllAttendanceRows(masterCheckbox) {
+        const chks = document.querySelectorAll('.att-row-chk');
+        chks.forEach(chk => {
+            chk.checked = masterCheckbox.checked;
+        });
+        updateAttendanceSelectedCount();
+    }
+
+    function updateAttendanceSelectedCount() {
+        const chks = document.querySelectorAll('.att-row-chk');
+        let selected = 0;
+        chks.forEach(chk => {
+            if (chk.checked) selected++;
+        });
+
+        // Update badge tabel
+        const tableBadge = document.getElementById('selectedCountBadge');
+        if (tableBadge) {
+            tableBadge.innerText = `${selected} Terpilih`;
+        }
+
+        // Update badge modal
+        const modalBadge = document.getElementById('attModalSelectedCountBadge');
+        if (modalBadge) {
+            modalBadge.innerText = `${selected} dari ${chks.length} Data Terpilih`;
+        }
+
+        // Update master checkbox
+        const masterChk = document.getElementById('chkAllAttendanceRows');
+        if (masterChk) {
+            masterChk.checked = (selected === chks.length && chks.length > 0);
+            masterChk.indeterminate = (selected > 0 && selected < chks.length);
+        }
+    }
+
+    function selectAllAttendanceModalRows(checkState) {
+        const masterChk = document.getElementById('chkAllAttendanceRows');
+        if (masterChk) masterChk.checked = checkState;
+        const chks = document.querySelectorAll('.att-row-chk');
+        chks.forEach(chk => chk.checked = checkState);
+        updateAttendanceSelectedCount();
+    }
+
+    // Modal Export
+    function openAttendanceExportModal(format) {
+        currentAttendanceExportFormat = format || 'excel';
+        const titleEl = document.getElementById('attExportTitle');
+        const iconEl = document.getElementById('attExportIcon');
+        const iconBox = document.getElementById('attExportIconBox');
+        const btnPdf = document.getElementById('btnDownloadPdf');
+        const btnExcel = document.getElementById('btnDownloadExcel');
+
+        if (currentAttendanceExportFormat === 'pdf') {
+            if (titleEl) titleEl.innerText = 'Export Rekap Presensi ke PDF (A4 Landscape)';
+            if (iconEl) iconEl.className = 'fa-solid fa-file-pdf';
+            if (iconBox) iconBox.className = 'w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg shadow-xs';
+            if (btnPdf) btnPdf.className = 'px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm ring-2 ring-rose-400 cursor-pointer';
+            if (btnExcel) btnExcel.className = 'px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer';
+        } else {
+            if (titleEl) titleEl.innerText = 'Export Rekap Presensi ke Excel (.xlsx)';
+            if (iconEl) iconEl.className = 'fa-solid fa-file-excel';
+            if (iconBox) iconBox.className = 'w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg shadow-xs';
+            if (btnExcel) btnExcel.className = 'px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm ring-2 ring-emerald-400 cursor-pointer';
+            if (btnPdf) btnPdf.className = 'px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer';
+        }
+
+        updateAttendanceSelectedCount();
+        const modal = document.getElementById('attendanceExportModal');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeAttendanceExportModal() {
+        const modal = document.getElementById('attendanceExportModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // Preset Pilihan Kolom
+    function setAttendanceColumnPreset(preset) {
+        const allCols = [
+            'col_no', 'col_officer_name', 'col_officer_username', 'col_work_date',
+            'col_shift', 'col_departure_time', 'col_departure_status', 'col_departure_location',
+            'col_departure_gps', 'col_return_time', 'col_return_status', 'col_return_location',
+            'col_return_gps', 'col_work_duration', 'col_notes', 'col_ttd'
+        ];
+
+        allCols.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.checked = false;
+        });
+
+        if (preset === 'all') {
+            allCols.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.checked = true;
+            });
+        } else if (preset === 'standard') {
+            const standard = [
+                'col_no', 'col_officer_name', 'col_work_date', 'col_shift',
+                'col_departure_time', 'col_departure_location', 'col_return_time',
+                'col_return_location', 'col_work_duration', 'col_notes'
+            ];
+            standard.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.checked = true;
+            });
+        } else if (preset === 'minimal') {
+            const minimal = [
+                'col_no', 'col_officer_name', 'col_work_date', 'col_shift',
+                'col_departure_time', 'col_return_time', 'col_work_duration'
+            ];
+            minimal.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.checked = true;
+            });
+        }
+    }
+
+    // Trigger Ekspor
+    function triggerAttendanceExport(specificFormat) {
+        const fmt = specificFormat || currentAttendanceExportFormat || 'excel';
+
+        // 1. Kumpulkan baris yang dipilih
+        const selectedIds = [];
+        document.querySelectorAll('.att-row-chk:checked').forEach(chk => {
+            selectedIds.push(chk.value);
+        });
+
+        if (selectedIds.length === 0) {
+            alert('Silakan pilih minimal satu baris data untuk diexport.');
+            return;
+        }
+
+        // 2. Kumpulkan kolom yang dipilih
+        const colMapping = {
+            'col_no': 'no',
+            'col_officer_name': 'officer_name',
+            'col_officer_username': 'officer_username',
+            'col_work_date': 'work_date',
+            'col_shift': 'shift',
+            'col_departure_time': 'departure_time',
+            'col_departure_status': 'departure_status',
+            'col_departure_location': 'departure_location',
+            'col_departure_gps': 'departure_gps',
+            'col_return_time': 'return_time',
+            'col_return_status': 'return_status',
+            'col_return_location': 'return_location',
+            'col_return_gps': 'return_gps',
+            'col_work_duration': 'work_duration',
+            'col_notes': 'notes',
+            'col_ttd': 'ttd',
+        };
+
+        const selectedCols = [];
+        let includeTtd = false;
+        Object.keys(colMapping).forEach(elemId => {
+            const el = document.getElementById(elemId);
+            if (el && el.checked) {
+                const key = colMapping[elemId];
+                if (key === 'ttd') {
+                    includeTtd = true;
+                }
+                selectedCols.push(key);
+            }
+        });
+
+        if (selectedCols.length === 0) {
+            alert('Silakan pilih minimal satu kolom untuk diexport.');
+            return;
+        }
+
+        // 3. Bangun URL export dengan filter yang aktif
+        const params = new URLSearchParams();
+        params.set('format', fmt);
+        params.set('columns', selectedCols.join(','));
+        params.set('selected_ids', selectedIds.join(','));
+        if (includeTtd) {
+            params.set('include_ttd', '1');
+        }
+
+        // Sertakan juga info filter untuk meta info header
+        const sDate = document.getElementById('filterStartDate')?.value;
+        const eDate = document.getElementById('filterEndDate')?.value;
+        const shift = document.querySelector('select[name="shift"]')?.value;
+        const officer = document.querySelector('input[name="officer"]')?.value;
+
+        if (sDate) params.set('start_date', sDate);
+        if (eDate) params.set('end_date', eDate);
+        if (shift) params.set('shift', shift);
+        if (officer) params.set('officer', officer);
+
+        const exportUrl = `{% url 'attendance_recap_export' %}?${params.toString()}`;
+        window.location.href = exportUrl;
+        closeAttendanceExportModal();
+    }
+
+    // Inisialisasi saat load
+    document.addEventListener('DOMContentLoaded', () => {
+        updateAttendanceSelectedCount();
+    });
+</script>
 {% endblock %}

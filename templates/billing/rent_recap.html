@@ -1,62 +1,311 @@
 {% extends 'base.html' %}
 
 {% block title %}Rekap Sewa Kamar - SADEWA{% endblock %}
-{% block header_title %}Rekap Pendapatan Sewa Kamar Asrama (F-IV-3){% endblock %}
+{% block header_title %}Rekapitulasi Sewa Kamar Asrama BP3 Curug{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
 
-    <!-- Ringkasan Finansial -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <p class="text-xs text-slate-500 font-medium">Total Pendapatan Terbayar (Lunas)</p>
-            <h3 class="text-2xl font-black text-emerald-600 mt-1">Rp {{ total_revenue|floatformat:0 }}</h3>
+    <!-- 1. Ringkasan Finansial & Statistik -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+            <div class="flex items-center justify-between">
+                <span class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Terbayar (Lunas)</span>
+                <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-circle-check"></i>
+                </span>
+            </div>
+            <h3 class="text-2xl font-black text-emerald-600 mt-2">Rp {{ total_revenue|floatformat:0 }}</h3>
+            <p class="text-[11px] text-slate-400 mt-1">Pendapatan sewa kamar yang sudah lunas</p>
         </div>
-        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <p class="text-xs text-slate-500 font-medium">Total Dokumen Invoice</p>
-            <h3 class="text-2xl font-black text-slate-800 mt-1">{{ invoices.count }}</h3>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+            <div class="flex items-center justify-between">
+                <span class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Nilai Tagihan</span>
+                <span class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                </span>
+            </div>
+            <h3 class="text-2xl font-black text-slate-900 mt-2">Rp {{ total_tagihan|floatformat:0 }}</h3>
+            <p class="text-[11px] text-slate-400 mt-1">Akumulasi seluruh tagihan terfilter</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+            <div class="flex items-center justify-between">
+                <span class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Transaksi</span>
+                <span class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-receipt"></i>
+                </span>
+            </div>
+            <h3 class="text-2xl font-black text-slate-800 mt-2"><span id="statFilteredCount">{{ total_count }}</span> <span class="text-sm font-normal text-slate-500">Data</span></h3>
+            <p class="text-[11px] text-slate-400 mt-1">Jumlah dokumen invoice terdaftar</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+            <div class="flex items-center justify-between">
+                <span class="text-xs text-slate-500 font-bold uppercase tracking-wider">Penghuni Aktif</span>
+                <span class="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-users"></i>
+                </span>
+            </div>
+            <h3 class="text-2xl font-black text-sky-600 mt-2">{{ active_count }} <span class="text-sm font-normal text-slate-500">Penghuni</span></h3>
+            <p class="text-[11px] text-slate-400 mt-1">Sedang menginap di asrama</p>
         </div>
     </div>
 
-    <!-- Tabel Rekap Sewa -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 bg-slate-50">
-            <h3 class="font-bold text-sm text-slate-800">Laporan Periodik Rekap Sewa Kamar</h3>
+    <!-- 2. Panel Filter Pencarian Komprehensif -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div class="flex items-center space-x-2 text-slate-800 font-bold text-sm">
+                <i class="fa-solid fa-filter text-indigo-600"></i>
+                <span>Filter &amp; Pencarian Data Rekap Sewa</span>
+            </div>
+            <span class="text-xs text-slate-400">Gunakan filter untuk menyaring data sebelum diexport atau dianalisis</span>
+        </div>
+
+        <form id="recapFilterForm" method="GET" action="{% url 'rent_recap' %}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <!-- Filter Tanggal Mulai -->
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Check In / Out Dari</label>
+                <input type="date" name="start_date" id="filterStartDate" value="{{ filters.start_date }}"
+                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white">
+            </div>
+
+            <!-- Filter Tanggal Selesai -->
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Sampai Tanggal</label>
+                <input type="date" name="end_date" id="filterEndDate" value="{{ filters.end_date }}"
+                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white">
+            </div>
+
+            <!-- Filter Nama Penghuni -->
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Nama Penghuni</label>
+                <div class="relative">
+                    <i class="fa-solid fa-user text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" name="q_name" id="filterGuestName" value="{{ filters.q_name }}" placeholder="Nama penghuni..."
+                        class="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white">
+                </div>
+            </div>
+
+            <!-- Filter Nama Diklat / Alamat -->
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Nama Diklat / Alamat</label>
+                <div class="relative">
+                    <i class="fa-solid fa-graduation-cap text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" name="q_diklat_alamat" id="filterDiklatAlamat" value="{{ filters.q_diklat_alamat }}" placeholder="Diklat / unit kerja..."
+                        class="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white">
+                </div>
+            </div>
+
+            <!-- Filter Status Penghuni (Aktif / Tidak Aktif) -->
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Status Penghuni</label>
+                <select name="guest_status" id="filterGuestStatus"
+                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-medium text-slate-700">
+                    <option value="" {% if not filters.guest_status %}selected{% endif %}>Semua Status Penghuni</option>
+                    <option value="Aktif" {% if filters.guest_status == 'Aktif' %}selected{% endif %}>Penghuni Aktif</option>
+                    <option value="Tidak Aktif" {% if filters.guest_status == 'Tidak Aktif' %}selected{% endif %}>Tidak Aktif / Selesai</option>
+                </select>
+            </div>
+
+            <!-- Filter Type Kamar -->
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Type Kamar</label>
+                <select name="room_type" id="filterRoomType"
+                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-medium text-slate-700">
+                    <option value="" {% if not filters.room_type %}selected{% endif %}>Semua Type Kamar</option>
+                    <option value="Executive" {% if filters.room_type == 'Executive' %}selected{% endif %}>Executive</option>
+                    <option value="Standard" {% if filters.room_type == 'Standard' %}selected{% endif %}>Standard</option>
+                </select>
+            </div>
+
+            <!-- Tombol Filter & Reset -->
+            <div class="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <a href="{% url 'rent_recap' %}" class="px-4 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-bold transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>Reset Filter</span>
+                </a>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shadow-sm flex items-center space-x-1.5">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span>Terapkan Filter</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- 3. Tabel Rekapitulasi Sewa Kamar -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Header Tabel & Aksi Export -->
+        <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800 flex items-center space-x-2">
+                    <span>Laporan Periodik Rekapitulasi Sewa Kamar Asrama BP3 Curug</span>
+                    <span id="recapTableSelectedBadge" class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">
+                        0 Dipilih
+                    </span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Memuat data Check In, Check Out, Alamat, Nama Diklat, Type Kamar, dan status pembayaran.</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Tombol Export PDF & Excel -->
+                <button type="button" onclick="openRecapExportModal('pdf')"
+                    class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Export PDF</span>
+                </button>
+                <button type="button" onclick="openRecapExportModal('excel')"
+                    class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Export Excel</span>
+                </button>
+            </div>
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-600">
-                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
-                    <tr>
-                        <th class="py-3 px-4">No. Invoice</th>
-                        <th class="py-3 px-4">Nama Tamu</th>
-                        <th class="py-3 px-4">Kamar</th>
-                        <th class="py-3 px-4 text-center">Durasi</th>
-                        <th class="py-3 px-4 text-right">Subtotal</th>
-                        <th class="py-3 px-4 text-right">Total Tagihan</th>
-                        <th class="py-3 px-4 text-center">Status Bayar</th>
-                        <th class="py-3 px-4 text-center">Waktu Pelunasan</th>
+            <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                    <tr class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                        <th class="py-3.5 px-3 w-10 text-center">
+                            <input type="checkbox" id="chkAllRecapRows" onchange="toggleSelectAllRecapRows(this)" checked title="Pilih Semua Baris">
+                        </th>
+                        <th class="py-3.5 px-2 w-10 text-center">No</th>
+                        <th class="py-3.5 px-3 whitespace-nowrap text-center">No. Invoice</th>
+                        <th class="py-3.5 px-4 min-w-[150px]">Nama Penghuni</th>
+                        <th class="py-3.5 px-4 min-w-[140px] text-center">Nama Diklat</th>
+                        <th class="py-3.5 px-4 min-w-[140px] text-center">Alamat / Unit Kerja</th>
+                        <th class="py-3.5 px-3 whitespace-nowrap text-center">Check In</th>
+                        <th class="py-3.5 px-3 whitespace-nowrap text-center">Check Out</th>
+                        <th class="py-3.5 px-3.5 whitespace-nowrap text-center">Gedung &amp; Kamar</th>
+                        <th class="py-3.5 px-3 whitespace-nowrap text-center">Type</th>
+                        <th class="py-3.5 px-3 whitespace-nowrap text-center">Durasi</th>
+                        <th class="py-3.5 px-3.5 whitespace-nowrap text-right">Subtotal</th>
+                        <th class="py-3.5 px-3.5 whitespace-nowrap text-right">Total Tagihan</th>
+                        <th class="py-3.5 px-3 whitespace-nowrap text-center">Status Bayar</th>
+                        <th class="py-3.5 px-3 whitespace-nowrap text-center">Status Penghuni</th>
+                        <th class="py-3.5 px-3 whitespace-nowrap text-center">Waktu Lunas</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for inv in invoices %}
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="py-3 px-4 font-mono font-bold text-slate-800">{{ inv.invoice_number }}</td>
-                        <td class="py-3 px-4 font-semibold text-slate-800">{{ inv.reservation.guest_name }}</td>
-                        <td class="py-3 px-4 font-bold text-blue-600">{{ inv.reservation.room.key }}</td>
-                        <td class="py-3 px-4 text-center">{{ inv.night_count }} Malam</td>
-                        <td class="py-3 px-4 text-right">Rp {{ inv.subtotal|floatformat:0 }}</td>
-                        <td class="py-3 px-4 text-right font-bold text-slate-900">Rp {{ inv.total_due|floatformat:0 }}</td>
-                        <td class="py-3 px-4 text-center">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if inv.paid_status == 'Lunas' %}bg-emerald-100 text-emerald-700{% else %}bg-rose-100 text-rose-700{% endif %}">
-                                {{ inv.paid_status }}
+                <tbody id="recapTableBody" class="divide-y divide-slate-100 bg-white">
+                    {% for item in items %}
+                    <tr class="hover:bg-slate-50/80 transition align-middle recap-row-item"
+                        data-id="{{ item.id }}"
+                        data-guest-name="{{ item.guest_name|lower }}"
+                        data-diklat="{{ item.training_name|lower }}"
+                        data-alamat="{{ item.institution|lower }}"
+                        data-room-type="{{ item.room_type }}"
+                        data-guest-status="{{ item.guest_status }}"
+                        data-check-in="{{ item.check_in_raw }}"
+                        data-check-out="{{ item.check_out_raw }}">
+
+                        <!-- Checkbox Baris -->
+                        <td class="py-3 px-3 text-center">
+                            <input type="checkbox" class="recap-row-chk rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                value="{{ item.id }}" checked onchange="updateRecapSelectedCount()">
+                        </td>
+
+                        <!-- No Urut -->
+                        <td class="py-3 px-2 text-center text-slate-500 font-bold text-[11px]">
+                            {{ forloop.counter }}
+                        </td>
+
+                        <!-- No Invoice -->
+                        <td class="py-3 px-3 font-mono font-bold text-slate-900 text-center whitespace-nowrap">
+                            <a href="{% url 'invoice_print' item.id %}" target="_blank" class="hover:text-indigo-600 hover:underline">
+                                {{ item.invoice_number }}
+                            </a>
+                        </td>
+
+                        <!-- Nama Penghuni -->
+                        <td class="py-3 px-4 font-bold text-slate-800">
+                            {{ item.guest_name }}
+                        </td>
+
+                        <!-- Nama Diklat (Baru) -->
+                        <td class="py-3 px-4 text-center font-medium text-slate-700">
+                            {{ item.training_name }}
+                        </td>
+
+                        <!-- Alamat / Unit Kerja (Baru) -->
+                        <td class="py-3 px-4 text-center text-slate-600">
+                            {{ item.institution }}
+                        </td>
+
+                        <!-- Check In (Baru) -->
+                        <td class="py-3 px-3 text-center whitespace-nowrap font-medium text-slate-700">
+                            {{ item.check_in }}
+                        </td>
+
+                        <!-- Check Out (Baru) -->
+                        <td class="py-3 px-3 text-center whitespace-nowrap font-medium text-slate-700">
+                            {{ item.check_out }}
+                        </td>
+
+                        <!-- Gedung & Kamar (Sederhana: Contoh Arjuna-101 Bed A) -->
+                        <td class="py-3 px-3.5 text-center whitespace-nowrap">
+                            <span class="px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[11px] inline-flex items-center space-x-1">
+                                <i class="fa-solid fa-bed text-emerald-600 text-[10px]"></i>
+                                <span>{{ item.room_label }}</span>
                             </span>
                         </td>
-                        <td class="py-3 px-4 text-center text-slate-500">{{ inv.paid_at|date:"d/m/Y H:i"|default:"-" }}</td>
+
+                        <!-- Type Kamar -->
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if item.room_type == 'Executive' %}bg-indigo-50 text-indigo-700 border border-indigo-200{% else %}bg-slate-100 text-slate-700 border border-slate-200{% endif %}">
+                                {{ item.room_type }}
+                            </span>
+                        </td>
+
+                        <!-- Durasi -->
+                        <td class="py-3 px-3 text-center whitespace-nowrap text-slate-600 font-medium">
+                            {{ item.night_count }} Malam
+                        </td>
+
+                        <!-- Subtotal -->
+                        <td class="py-3 px-3.5 text-right whitespace-nowrap text-slate-600">
+                            Rp {{ item.subtotal|floatformat:0 }}
+                        </td>
+
+                        <!-- Total Tagihan -->
+                        <td class="py-3 px-3.5 text-right whitespace-nowrap font-extrabold text-slate-900">
+                            Rp {{ item.total_due|floatformat:0 }}
+                        </td>
+
+                        <!-- Status Bayar -->
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold {% if item.paid_status == 'Lunas' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-rose-50 text-rose-700 border border-rose-200{% endif %}">
+                                {{ item.paid_status }}
+                            </span>
+                        </td>
+
+                        <!-- Status Penghuni (Aktif vs Tidak Aktif) -->
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            {% if item.is_active %}
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center space-x-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse"></span>
+                                <span>Aktif</span>
+                            </span>
+                            {% else %}
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                {{ item.guest_status }}
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Waktu Pelunasan -->
+                        <td class="py-3 px-3 text-center whitespace-nowrap text-slate-500 text-[11px]">
+                            {{ item.paid_at }}
+                        </td>
                     </tr>
                     {% empty %}
-                    <tr>
-                        <td colspan="8" class="text-center py-6 text-slate-400">Belum ada data rekap sewa.</td>
+                    <tr id="emptyRecapRow">
+                        <td colspan="16" class="text-center py-12 text-slate-400">
+                            <div class="flex flex-col items-center justify-center space-y-2">
+                                <i class="fa-solid fa-folder-open text-3xl text-slate-300"></i>
+                                <span class="font-medium">Belum ada data rekap sewa yang sesuai dengan filter pencarian.</span>
+                            </div>
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -65,4 +314,314 @@
     </div>
 
 </div>
+
+<!-- ========================================================================= -->
+<!-- MODAL EXPORT PDF & EXCEL DENGAN PEMILIHAN BARIS DAN KOLOM                  -->
+<!-- ========================================================================= -->
+<div id="recapExportModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] flex flex-col">
+        <!-- Header Modal -->
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+            <div class="flex items-center space-x-2">
+                <div id="recapExportIconBox" class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base">
+                    <i id="recapExportIcon" class="fa-solid fa-file-export"></i>
+                </div>
+                <div>
+                    <h4 id="recapExportTitle" class="text-base font-extrabold text-slate-800">Export Rekap Sewa Kamar</h4>
+                    <p id="recapExportSubtitle" class="text-xs text-slate-500">Tentukan kolom dan baris yang akan disertakan.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeRecapExportModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center text-lg leading-none transition">&times;</button>
+        </div>
+
+        <div class="overflow-y-auto space-y-4 pr-1 flex-1">
+            <!-- 1. Bagian Baris yang Dipilih -->
+            <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-700">1. Pilihan Baris / Data Transaksi</span>
+                    <span id="recapModalSelectedCountBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+                        {{ total_count }} dari {{ total_count }} Terpilih
+                    </span>
+                </div>
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="button" onclick="selectAllRecapModalRows(true)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition">
+                        Pilih Semua Baris
+                    </button>
+                    <button type="button" onclick="selectAllRecapModalRows(false)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition">
+                        Batal Pilih Semua
+                    </button>
+                </div>
+                <p class="text-[11px] text-slate-500">
+                    <i class="fa-solid fa-circle-info text-indigo-500 mr-1"></i> Anda juga dapat mencentang/menghapus centang baris langsung pada tabel utama.
+                </p>
+            </div>
+
+            <!-- 2. Bagian Kolom yang Dipilih -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-700">2. Pilihan Kolom Tabel</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="setRecapColumnsMode('all')" class="text-[11px] font-bold text-indigo-600 hover:underline">
+                            Pilih Semua
+                        </button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" onclick="setRecapColumnsMode('default')" class="text-[11px] font-bold text-slate-500 hover:underline">
+                            Standar / Default
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_no" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">No</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_invoice_number" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700 font-semibold">No. Invoice</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_guest_name" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700 font-semibold">Nama Penghuni</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_training_name" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Nama Diklat</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_institution" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Alamat / Unit Kerja</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_check_in" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Check In</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_check_out" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Check Out</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_room" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Gedung &amp; Kamar</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_room_type" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Type Kamar</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_night_count" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Durasi (Malam)</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_subtotal" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Subtotal</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_total_due" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700 font-bold">Total Tagihan</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_paid_status" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700 font-semibold">Status Bayar</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_guest_status" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Status Penghuni</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                        <input type="checkbox" id="rcCol_paid_at" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                        <span class="text-slate-700">Waktu Pelunasan</span>
+                    </label>
+                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-amber-50/60 hover:bg-amber-50 border border-amber-200 cursor-pointer">
+                        <input type="checkbox" id="rcCol_ttd" class="rounded text-amber-600 focus:ring-amber-500">
+                        <span class="text-amber-900 font-bold">+ Kolom Tanda Tangan (TTD)</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tombol Aksi Modal -->
+        <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-200">
+            <button type="button" onclick="closeRecapExportModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                Batal
+            </button>
+
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnRecapDownloadPdf" onclick="triggerRecapExport('pdf')"
+                    class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-sm flex items-center space-x-1.5">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Download PDF</span>
+                </button>
+                <button type="button" id="btnRecapDownloadExcel" onclick="triggerRecapExport('excel')"
+                    class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm flex items-center space-x-1.5">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Download Excel</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentExportFormat = 'excel';
+    const totalRecapRows = {{ total_count }};
+
+    function updateRecapSelectedCount() {
+        const chks = document.querySelectorAll('.recap-row-chk');
+        let selected = 0;
+        chks.forEach(c => {
+            if (c.checked) selected++;
+        });
+
+        // Update badge di header tabel
+        const tableBadge = document.getElementById('recapTableSelectedBadge');
+        if (tableBadge) {
+            tableBadge.innerText = `${selected} Dipilih`;
+            if (selected > 0 && selected < chks.length) {
+                tableBadge.classList.remove('hidden');
+            } else if (selected === chks.length) {
+                tableBadge.innerText = `Semua (${selected}) Dipilih`;
+                tableBadge.classList.remove('hidden');
+            } else {
+                tableBadge.classList.add('hidden');
+            }
+        }
+
+        // Update badge di modal
+        const modalBadge = document.getElementById('recapModalSelectedCountBadge');
+        if (modalBadge) {
+            modalBadge.innerText = `${selected} dari ${chks.length} Terpilih`;
+        }
+    }
+
+    function toggleSelectAllRecapRows(masterEl) {
+        const checkState = masterEl ? masterEl.checked : true;
+        const chks = document.querySelectorAll('.recap-row-chk');
+        chks.forEach(c => c.checked = checkState);
+        updateRecapSelectedCount();
+    }
+
+    function selectAllRecapModalRows(checkState) {
+        const master = document.getElementById('chkAllRecapRows');
+        if (master) master.checked = checkState;
+        const chks = document.querySelectorAll('.recap-row-chk');
+        chks.forEach(c => c.checked = checkState);
+        updateRecapSelectedCount();
+    }
+
+    function setRecapColumnsMode(mode) {
+        const cols = [
+            'rcCol_no', 'rcCol_invoice_number', 'rcCol_guest_name', 'rcCol_training_name',
+            'rcCol_institution', 'rcCol_check_in', 'rcCol_check_out', 'rcCol_room',
+            'rcCol_room_type', 'rcCol_night_count', 'rcCol_subtotal', 'rcCol_total_due',
+            'rcCol_paid_status', 'rcCol_guest_status', 'rcCol_paid_at'
+        ];
+
+        if (mode === 'all') {
+            cols.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.checked = true;
+            });
+            const ttd = document.getElementById('rcCol_ttd');
+            if (ttd) ttd.checked = true;
+        } else {
+            // Mode Default
+            cols.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.checked = true;
+            });
+            const ttd = document.getElementById('rcCol_ttd');
+            if (ttd) ttd.checked = false;
+        }
+    }
+
+    function openRecapExportModal(format) {
+        currentExportFormat = format || 'excel';
+        const titleEl = document.getElementById('recapExportTitle');
+        const iconEl = document.getElementById('recapExportIcon');
+        const iconBox = document.getElementById('recapExportIconBox');
+
+        if (format === 'pdf') {
+            if (titleEl) titleEl.innerText = 'Export Rekap Sewa Kamar ke PDF';
+            if (iconEl) iconEl.className = 'fa-solid fa-file-pdf';
+            if (iconBox) iconBox.className = 'w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-base';
+        } else {
+            if (titleEl) titleEl.innerText = 'Export Rekap Sewa Kamar ke Excel';
+            if (iconEl) iconEl.className = 'fa-solid fa-file-excel';
+            if (iconBox) iconBox.className = 'w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-base';
+        }
+
+        updateRecapSelectedCount();
+        const modal = document.getElementById('recapExportModal');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeRecapExportModal() {
+        const modal = document.getElementById('recapExportModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function triggerRecapExport(specificFormat) {
+        const fmt = specificFormat || currentExportFormat || 'excel';
+
+        // 1. Kumpulkan kolom yang dicentang
+        const cols = [];
+        if (document.getElementById('rcCol_no')?.checked) cols.push('no');
+        if (document.getElementById('rcCol_invoice_number')?.checked) cols.push('invoice_number');
+        if (document.getElementById('rcCol_guest_name')?.checked) cols.push('guest_name');
+        if (document.getElementById('rcCol_training_name')?.checked) cols.push('training_name');
+        if (document.getElementById('rcCol_institution')?.checked) cols.push('institution');
+        if (document.getElementById('rcCol_check_in')?.checked) cols.push('check_in');
+        if (document.getElementById('rcCol_check_out')?.checked) cols.push('check_out');
+        if (document.getElementById('rcCol_room')?.checked) cols.push('room');
+        if (document.getElementById('rcCol_room_type')?.checked) cols.push('room_type');
+        if (document.getElementById('rcCol_night_count')?.checked) cols.push('night_count');
+        if (document.getElementById('rcCol_subtotal')?.checked) cols.push('subtotal');
+        if (document.getElementById('rcCol_total_due')?.checked) cols.push('total_due');
+        if (document.getElementById('rcCol_paid_status')?.checked) cols.push('paid_status');
+        if (document.getElementById('rcCol_guest_status')?.checked) cols.push('guest_status');
+        if (document.getElementById('rcCol_paid_at')?.checked) cols.push('paid_at');
+
+        const includeTtd = document.getElementById('rcCol_ttd')?.checked ? '1' : '0';
+
+        // 2. Kumpulkan baris yang dicentang
+        const selectedIds = [];
+        const chks = document.querySelectorAll('.recap-row-chk');
+        chks.forEach(c => {
+            if (c.checked && c.value) selectedIds.push(c.value);
+        });
+
+        if (selectedIds.length === 0) {
+            alert('Silakan pilih minimal satu baris data untuk diexport.');
+            return;
+        }
+
+        if (cols.length === 0) {
+            alert('Silakan pilih minimal satu kolom untuk diexport.');
+            return;
+        }
+
+        // 3. Bangun URL export dengan filter yang aktif
+        const params = new URLSearchParams();
+        params.set('format', fmt);
+        params.set('columns', cols.join(','));
+        params.set('include_ttd', includeTtd);
+        params.set('selected_ids', selectedIds.join(','));
+
+        // Teruskan juga parameter filter tanggal bila ada
+        const sDate = document.getElementById('filterStartDate')?.value;
+        const eDate = document.getElementById('filterEndDate')?.value;
+        if (sDate) params.set('start_date', sDate);
+        if (eDate) params.set('end_date', eDate);
+
+        const exportUrl = `{% url 'rent_recap_export' %}?${params.toString()}`;
+        window.location.href = exportUrl;
+        closeRecapExportModal();
+    }
+
+    // Inisialisasi status terpilih saat halaman selesai dimuat
+    document.addEventListener('DOMContentLoaded', () => {
+        updateRecapSelectedCount();
+    });
+</script>
 {% endblock %}
