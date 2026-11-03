@@ -38,10 +38,22 @@ def get_available_beds(check_in, check_out, room_type=None, building_id=None, ex
         to_qs = to_qs.exclude(id=exclude_to_assignment_id)
     allocated_to_room_ids = to_qs.values_list('rooms__id', flat=True).distinct()
 
+    # Bed yang sedang terisi manual tanpa reservasi aktif (misal dari Mapping Kamar langsung)
+    beds_with_active_rsv = (
+        BedNight.objects.exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+        .values_list('bed_id', flat=True)
+        .distinct()
+    )
+    manually_occupied_bed_ids = (
+        Bed.objects.filter(is_occupied=True)
+        .exclude(id__in=beds_with_active_rsv)
+        .values_list('id', flat=True)
+    )
+
     # Query bed kosong yang kamarnya aktif dan gedungnya visible
     beds_query = (
         Bed.objects.select_related('room', 'room__building')
-        .filter(is_occupied=False)
+        .exclude(id__in=manually_occupied_bed_ids)
         .exclude(id__in=occupied_bed_ids)
         .exclude(room_id__in=allocated_to_room_ids)
         .exclude(room__status__in=[Room.STATUS_RUSAK, Room.STATUS_HOLD])

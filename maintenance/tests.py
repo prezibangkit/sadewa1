@@ -242,3 +242,44 @@ class RepairReportTests(TestCase):
         )
         self.assertEqual(res.status_code, 200)
         self.assertFalse(DamageReport.objects.filter(pk=self.damage_report.pk).exists())
+
+    def test_repair_status_export_excel_and_pdf(self):
+        """
+        Menguji fitur export data status perbaikan ke Excel dan PDF.
+        """
+        self.client.login(username='admin_test', password='password123')
+
+        # 1. Export Excel
+        res_excel = self.client.get(reverse('repair_status_export'), {'format': 'excel'})
+        self.assertEqual(res_excel.status_code, 200)
+        self.assertIn('spreadsheetml', res_excel.get('Content-Type'))
+        self.assertTrue(len(res_excel.content) > 1000)
+
+        # 2. Export PDF
+        res_pdf = self.client.get(reverse('repair_status_export'), {'format': 'pdf'})
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertIn('application/pdf', res_pdf.get('Content-Type'))
+        self.assertTrue(len(res_pdf.content) > 1000)
+
+        # 3. Export dengan filter checklist selected_ids
+        res_sel = self.client.get(reverse('repair_status_export'), {
+            'format': 'excel',
+            'selected_ids': str(self.damage_report.pk)
+        })
+        self.assertEqual(res_sel.status_code, 200)
+        self.assertTrue(len(res_sel.content) > 1000)
+
+    def test_repair_status_page_has_export_and_bulk_delete_controls(self):
+        """
+        Memastikan halaman status perbaikan memiliki kontrol tombol export,
+        checkbox checklist, dan navigasi paginasi.
+        """
+        self.client.login(username='admin_test', password='password123')
+        res = self.client.get(reverse('repair_status'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Export Excel')
+        self.assertContains(res, 'Export PDF')
+        self.assertContains(res, 'id="btnBulkDelete"')
+        self.assertContains(res, 'id="checkAllDamages"')
+        self.assertContains(res, 'id="pageSizeSelect"')
+        self.assertContains(res, 'id="paginationNav"')

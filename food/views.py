@@ -1,3 +1,4 @@
+import base64
 from datetime import datetime, time
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -6,6 +7,7 @@ from rest_framework import status
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.core.files.base import ContentFile
 from django.http import FileResponse, HttpResponse, HttpResponseForbidden
 from django.utils import timezone
 from .models import (
@@ -13,9 +15,59 @@ from .models import (
     PaidFoodItem, PaidFoodOrder, PaidFoodOrderLine, PaidFoodChat, PaymentSetting,
     FoodQCInspection
 )
-from .qc_pdf_generator import save_food_qc_pdf_file, generate_food_qc_pdf_bytes
+from .qc_pdf_generator import save_food_qc_pdf_file, generate_food_qc_pdf_bytes, compress_qc_photo_bytes
 from access.permissions import can_view, can_do
 from display.models import ChangeStamp
+
+
+def _apply_qc_photo_slot(inspection_obj, slot_num, request, post_date, post_sesi):
+    """
+    Menyimpan Foto Dokumentasi QC (slot 1 atau 2) baik dari hasil kamera/kompresi lokal (base64)
+    maupun dari unggahan file/kamera perangkat, serta mengompresi secara lokal agar PDF ringan.
+    """
+    field_name = f"photo_{slot_num}"
+    current_field = getattr(inspection_obj, field_name, None)
+
+    b64_data = (request.POST.get(f"photo_{slot_num}_data") or '').strip()
+    uploaded_file = request.FILES.get(field_name) or request.FILES.get(f"{field_name}_camera")
+    clear_flag = request.POST.get(f"clear_photo_{slot_num}") == '1'
+
+    raw_bytes = None
+    if b64_data:
+        try:
+            raw_str = b64_data.split('base64,', 1)[1] if 'base64,' in b64_data else b64_data
+            raw_bytes = base64.b64decode(raw_str.strip())
+        except Exception:
+            raw_bytes = None
+    elif uploaded_file:
+        try:
+            uploaded_file.seek(0)
+            raw_bytes = uploaded_file.read()
+        except Exception:
+            raw_bytes = None
+
+    if raw_bytes:
+        try:
+            compressed = compress_qc_photo_bytes(raw_bytes, max_px=960, quality=72) or raw_bytes
+        except Exception:
+            compressed = raw_bytes
+
+        if current_field:
+            try:
+                current_field.delete(save=False)
+            except Exception:
+                pass
+
+        date_str = post_date.strftime('%Y%m%d') if hasattr(post_date, 'strftime') else 'qc'
+        fname = f"qc_{post_sesi.lower()}_{date_str}_foto{slot_num}.jpg"
+        setattr(inspection_obj, field_name, ContentFile(compressed, name=fname))
+    elif clear_flag:
+        if current_field:
+            try:
+                current_field.delete(save=False)
+            except Exception:
+                pass
+        setattr(inspection_obj, field_name, None)
 
 
 class VoteMenuPollAPIView(APIView):
@@ -722,16 +774,9 @@ def food_qc_view(request):
                 setattr(inspection_obj, f"{field_prefix}_status", status_val)
                 setattr(inspection_obj, f"{field_prefix}_notes", notes_val)
 
-        # Foto Dokumentasi
-        if 'photo_1' in request.FILES:
-            inspection_obj.photo_1 = request.FILES['photo_1']
-        elif request.POST.get('clear_photo_1') == '1':
-            inspection_obj.photo_1 = None
-
-        if 'photo_2' in request.FILES:
-            inspection_obj.photo_2 = request.FILES['photo_2']
-        elif request.POST.get('clear_photo_2') == '1':
-            inspection_obj.photo_2 = None
+        # Foto Dokumentasi (Kamera Langsung / File Lokal Terkompresi)
+        _apply_qc_photo_slot(inspection_obj, 1, request, post_date, post_sesi)
+        _apply_qc_photo_slot(inspection_obj, 2, request, post_date, post_sesi)
 
         # Tanda Tangan
         sig_post = request.POST.get('signature_data', '').strip()

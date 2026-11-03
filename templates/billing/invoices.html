@@ -7,10 +7,17 @@
 <div class="space-y-6">
 
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50">
             <div>
-                <h3 class="font-bold text-sm text-slate-800">Daftar Tagihan & Invoice Kamar</h3>
-                <p class="text-xs text-slate-500">Kelola rincian biaya sewa, uang muka (deposit), extra bed, dan pelunasan</p>
+                <h3 class="font-bold text-sm text-slate-800">Daftar Tagihan &amp; Invoice Kamar</h3>
+                <p class="text-xs text-slate-500">Kelola rincian biaya sewa, uang muka (deposit), extra bed, biaya admin, dan pelunasan</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="invoiceSearchInput" oninput="filterInvoiceRows()" placeholder="Cari invoice / nama tamu / kamar..."
+                        class="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none bg-white w-60">
+                </div>
             </div>
         </div>
 
@@ -23,16 +30,19 @@
                         <th class="py-3 px-4">Kamar / Tipe</th>
                         <th class="py-3 px-4 text-center">Durasi</th>
                         <th class="py-3 px-4 text-right">Tarif Kamar</th>
+                        <th class="py-3 px-4 text-right">Extra Bed</th>
+                        <th class="py-3 px-4 text-right">Biaya Admin</th>
                         <th class="py-3 px-4 text-right">Deposit</th>
                         <th class="py-3 px-4 text-right">Total Tagihan</th>
                         <th class="py-3 px-4 text-center">Status</th>
                         <th class="py-3 px-4 text-center">Aksi</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody id="invoiceTableBody" class="divide-y divide-slate-100">
                     {% for inv in invoices %}
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="py-3 px-4 font-mono font-bold text-blue-600">{{ inv.invoice_number }}</td>
+                    <tr class="hover:bg-slate-50 transition invoice-row-item"
+                        data-search="{{ inv.invoice_number|lower }} {{ inv.reservation.guest_name|lower }} {{ inv.reservation.code|lower }} {{ inv.reservation.room.key|lower }}">
+                        <td class="py-3 px-4 font-mono font-bold text-blue-600 whitespace-nowrap">{{ inv.invoice_number }}</td>
                         <td class="py-3 px-4 font-semibold text-slate-800">
                             {{ inv.reservation.guest_name }}
                             <span class="block text-[10px] font-mono text-slate-400">RSV: {{ inv.reservation.code }}</span>
@@ -41,31 +51,81 @@
                             <span class="font-medium text-slate-700">{{ inv.reservation.room.key }}</span>
                             <span class="block text-[10px] text-slate-400">{{ inv.reservation.room_type }}</span>
                         </td>
-                        <td class="py-3 px-4 text-center">{{ inv.night_count }} Malam</td>
-                        <td class="py-3 px-4 text-right">Rp {{ inv.room_rate|floatformat:0 }}</td>
-                        <td class="py-3 px-4 text-right text-amber-600">Rp {{ inv.deposit|floatformat:0 }}</td>
-                        <td class="py-3 px-4 text-right font-bold text-slate-900">Rp {{ inv.total_due|floatformat:0 }}</td>
-                        <td class="py-3 px-4 text-center">
+                        <td class="py-3 px-4 text-center whitespace-nowrap">{{ inv.night_count }} Malam</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <div>Rp {{ inv.room_rate|floatformat:0 }}</div>
+                            {% if inv.night_count > 1 %}
+                            <span class="block text-[10px] text-slate-400">Total: Rp {{ inv.room_total|floatformat:0 }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                            {% if inv.extra_bed_count > 0 %}
+                            <span class="font-semibold text-indigo-700">Rp {{ inv.extra_bed_total|floatformat:0 }}</span>
+                            <span class="block text-[10px] text-indigo-500">{{ inv.extra_bed_count }} Extra Bed (@Rp {{ inv.extra_bed_price|floatformat:0 }})</span>
+                            {% else %}
+                            <span class="text-slate-400">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                            {% if inv.admin_fee > 0 %}
+                            <span class="font-semibold text-slate-700">Rp {{ inv.admin_fee|floatformat:0 }}</span>
+                            {% else %}
+                            <span class="text-slate-400">Rp 0</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-right text-amber-600 font-medium whitespace-nowrap">
+                            {% if inv.deposit > 0 %}
+                            - Rp {{ inv.deposit|floatformat:0 }}
+                            {% else %}
+                            Rp 0
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-right font-bold text-slate-900 whitespace-nowrap">Rp {{ inv.total_due|floatformat:0 }}</td>
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
                             <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if inv.paid_status == 'Lunas' %}bg-emerald-100 text-emerald-700{% else %}bg-rose-100 text-rose-700{% endif %}">
                                 {{ inv.paid_status }}
                             </span>
                         </td>
-                        <td class="py-3 px-4 text-center">
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
                             <div class="flex items-center justify-center space-x-1.5">
+                                {% if can_edit_invoice %}
+                                <button type="button"
+                                    onclick="openEditInvoiceModal(this)"
+                                    data-id="{{ inv.id }}"
+                                    data-invoice-number="{{ inv.invoice_number }}"
+                                    data-guest-name="{{ inv.reservation.guest_name }}"
+                                    data-room-key="{{ inv.reservation.room.key }}"
+                                    data-room-type="{{ inv.reservation.room_type }}"
+                                    data-nights="{{ inv.night_count }}"
+                                    data-room-rate="{{ inv.room_rate|floatformat:0 }}"
+                                    data-extra-count="{{ inv.extra_bed_count }}"
+                                    data-extra-price="{% if inv.extra_bed_price > 0 %}{{ inv.extra_bed_price|floatformat:0 }}{% else %}{{ tariff.extra_bed|floatformat:0 }}{% endif %}"
+                                    data-admin-fee="{{ inv.admin_fee|floatformat:0 }}"
+                                    data-deposit="{{ inv.deposit|floatformat:0 }}"
+                                    data-paid-status="{{ inv.paid_status }}"
+                                    data-notes="{{ inv.notes|default:'' }}"
+                                    class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-medium transition inline-flex items-center gap-1"
+                                    title="Tambah / Ubah Deposit, Extra Bed & Biaya Admin">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                    <span>Atur Biaya</span>
+                                </button>
                                 {% if inv.paid_status != 'Lunas' %}
-                                <button onclick="markAsPaid({{ inv.id }})" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-medium transition" title="Tandai Sudah Lunas">
-                                    <i class="fa-solid fa-check"></i> Lunas
+                                <button type="button" onclick="markAsPaid({{ inv.id }})" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-medium transition inline-flex items-center gap-1" title="Tandai Sudah Lunas">
+                                    <i class="fa-solid fa-check"></i>
+                                    <span>Lunas</span>
                                 </button>
                                 {% endif %}
-                                <a href="{% url 'invoice_print' inv.id %}" target="_blank" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-medium border border-slate-200 transition" title="Cetak Dokumen">
-                                    <i class="fa-solid fa-print"></i> Cetak
+                                {% endif %}
+                                <a href="{% url 'invoice_print' inv.id %}" target="_blank" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-medium border border-slate-200 transition inline-flex items-center gap-1" title="Cetak Dokumen">
+                                    <i class="fa-solid fa-print"></i>
+                                    <span>Cetak</span>
                                 </a>
                             </div>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="9" class="text-center py-6 text-slate-400">Belum ada invoice yang dibuat.</td>
+                        <td colspan="11" class="text-center py-6 text-slate-400">Belum ada invoice yang dibuat.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -74,10 +134,282 @@
     </div>
 
 </div>
+
+<!-- Modal Kelola Deposit, Extra Bed & Biaya Admin -->
+<div id="editInvoiceModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+        <!-- Header Modal -->
+        <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <div class="flex items-center space-x-2.5">
+                <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                </div>
+                <div>
+                    <h4 class="text-sm font-extrabold text-slate-800">Kelola Tagihan &amp; Biaya Invoice</h4>
+                    <p id="modalInvoiceSub" class="text-[11px] font-mono text-slate-500">INV-XXXXXXXX</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeEditInvoiceModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center text-lg leading-none transition">&times;</button>
+        </div>
+
+        <!-- Form Body -->
+        <form id="editInvoiceForm" onsubmit="submitEditInvoice(event)" class="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+            <input type="hidden" id="editInvId">
+            <input type="hidden" id="editInvNights">
+            <input type="hidden" id="editInvRoomRate">
+
+            <!-- Info Ringkas Reservasi -->
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-2 text-[11px]">
+                <div>
+                    <span class="text-slate-400 block">Nama Tamu:</span>
+                    <strong id="modalGuestName" class="text-slate-800 text-xs">-</strong>
+                </div>
+                <div class="text-right">
+                    <span class="text-slate-400 block">Kamar &amp; Durasi:</span>
+                    <strong id="modalRoomDuration" class="text-slate-800 text-xs">-</strong>
+                </div>
+            </div>
+
+            <!-- 1. Extra Bed -->
+            <div class="p-3.5 rounded-xl border border-indigo-100 bg-indigo-50/40 space-y-3">
+                <div class="flex items-center justify-between">
+                    <label class="font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-bed text-indigo-600"></i>
+                        <span>Tambahan Extra Bed</span>
+                    </label>
+                    <span class="text-[10px] font-semibold text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded-full">Dihitung per Malam</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="editExtraBedCount" class="block text-[11px] font-semibold text-slate-600 mb-1">Jumlah Extra Bed</label>
+                        <div class="flex items-center">
+                            <button type="button" onclick="adjustExtraBedCount(-1)" class="px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-l-lg font-bold transition">-</button>
+                            <input type="number" id="editExtraBedCount" min="0" max="20" step="1" value="0" oninput="recalcInvoiceModal()"
+                                class="w-full py-2 text-center font-bold text-slate-800 border-y border-slate-300 focus:outline-none bg-white">
+                            <button type="button" onclick="adjustExtraBedCount(1)" class="px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-r-lg font-bold transition">+</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="editExtraBedPrice" class="block text-[11px] font-semibold text-slate-600 mb-1">Tarif Extra Bed / Malam (Rp)</label>
+                        <div class="relative">
+                            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">Rp</span>
+                            <input type="number" id="editExtraBedPrice" min="0" step="1000" value="{{ tariff.extra_bed|floatformat:0 }}" oninput="recalcInvoiceModal()"
+                                class="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-semibold text-slate-800">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Biaya Admin & Nominal Deposit -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-1.5">
+                    <label for="editAdminFee" class="block font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-receipt text-blue-600"></i>
+                        <span>Biaya Admin (Rp)</span>
+                    </label>
+                    <p class="text-[10px] text-slate-400">Menambah nilai total tagihan</p>
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">Rp</span>
+                        <input type="number" id="editAdminFee" min="0" step="1000" value="0" oninput="recalcInvoiceModal()"
+                            class="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold text-slate-800">
+                    </div>
+                </div>
+
+                <div class="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 space-y-1.5">
+                    <label for="editDeposit" class="block font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-hand-holding-dollar text-amber-600"></i>
+                        <span>Nominal Deposit (Rp)</span>
+                    </label>
+                    <p class="text-[10px] text-slate-400">Mengurangi sisa total tagihan</p>
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-amber-600 font-semibold">Rp</span>
+                        <input type="number" id="editDeposit" min="0" step="1000" value="0" oninput="recalcInvoiceModal()"
+                            class="w-full pl-8 pr-3 py-2 rounded-lg border border-amber-300 focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white font-bold text-slate-800">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Status Pembayaran & Catatan -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label for="editPaidStatus" class="block text-[11px] font-bold text-slate-700 mb-1">Status Pembayaran</label>
+                    <select id="editPaidStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white font-semibold text-slate-800">
+                        <option value="Belum Lunas">Belum Lunas</option>
+                        <option value="Lunas">Lunas</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="editNotes" class="block text-[11px] font-bold text-slate-700 mb-1">Catatan Invoice (Opsional)</label>
+                    <input type="text" id="editNotes" placeholder="Keterangan tambahan..."
+                        class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white text-slate-700">
+                </div>
+            </div>
+
+            <!-- 4. Ringkasan Kalkulasi Tagihan Otomatis -->
+            <div class="p-3.5 rounded-xl bg-slate-900 text-white space-y-1.5 text-xs">
+                <div class="flex justify-between text-slate-300">
+                    <span>Biaya Sewa Kamar:</span>
+                    <span id="calcRoomTotal" class="font-mono">Rp 0</span>
+                </div>
+                <div class="flex justify-between text-indigo-300">
+                    <span>Biaya Extra Bed:</span>
+                    <span id="calcExtraTotal" class="font-mono">+ Rp 0</span>
+                </div>
+                <div class="flex justify-between text-sky-300">
+                    <span>Biaya Admin:</span>
+                    <span id="calcAdminFee" class="font-mono">+ Rp 0</span>
+                </div>
+                <div class="flex justify-between text-amber-300">
+                    <span>Potongan Deposit / Uang Muka:</span>
+                    <span id="calcDeposit" class="font-mono">- Rp 0</span>
+                </div>
+                <div class="border-t border-slate-700 pt-2 mt-1 flex justify-between items-center text-sm font-black">
+                    <span>Total Tagihan Bersih:</span>
+                    <span id="calcTotalDue" class="font-mono text-emerald-400 text-base">Rp 0</span>
+                </div>
+            </div>
+
+            <!-- Footer Buttons -->
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                <button type="button" onclick="closeEditInvoiceModal()" class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">
+                    Batal
+                </button>
+                <button type="submit" id="btnSaveInvoiceMeta" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm transition inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
+    const DEFAULT_EXTRA_BED_RATE = Number("{{ tariff.extra_bed|floatformat:0 }}") || 100000;
+
+    function formatRupiah(num) {
+        const n = Math.max(0, Math.round(Number(num) || 0));
+        return 'Rp ' + n.toLocaleString('id-ID');
+    }
+
+    function filterInvoiceRows() {
+        const q = (document.getElementById('invoiceSearchInput')?.value || '').toLowerCase().trim();
+        const rows = document.querySelectorAll('.invoice-row-item');
+        rows.forEach(row => {
+            const hay = row.getAttribute('data-search') || '';
+            row.style.display = (!q || hay.includes(q)) ? '' : 'none';
+        });
+    }
+
+    function openEditInvoiceModal(btn) {
+        const id = btn.getAttribute('data-id');
+        const invNumber = btn.getAttribute('data-invoice-number') || '';
+        const guestName = btn.getAttribute('data-guest-name') || '-';
+        const roomKey = btn.getAttribute('data-room-key') || '-';
+        const roomType = btn.getAttribute('data-room-type') || '-';
+        const nights = parseInt(btn.getAttribute('data-nights') || '1', 10) || 1;
+        const roomRate = parseFloat(btn.getAttribute('data-room-rate') || '0') || 0;
+        const extraCount = parseInt(btn.getAttribute('data-extra-count') || '0', 10) || 0;
+        const extraPrice = parseFloat(btn.getAttribute('data-extra-price') || DEFAULT_EXTRA_BED_RATE) || DEFAULT_EXTRA_BED_RATE;
+        const adminFee = parseFloat(btn.getAttribute('data-admin-fee') || '0') || 0;
+        const deposit = parseFloat(btn.getAttribute('data-deposit') || '0') || 0;
+        const paidStatus = btn.getAttribute('data-paid-status') || 'Belum Lunas';
+        const notes = btn.getAttribute('data-notes') || '';
+
+        document.getElementById('editInvId').value = id;
+        document.getElementById('editInvNights').value = nights;
+        document.getElementById('editInvRoomRate').value = roomRate;
+
+        document.getElementById('modalInvoiceSub').innerText = invNumber;
+        document.getElementById('modalGuestName').innerText = guestName;
+        document.getElementById('modalRoomDuration').innerText = `${roomKey} (${roomType}) · ${nights} Malam`;
+
+        document.getElementById('editExtraBedCount').value = extraCount;
+        document.getElementById('editExtraBedPrice').value = extraPrice;
+        document.getElementById('editAdminFee').value = adminFee;
+        document.getElementById('editDeposit').value = deposit;
+        document.getElementById('editPaidStatus').value = paidStatus;
+        document.getElementById('editNotes').value = notes;
+
+        recalcInvoiceModal();
+        document.getElementById('editInvoiceModal').classList.remove('hidden');
+    }
+
+    function closeEditInvoiceModal() {
+        document.getElementById('editInvoiceModal').classList.add('hidden');
+    }
+
+    function adjustExtraBedCount(delta) {
+        const el = document.getElementById('editExtraBedCount');
+        const current = parseInt(el.value || '0', 10) || 0;
+        el.value = Math.max(0, current + delta);
+        recalcInvoiceModal();
+    }
+
+    function recalcInvoiceModal() {
+        const nights = Math.max(1, parseInt(document.getElementById('editInvNights').value || '1', 10) || 1);
+        const roomRate = Math.max(0, parseFloat(document.getElementById('editInvRoomRate').value || '0') || 0);
+        const extraCount = Math.max(0, parseInt(document.getElementById('editExtraBedCount').value || '0', 10) || 0);
+        const extraPrice = Math.max(0, parseFloat(document.getElementById('editExtraBedPrice').value || '0') || 0);
+        const adminFee = Math.max(0, parseFloat(document.getElementById('editAdminFee').value || '0') || 0);
+        const deposit = Math.max(0, parseFloat(document.getElementById('editDeposit').value || '0') || 0);
+
+        const roomTotal = roomRate * nights;
+        const extraTotal = extraCount * extraPrice * nights;
+        const subtotal = roomTotal + extraTotal;
+        const totalDue = Math.max(0, subtotal + adminFee - deposit);
+
+        document.getElementById('calcRoomTotal').innerText = formatRupiah(roomTotal);
+        document.getElementById('calcExtraTotal').innerText = '+ ' + formatRupiah(extraTotal);
+        document.getElementById('calcAdminFee').innerText = '+ ' + formatRupiah(adminFee);
+        document.getElementById('calcDeposit').innerText = '- ' + formatRupiah(deposit);
+        document.getElementById('calcTotalDue').innerText = formatRupiah(totalDue);
+    }
+
+    async function submitEditInvoice(event) {
+        event.preventDefault();
+        const invoiceId = document.getElementById('editInvId').value;
+        if (!invoiceId) return;
+
+        const payload = {
+            extra_bed_count: Math.max(0, parseInt(document.getElementById('editExtraBedCount').value || '0', 10) || 0),
+            extra_bed_price: Math.max(0, parseFloat(document.getElementById('editExtraBedPrice').value || '0') || 0),
+            admin_fee: Math.max(0, parseFloat(document.getElementById('editAdminFee').value || '0') || 0),
+            deposit: Math.max(0, parseFloat(document.getElementById('editDeposit').value || '0') || 0),
+            paid_status: document.getElementById('editPaidStatus').value,
+            notes: document.getElementById('editNotes').value || '',
+        };
+
+        const btn = document.getElementById('btnSaveInvoiceMeta');
+        const origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Menyimpan...</span>';
+
+        try {
+            const res = await fetch(`/api/invoices/${invoiceId}/meta/`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                window.location.reload();
+            } else {
+                const errData = await res.json().catch(() => ({}));
+                alert(errData.error || 'Gagal menyimpan perubahan invoice.');
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        } catch (e) {
+            alert('Gagal menghubungi server.');
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+
     async function markAsPaid(invoiceId) {
         if (!confirm('Tandai tagihan invoice ini sebagai LUNAS?')) return;
         try {

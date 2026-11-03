@@ -5,6 +5,8 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework import status
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.csrf import ensure_csrf_cookie
+from django.http import HttpResponse
 from django.contrib import messages
 from django.utils import timezone
 from django.db import transaction
@@ -197,6 +199,7 @@ def damage_report_view(request):
 
 
 @login_required
+@ensure_csrf_cookie
 def repair_status_view(request):
     """
     Daftar status penanganan perbaikan kerusakan (F-KR-2).
@@ -314,3 +317,76 @@ def repair_status_view(request):
         'pending_damages': pending_damages,
         'stats': stats,
     })
+
+
+@login_required
+def repair_status_export_view(request):
+    """
+    Export Daftar Antrean & Laporan Status Perbaikan ke Excel (.xlsx) atau PDF (A4 Landscape).
+    Mendukung filter status, kata kunci pencarian, atau baris checklist tertentu (selected_ids).
+    """
+    export_format = (request.GET.get('format') or request.POST.get('format') or 'excel').lower()
+    status_filter = (request.GET.get('status') or '').strip().lower()
+    search_q = (request.GET.get('q') or '').strip()
+    selected_ids_str = (request.GET.get('selected_ids') or '').strip()
+
+    qs = DamageReport.objects.select_related('room', 'reporter', 'repair_officer').filter(
+        Q(room__isnull=True) | Q(room__building__visible=True)
+    )
+
+    if selected_ids_str:
+        try:
+            ids = [int(i.strip()) for i in selected_ids_str.split(',') if i.strip().isdigit()]
+            if ids:
+                qs = qs.filter(id__in=ids)
+        except Exception:
+            pass
+    else:
+        if status_filter and status_filter != 'all':
+            qs = qs.filter(progress=status_filter)
+
+        if search_q:
+            qs = qs.filter(
+                Q(code__icontains=search_q) |
+                Q(description__icontains=search_q) |
+                Q(room__key__icontains=search_q) |
+                Q(other_area__icontains=search_q) |
+                Q(reporter_name__icontains=search_q) |
+                Q(reporter__username__icontains=search_q) |
+                Q(repair_officer_name__icontains=search_q) |
+                Q(repair_officer__username__icontains=search_q)
+            )
+
+    qs = qs.order_by('-reported_at')
+
+    from .export_utils import prepare_damage_report_dict, generate_repair_excel, generate_repair_pdf
+
+    damages_data = [prepare_damage_report_dict(d) for d in qs]
+
+    status_labels = {
+        'all': 'Semua Status',
+        'menunggu': 'Menunggu Penanganan',
+        'on_process': 'Sedang Dikerjakan',
+        'selesai': 'Selesai Diperbaiki',
+    }
+    meta_info = {
+        'status_filter': f"Terpilih ({len(damages_data)} baris)" if selected_ids_str else status_labels.get(status_filter, 'Semua Status'),
+    }
+
+    timestamp_str = timezone.localtime().strftime('%Y%m%d_%H%M')
+
+    if export_format == 'pdf':
+        buffer = generate_repair_pdf(damages_data, meta_info)
+        filename = f"Laporan_Status_Perbaikan_{timestamp_str}.pdf"
+        response = HttpResponse(buffer.getvalue(), content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+    else:
+        output = generate_repair_excel(damages_data, meta_info)
+        filename = f"Laporan_Status_Perbaikan_{timestamp_str}.xlsx"
+        response = HttpResponse(
+            output.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response

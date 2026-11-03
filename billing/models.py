@@ -48,6 +48,7 @@ class InvoiceMeta(models.Model):
     extra_bed_count = models.IntegerField(default=0, verbose_name="Jumlah Extra Bed")
     extra_bed_price = models.DecimalField(max_digits=14, decimal_places=0, default=0, verbose_name="Tarif Extra Bed")
     subtotal = models.DecimalField(max_digits=14, decimal_places=0, default=0, verbose_name="Subtotal")
+    admin_fee = models.DecimalField(max_digits=14, decimal_places=0, default=0, verbose_name="Biaya Admin")
     deposit = models.DecimalField(max_digits=14, decimal_places=0, default=0, verbose_name="Uang Muka / Deposit")
     total_due = models.DecimalField(max_digits=14, decimal_places=0, default=0, verbose_name="Total Tagihan")
     paid_status = models.CharField(max_length=20, choices=PAID_CHOICES, default=PAID_BELUM, verbose_name="Status Pembayaran")
@@ -63,19 +64,43 @@ class InvoiceMeta(models.Model):
         verbose_name_plural = "Daftar Metadata Invoice"
         ordering = ['-created_at']
 
+    @property
+    def room_total(self):
+        room_rate = Decimal(str(self.room_rate or 0))
+        nights = int(self.night_count or 1)
+        return room_rate * nights
+
+    @property
+    def extra_bed_total(self):
+        extra_price = Decimal(str(self.extra_bed_price or 0))
+        extra_count = int(self.extra_bed_count or 0)
+        nights = int(self.night_count or 1)
+        return extra_price * extra_count * nights
+
     def calculate_totals(self):
         """
         Hitung otomatis subtotal dan total due.
         """
         room_rate = Decimal(str(self.room_rate or 0))
+        extra_count = max(0, int(self.extra_bed_count or 0))
+        self.extra_bed_count = extra_count
+
         extra_price = Decimal(str(self.extra_bed_price or 0))
-        deposit = Decimal(str(self.deposit or 0))
-        nights = int(self.night_count or 1)
-        extra_count = int(self.extra_bed_count or 0)
+        if extra_count > 0 and extra_price <= 0:
+            active_tariff = RoomTariff.objects.filter(is_active=True).first()
+            extra_price = Decimal(str(active_tariff.extra_bed if active_tariff else 100000))
+            self.extra_bed_price = extra_price
+
+        deposit = max(Decimal('0'), Decimal(str(self.deposit or 0)))
+        admin_fee = max(Decimal('0'), Decimal(str(self.admin_fee or 0)))
+        self.deposit = deposit
+        self.admin_fee = admin_fee
+
+        nights = max(1, int(self.night_count or 1))
         room_total = room_rate * nights
         extra_total = extra_price * extra_count * nights
         self.subtotal = room_total + extra_total
-        self.total_due = max(Decimal('0'), self.subtotal - deposit)
+        self.total_due = max(Decimal('0'), self.subtotal + admin_fee - deposit)
 
     def save(self, *args, **kwargs):
         if not self.invoice_number:
@@ -83,6 +108,8 @@ class InvoiceMeta(models.Model):
         self.calculate_totals()
         if self.paid_status == self.PAID_LUNAS and not self.paid_at:
             self.paid_at = timezone.now()
+        elif self.paid_status == self.PAID_BELUM:
+            self.paid_at = None
         super().save(*args, **kwargs)
 
     def __str__(self):

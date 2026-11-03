@@ -1,4 +1,5 @@
 import io
+import json
 from datetime import date, timedelta
 from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
@@ -150,3 +151,62 @@ class RentRecapTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response['Content-Type'], 'application/pdf')
         self.assertTrue(len(response.content) > 1000)
+
+    def test_invoice_meta_update_deposit_extrabed_admin_fee_by_petugas(self):
+        petugas = User.objects.create_user(
+            username='petugas_test',
+            email='petugas@sadewa.test',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Petugas Sadewa'
+        )
+        self.client.force_login(petugas)
+
+        # Halaman Daftar Tagihan & Invoice Kamar harus menampilkan tombol Atur Biaya
+        list_res = self.client.get(reverse('invoices'))
+        self.assertEqual(list_res.status_code, 200)
+        self.assertContains(list_res, 'Atur Biaya')
+        self.assertContains(list_res, 'editInvoiceModal')
+
+        # PATCH deposit, extra bed, dan biaya admin
+        api_url = reverse('api_invoice_meta', args=[self.invoice.id])
+        patch_res = self.client.patch(
+            api_url,
+            data=json.dumps({
+                'extra_bed_count': 1,
+                'extra_bed_price': 100000,
+                'admin_fee': 25000,
+                'deposit': 200000,
+                'paid_status': 'Belum Lunas',
+                'notes': 'Deposit via transfer'
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(patch_res.status_code, 200)
+
+        self.invoice.refresh_from_db()
+        self.reservation.refresh_from_db()
+
+        # Sewa kamar: 3 malam * 250.000 = 750.000
+        # Extra bed: 1 bed * 3 malam * 100.000 = 300.000
+        # Subtotal = 1.050.000
+        # Biaya Admin = +25.000
+        # Deposit = -200.000
+        # Total Due = 1.050.000 + 25.000 - 200.000 = 875.000
+        self.assertEqual(self.invoice.room_total, Decimal('750000'))
+        self.assertEqual(self.invoice.extra_bed_count, 1)
+        self.assertEqual(self.invoice.extra_bed_total, Decimal('300000'))
+        self.assertEqual(self.invoice.subtotal, Decimal('1050000'))
+        self.assertEqual(self.invoice.admin_fee, Decimal('25000'))
+        self.assertEqual(self.invoice.deposit, Decimal('200000'))
+        self.assertEqual(self.invoice.total_due, Decimal('875000'))
+        self.assertTrue(self.reservation.extra_bed)
+
+        # Cek tampilan cetak invoice
+        print_res = self.client.get(reverse('invoice_print', args=[self.invoice.id]))
+        self.assertEqual(print_res.status_code, 200)
+        self.assertContains(print_res, 'Biaya Admin:')
+        self.assertContains(print_res, '25000')
+        self.assertContains(print_res, '200000')
+        self.assertContains(print_res, '875000')

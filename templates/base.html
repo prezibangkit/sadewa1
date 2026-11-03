@@ -142,6 +142,12 @@
                         <span>Daftar Pemesanan</span>
                     </a>
                     {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.bulk_checkin %}
+                    <a href="{% url 'bulk_checkin' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                        <i class="fa-solid fa-users-gear w-5 text-emerald-400"></i>
+                        <span>Check In Massal</span>
+                    </a>
+                    {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.to_quota_list %}
                     <a href="{% url 'to_quota_list' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-users-rectangle w-5 text-indigo-400"></i>

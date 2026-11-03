@@ -216,6 +216,30 @@ def display_fullscreen_view(request):
     care_reports = CareReport.objects.select_related('care_state__building', 'care_state__template', 'officer').order_by('-check_date', '-created_at')[:6]
     from rooms.views import get_mapping_buildings_data
     mapping_buildings = get_mapping_buildings_data()
+    from analytics.models import AnalyticsSetting
+    target_occupancy = AnalyticsSetting.get_settings().target_occupancy
+
+    # Evaluasi hak akses diagram untuk scope/user saat ini
+    from access.permissions import can_view, get_role_view_permission
+    user = request.user if request.user.is_authenticated else None
+    if user:
+        is_admin_user = user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin'
+        disp_can_occupancy = is_admin_user or can_view(user, 'menubar_kamar') or can_view(user, 'dashboard')
+        disp_can_maintenance = is_admin_user or can_view(user, 'menubar_pemeliharaan') or can_view(user, 'damage_report')
+        disp_can_revenue = is_admin_user or can_view(user, 'menubar_keuangan') or can_view(user, 'invoices')
+        disp_can_attendance = is_admin_user or can_view(user, 'menubar_presensi') or can_view(user, 'attendance')
+    elif requested_scope and requested_scope.lower() != 'global':
+        r = requested_scope
+        is_admin_role = str(r).lower() == 'admin'
+        disp_can_occupancy = is_admin_role or get_role_view_permission(r, 'menubar_kamar') or get_role_view_permission(r, 'dashboard')
+        disp_can_maintenance = is_admin_role or get_role_view_permission(r, 'menubar_pemeliharaan') or get_role_view_permission(r, 'damage_report')
+        disp_can_revenue = is_admin_role or get_role_view_permission(r, 'menubar_keuangan') or get_role_view_permission(r, 'invoices')
+        disp_can_attendance = is_admin_role or get_role_view_permission(r, 'menubar_presensi') or get_role_view_permission(r, 'attendance')
+    else:
+        disp_can_occupancy = True
+        disp_can_maintenance = True
+        disp_can_revenue = False
+        disp_can_attendance = True
 
     is_admin = request.user.is_authenticated and (request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin')
     can_manage = is_admin
@@ -247,6 +271,11 @@ def display_fullscreen_view(request):
         'care_reports': care_reports,
         'mapping_buildings': mapping_buildings,
         'can_manage_display': can_manage,
+        'target_occupancy': target_occupancy,
+        'disp_can_occupancy': disp_can_occupancy,
+        'disp_can_maintenance': disp_can_maintenance,
+        'disp_can_revenue': disp_can_revenue,
+        'disp_can_attendance': disp_can_attendance,
     })
 
 

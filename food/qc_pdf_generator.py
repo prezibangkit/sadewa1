@@ -14,7 +14,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.pdfgen import canvas
-from PIL import Image as PILImage
+from PIL import Image as PILImage, ImageOps
 
 
 class QCNumberedCanvas(canvas.Canvas):
@@ -45,22 +45,118 @@ class QCNumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 
-def get_scaled_flowable_image(image_field_or_path, max_width=255, max_height=125):
-    """Membuat objek Flowable Image yang diskalakan secara proporsional dari ImageField atau path fisik."""
+def compress_qc_photo_bytes(raw_file_or_bytes, max_px=960, quality=72):
+    """
+    Memproses dan mengompresi foto secara lokal (menyesuaikan orientasi EXIF,
+    mengubah ke RGB, mengecilkan dimensi ke max_px, dan mengompres ke JPEG ringan)
+    agar penyimpanan lokal dan ukuran file PDF tetap kecil.
+    """
+    if hasattr(raw_file_or_bytes, 'read'):
+        try:
+            raw_file_or_bytes.seek(0)
+        except Exception:
+            pass
+        raw_bytes = raw_file_or_bytes.read()
+    elif isinstance(raw_file_or_bytes, (bytes, bytearray)):
+        raw_bytes = bytes(raw_file_or_bytes)
+    else:
+        return None
+
+    if not raw_bytes:
+        return None
+
+    with PILImage.open(io.BytesIO(raw_bytes)) as img:
+        try:
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            pass
+
+        if img.mode in ('RGBA', 'LA') or (img.mode == 'P' and 'transparency' in img.info):
+            bg = PILImage.new('RGB', img.size, (255, 255, 255))
+            rgba = img.convert('RGBA')
+            bg.paste(rgba, mask=rgba.split()[3])
+            img = bg
+        elif img.mode != 'RGB':
+            img = img.convert('RGB')
+
+        orig_w, orig_h = img.size
+        if orig_w > max_px or orig_h > max_px:
+            ratio = min(max_px / float(orig_w), max_px / float(orig_h))
+            new_size = (max(1, int(orig_w * ratio)), max(1, int(orig_h * ratio)))
+            resample_filter = getattr(PILImage, 'Resampling', PILImage).LANCZOS
+            img = img.resize(new_size, resample_filter)
+
+        out_buf = io.BytesIO()
+        img.save(out_buf, format='JPEG', quality=quality, optimize=True)
+        return out_buf.getvalue()
+
+
+def get_scaled_flowable_image(image_field_or_path, max_width=250, max_height=110):
+    """
+    Membuat objek Flowable Image yang diskalakan secara proporsional dan dikompresi
+    di memori lokal sehingga foto pasti muncul saat export PDF dengan ukuran file PDF minimal
+    dan posisi rata tengah (center).
+    """
     if not image_field_or_path:
         return None
 
     try:
-        if hasattr(image_field_or_path, 'path') and os.path.exists(image_field_or_path.path):
-            img_path = image_field_or_path.path
-            with PILImage.open(img_path) as pil_img:
-                orig_w, orig_h = pil_img.size
+        pil_img = None
+        if isinstance(image_field_or_path, (str, os.PathLike)) and os.path.exists(image_field_or_path):
+            pil_img = PILImage.open(image_field_or_path)
+        elif hasattr(image_field_or_path, 'path'):
+            try:
+                if os.path.exists(image_field_or_path.path):
+                    pil_img = PILImage.open(image_field_or_path.path)
+            except Exception:
+                pil_img = None
+
+        if pil_img is None and hasattr(image_field_or_path, 'open'):
+            image_field_or_path.open('rb')
+            img_data = image_field_or_path.read()
+            pil_img = PILImage.open(io.BytesIO(img_data))
+
+        if pil_img is None:
+            return None
+
+        with pil_img:
+            try:
+                pil_img = ImageOps.exif_transpose(pil_img)
+            except Exception:
+                pass
+
+            orig_w, orig_h = pil_img.size
             if orig_w <= 0 or orig_h <= 0:
                 return None
-            ratio = min(max_width / orig_w, max_height / orig_h)
-            new_w = max(1, orig_w * ratio)
-            new_h = max(1, orig_h * ratio)
-            flowable = Image(img_path, width=new_w, height=new_h)
+
+            # Hitung ukuran tampilan pada dokumen PDF (dalam satuan point)
+            ratio = min(max_width / float(orig_w), max_height / float(orig_h))
+            display_w = max(1.0, orig_w * ratio)
+            display_h = max(1.0, orig_h * ratio)
+
+            # Konversi ke RGB agar kompatibel penuh dengan ReportLab PDF
+            if pil_img.mode in ('RGBA', 'LA') or (pil_img.mode == 'P' and 'transparency' in pil_img.info):
+                bg = PILImage.new('RGB', pil_img.size, (255, 255, 255))
+                rgba = pil_img.convert('RGBA')
+                bg.paste(rgba, mask=rgba.split()[3])
+                rgb_img = bg
+            elif pil_img.mode != 'RGB':
+                rgb_img = pil_img.convert('RGB')
+            else:
+                rgb_img = pil_img.copy()
+
+            # Resize piksel gambar ke ~2x ukuran tampil PDF (~150 DPI) agar PDF sangat ringan namun tetap tajam
+            target_px_w = max(1, int(round(display_w * 2.2)))
+            target_px_h = max(1, int(round(display_h * 2.2)))
+            if orig_w > target_px_w or orig_h > target_px_h:
+                resample_filter = getattr(PILImage, 'Resampling', PILImage).LANCZOS
+                rgb_img = rgb_img.resize((target_px_w, target_px_h), resample_filter)
+
+            img_buf = io.BytesIO()
+            rgb_img.save(img_buf, format='JPEG', quality=72, optimize=True)
+            img_buf.seek(0)
+
+            flowable = Image(img_buf, width=display_w, height=display_h)
             flowable.hAlign = 'CENTER'
             return flowable
     except Exception as e:
@@ -75,7 +171,8 @@ def generate_food_qc_pdf_bytes(inspection):
     - Format persis sesuai lembar inspeksi resmi BP3 Curug
     - Memuat informasi produk, sesi waktu makan, dan petugas QC
     - Tabel 11 poin inspeksi (Sensory & Organoleptik, Fisik & Higiene, Pengemasan)
-    - Foto Dokumentasi 1 & 2
+      dengan kolom STATUS yang hanya menampilkan status yang di-checklist saja
+    - Foto Dokumentasi 1 & 2 ditampilkan rata tengah (center) dan terkompresi lokal
     - Tanda tangan petugas Quality Control
     """
     buf = io.BytesIO()
@@ -194,7 +291,6 @@ def generate_food_qc_pdf_bytes(inspection):
     story.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor('#1E3A8A'), spaceBefore=4, spaceAfter=6))
 
     # 2. Kotak Informasi Pemeriksaan (2x2 Grid)
-    # Format Tanggal / Waktu: e.g. 01/07/2026, 11.54 (Siang)
     if hasattr(inspection.date, 'strftime'):
         date_str = inspection.date.strftime('%d/%m/%Y')
     else:
@@ -251,8 +347,7 @@ def generate_food_qc_pdf_bytes(inspection):
     story.append(info_table)
     story.append(Spacer(1, 5))
 
-    # 3. Tabel 11 Poin Inspeksi
-    # Kolom: NO (26), KATEGORI & POIN INSPEKSI (130), STANDAR KUALITAS (TARGET) (195), STATUS (64), CATATAN (130) -> Total 545
+    # 3. Tabel 11 Poin Inspeksi (Kolom STATUS hanya menampilkan opsi yang di-checklist)
     table_data = [
         [
             Paragraph("<b>NO</b>", style_th),
@@ -265,16 +360,15 @@ def generate_food_qc_pdf_bytes(inspection):
 
     def render_status_pill(status_code):
         if status_code == 'L':
-            return Paragraph("<font color='#0284C7'><b>(●) L</b></font>&nbsp;&nbsp;<font color='#94A3B8'>(○) G</font>", style_cell_center)
+            return Paragraph("<font color='#0284C7'><font name='ZapfDingbats'>4</font> <b>L (Lolos)</b></font>", style_cell_center)
         else:
-            return Paragraph("<font color='#94A3B8'>(○) L</font>&nbsp;&nbsp;<font color='#E11D48'><b>(●) G</b></font>", style_cell_center)
+            return Paragraph("<font color='#E11D48'><font name='ZapfDingbats'>8</font> <b>G (Gagal)</b></font>", style_cell_center)
 
     structured_categories = inspection.get_structured_items()
     row_idx = 1
     category_rows = []
 
     for cat in structured_categories:
-        # Baris Header Kategori (Roman Numeral)
         table_data.append([
             Paragraph(f"<b>{cat['category_num']}</b>", style_cat_header),
             Paragraph(f"<b>{cat['category_name']}</b>", style_cat_header),
@@ -285,7 +379,6 @@ def generate_food_qc_pdf_bytes(inspection):
         category_rows.append(row_idx)
         row_idx += 1
 
-        # Baris Item Pemeriksaan
         for item in cat['items']:
             notes_text = item['notes'] or "-"
             table_data.append([
@@ -303,13 +396,13 @@ def generate_food_qc_pdf_bytes(inspection):
         ('BOX', (0, 0), (-1, -1), 0.75, colors.HexColor('#CBD5E1')),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('ALIGN', (3, 1), (3, -1), 'CENTER'),
         ('TOPPADDING', (0, 0), (-1, -1), 2),
         ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
         ('LEFTPADDING', (0, 0), (-1, -1), 4),
         ('RIGHTPADDING', (0, 0), (-1, -1), 4),
     ]
 
-    # Style untuk baris header kategori
     for r in category_rows:
         ts.append(('SPAN', (1, r), (-1, r)))
         ts.append(('BACKGROUND', (0, r), (-1, r), colors.HexColor('#F1F5F9')))
@@ -324,34 +417,35 @@ def generate_food_qc_pdf_bytes(inspection):
     story.append(Paragraph("*Keterangan Status: <font color='#0284C7'><b>L = Lolos</b></font> / <font color='#E11D48'><b>G = Gagal</b></font>", style_footnote))
     story.append(Spacer(1, 4))
 
-    # 4. Foto Dokumentasi & Tanda Tangan (Wrapped neatly)
-    # Section Title Foto Dokumentasi
+    # 4. Foto Dokumentasi (Dibuat Rata Tengah / Center)
     story.append(Paragraph("<b>FOTO DOKUMENTASI</b>", style_section_title))
     story.append(Spacer(1, 3))
 
-    flowable_p1 = get_scaled_flowable_image(inspection.photo_1, max_width=255, max_height=110)
-    flowable_p2 = get_scaled_flowable_image(inspection.photo_2, max_width=255, max_height=110)
+    flowable_p1 = get_scaled_flowable_image(inspection.photo_1, max_width=250, max_height=110)
+    flowable_p2 = get_scaled_flowable_image(inspection.photo_2, max_width=250, max_height=110)
 
-    p1_box = [
-        Paragraph("<font size=7 color='#64748B'><b>Foto 1:</b></font>", style_cell),
-        Spacer(1, 1),
-        flowable_p1 if flowable_p1 else Paragraph("<font color='#94A3B8'><i>(Belum ada foto 1)</i></font>", style_cell_center),
+    photo_header_row = [
+        Paragraph("<font size=7.5 color='#475569'><b>Foto Dokumentasi 1</b></font>", style_cell_center),
+        Paragraph("<font size=7.5 color='#475569'><b>Foto Dokumentasi 2</b></font>", style_cell_center),
     ]
-
-    p2_box = [
-        Paragraph("<font size=7 color='#64748B'><b>Foto 2:</b></font>", style_cell),
-        Spacer(1, 1),
+    photo_content_row = [
+        flowable_p1 if flowable_p1 else Paragraph("<font color='#94A3B8'><i>(Belum ada foto 1)</i></font>", style_cell_center),
         flowable_p2 if flowable_p2 else Paragraph("<font color='#94A3B8'><i>(Belum ada foto 2)</i></font>", style_cell_center),
     ]
 
-    photo_table = Table([[p1_box, p2_box]], colWidths=[270, 275])
+    photo_table = Table([photo_header_row, photo_content_row], colWidths=[272.5, 272.5])
+    photo_table.hAlign = 'CENTER'
     photo_table.setStyle(TableStyle([
         ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
         ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E2E8F0')),
-        ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#F8FAFC')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#F1F5F9')),
+        ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#F8FAFC')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('TOPPADDING', (0, 0), (-1, -1), 3),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ('TOPPADDING', (0, 0), (-1, 0), 3),
+        ('BOTTOMPADDING', (0, 0), (-1, 0), 3),
+        ('TOPPADDING', (0, 1), (-1, 1), 6),
+        ('BOTTOMPADDING', (0, 1), (-1, 1), 6),
         ('LEFTPADDING', (0, 0), (-1, -1), 5),
         ('RIGHTPADDING', (0, 0), (-1, -1), 5),
     ]))
@@ -404,11 +498,19 @@ def generate_food_qc_pdf_bytes(inspection):
 
 
 def save_food_qc_pdf_file(inspection):
-    """Menyimpan berkas PDF ke model FoodQCInspection."""
+    """Menyimpan berkas PDF ke model FoodQCInspection (menghapus file lama jika ada agar hemat ruang lokal)."""
     pdf_bytes = generate_food_qc_pdf_bytes(inspection)
     date_code = inspection.date.strftime('%Y%m%d') if hasattr(inspection.date, 'strftime') else str(inspection.date).replace('-', '')
     clean_meal = str(inspection.meal_time).lower()
     filename = f"QC_{clean_meal}_{date_code}_{inspection.id}.pdf"
+
+    if inspection.pdf_file:
+        try:
+            old_path = inspection.pdf_file.path
+            if os.path.exists(old_path):
+                os.remove(old_path)
+        except Exception:
+            pass
 
     inspection.pdf_file.save(filename, ContentFile(pdf_bytes), save=False)
     inspection.pdf_updated_at = timezone.now()

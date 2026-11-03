@@ -1218,5 +1218,112 @@ class BookingCollisionAndStatusTest(TestCase):
         participants = Reservation.objects.filter(to_assignment=to_req, status=BookingRequest.STATUS_KONFIRMASI)
         self.assertEqual(participants.count(), 3)
 
+    def test_bulk_checkin_availability_recommendations_and_submit(self):
+        """
+        Uji fitur Check In Massal:
+        1. Halaman /pemesanan/checkin-massal/ merender dengan benar.
+        2. Jika pada tanggal yang dipilih kamar penuh / kurang dari jumlah kamar dipesan,
+           API mengembalikan 5 rekomendasi periode tanggal yang tersedia.
+        3. Submit Check In Massal dengan data peserta hasil copy-paste Excel
+           (Nama, Jenis Kelamin, Alamat/Instansi, No.HP/WA opsional),
+           mematuhi aturan Sesama Jenis / Beda Jenis Kelamin dan Sharing Room / Single Room,
+           serta Nama Diklat (opsional) dan Nama PIC (opsional).
+        """
+        bed_r2_b = Bed.objects.create(room=self.room2, code='B')
+        self.client.force_login(self.admin)
+
+        # 1. Buka halaman Check In Massal
+        res_page = self.client.get('/pemesanan/checkin-massal/')
+        self.assertEqual(res_page.status_code, 200)
+        html = res_page.content.decode('utf-8')
+        self.assertIn('Check In Massal', html)
+        self.assertIn('excelPasteInput', html)
+        self.assertIn('visualRoomAllocationBoard', html)
+        self.assertIn('onParticipantDragStart', html)
+        self.assertIn('onParticipantDropOnRow', html)
+        self.assertIn('onParticipantDropOnBedSlot', html)
+
+        # 2. Isi penuh seluruh kamar pada tanggal 20-22 Desember 2026 lalu cek rekomendasi 5 periode
+        busy_in = date(2026, 12, 20)
+        busy_out = date(2026, 12, 22)
+        create_reservation_atomic('Tamu A1', self.room, self.bed, busy_in, busy_out, occupy_now=False)
+        create_reservation_atomic('Tamu A2', self.room, self.bed_b, busy_in, busy_out, occupy_now=False)
+        create_reservation_atomic('Tamu B1', self.room2, self.bed_r2, busy_in, busy_out, occupy_now=False)
+        create_reservation_atomic('Tamu B2', self.room2, bed_r2_b, busy_in, busy_out, occupy_now=False)
+
+        api_client = APIClient()
+        api_client.force_authenticate(user=self.admin)
+
+        res_avail_full = api_client.get(
+            f'/api/bookings/bulk-checkin/availability/?from={busy_in.isoformat()}&to={busy_out.isoformat()}&room_type=Standar&rooms_requested=2&capacity_mode=Sharing+Room'
+        )
+        self.assertEqual(res_avail_full.status_code, 200)
+        self.assertEqual(res_avail_full.data['available_rooms_count'], 0)
+        self.assertFalse(res_avail_full.data['is_sufficient'])
+        self.assertEqual(len(res_avail_full.data['recommended_periods']), 5)
+        for rec in res_avail_full.data['recommended_periods']:
+            self.assertEqual(rec['nights'], 2)
+            self.assertGreaterEqual(rec['available_rooms_count'], 2)
+
+        # 3. Pilih periode rekomendasi pertama dan lakukan Check In Massal (Sharing Room + Sesama Jenis)
+        rec_period = res_avail_full.data['recommended_periods'][0]
+        res_submit = api_client.post(
+            '/api/bookings/bulk-checkin/submit/',
+            {
+                'check_in': rec_period['check_in'],
+                'check_out': rec_period['check_out'],
+                'rooms_requested': 2,
+                'room_type': 'Standar',
+                'building_ids': [self.building.id],
+                'room_ids': [self.room.id, self.room2.id],
+                'gender_rule': 'Sesama Jenis',
+                'capacity_mode': 'Sharing Room',
+                'training_name': 'Diklat Keselamatan Penerbangan',
+                'pic_name': 'Bpk. Wahyu',
+                'participants': [
+                    {'name': 'Ahmad Fauzi', 'gender': 'L', 'institution': 'UPBU Kelas I', 'wa': '081200001'},
+                    {'name': 'Siti Aisyah', 'gender': 'P', 'institution': 'UPBU Kelas II', 'wa': ''},
+                    {'name': 'Budi Hartono', 'gender': 'Laki-laki', 'institution': 'Otoritas Bandara', 'wa': '081200002'},
+                    {'name': 'Dewi Sartika', 'gender': 'Perempuan', 'institution': 'AirNav', 'wa': ''},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res_submit.status_code, 201)
+        self.assertEqual(res_submit.data['participants_count'], 4)
+        self.assertEqual(res_submit.data['rooms_used_count'], 2)
+
+        # Pastikan Sesama Jenis menempatkan Ahmad & Budi di kamar yang sama, serta Siti & Dewi di kamar yang sama
+        rsvs = res_submit.data['reservations']
+        male_rooms = {r['room_key'] for r in rsvs if r['gender'] == 'Laki-laki'}
+        female_rooms = {r['room_key'] for r in rsvs if r['gender'] == 'Perempuan'}
+        self.assertEqual(len(male_rooms), 1)
+        self.assertEqual(len(female_rooms), 1)
+        self.assertNotEqual(male_rooms, female_rooms)
+
+        # 4. Uji Single Room (1 peserta per kamar) pada periode berikutnya
+        single_in = date(2027, 1, 10)
+        single_out = date(2027, 1, 12)
+        res_single_fail = api_client.post(
+            '/api/bookings/bulk-checkin/submit/',
+            {
+                'check_in': single_in.isoformat(),
+                'check_out': single_out.isoformat(),
+                'rooms_requested': 1,
+                'room_type': 'Standar',
+                'room_ids': [self.room.id],
+                'gender_rule': 'Sesama Jenis',
+                'capacity_mode': 'Single Room',
+                'participants': [
+                    {'name': 'Tamu Single 1', 'gender': 'Laki-laki', 'institution': 'Instansi A'},
+                    {'name': 'Tamu Single 2', 'gender': 'Laki-laki', 'institution': 'Instansi B'},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res_single_fail.status_code, 400)
+        self.assertIn('Kapasitas kamar yang diceklist tidak mencukupi', res_single_fail.data['error'])
+
+
 
 

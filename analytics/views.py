@@ -6,7 +6,7 @@ from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.core.exceptions import ValidationError
-from access.permissions import can_view, can_do
+from access.permissions import can_view, can_do, get_role_view_permission
 from .models import AnalyticsSetting
 from .services import calculate_analytics_summary
 
@@ -14,14 +14,41 @@ from .services import calculate_analytics_summary
 class AnalyticsSummaryAPIView(APIView):
     """
     Endpoint ringkasan Diagram Keseluruhan (PRD Bab 5 & 21.2).
-    Mengembalikan data agregasi server untuk Chart.js di web & Display.
+    Mengembalikan data agregasi server untuk Chart.js di web & Display,
+    disaring menurut role dan izin pengguna yang mengakses.
     """
     permission_classes = [AllowAny]
 
     def get(self, request):
         user = request.user if request.user.is_authenticated else None
-        can_revenue = (user.is_superuser or user.role == 'Admin' or can_view(user, 'invoices')) if user else False
-        data = calculate_analytics_summary(user_can_view_revenue=can_revenue)
+        role_param = request.query_params.get('role') or request.query_params.get('scope')
+
+        if user:
+            is_admin = user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin'
+            can_occupancy = is_admin or can_view(user, 'menubar_kamar') or can_view(user, 'dashboard')
+            can_maintenance = is_admin or can_view(user, 'menubar_pemeliharaan') or can_view(user, 'damage_report')
+            can_revenue = is_admin or can_view(user, 'menubar_keuangan') or can_view(user, 'invoices')
+            can_attendance = is_admin or can_view(user, 'menubar_presensi') or can_view(user, 'attendance')
+        elif role_param and role_param.lower() != 'global':
+            r = role_param
+            is_admin = str(r).lower() == 'admin'
+            can_occupancy = is_admin or get_role_view_permission(r, 'menubar_kamar') or get_role_view_permission(r, 'dashboard')
+            can_maintenance = is_admin or get_role_view_permission(r, 'menubar_pemeliharaan') or get_role_view_permission(r, 'damage_report')
+            can_revenue = is_admin or get_role_view_permission(r, 'menubar_keuangan') or get_role_view_permission(r, 'invoices')
+            can_attendance = is_admin or get_role_view_permission(r, 'menubar_presensi') or get_role_view_permission(r, 'attendance')
+        else:
+            # Default display layar umum tanpa login
+            can_occupancy = True
+            can_maintenance = True
+            can_revenue = False  # Data keuangan bersifat privat
+            can_attendance = True
+
+        data = calculate_analytics_summary(
+            user_can_view_revenue=can_revenue,
+            user_can_view_occupancy=can_occupancy,
+            user_can_view_maintenance=can_maintenance,
+            user_can_view_attendance=can_attendance,
+        )
         return Response(data)
 
 
@@ -109,22 +136,43 @@ class AnalyticsSettingsAPIView(APIView):
 def analytics_page_view(request):
     """
     Tampilan halaman Diagram Keseluruhan web.
+    Menampilkan kartu KPI dan diagram sesuai izin role pengguna saat ini.
     """
+    user = request.user
+    is_admin = user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin'
     can_edit = (
-        request.user.is_superuser or
-        request.user.role == 'Admin' or
-        can_do(request.user, 'tbl_analytics', 'edit') or
-        can_do(request.user, 'analytics', 'edit')
+        is_admin or
+        can_do(user, 'tbl_analytics', 'edit') or
+        can_do(user, 'analytics', 'edit')
+    )
+    can_occupancy = (
+        is_admin or
+        can_view(user, 'menubar_kamar') or
+        can_view(user, 'dashboard')
+    )
+    can_maintenance = (
+        is_admin or
+        can_view(user, 'menubar_pemeliharaan') or
+        can_view(user, 'damage_report')
     )
     can_revenue = (
-        request.user.is_superuser or
-        request.user.role == 'Admin' or
-        can_view(request.user, 'invoices')
+        is_admin or
+        can_view(user, 'menubar_keuangan') or
+        can_view(user, 'invoices')
+    )
+    can_attendance = (
+        is_admin or
+        can_view(user, 'menubar_presensi') or
+        can_view(user, 'attendance')
     )
     setting = AnalyticsSetting.get_settings()
     return render(request, 'analytics/diagram.html', {
         'can_edit': can_edit,
         'is_admin': can_edit,
+        'can_occupancy': can_occupancy,
+        'can_maintenance': can_maintenance,
         'can_revenue': can_revenue,
+        'can_attendance': can_attendance,
         'setting': setting,
+        'user_role': getattr(user, 'role', ''),
     })

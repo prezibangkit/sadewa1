@@ -86,13 +86,13 @@
                         </div>
                         <div class="text-[11px] text-slate-500">
                             Tipe {{ item.room_type }} · Kode Reservasi: <span class="font-mono">{{ item.reservation_code }}</span>
-                            {% if item.extra_bed %} · <span class="text-amber-700 font-semibold">+ Extra Bed</span>{% endif %}
+                            {% if item.extra_bed or item.extra_bed_count > 0 %} · <span class="text-amber-700 font-semibold">+ Extra Bed ({{ item.extra_bed_count|default:1 }})</span>{% endif %}
                         </div>
                     </td>
                     <td class="py-3 px-3 text-center font-medium">{{ item.night_count }} Malam</td>
                     <td class="py-3 px-3 text-right">
                         <div>Rp {{ item.room_rate|floatformat:0 }}</div>
-                        {% if item.extra_bed %}
+                        {% if item.extra_bed or item.extra_bed_count > 0 %}
                         <div class="text-[10px] text-slate-500">+ Extra: Rp {{ item.extra_bed_price|floatformat:0 }}</div>
                         {% endif %}
                     </td>
@@ -105,6 +105,12 @@
                     <td colspan="3" class="py-2 px-3 font-bold text-right text-slate-700">Subtotal:</td>
                     <td class="py-2 px-3 font-bold text-right text-slate-800">Rp {{ booking_data.subtotal_tagihan|floatformat:0 }}</td>
                 </tr>
+                {% if booking_data.admin_fee_tagihan > 0 %}
+                <tr>
+                    <td colspan="3" class="py-1 px-3 text-slate-600 text-right">Biaya Admin:</td>
+                    <td class="py-1 px-3 text-slate-700 font-medium text-right">+ Rp {{ booking_data.admin_fee_tagihan|floatformat:0 }}</td>
+                </tr>
+                {% endif %}
                 {% if booking_data.deposit_tagihan > 0 %}
                 <tr>
                     <td colspan="3" class="py-1 px-3 text-slate-500 text-right">Uang Muka / Deposit:</td>

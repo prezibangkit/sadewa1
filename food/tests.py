@@ -386,3 +386,54 @@ class PaidFoodStoreAndSubmenuSearchTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="qcSearchInput"')
 
+    def test_food_qc_camera_and_local_photo_compression_in_pdf(self):
+        """QC Permakanan mendukung pengambilan foto kamera langsung (base64 lokal) & kompresi lokal pada export PDF."""
+        import base64
+        import io
+        from PIL import Image as PILImage
+
+        self.client.login(username='admin_kantin', password='password123')
+        url = reverse('food_qc')
+
+        # Verifikasi tombol kamera langsung dan modal kamera ada di halaman
+        get_res = self.client.get(url)
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'openQCCameraModal(1)')
+        self.assertContains(get_res, 'openQCCameraModal(2)')
+        self.assertContains(get_res, 'id="qcCameraModal"')
+
+        # Buat gambar kamera resolusi besar (2000x1500) untuk menguji kompresi lokal & PDF
+        big_img = PILImage.new('RGB', (2000, 1500), color=(40, 120, 200))
+        buf1 = io.BytesIO()
+        big_img.save(buf1, format='JPEG', quality=95)
+        b64_photo_1 = 'data:image/jpeg;base64,' + base64.b64encode(buf1.getvalue()).decode('ascii')
+
+        buf2 = io.BytesIO()
+        big_img.save(buf2, format='PNG')
+        photo_2_file = SimpleUploadedFile('kamera_2.png', buf2.getvalue(), content_type='image/png')
+
+        today_str = timezone.localdate().strftime('%Y-%m-%d')
+        post_res = self.client.post(url, {
+            'date': today_str,
+            'meal_time': 'Siang',
+            'inspection_time': '12:00',
+            'menu_name': 'Nasi Putih, Ayam Goreng Lengkuas, Sayur Asem, Buah Jeruk',
+            'sample_count': 2,
+            'photo_1_data': b64_photo_1,
+            'photo_2': photo_2_file,
+        }, follow=True)
+        self.assertEqual(post_res.status_code, 200)
+
+        qc = FoodQCInspection.objects.filter(date=timezone.localdate(), meal_time='Siang').first()
+        self.assertIsNotNone(qc)
+        self.assertTrue(bool(qc.photo_1))
+        self.assertTrue(bool(qc.photo_2))
+        self.assertTrue(bool(qc.pdf_file))
+
+        # Pastikan PDF berhasil digenerate, memuat gambar (/Subtype /Image), dan ukurannya ringan (< 150 KB)
+        pdf_res = self.client.get(reverse('food_qc_pdf', args=[qc.id]))
+        self.assertEqual(pdf_res.status_code, 200)
+        pdf_bytes = b''.join(pdf_res.streaming_content) if hasattr(pdf_res, 'streaming_content') else pdf_res.content
+        self.assertTrue(pdf_bytes.startswith(b'%PDF'))
+        self.assertIn(b'/Subtype /Image', pdf_bytes)
+        self.assertLess(len(pdf_bytes), 150 * 1024)

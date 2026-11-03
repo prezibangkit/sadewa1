@@ -1,0 +1,1561 @@
+{% extends 'base.html' %}
+
+{% block title %}Check In Massal - SADEWA{% endblock %}
+{% block header_title %}Check In Massal & Alokasi Kamar Rombongan{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Header & Petunjuk Singkat -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-5 bg-gradient-to-r from-emerald-900 via-teal-800 to-slate-900 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center space-x-2 bg-white/15 px-3 py-1 rounded-full text-[11px] font-semibold mb-1.5">
+                    <i class="fa-solid fa-users-gear"></i>
+                    <span>Menu Operasional Petugas &amp; Admin</span>
+                </div>
+                <h3 class="text-base font-bold">Form Check In Massal &amp; Pemesanan Kamar Terpadu</h3>
+                <p class="text-xs text-emerald-100 mt-0.5">
+                    Pilih periode menginap, jumlah kamar, tipe kamar, checklist gedung &amp; nomor kamar, atur ketentuan penghuni, serta lakukan input massal penghuni dengan Copy-Paste langsung dari Excel.
+                </p>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0">
+                <a href="{% url 'mapping_room' %}" class="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-bed"></i>
+                    <span>Mapping Kamar</span>
+                </a>
+                <a href="{% url 'booking_list' %}" class="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
+                    <i class="fa-solid fa-calendar-check"></i>
+                    <span>Daftar Pemesanan</span>
+                </a>
+            </div>
+        </div>
+
+        <form id="bulkCheckInForm" class="p-6 space-y-6" onsubmit="submitBulkCheckIn(event)">
+            <div id="bulkFormAlert" class="hidden p-4 rounded-xl text-xs font-bold"></div>
+
+            <!-- LANGKAH 1: PERIODE TANGGAL, JUMLAH KAMAR, TYPE KAMAR, DAN KETENTUAN HUNIAN -->
+            <div class="space-y-4">
+                <div class="flex items-center space-x-2 border-b border-slate-200 pb-2">
+                    <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+                    <h4 class="text-sm font-bold text-slate-800">Periode Menginap, Spesifikasi Kamar &amp; Ketentuan Penghuni</h4>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Check-In <span class="text-red-500">*</span></label>
+                        <input type="date" id="bulkCheckIn" required
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none font-semibold text-slate-800">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Check-Out <span class="text-red-500">*</span></label>
+                        <input type="date" id="bulkCheckOut" required
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none font-semibold text-slate-800">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Jumlah Kamar Dipesan <span class="text-red-500">*</span></label>
+                        <input type="number" id="bulkRoomsRequested" min="1" value="2" required
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none font-bold text-slate-800">
+                        <p id="bulkRoomsHint" class="text-[11px] text-slate-500 mt-1">Jumlah kamar yang akan dialokasikan.</p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Type Kamar <span class="text-red-500">*</span></label>
+                        <select id="bulkRoomType" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white font-bold text-slate-800">
+                            <option value="Executive">Executive</option>
+                            <option value="Standar">Standar</option>
+                            <option value="Semua Type" selected>Semua Type (Executive &amp; Standar)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Penghuni dalam 1 Kamar <span class="text-red-500">*</span></label>
+                        <select id="bulkGenderRule" onchange="recomputeRoomAllocationPreview()"
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white font-semibold text-slate-700">
+                            <option value="Sesama Jenis" selected>Sesama Jenis</option>
+                            <option value="Beda Jenis Kelamin">Beda Jenis Kelamin</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Kapasitas Per Kamar <span class="text-red-500">*</span></label>
+                        <select id="bulkCapacityMode"
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white font-semibold text-slate-700">
+                            <option value="Sharing Room" selected>Sharing Room (2 Bed / Kamar)</option>
+                            <option value="Single Room">Single Room (1 Bed / Kamar)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Diklat <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                        <input type="text" id="bulkTrainingName" placeholder="Contoh: Diklat Teknis Angkatan V"
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama PIC <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                        <input type="text" id="bulkPicName" placeholder="Contoh: Bpk. Hendra / Panitia"
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Box Status Ketersediaan Kamar Real-Time -->
+                <div id="bulkAvailStatusBox" class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center space-x-3">
+                        <div id="bulkAvailIcon" class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm flex-shrink-0">
+                            <i class="fa-solid fa-door-open"></i>
+                        </div>
+                        <div>
+                            <p id="bulkAvailTitle" class="text-xs font-bold text-slate-800">Memeriksa Ketersediaan Kamar...</p>
+                            <p id="bulkAvailSub" class="text-[11px] text-slate-500">Pilih tanggal Check-In, Check-Out, dan Type Kamar.</p>
+                        </div>
+                    </div>
+                    <div id="bulkAvailBadge" class="px-3.5 py-1.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold">
+                        Memuat...
+                    </div>
+                </div>
+
+                <!-- Box 5 Rekomendasi Periode Tanggal yang Tersedia (Muncul jika kamar penuh / kurang dari jumlah pesanan) -->
+                <div id="recommendedPeriodsBox" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="flex items-start space-x-2.5">
+                            <i class="fa-solid fa-calendar-days text-amber-600 text-base mt-0.5"></i>
+                            <div>
+                                <h5 id="recommendedPeriodsTitle" class="text-xs font-extrabold text-amber-900">
+                                    Rekomendasi 5 Periode Tanggal yang Tersedia
+                                </h5>
+                                <p id="recommendedPeriodsDesc" class="text-[11px] text-amber-800">
+                                    Kamar pada periode yang dipilih tidak mencukupi atau penuh. Klik salah satu dari 5 rekomendasi periode tanggal berikut untuk memilihnya secara otomatis:
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="recommendedPeriodsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"></div>
+                </div>
+            </div>
+
+            <!-- LANGKAH 2: CHECKLIST GEDUNG & CHECKLIST NOMOR KAMAR -->
+            <div class="space-y-4 pt-2">
+                <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+                    <div class="flex items-center space-x-2">
+                        <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+                        <h4 class="text-sm font-bold text-slate-800">Pilih Gedung (Checklist Gedung) &amp; Nomor Kamar (Checklist Nomor Kamar)</h4>
+                    </div>
+                </div>
+
+                <!-- 2A. Checklist Gedung -->
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="block text-xs font-bold text-slate-700">
+                            A. Checklist Gedung
+                            <span class="text-[11px] font-normal text-slate-500 ml-1">(Centang gedung yang ingin digunakan)</span>
+                        </label>
+                        <div class="flex items-center space-x-3 text-[11px]">
+                            <button type="button" onclick="toggleAllBulkBuildings(true)" class="text-emerald-700 hover:underline font-bold">
+                                <i class="fa-solid fa-check-double mr-0.5"></i>Checklist Semua Gedung
+                            </button>
+                            <span class="text-slate-300">|</span>
+                            <button type="button" onclick="toggleAllBulkBuildings(false)" class="text-slate-500 hover:underline font-semibold">
+                                Reset Gedung
+                            </button>
+                        </div>
+                    </div>
+                    <div id="buildingChecklistContainer" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                        <p class="text-xs text-slate-400 col-span-full">Memuat daftar gedung...</p>
+                    </div>
+                </div>
+
+                <!-- 2B. Checklist Nomor Kamar -->
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="block text-xs font-bold text-slate-700">
+                            B. Checklist Nomor Kamar yang Tersedia
+                            <span id="selectedRoomsCounterBadge" class="ml-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                                0 / 2 Kamar Dipilih
+                            </span>
+                            <span id="selectedBedsCapacityBadge" class="ml-1 px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                                Kapasitas: 0 Penghuni
+                            </span>
+                        </label>
+                        <div class="flex items-center space-x-3 text-[11px]">
+                            <button type="button" onclick="autoSelectBulkRooms()" class="text-emerald-700 hover:underline font-bold">
+                                <i class="fa-solid fa-wand-magic-sparkles mr-0.5"></i>Pilih Otomatis Sesuai Jumlah Kamar
+                            </button>
+                            <span class="text-slate-300">|</span>
+                            <button type="button" onclick="clearSelectedBulkRooms()" class="text-slate-500 hover:underline font-semibold">
+                                Kosongkan Pilihan Kamar
+                            </button>
+                        </div>
+                    </div>
+                    <div id="roomChecklistContainer" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200 max-h-80 overflow-y-auto">
+                        <p class="text-xs text-slate-400 col-span-full">Memuat daftar nomor kamar tersedia...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- LANGKAH 3: INPUT MASSAL DARI EXCEL (COPY-PASTE) & TABEL DAFTAR PENGHUNI -->
+            <div class="space-y-4 pt-2">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                    <div class="flex items-center space-x-2">
+                        <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">3</span>
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-800">Input Massal Penghuni (Copy-Paste dari Excel)</h4>
+                            <p class="text-[11px] text-slate-500">
+                                Format kolom Excel: <strong>Nama</strong> &bull; <strong>Jenis Kelamin (L/P)</strong> &bull; <strong>Alamat/Instansi</strong> &bull; <strong>No.HP/WA (Opsional)</strong>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="fillSampleExcelData()"
+                            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[11px] font-bold transition flex items-center space-x-1">
+                            <i class="fa-solid fa-flask text-indigo-600"></i>
+                            <span>Contoh Data Excel</span>
+                        </button>
+                        <button type="button" onclick="addManualParticipantRow()"
+                            class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition flex items-center space-x-1">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>+ Tambah Baris Manual</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Box Copy-Paste Excel -->
+                <div class="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label for="excelPasteInput" class="block text-xs font-bold text-emerald-950">
+                            <i class="fa-solid fa-file-excel text-emerald-600 mr-1"></i>
+                            Area Copy-Paste dari Excel (Blok 3 atau 4 kolom di Excel lalu Paste / Ctrl+V di sini):
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="parseExcelPasteArea(false)"
+                                class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-sm transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-bolt"></i>
+                                <span>Muat ke Tabel (Ganti)</span>
+                            </button>
+                            <button type="button" onclick="parseExcelPasteArea(true)"
+                                class="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold shadow-sm transition flex items-center space-x-1.5">
+                                <i class="fa-solid fa-layer-group"></i>
+                                <span>Tambahkan ke Tabel</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <textarea id="excelPasteInput" rows="4"
+                        placeholder="Paste (Ctrl+V) baris dari Excel di sini...&#10;Contoh:&#10;Budi Santoso&#9;Laki-laki&#9;Kemenhub Jakarta&#9;081234567890&#10;Siti Aminah&#9;Perempuan&#9;Otoritas Bandara Wil. I&#9;081298765432"
+                        class="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl border border-emerald-300 bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none"></textarea>
+
+                    <p class="text-[11px] text-emerald-800">
+                        <i class="fa-solid fa-circle-info mr-1"></i>
+                        <strong>Tips:</strong> Saat Anda melakukan <em>Paste (Ctrl+V)</em> dari Excel pada kotak di atas, data otomatis langsung diproses ke tabel daftar penghuni di bawah beserta simulasi penempatan kamarnya.
+                    </p>
+                </div>
+
+                <!-- Tabel Preview Daftar Penghuni & Alokasi Kamar (Mendukung Drag & Drop) -->
+                <div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h5 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                                Daftar Penghuni &amp; Pratinjau Alokasi Kamar (<span id="participantsCountLabel">0</span> Orang)
+                            </h5>
+                            <span id="allocationStatusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                                Belum ada peserta
+                            </span>
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                <i class="fa-solid fa-up-down-left-right mr-1"></i>Drag &amp; Drop Nama Penghuni Aktif
+                            </span>
+                        </div>
+                        <div class="flex items-center space-x-3">
+                            <button type="button" onclick="resetManualBedAssignments()" class="text-[11px] text-indigo-600 hover:underline font-bold" title="Kembalikan penempatan kamar ke urutan otomatis">
+                                <i class="fa-solid fa-arrows-rotate mr-0.5"></i>Reset Alokasi Otomatis
+                            </button>
+                            <span class="text-slate-300">|</span>
+                            <button type="button" onclick="clearAllParticipants()" class="text-[11px] text-rose-600 hover:underline font-semibold">
+                                <i class="fa-solid fa-trash-can mr-0.5"></i>Kosongkan Tabel Penghuni
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Notifikasi Feedback Drag & Drop -->
+                    <div id="dragDropFeedbackBanner" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between"></div>
+
+                    <!-- Papan Visual Pratinjau Alokasi Kamar & Bed (Drag & Drop Antar Kamar / Bed) -->
+                    <div id="visualRoomAllocationWrapper" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                            <div class="flex items-center space-x-2">
+                                <i class="fa-solid fa-bed text-emerald-600 text-xs"></i>
+                                <span class="text-xs font-bold text-slate-800">Pratinjau Alokasi Kamar &amp; Bed (Drag &amp; Drop Nama Penghuni Antar Kamar / Bed)</span>
+                            </div>
+                            <span class="text-[11px] text-slate-500">
+                                Tarik (<em>drag</em>) kartu nama penghuni ke Bed kosong untuk memindahkan, atau ke Bed terisi untuk menukar kamar.
+                            </span>
+                        </div>
+                        <div id="visualRoomAllocationBoard" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                            <p class="text-xs text-slate-400 col-span-full">Checklist nomor kamar dan masukkan daftar penghuni untuk menampilkan kartu alokasi kamar.</p>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-600 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider">
+                                    <th class="py-2.5 px-2.5 w-16 text-center" title="Tarik ikon grip untuk memindahkan / menukar urutan nama penghuni">Drag / No</th>
+                                    <th class="py-2.5 px-3">Nama Penghuni / Peserta <span class="text-red-500">*</span></th>
+                                    <th class="py-2.5 px-3 w-36">Jenis Kelamin <span class="text-red-500">*</span></th>
+                                    <th class="py-2.5 px-3">Alamat / Instansi</th>
+                                    <th class="py-2.5 px-3 w-40">No. HP / WA <span class="text-slate-400 font-normal">(Opsional)</span></th>
+                                    <th class="py-2.5 px-3 w-60">Alokasi Kamar &amp; Bed</th>
+                                    <th class="py-2.5 px-3 w-12 text-center">Hapus</th>
+                                </tr>
+                            </thead>
+                            <tbody id="participantsTableBody" class="divide-y divide-slate-200">
+                                <tr>
+                                    <td colspan="7" class="py-8 text-center text-slate-400 text-xs">
+                                        Silakan Copy-Paste data dari Excel pada kotak di atas atau klik <strong>+ Tambah Baris Manual</strong>.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TOMBOL SUBMIT CHECK IN MASSAL -->
+            <div class="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="text-xs text-slate-500">
+                    Pastikan nomor kamar sudah di-checklist dan seluruh baris penghuni memiliki alokasi kamar yang sesuai sebelum menyimpan.
+                </div>
+                <button type="submit" id="btnSubmitBulkCheckIn"
+                    class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3 rounded-xl text-xs shadow-md transition flex items-center justify-center space-x-2 flex-shrink-0">
+                    <i class="fa-solid fa-check-double"></i>
+                    <span>Proses Check In Massal Sekarang</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Riwayat Check In Massal Terbaru -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+                <h3 class="text-sm font-bold text-slate-800">Riwayat Check In Massal Terbaru</h3>
+                <p class="text-xs text-slate-500">Daftar rombongan / peserta yang telah diproses melalui menu Check In Massal.</p>
+            </div>
+            <a href="{% url 'invoices' %}" class="text-xs font-bold text-emerald-700 hover:underline flex items-center space-x-1">
+                <i class="fa-solid fa-file-invoice-dollar"></i>
+                <span>Lihat Daftar Tagihan &amp; Invoice Kamar &rarr;</span>
+            </a>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                        <th class="py-3 px-4">Kode Booking</th>
+                        <th class="py-3 px-4">Nama Diklat / PIC</th>
+                        <th class="py-3 px-4">Periode Menginap</th>
+                        <th class="py-3 px-4">Kamar &amp; Penghuni</th>
+                        <th class="py-3 px-4">Keterangan</th>
+                        <th class="py-3 px-4 text-right">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                    {% for bk in recent_bulk_bookings %}
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3.5 px-4">
+                            <span class="font-mono font-bold text-emerald-700 block">{{ bk.code }}</span>
+                            <span class="text-[10px] text-slate-400">{{ bk.created_at|date:"d/m/Y H:i" }}</span>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <p class="font-bold text-slate-800">{{ bk.requester_name }}</p>
+                            {% if bk.institution_address %}
+                            <p class="text-[11px] text-slate-500">{{ bk.institution_address }}</p>
+                            {% endif %}
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <span class="font-semibold text-slate-700">
+                                {{ bk.check_in|date:"d/m/Y" }} &rarr; {{ bk.check_out|date:"d/m/Y" }}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <div class="flex flex-wrap gap-1 max-w-md">
+                                {% for rsv in bk.reservations.all %}
+                                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                                    {{ rsv.guest_name }} ({{ rsv.room.key }}-{{ rsv.bed.code }})
+                                </span>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4 text-[11px] text-slate-500 max-w-xs">
+                            {{ bk.note|default:"-" }}
+                        </td>
+                        <td class="py-3.5 px-4 text-right">
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                {{ bk.status }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="py-8 text-center text-slate-400">
+                            Belum ada riwayat Check In Massal.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const csrfToken = '{{ csrf_token }}';
+
+    const checkInEl = document.getElementById('bulkCheckIn');
+    const checkOutEl = document.getElementById('bulkCheckOut');
+    const roomsReqEl = document.getElementById('bulkRoomsRequested');
+    const roomTypeEl = document.getElementById('bulkRoomType');
+    const genderRuleEl = document.getElementById('bulkGenderRule');
+    const capacityModeEl = document.getElementById('bulkCapacityMode');
+    const excelPasteEl = document.getElementById('excelPasteInput');
+
+    let availabilityBuildings = [];
+    let selectedBuildingIds = new Set();
+    let selectedRoomIds = new Set();
+    let participantsList = [];
+    let hasInitializedBuildings = false;
+
+    function escHtml(val) {
+        return String(val || '').replace(/[&<>"']/g, (m) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[m]));
+    }
+
+    function normalizeGenderJS(raw) {
+        const v = String(raw || '').trim().toLowerCase();
+        if (!v) return '';
+        if (['l', 'lk', 'laki', 'laki-laki', 'laki - laki', 'laki2', 'pria', 'cowok', 'm', 'male', 'bapak', 'tn', 'tuan'].includes(v)) {
+            return 'Laki-laki';
+        }
+        if (['p', 'pr', 'perempuan', 'wanita', 'cewek', 'f', 'female', 'w', 'ibu', 'ny', 'nona', 'nn'].includes(v)) {
+            return 'Perempuan';
+        }
+        if (v.startsWith('l') || v.includes('laki') || v.includes('pria')) return 'Laki-laki';
+        if (v.startsWith('p') || v.includes('perempuan') || v.includes('wanita')) return 'Perempuan';
+        return '';
+    }
+
+    // Set default tanggal hari ini & besok
+    (function initDefaultDates() {
+        const now = new Date();
+        const todayStr = now.toISOString().split('T')[0];
+        const tomorrowStr = new Date(now.getTime() + 86400000).toISOString().split('T')[0];
+        if (checkInEl && !checkInEl.value) checkInEl.value = todayStr;
+        if (checkOutEl && !checkOutEl.value) checkOutEl.value = tomorrowStr;
+    })();
+
+    async function fetchBulkAvailability(preserveSelection = false) {
+        const checkIn = checkInEl.value;
+        const checkOut = checkOutEl.value;
+        const roomType = roomTypeEl.value;
+        const capacityMode = capacityModeEl.value;
+        const roomsRequested = Math.max(1, parseInt(roomsReqEl.value || '1', 10));
+
+        const titleEl = document.getElementById('bulkAvailTitle');
+        const subEl = document.getElementById('bulkAvailSub');
+        const badgeEl = document.getElementById('bulkAvailBadge');
+        const recBox = document.getElementById('recommendedPeriodsBox');
+
+        if (!checkIn || !checkOut) return;
+        if (checkIn >= checkOut) {
+            titleEl.innerText = 'Periode Tanggal Tidak Valid';
+            subEl.innerText = 'Tanggal Check-Out harus setelah Tanggal Check-In.';
+            badgeEl.className = 'px-3.5 py-1.5 rounded-xl bg-red-100 text-red-700 text-xs font-bold';
+            badgeEl.innerText = 'Tanggal Tidak Valid';
+            recBox.classList.add('hidden');
+            return;
+        }
+
+        const params = new URLSearchParams({
+            from: checkIn,
+            to: checkOut,
+            room_type: roomType,
+            rooms_requested: String(roomsRequested),
+            capacity_mode: capacityMode,
+        });
+
+        try {
+            const res = await fetch(`/api/bookings/bulk-checkin/availability/?${params.toString()}`);
+            const data = await res.json();
+            if (!res.ok) {
+                titleEl.innerText = data.error || 'Gagal memeriksa ketersediaan kamar.';
+                return;
+            }
+
+            availabilityBuildings = data.buildings || [];
+            const availRoomsCount = data.available_rooms_count || 0;
+            const availBedsCount = data.available_count || 0;
+
+            titleEl.innerText = `Ketersediaan Kamar (${roomType}): ${availRoomsCount} Kamar Tersedia (Kapasitas ${availBedsCount} Bed)`;
+            subEl.innerText = `Periode ${checkIn} s.d ${checkOut} (${data.nights || 1} Malam) • Mode: ${capacityMode}`;
+
+            if (availRoomsCount >= roomsRequested && availRoomsCount > 0) {
+                badgeEl.className = 'px-3.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold';
+                badgeEl.innerText = `Tersedia ${availRoomsCount} Kamar`;
+            } else if (availRoomsCount > 0) {
+                badgeEl.className = 'px-3.5 py-1.5 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold';
+                badgeEl.innerText = `Hanya ${availRoomsCount} / ${roomsRequested} Kamar Tersedia`;
+            } else {
+                badgeEl.className = 'px-3.5 py-1.5 rounded-xl bg-red-100 text-red-700 border border-red-300 text-xs font-bold';
+                badgeEl.innerText = 'Penuh (0 Kamar Tersedia)';
+            }
+
+            // Tampilkan 5 Rekomendasi Periode Tanggal jika kamar tidak tersedia atau kurang dari jumlah dipesan
+            renderRecommendedPeriods(data.recommended_periods || [], availRoomsCount, roomsRequested);
+
+            // Atur checklist gedung
+            const allBldgIds = availabilityBuildings.map(b => b.building_id);
+            if (!hasInitializedBuildings || !preserveSelection) {
+                selectedBuildingIds = new Set(allBldgIds);
+                hasInitializedBuildings = true;
+            } else {
+                selectedBuildingIds = new Set(Array.from(selectedBuildingIds).filter(id => allBldgIds.includes(id)));
+                if (selectedBuildingIds.size === 0) {
+                    selectedBuildingIds = new Set(allBldgIds);
+                }
+            }
+
+            // Pertahankan kamar yang masih valid atau pilih otomatis sesuai jumlah kamar yang dipesan
+            const validRoomIds = new Set();
+            availabilityBuildings.forEach(b => {
+                if (selectedBuildingIds.has(b.building_id)) {
+                    b.rooms.forEach(r => validRoomIds.add(r.room_id));
+                }
+            });
+
+            if (preserveSelection && selectedRoomIds.size > 0) {
+                selectedRoomIds = new Set(Array.from(selectedRoomIds).filter(id => validRoomIds.has(id)));
+            } else {
+                selectedRoomIds.clear();
+                for (const b of availabilityBuildings) {
+                    if (!selectedBuildingIds.has(b.building_id)) continue;
+                    for (const r of b.rooms) {
+                        if (selectedRoomIds.size < roomsRequested) {
+                            selectedRoomIds.add(r.room_id);
+                        }
+                    }
+                }
+            }
+
+            renderBuildingChecklist();
+            renderRoomChecklist();
+            recomputeRoomAllocationPreview();
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    function renderRecommendedPeriods(periods, availRoomsCount, roomsRequested) {
+        const recBox = document.getElementById('recommendedPeriodsBox');
+        const recList = document.getElementById('recommendedPeriodsList');
+        const recTitle = document.getElementById('recommendedPeriodsTitle');
+        const recDesc = document.getElementById('recommendedPeriodsDesc');
+
+        if ((availRoomsCount > 0 && availRoomsCount >= roomsRequested) || !periods || periods.length === 0) {
+            recBox.classList.add('hidden');
+            recList.innerHTML = '';
+            return;
+        }
+
+        recBox.classList.remove('hidden');
+        if (availRoomsCount === 0) {
+            recTitle.innerText = 'Kamar Penuh pada Tanggal Terpilih — Berikut 5 Rekomendasi Periode Tanggal yang Tersedia:';
+            recDesc.innerText = 'Tidak ada kamar yang tersedia pada tanggal yang Anda pilih. Silakan klik salah satu rekomendasi periode di bawah ini:';
+        } else {
+            recTitle.innerText = `Hanya Tersedia ${availRoomsCount} dari ${roomsRequested} Kamar — Berikut 5 Rekomendasi Periode Tanggal Alternatif:`;
+            recDesc.innerText = 'Klik salah satu periode tanggal di bawah ini untuk langsung menerapkannya pada form pemesanan:';
+        }
+
+        recList.innerHTML = periods.map((p, idx) => `
+            <div class="p-3 rounded-xl bg-white border border-amber-300 shadow-sm flex flex-col justify-between gap-2 hover:border-emerald-500 transition">
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                            Rekomendasi #${idx + 1}
+                        </span>
+                        <span class="text-[10px] font-semibold text-slate-500">${p.nights} Malam</span>
+                    </div>
+                    <p class="text-xs font-extrabold text-slate-800">${escHtml(p.check_in_label)} &rarr; ${escHtml(p.check_out_label)}</p>
+                    <p class="text-[11px] font-bold text-emerald-700 mt-1">
+                        <i class="fa-solid fa-door-open mr-1"></i>${p.available_rooms_count} Kamar (${p.available_beds_count} Bed)
+                    </p>
+                </div>
+                <button type="button" onclick="applyRecommendedPeriod('${p.check_in}', '${p.check_out}')"
+                    class="w-full py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition flex items-center justify-center space-x-1">
+                    <i class="fa-solid fa-calendar-check"></i>
+                    <span>Pilih Periode Ini</span>
+                </button>
+            </div>
+        `).join('');
+    }
+
+    function applyRecommendedPeriod(checkInIso, checkOutIso) {
+        checkInEl.value = checkInIso;
+        checkOutEl.value = checkOutIso;
+        fetchBulkAvailability(false);
+    }
+
+    function renderBuildingChecklist() {
+        const container = document.getElementById('buildingChecklistContainer');
+        if (!availabilityBuildings.length) {
+            container.innerHTML = '<p class="text-xs text-red-600 col-span-full font-semibold">Tidak ada gedung untuk tipe kamar ini.</p>';
+            return;
+        }
+
+        container.innerHTML = availabilityBuildings.map((b) => {
+            const isChecked = selectedBuildingIds.has(b.building_id);
+            const hasRooms = b.available_rooms_count > 0;
+            return `
+                <label class="flex items-center space-x-2.5 p-2.5 rounded-xl border ${isChecked ? 'border-emerald-500 bg-emerald-50/50' : 'border-slate-200 bg-white'} hover:border-emerald-400 cursor-pointer text-xs transition">
+                    <input type="checkbox" class="bulk-bldg-checkbox rounded text-emerald-600 focus:ring-emerald-500"
+                        value="${b.building_id}" ${isChecked ? 'checked' : ''}
+                        onchange="onToggleBuildingCheckbox(${b.building_id}, this.checked)">
+                    <div class="truncate">
+                        <span class="font-bold text-slate-800 block truncate">Gedung ${escHtml(b.building_name)}</span>
+                        <span class="text-[10px] ${hasRooms ? 'text-emerald-700 font-semibold' : 'text-red-500'}">
+                            ${escHtml(b.room_type)} &bull; ${b.available_rooms_count} kamar tersedia
+                        </span>
+                    </div>
+                </label>
+            `;
+        }).join('');
+    }
+
+    function onToggleBuildingCheckbox(bldgId, checked) {
+        if (checked) {
+            selectedBuildingIds.add(bldgId);
+        } else {
+            selectedBuildingIds.delete(bldgId);
+            // Hapus pilihan kamar yang berasal dari gedung yang di-uncheck
+            const bldg = availabilityBuildings.find(b => b.building_id === bldgId);
+            if (bldg) {
+                bldg.rooms.forEach(r => selectedRoomIds.delete(r.room_id));
+            }
+        }
+        renderBuildingChecklist();
+        renderRoomChecklist();
+        recomputeRoomAllocationPreview();
+    }
+
+    function toggleAllBulkBuildings(checked) {
+        if (checked) {
+            availabilityBuildings.forEach(b => selectedBuildingIds.add(b.building_id));
+        } else {
+            selectedBuildingIds.clear();
+            selectedRoomIds.clear();
+        }
+        renderBuildingChecklist();
+        renderRoomChecklist();
+        recomputeRoomAllocationPreview();
+    }
+
+    function renderRoomChecklist() {
+        const container = document.getElementById('roomChecklistContainer');
+        const filteredBuildings = availabilityBuildings.filter(b => selectedBuildingIds.has(b.building_id));
+
+        if (!filteredBuildings.length) {
+            container.innerHTML = '<p class="text-xs text-slate-400 col-span-full">Silakan checklist minimal 1 gedung di atas untuk melihat nomor kamar.</p>';
+            updateSelectedRoomsBadges();
+            return;
+        }
+
+        let html = '';
+        filteredBuildings.forEach(bldg => {
+            bldg.rooms.forEach(room => {
+                const isChecked = selectedRoomIds.has(room.room_id);
+                const bedsLabel = room.beds.map(bd => `Bed ${bd.bed_code}`).join(', ');
+                const existingBadge = room.existing_gender
+                    ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">Terisi 1 (${escHtml(room.existing_gender)})</span>`
+                    : `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">${room.beds.length} Bed Kosong</span>`;
+
+                html += `
+                    <label class="flex items-center justify-between p-2.5 rounded-xl border ${isChecked ? 'border-emerald-600 bg-emerald-50/70 shadow-sm' : 'border-slate-200 bg-white'} hover:border-emerald-400 cursor-pointer transition">
+                        <div class="flex items-center space-x-2.5 truncate">
+                            <input type="checkbox" class="bulk-room-checkbox rounded text-emerald-600 focus:ring-emerald-500"
+                                value="${room.room_id}" ${isChecked ? 'checked' : ''}
+                                onchange="onToggleRoomCheckbox(${room.room_id}, this.checked)">
+                            <div class="truncate">
+                                <span class="text-xs font-extrabold text-slate-800 block">${escHtml(room.room_key)}</span>
+                                <span class="text-[10px] text-slate-500">${escHtml(bedsLabel)} &bull; ${escHtml(bldg.room_type)}</span>
+                            </div>
+                        </div>
+                        <div class="flex-shrink-0 ml-1">
+                            ${existingBadge}
+                        </div>
+                    </label>
+                `;
+            });
+        });
+
+        container.innerHTML = html || '<p class="text-xs text-red-500 col-span-full font-semibold">Tidak ada nomor kamar yang tersedia pada gedung yang di-checklist.</p>';
+        updateSelectedRoomsBadges();
+    }
+
+    function onToggleRoomCheckbox(roomId, checked) {
+        if (checked) {
+            selectedRoomIds.add(roomId);
+        } else {
+            selectedRoomIds.delete(roomId);
+        }
+        renderRoomChecklist();
+        recomputeRoomAllocationPreview();
+    }
+
+    function autoSelectBulkRooms() {
+        const roomsRequested = Math.max(1, parseInt(roomsReqEl.value || '1', 10));
+        selectedRoomIds.clear();
+        for (const bldg of availabilityBuildings) {
+            if (!selectedBuildingIds.has(bldg.building_id)) continue;
+            for (const room of bldg.rooms) {
+                if (selectedRoomIds.size < roomsRequested) {
+                    selectedRoomIds.add(room.room_id);
+                }
+            }
+        }
+        renderRoomChecklist();
+        recomputeRoomAllocationPreview();
+    }
+
+    function clearSelectedBulkRooms() {
+        selectedRoomIds.clear();
+        renderRoomChecklist();
+        recomputeRoomAllocationPreview();
+    }
+
+    function getSelectedRoomsObjects() {
+        const list = [];
+        availabilityBuildings.forEach(bldg => {
+            if (!selectedBuildingIds.has(bldg.building_id)) return;
+            bldg.rooms.forEach(room => {
+                if (selectedRoomIds.has(room.room_id)) {
+                    list.push(room);
+                }
+            });
+        });
+        return list;
+    }
+
+    function updateSelectedRoomsBadges() {
+        const roomsRequested = Math.max(1, parseInt(roomsReqEl.value || '1', 10));
+        const selectedRooms = getSelectedRoomsObjects();
+        const totalBedsCap = selectedRooms.reduce((acc, r) => acc + (r.beds ? r.beds.length : 0), 0);
+
+        const roomBadge = document.getElementById('selectedRoomsCounterBadge');
+        const capBadge = document.getElementById('selectedBedsCapacityBadge');
+
+        if (roomBadge) {
+            roomBadge.innerText = `${selectedRooms.length} / ${roomsRequested} Kamar Dipilih`;
+            if (selectedRooms.length === roomsRequested) {
+                roomBadge.className = 'ml-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold';
+            } else {
+                roomBadge.className = 'ml-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold';
+            }
+        }
+        if (capBadge) {
+            capBadge.innerText = `Kapasitas Maks: ${totalBedsCap} Penghuni`;
+        }
+    }
+
+    // =========================================================================
+    // PARSER COPY-PASTE EXCEL & SIMULASI ALOKASI KAMAR
+    // =========================================================================
+    function parseExcelTextToRows(rawText) {
+        const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const parsed = [];
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            let cols = [];
+            if (line.includes('\t')) {
+                cols = line.split('\t').map(c => c.trim());
+            } else if (line.includes(';')) {
+                cols = line.split(';').map(c => c.trim());
+            } else if (line.includes(',')) {
+                cols = line.split(',').map(c => c.trim());
+            } else {
+                cols = [line.trim()];
+            }
+
+            // Jika kolom pertama berupa nomor urut (misal: "1", "2", "1.") dan ada >= 3 kolom setelahnya, geser 1 kolom
+            if (cols.length >= 4 && /^\d+\.?$/.test(cols[0]) && normalizeGenderJS(cols[2]) !== '') {
+                cols = cols.slice(1);
+            }
+
+            const firstLower = (cols[0] || '').toLowerCase();
+            const secondLower = (cols[1] || '').toLowerCase();
+            // Lewati baris header jika pengguna ikut meng-copy header Excel
+            if (
+                (firstLower === 'nama' || firstLower === 'nama lengkap' || firstLower === 'nama peserta') &&
+                (secondLower.includes('jenis') || secondLower.includes('kelamin') || secondLower === 'jk' || secondLower === 'l/p')
+            ) {
+                continue;
+            }
+
+            const name = cols[0] || '';
+            const gender = normalizeGenderJS(cols[1] || '') || 'Laki-laki';
+            const institution = cols[2] || '';
+            const wa = cols[3] || '';
+
+            if (name) {
+                parsed.push({
+                    name,
+                    gender,
+                    institution,
+                    wa,
+                });
+            }
+        }
+        return parsed;
+    }
+
+    function parseExcelPasteArea(appendMode = false) {
+        const rawText = excelPasteEl.value;
+        const rows = parseExcelTextToRows(rawText);
+        if (!rows.length) return;
+
+        if (appendMode) {
+            participantsList = participantsList.concat(rows);
+        } else {
+            participantsList = rows;
+        }
+        recomputeRoomAllocationPreview();
+    }
+
+    if (excelPasteEl) {
+        excelPasteEl.addEventListener('paste', () => {
+            setTimeout(() => {
+                parseExcelPasteArea(false);
+            }, 60);
+        });
+    }
+
+    function fillSampleExcelData() {
+        const sample = [
+            "Budi Santoso\tLaki-laki\tUPBU Budiarto Curug\t081234567801",
+            "Andi Wijaya\tLaki-laki\tOtoritas Bandara Wil. I\t081234567802",
+            "Siti Rahmawati\tPerempuan\tPPSDM Perhubungan Udara\t081234567803",
+            "Dewi Lestari\tPerempuan\tAirNav Indonesia\t081234567804"
+        ].join("\n");
+        excelPasteEl.value = sample;
+        parseExcelPasteArea(false);
+    }
+
+    function addManualParticipantRow() {
+        participantsList.push({
+            name: '',
+            gender: 'Laki-laki',
+            institution: '',
+            wa: '',
+            manual_room_id: null,
+            manual_bed_id: null,
+        });
+        recomputeRoomAllocationPreview();
+    }
+
+    function removeParticipantRow(index) {
+        participantsList.splice(index, 1);
+        recomputeRoomAllocationPreview();
+    }
+
+    function clearAllParticipants() {
+        participantsList = [];
+        excelPasteEl.value = '';
+        recomputeRoomAllocationPreview();
+    }
+
+    function resetManualBedAssignments() {
+        participantsList.forEach(p => {
+            p.manual_room_id = null;
+            p.manual_bed_id = null;
+        });
+        showDragDropFeedback('Penempatan kamar dikembalikan ke mode alokasi otomatis.', 'info');
+        recomputeRoomAllocationPreview();
+    }
+
+    let dragFeedbackTimer = null;
+    function showDragDropFeedback(message, type = 'success') {
+        const banner = document.getElementById('dragDropFeedbackBanner');
+        if (!banner) return;
+        const styles = {
+            success: 'px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between bg-emerald-50 text-emerald-800 border border-emerald-300',
+            error: 'px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between bg-red-50 text-red-700 border border-red-200',
+            info: 'px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between bg-indigo-50 text-indigo-800 border border-indigo-200',
+        };
+        banner.className = styles[type] || styles.success;
+        banner.innerHTML = `
+            <span><i class="fa-solid ${type === 'error' ? 'fa-triangle-exclamation' : 'fa-arrows-up-down-left-right'} mr-1.5"></i>${escHtml(message)}</span>
+            <button type="button" onclick="document.getElementById('dragDropFeedbackBanner').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 ml-2">&times;</button>
+        `;
+        banner.classList.remove('hidden');
+        if (dragFeedbackTimer) clearTimeout(dragFeedbackTimer);
+        dragFeedbackTimer = setTimeout(() => {
+            banner.classList.add('hidden');
+        }, 4000);
+    }
+
+    function updateParticipantField(index, field, value) {
+        if (!participantsList[index]) return;
+        participantsList[index][field] = value;
+        if (field === 'gender') {
+            participantsList[index].manual_room_id = null;
+            participantsList[index].manual_bed_id = null;
+            recomputeRoomAllocationPreview();
+        } else if (field === 'name') {
+            const curAllocs = computeAllocationsForPreview();
+            renderVisualRoomAllocationBoard(curAllocs);
+        }
+    }
+
+    function computeAllocationsForPreview() {
+        const selectedRooms = getSelectedRoomsObjects();
+        const genderRule = genderRuleEl.value;
+        const isSingleMode = (capacityModeEl.value === 'Single Room');
+
+        const roomStates = selectedRooms.map(r => ({
+            room_id: r.room_id,
+            room_key: r.room_key,
+            building_name: r.building_name,
+            free_beds: (r.beds || []).map(b => ({ bed_id: b.bed_id, bed_code: b.bed_code })),
+            occupant_genders: r.existing_gender ? [r.existing_gender] : [],
+        }));
+        const roomStateById = {};
+        roomStates.forEach(st => { roomStateById[st.room_id] = st; });
+
+        function canAssign(st, genderVal) {
+            if (!st.free_beds.length) return false;
+            if (genderRule === 'Sesama Jenis' && st.occupant_genders.length > 0) {
+                if (st.occupant_genders.some(g => g !== genderVal)) return false;
+            }
+            return true;
+        }
+
+        const results = new Array(participantsList.length).fill(null);
+
+        // Pass 1: Alokasi manual hasil Drag & Drop atau pilihan spesifik kamar/bed
+        participantsList.forEach((p, idx) => {
+            if (!p.manual_room_id) return;
+            const st = roomStateById[p.manual_room_id];
+            const g = normalizeGenderJS(p.gender) || 'Laki-laki';
+            if (!st || !canAssign(st, g)) return;
+
+            let bedIdx = 0;
+            if (p.manual_bed_id) {
+                const foundIdx = st.free_beds.findIndex(b => b.bed_id === p.manual_bed_id);
+                if (foundIdx !== -1) bedIdx = foundIdx;
+            }
+            const bed = st.free_beds.splice(bedIdx, 1)[0];
+            st.occupant_genders.push(g);
+            results[idx] = {
+                room_id: st.room_id,
+                room_key: st.room_key,
+                bed_id: bed.bed_id,
+                bed_code: bed.bed_code,
+                is_manual: true,
+            };
+        });
+
+        // Pass 2: Alokasi otomatis untuk penghuni lainnya sesuai urutan baris
+        participantsList.forEach((p, idx) => {
+            if (results[idx] !== null) return;
+            const g = normalizeGenderJS(p.gender) || 'Laki-laki';
+            let chosenState = null;
+
+            if (genderRule === 'Sesama Jenis' && !isSingleMode) {
+                for (const st of roomStates) {
+                    if (canAssign(st, g) && st.occupant_genders.length > 0) {
+                        chosenState = st;
+                        break;
+                    }
+                }
+            }
+            if (!chosenState) {
+                for (const st of roomStates) {
+                    if (canAssign(st, g)) {
+                        chosenState = st;
+                        break;
+                    }
+                }
+            }
+
+            if (!chosenState) {
+                results[idx] = null;
+                return;
+            }
+            const bed = chosenState.free_beds.shift();
+            chosenState.occupant_genders.push(g);
+            results[idx] = {
+                room_id: chosenState.room_id,
+                room_key: chosenState.room_key,
+                bed_id: bed.bed_id,
+                bed_code: bed.bed_code,
+                is_manual: false,
+            };
+        });
+
+        return results;
+    }
+
+    // =========================================================================
+    // DRAG AND DROP NAMA PENGHUNI (BARIS TABEL & KARTU KAMAR/BED)
+    // =========================================================================
+    let draggedParticipantIndex = null;
+
+    function onParticipantDragStart(event, idx) {
+        draggedParticipantIndex = idx;
+        if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(idx));
+        }
+        const tr = event.currentTarget.closest('tr');
+        if (tr) tr.classList.add('opacity-50', 'bg-emerald-50');
+    }
+
+    function onParticipantDragEnd(event) {
+        draggedParticipantIndex = null;
+        document.querySelectorAll('.drag-over-highlight').forEach(el => {
+            el.classList.remove('drag-over-highlight', 'ring-2', 'ring-emerald-500', 'bg-emerald-50/80');
+        });
+        document.querySelectorAll('#participantsTableBody tr').forEach(tr => {
+            tr.classList.remove('opacity-50', 'bg-emerald-50');
+        });
+    }
+
+    function onParticipantDragOver(event) {
+        event.preventDefault();
+        if (event.dataTransfer) {
+            event.dataTransfer.dropEffect = 'move';
+        }
+    }
+
+    function onParticipantDragEnterTarget(event) {
+        event.preventDefault();
+        event.currentTarget.classList.add('drag-over-highlight', 'ring-2', 'ring-emerald-500', 'bg-emerald-50/80');
+    }
+
+    function onParticipantDragLeaveTarget(event) {
+        event.currentTarget.classList.remove('drag-over-highlight', 'ring-2', 'ring-emerald-500', 'bg-emerald-50/80');
+    }
+
+    function onParticipantDropOnRow(event, targetIdx) {
+        event.preventDefault();
+        event.currentTarget.classList.remove('drag-over-highlight', 'ring-2', 'ring-emerald-500', 'bg-emerald-50/80');
+
+        let sourceIdx = draggedParticipantIndex;
+        if (sourceIdx === null && event.dataTransfer) {
+            const raw = event.dataTransfer.getData('text/plain');
+            if (raw !== '' && !isNaN(parseInt(raw, 10))) {
+                sourceIdx = parseInt(raw, 10);
+            }
+        }
+        draggedParticipantIndex = null;
+
+        if (sourceIdx === null || sourceIdx === targetIdx) return;
+        if (!participantsList[sourceIdx] || !participantsList[targetIdx]) return;
+
+        const curAllocs = computeAllocationsForPreview();
+        const allocA = curAllocs[sourceIdx];
+        const allocB = curAllocs[targetIdx];
+
+        const pA = participantsList[sourceIdx];
+        const pB = participantsList[targetIdx];
+        const nameA = pA.name || `Penghuni #${sourceIdx + 1}`;
+        const nameB = pB.name || `Penghuni #${targetIdx + 1}`;
+
+        // Tukar posisi di daftar & tukar alokasi kamar/bed jika keduanya memiliki kamar
+        if (allocA && allocB) {
+            pA.manual_room_id = allocB.room_id;
+            pA.manual_bed_id = allocB.bed_id;
+            pB.manual_room_id = allocA.room_id;
+            pB.manual_bed_id = allocA.bed_id;
+        }
+
+        participantsList[sourceIdx] = pB;
+        participantsList[targetIdx] = pA;
+
+        // Validasi apakah pertukaran kamar melanggar aturan Sesama Jenis
+        const newAllocs = computeAllocationsForPreview();
+        if (allocA && allocB && (!newAllocs[sourceIdx] || !newAllocs[targetIdx])) {
+            // Jika kamar memiliki penghuni lain yang berbeda jenis kelamin, batalkan manual lock dan gunakan urutan baru
+            pA.manual_room_id = null;
+            pA.manual_bed_id = null;
+            pB.manual_room_id = null;
+            pB.manual_bed_id = null;
+        }
+
+        showDragDropFeedback(`Posisi "${nameA}" dan "${nameB}" berhasil ditukar.`, 'success');
+        recomputeRoomAllocationPreview();
+    }
+
+    function onParticipantDropOnBedSlot(event, targetRoomId, targetBedId, occupantIdx) {
+        event.preventDefault();
+        event.currentTarget.classList.remove('drag-over-highlight', 'ring-2', 'ring-emerald-500', 'bg-emerald-50/80');
+
+        let sourceIdx = draggedParticipantIndex;
+        if (sourceIdx === null && event.dataTransfer) {
+            const raw = event.dataTransfer.getData('text/plain');
+            if (raw !== '' && !isNaN(parseInt(raw, 10))) {
+                sourceIdx = parseInt(raw, 10);
+            }
+        }
+        draggedParticipantIndex = null;
+
+        if (sourceIdx === null || !participantsList[sourceIdx]) return;
+        if (occupantIdx !== null && occupantIdx === sourceIdx) return;
+
+        // Kunci alokasi saat ini menjadi eksplisit agar penghuni lain tidak bergeser tanpa sengaja
+        const curAllocs = computeAllocationsForPreview();
+        participantsList.forEach((p, i) => {
+            if (curAllocs[i]) {
+                p.manual_room_id = curAllocs[i].room_id;
+                p.manual_bed_id = curAllocs[i].bed_id;
+            }
+        });
+
+        const srcP = participantsList[sourceIdx];
+        const srcAlloc = curAllocs[sourceIdx];
+        const srcName = srcP.name || `Penghuni #${sourceIdx + 1}`;
+        const genderRule = genderRuleEl.value;
+        const srcGender = normalizeGenderJS(srcP.gender) || 'Laki-laki';
+
+        // Cek apakah kamar tujuan memiliki penghuni lain (teman sekamar) untuk validasi Sesama Jenis
+        const selectedRooms = getSelectedRoomsObjects();
+        const targetRoomObj = selectedRooms.find(r => r.room_id === targetRoomId);
+        if (!targetRoomObj) return;
+
+        if (genderRule === 'Sesama Jenis') {
+            if (targetRoomObj.existing_gender && targetRoomObj.existing_gender !== srcGender) {
+                showDragDropFeedback(
+                    `Kamar ${targetRoomObj.room_key} sudah dihuni peserta ${targetRoomObj.existing_gender} (aturan Sesama Jenis).`,
+                    'error'
+                );
+                return;
+            }
+            // Cek penghuni lain di kamar tujuan (selain yang sedang di-swap di targetBedId)
+            const otherInTargetRoom = participantsList.findIndex((p, i) => {
+                if (i === sourceIdx || i === occupantIdx) return false;
+                const a = curAllocs[i];
+                return a && a.room_id === targetRoomId;
+            });
+            if (otherInTargetRoom !== -1) {
+                const otherGender = normalizeGenderJS(participantsList[otherInTargetRoom].gender) || 'Laki-laki';
+                if (otherGender !== srcGender) {
+                    showDragDropFeedback(
+                        `Tidak dapat memindahkan ${srcName} (${srcGender}) ke ${targetRoomObj.room_key} karena sekamar dengan penghuni ${otherGender} (aturan Sesama Jenis).`,
+                        'error'
+                    );
+                    return;
+                }
+            }
+        }
+
+        if (occupantIdx !== null && participantsList[occupantIdx]) {
+            const dstP = participantsList[occupantIdx];
+            const dstGender = normalizeGenderJS(dstP.gender) || 'Laki-laki';
+            const dstName = dstP.name || `Penghuni #${occupantIdx + 1}`;
+
+            // Jika tukar kamar dan Sesama Jenis aktif, pastikan penghuni yang ditukar juga cocok dengan teman sekamar asal
+            if (genderRule === 'Sesama Jenis' && srcAlloc) {
+                const otherInSrcRoom = participantsList.findIndex((p, i) => {
+                    if (i === sourceIdx || i === occupantIdx) return false;
+                    const a = curAllocs[i];
+                    return a && a.room_id === srcAlloc.room_id;
+                });
+                if (otherInSrcRoom !== -1) {
+                    const otherSrcGender = normalizeGenderJS(participantsList[otherInSrcRoom].gender) || 'Laki-laki';
+                    if (otherSrcGender !== dstGender) {
+                        showDragDropFeedback(
+                            `Tidak dapat menukar kamar antara ${srcName} (${srcGender}) dan ${dstName} (${dstGender}) karena melanggar aturan Sesama Jenis.`,
+                            'error'
+                        );
+                        return;
+                    }
+                }
+            }
+
+            srcP.manual_room_id = targetRoomId;
+            srcP.manual_bed_id = targetBedId;
+            if (srcAlloc) {
+                dstP.manual_room_id = srcAlloc.room_id;
+                dstP.manual_bed_id = srcAlloc.bed_id;
+            } else {
+                dstP.manual_room_id = null;
+                dstP.manual_bed_id = null;
+            }
+            showDragDropFeedback(`Kamar "${srcName}" dan "${dstName}" berhasil ditukar ke ${targetRoomObj.room_key}.`, 'success');
+        } else {
+            srcP.manual_room_id = targetRoomId;
+            srcP.manual_bed_id = targetBedId;
+            showDragDropFeedback(`"${srcName}" berhasil dipindahkan ke ${targetRoomObj.room_key}.`, 'success');
+        }
+
+        recomputeRoomAllocationPreview();
+    }
+
+    function moveParticipantRowOffset(idx, delta) {
+        const targetIdx = idx + delta;
+        if (targetIdx < 0 || targetIdx >= participantsList.length) return;
+        const fakeEvent = {
+            preventDefault: () => {},
+            currentTarget: document.createElement('div'),
+            dataTransfer: null,
+        };
+        draggedParticipantIndex = idx;
+        onParticipantDropOnRow(fakeEvent, targetIdx);
+    }
+
+    function onChangeParticipantBedSelect(idx, val) {
+        if (!participantsList[idx]) return;
+        if (!val || val === 'auto') {
+            participantsList[idx].manual_room_id = null;
+            participantsList[idx].manual_bed_id = null;
+            recomputeRoomAllocationPreview();
+            return;
+        }
+        const parts = String(val).split(':');
+        const targetRoomId = parseInt(parts[0], 10);
+        const targetBedId = parseInt(parts[1], 10);
+        if (isNaN(targetRoomId) || isNaN(targetBedId)) return;
+
+        const curAllocs = computeAllocationsForPreview();
+        const occupantIdx = curAllocs.findIndex((a, i) => i !== idx && a && a.room_id === targetRoomId && a.bed_id === targetBedId);
+
+        const fakeEvent = {
+            preventDefault: () => {},
+            currentTarget: document.createElement('div'),
+            dataTransfer: null,
+        };
+        draggedParticipantIndex = idx;
+        onParticipantDropOnBedSlot(fakeEvent, targetRoomId, targetBedId, occupantIdx !== -1 ? occupantIdx : null);
+    }
+
+    function renderVisualRoomAllocationBoard(allocations) {
+        const board = document.getElementById('visualRoomAllocationBoard');
+        if (!board) return;
+
+        const selectedRooms = getSelectedRoomsObjects();
+        if (!selectedRooms.length) {
+            board.innerHTML = '<p class="text-xs text-slate-400 col-span-full">Silakan checklist nomor kamar di Langkah 2 terlebih dahulu.</p>';
+            return;
+        }
+
+        board.innerHTML = selectedRooms.map(room => {
+            const bedsHtml = (room.beds || []).map(bed => {
+                const occIdx = allocations.findIndex(a => a && a.room_id === room.room_id && a.bed_id === bed.bed_id);
+                const occ = occIdx !== -1 ? participantsList[occIdx] : null;
+                const occName = occ ? (occ.name || `Penghuni #${occIdx + 1}`) : '';
+                const occGender = occ ? (normalizeGenderJS(occ.gender) || 'Laki-laki') : '';
+                const genderBadgeClass = occGender === 'Perempuan'
+                    ? 'bg-pink-100 text-pink-800 border-pink-200'
+                    : 'bg-sky-100 text-sky-800 border-sky-200';
+                const genderShort = occGender === 'Perempuan' ? 'P' : 'L';
+
+                if (occ) {
+                    return `
+                        <div class="p-2 rounded-lg border border-emerald-300 bg-emerald-50/70 flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing transition"
+                            draggable="true"
+                            ondragstart="onParticipantDragStart(event, ${occIdx})"
+                            ondragend="onParticipantDragEnd(event)"
+                            ondragover="onParticipantDragOver(event)"
+                            ondragenter="onParticipantDragEnterTarget(event)"
+                            ondragleave="onParticipantDragLeaveTarget(event)"
+                            ondrop="onParticipantDropOnBedSlot(event, ${room.room_id}, ${bed.bed_id}, ${occIdx})"
+                            title="Tarik nama penghuni ini ke Bed lain untuk memindahkan atau menukar kamar">
+                            <div class="flex items-center space-x-1.5 truncate">
+                                <i class="fa-solid fa-grip-vertical text-emerald-600 text-[10px]"></i>
+                                <span class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[9px] font-extrabold">Bed ${escHtml(bed.bed_code)}</span>
+                                <span class="text-[11px] font-bold text-slate-800 truncate">${escHtml(occName)}</span>
+                            </div>
+                            <span class="px-1.5 py-0.5 rounded border text-[9px] font-extrabold flex-shrink-0 ${genderBadgeClass}">${genderShort}</span>
+                        </div>
+                    `;
+                }
+                return `
+                    <div class="p-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/80 flex items-center justify-between text-slate-400 hover:border-emerald-400 transition"
+                        ondragover="onParticipantDragOver(event)"
+                        ondragenter="onParticipantDragEnterTarget(event)"
+                        ondragleave="onParticipantDragLeaveTarget(event)"
+                        ondrop="onParticipantDropOnBedSlot(event, ${room.room_id}, ${bed.bed_id}, null)"
+                        title="Lepaskan (Drop) nama penghuni di sini untuk menempatkan ke ${escHtml(room.room_key)} Bed ${escHtml(bed.bed_code)}">
+                        <div class="flex items-center space-x-1.5">
+                            <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[9px] font-bold">Bed ${escHtml(bed.bed_code)}</span>
+                            <span class="text-[10px] italic">Kosong (Drop nama di sini)</span>
+                        </div>
+                        <i class="fa-solid fa-arrow-right-to-bracket text-[10px]"></i>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div class="p-2.5 rounded-xl bg-white border border-slate-200 shadow-sm space-y-1.5">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-1">
+                        <span class="text-xs font-extrabold text-slate-800">${escHtml(room.room_key)}</span>
+                        <span class="text-[10px] font-semibold text-slate-500">${escHtml(room.room_type)}</span>
+                    </div>
+                    <div class="space-y-1.5">
+                        ${bedsHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function recomputeRoomAllocationPreview() {
+        const tbody = document.getElementById('participantsTableBody');
+        const countLabel = document.getElementById('participantsCountLabel');
+        const statusBadge = document.getElementById('allocationStatusBadge');
+
+        countLabel.innerText = String(participantsList.length);
+
+        const allocations = computeAllocationsForPreview();
+        renderVisualRoomAllocationBoard(allocations);
+
+        if (!participantsList.length) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="7" class="py-8 text-center text-slate-400 text-xs">
+                        Silakan Copy-Paste data dari Excel pada kotak di atas atau klik <strong>+ Tambah Baris Manual</strong>.
+                    </td>
+                </tr>
+            `;
+            statusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600';
+            statusBadge.innerText = 'Belum ada peserta';
+            return;
+        }
+
+        const selectedRooms = getSelectedRoomsObjects();
+        let unallocatedCount = 0;
+
+        tbody.innerHTML = participantsList.map((p, idx) => {
+            const alloc = allocations[idx];
+            if (!alloc) unallocatedCount++;
+
+            // Susun opsi dropdown Kamar & Bed pada baris ini
+            const currentVal = alloc ? `${alloc.room_id}:${alloc.bed_id}` : '';
+            let bedOptionsHtml = `<option value="auto" ${!alloc ? 'selected' : ''}>-- Pilih / Otomatis --</option>`;
+            selectedRooms.forEach(r => {
+                (r.beds || []).forEach(b => {
+                    const valStr = `${r.room_id}:${b.bed_id}`;
+                    const isSelected = (currentVal === valStr);
+                    const occIdx = allocations.findIndex(a => a && a.room_id === r.room_id && a.bed_id === b.bed_id);
+                    const occGuest = (occIdx !== -1 && occIdx !== idx) ? participantsList[occIdx] : null;
+                    const occNote = occGuest ? ` [Tukar dgn ${occGuest.name || 'Penghuni #' + (occIdx + 1)}]` : '';
+                    bedOptionsHtml += `<option value="${valStr}" ${isSelected ? 'selected' : ''}>${escHtml(r.room_key)} - Bed ${escHtml(b.bed_code)}${escHtml(occNote)}</option>`;
+                });
+            });
+
+            const allocStatusIcon = alloc
+                ? `<span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 inline-flex items-center justify-center flex-shrink-0" title="Terpetakan ke ${escHtml(alloc.room_key)} Bed ${escHtml(alloc.bed_code)}"><i class="fa-solid fa-bed text-[10px]"></i></span>`
+                : `<span class="w-5 h-5 rounded-md bg-red-100 text-red-600 inline-flex items-center justify-center flex-shrink-0" title="Belum mendapat kamar"><i class="fa-solid fa-triangle-exclamation text-[10px]"></i></span>`;
+
+            return `
+                <tr class="participant-draggable-row hover:bg-slate-50/80 transition"
+                    ondragover="onParticipantDragOver(event)"
+                    ondragenter="onParticipantDragEnterTarget(event)"
+                    ondragleave="onParticipantDragLeaveTarget(event)"
+                    ondrop="onParticipantDropOnRow(event, ${idx})">
+                    <td class="py-2 px-2 text-center">
+                        <div class="inline-flex items-center space-x-1">
+                            <span draggable="true"
+                                ondragstart="onParticipantDragStart(event, ${idx})"
+                                ondragend="onParticipantDragEnd(event)"
+                                class="cursor-grab active:cursor-grabbing px-1.5 py-1 rounded hover:bg-slate-200 text-slate-400 hover:text-emerald-700 transition"
+                                title="Tarik (Drag & Drop) untuk memindahkan atau menukar urutan & kamar penghuni">
+                                <i class="fa-solid fa-grip-vertical"></i>
+                            </span>
+                            <span class="font-bold text-slate-600 w-4 text-center">${idx + 1}</span>
+                            <div class="flex flex-col leading-none">
+                                <button type="button" onclick="moveParticipantRowOffset(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}
+                                    class="text-[9px] text-slate-400 hover:text-emerald-700 disabled:opacity-25" title="Geser naik">
+                                    <i class="fa-solid fa-caret-up"></i>
+                                </button>
+                                <button type="button" onclick="moveParticipantRowOffset(${idx}, 1)" ${idx === participantsList.length - 1 ? 'disabled' : ''}
+                                    class="text-[9px] text-slate-400 hover:text-emerald-700 disabled:opacity-25" title="Geser turun">
+                                    <i class="fa-solid fa-caret-down"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-2 px-3">
+                        <div class="flex items-center space-x-1.5">
+                            <span draggable="true"
+                                ondragstart="onParticipantDragStart(event, ${idx})"
+                                ondragend="onParticipantDragEnd(event)"
+                                class="cursor-grab active:cursor-grabbing w-6 h-6 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-500 hover:text-emerald-700 inline-flex items-center justify-center flex-shrink-0 transition"
+                                title="Tarik nama penghuni ini ke baris lain atau ke kartu Kamar/Bed di atas">
+                                <i class="fa-solid fa-up-down-left-right text-[10px]"></i>
+                            </span>
+                            <input type="text" value="${escHtml(p.name)}" required
+                                placeholder="Nama Lengkap"
+                                oninput="updateParticipantField(${idx}, 'name', this.value)"
+                                class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none font-semibold text-slate-800">
+                        </div>
+                    </td>
+                    <td class="py-2 px-3">
+                        <select onchange="updateParticipantField(${idx}, 'gender', this.value)"
+                            class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white font-semibold">
+                            <option value="Laki-laki" ${p.gender === 'Laki-laki' ? 'selected' : ''}>Laki-laki</option>
+                            <option value="Perempuan" ${p.gender === 'Perempuan' ? 'selected' : ''}>Perempuan</option>
+                        </select>
+                    </td>
+                    <td class="py-2 px-3">
+                        <input type="text" value="${escHtml(p.institution)}"
+                            placeholder="Alamat / Instansi"
+                            oninput="updateParticipantField(${idx}, 'institution', this.value)"
+                            class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                    </td>
+                    <td class="py-2 px-3">
+                        <input type="text" value="${escHtml(p.wa)}"
+                            placeholder="Opsional (0812...)"
+                            oninput="updateParticipantField(${idx}, 'wa', this.value)"
+                            class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                    </td>
+                    <td class="py-2 px-3">
+                        <div class="flex items-center space-x-1.5">
+                            ${allocStatusIcon}
+                            <select onchange="onChangeParticipantBedSelect(${idx}, this.value)"
+                                class="w-full px-2 py-1.5 text-[11px] rounded-lg border ${alloc ? 'border-emerald-300 bg-emerald-50/60 text-emerald-900 font-bold' : 'border-red-300 bg-red-50 text-red-700 font-semibold'} focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                                ${bedOptionsHtml}
+                            </select>
+                        </div>
+                    </td>
+                    <td class="py-2 px-3 text-center">
+                        <button type="button" onclick="removeParticipantRow(${idx})"
+                            class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 inline-flex items-center justify-center transition"
+                            title="Hapus baris">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        if (unallocatedCount === 0) {
+            statusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800';
+            statusBadge.innerText = `Siap Check-In (${participantsList.length} Penghuni Terpetakan)`;
+        } else {
+            statusBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700';
+            statusBadge.innerText = `${unallocatedCount} Penghuni Belum Mendapat Kamar (Tambah Checklist Kamar)`;
+        }
+    }
+
+    async function submitBulkCheckIn(e) {
+        e.preventDefault();
+        const alertEl = document.getElementById('bulkFormAlert');
+        const submitBtn = document.getElementById('btnSubmitBulkCheckIn');
+        alertEl.classList.add('hidden');
+
+        // Jika pengguna sudah menempelkan teks di kotak Excel namun belum klik muat
+        if (participantsList.length === 0 && excelPasteEl.value.trim()) {
+            parseExcelPasteArea(false);
+        }
+
+        if (selectedRoomIds.size === 0) {
+            alertEl.className = 'p-4 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200';
+            alertEl.innerText = 'Silakan checklist minimal 1 Nomor Kamar yang tersedia terlebih dahulu.';
+            alertEl.classList.remove('hidden');
+            return;
+        }
+
+        if (participantsList.length === 0) {
+            alertEl.className = 'p-4 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200';
+            alertEl.innerText = 'Silakan masukkan daftar penghuni/peserta terlebih dahulu (Copy-Paste dari Excel atau Tambah Baris Manual).';
+            alertEl.classList.remove('hidden');
+            return;
+        }
+
+        const allocations = computeAllocationsForPreview();
+        const payloadParticipants = participantsList.map((p, idx) => {
+            const alloc = allocations[idx];
+            return {
+                name: (p.name || '').trim(),
+                gender: p.gender,
+                institution: (p.institution || '').trim(),
+                wa: (p.wa || '').trim(),
+                room_id: alloc ? alloc.room_id : null,
+                bed_id: alloc ? alloc.bed_id : null,
+            };
+        });
+
+        const payload = {
+            check_in: checkInEl.value,
+            check_out: checkOutEl.value,
+            rooms_requested: Math.max(1, parseInt(roomsReqEl.value || '1', 10)),
+            room_type: roomTypeEl.value,
+            building_ids: Array.from(selectedBuildingIds),
+            room_ids: Array.from(selectedRoomIds),
+            gender_rule: genderRuleEl.value,
+            capacity_mode: capacityModeEl.value,
+            training_name: document.getElementById('bulkTrainingName').value.trim(),
+            pic_name: document.getElementById('bulkPicName').value.trim(),
+            participants: payloadParticipants,
+        };
+
+        submitBtn.disabled = true;
+        const prevBtnHtml = submitBtn.innerHTML;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Memproses Check In Massal...</span>';
+
+        try {
+            const res = await fetch('/api/bookings/bulk-checkin/submit/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alertEl.className = 'p-4 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300';
+                alertEl.innerText = data.message || 'Check In Massal berhasil diproses!';
+                alertEl.classList.remove('hidden');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                setTimeout(() => window.location.reload(), 1000);
+            } else {
+                alertEl.className = 'p-4 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200';
+                alertEl.innerText = data.error || 'Gagal memproses Check In Massal.';
+                alertEl.classList.remove('hidden');
+                if (data.recommended_periods && data.recommended_periods.length) {
+                    renderRecommendedPeriods(data.recommended_periods, 0, payload.rooms_requested);
+                }
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        } catch (err) {
+            alertEl.className = 'p-4 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200';
+            alertEl.innerText = 'Terjadi kesalahan jaringan saat memproses Check In Massal.';
+            alertEl.classList.remove('hidden');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = prevBtnHtml;
+        }
+    }
+
+    // Event listeners perubahan filter periode, tipe kamar, kapasitas, dan jumlah kamar
+    checkInEl.addEventListener('change', () => fetchBulkAvailability(false));
+    checkOutEl.addEventListener('change', () => fetchBulkAvailability(false));
+    roomTypeEl.addEventListener('change', () => fetchBulkAvailability(false));
+    capacityModeEl.addEventListener('change', () => fetchBulkAvailability(false));
+    roomsReqEl.addEventListener('input', () => {
+        autoSelectBulkRooms();
+        fetchBulkAvailability(true);
+    });
+
+    // Muat ketersediaan awal saat halaman dibuka
+    fetchBulkAvailability(false);
+</script>
+{% endblock %}

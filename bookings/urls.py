@@ -5,6 +5,7 @@ urlpatterns = [
     path('pesan-kamar/', views.public_booking_page, name='public_booking'),
     path('pesan-kamar/invoice/<str:code>/', views.public_booking_invoice_view, name='public_booking_invoice'),
     path('pemesanan/daftar/', views.booking_list_view, name='booking_list'),
+    path('pemesanan/checkin-massal/', views.bulk_checkin_view, name='bulk_checkin'),
     path('pemesanan/diklat-to/', views.to_quota_list_view, name='to_quota_list'),
     path('pemesanan/checkout-aktual/', views.actual_checkout_view, name='actual_checkout'),
     path('diklat/export/', views.to_export_participants_view, name='to_export_participants'),
@@ -12,6 +13,8 @@ urlpatterns = [
     path('diklat/<str:token>/qr.png', views.to_shared_qr_image_view, name='to_shared_qr_image'),
     # APIs
     path('api/availability/', views.CheckAvailabilityAPIView.as_view(), name='api_availability'),
+    path('api/bookings/bulk-checkin/availability/', views.BulkCheckInAvailabilityAPIView.as_view(), name='api_bulk_checkin_availability'),
+    path('api/bookings/bulk-checkin/submit/', views.BulkCheckInSubmitAPIView.as_view(), name='api_bulk_checkin_submit'),
     path('api/bookings/public/', views.PublicBookingAPIView.as_view(), name='api_public_booking'),
     path('api/bookings/public/status/', views.PublicBookingStatusAPIView.as_view(), name='api_public_booking_status'),
     path('api/bookings/<int:pk>/confirm/', views.ConfirmBookingWithRoomAPIView.as_view(), name='api_confirm_booking'),

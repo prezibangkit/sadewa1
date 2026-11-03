@@ -559,62 +559,120 @@
                     </div>
                 </div>
 
-                <!-- 3. FOTO DOKUMENTASI (FOTO 1 & FOTO 2) -->
+                <!-- 3. FOTO DOKUMENTASI (FOTO 1 & FOTO 2 - KAMERA LANGSUNG & KOMPRESI LOKAL) -->
                 <div class="space-y-3">
-                    <h4 class="font-bold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                        <i class="fa-solid fa-camera text-indigo-600"></i>
-                        <span>FOTO DOKUMENTASI</span>
-                    </h4>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <h4 class="font-bold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-camera text-indigo-600"></i>
+                            <span>FOTO DOKUMENTASI</span>
+                        </h4>
+                        <span class="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
+                            <i class="fa-solid fa-bolt text-emerald-600"></i>
+                            <span>Diproses &amp; Dikompresi Otomatis di Lokal (Ukuran PDF Ringan &amp; Tajam)</span>
+                        </span>
+                    </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <!-- Foto 1 -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
-                            <label class="block text-xs font-bold text-slate-700">Foto 1</label>
-                            <div class="flex items-center space-x-3">
-                                <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
-                                    <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
-                                    <span>Pilih File</span>
-                                    <input type="file" name="photo_1" accept="image/*" class="hidden" onchange="previewPhoto(this, 'preview_p1')">
-                                </label>
-                                <span id="label_p1" class="text-[11px] text-slate-500 truncate max-w-xs">
-                                    {% if inspection.photo_1 %}{{ inspection.photo_1.name|slice:"-30:" }}{% else %}Belum ada berkas dipilih{% endif %}
+                        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-xs font-bold text-slate-700">Foto Dokumentasi 1</label>
+                                <span id="badge_size_p1" class="{% if not inspection.photo_1 %}hidden{% endif %} text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                                    Siap untuk PDF
                                 </span>
                             </div>
 
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" onclick="openQCCameraModal(1)"
+                                    class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition flex items-center space-x-1.5 cursor-pointer">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <span>Ambil Kamera Langsung</span>
+                                </button>
+
+                                <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                    <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
+                                    <span>Pilih File</span>
+                                    <input type="file" id="file_input_p1" name="photo_1" accept="image/*" class="hidden" onchange="handleQCPhotoSelect(this, 1)">
+                                </label>
+
+                                <!-- Fallback Kamera Perangkat Native -->
+                                <input type="file" id="camera_input_p1" name="photo_1_camera" accept="image/*" capture="environment" class="hidden" onchange="handleQCPhotoSelect(this, 1)">
+                                <input type="hidden" name="photo_1_data" id="photo_1_data" value="">
+                                <input type="hidden" name="clear_photo_1" id="clear_photo_1" value="0">
+
+                                <button type="button" id="btn_clear_p1" onclick="clearQCPhoto(1)"
+                                    class="{% if not inspection.photo_1 %}hidden{% endif %} px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
+                                    title="Hapus Foto 1">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                    <span>Hapus</span>
+                                </button>
+                            </div>
+
+                            <div class="text-[11px] text-slate-500 truncate" id="label_p1">
+                                {% if inspection.photo_1 %}{{ inspection.photo_1.name|slice:"-35:" }}{% else %}Belum ada foto dipilih{% endif %}
+                            </div>
+
                             <!-- Pratinjau Foto 1 -->
-                            <div class="mt-2 h-44 w-full rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden relative">
+                            <div class="mt-1 h-44 w-full rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden relative">
                                 <img id="preview_p1" src="{% if inspection.photo_1 %}{{ inspection.photo_1.url }}{% endif %}"
                                     alt="Foto 1"
                                     class="{% if not inspection.photo_1 %}hidden{% endif %} max-h-full max-w-full object-contain">
-                                <div id="empty_p1" class="{% if inspection.photo_1 %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center p-3">
-                                    <i class="fa-solid fa-image text-2xl text-slate-300 mb-1"></i>
-                                    <span>Pratinjau Foto 1</span>
+                                <div id="empty_p1" onclick="openQCCameraModal(1)" class="{% if inspection.photo_1 %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center p-3 cursor-pointer hover:text-indigo-600 transition">
+                                    <i class="fa-solid fa-camera text-2xl text-slate-300 mb-1"></i>
+                                    <span class="font-semibold">Klik untuk Ambil Foto 1 via Kamera</span>
+                                    <span class="text-[10px] text-slate-400">atau pilih file gambar dari perangkat</span>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Foto 2 -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2">
-                            <label class="block text-xs font-bold text-slate-700">Foto 2</label>
-                            <div class="flex items-center space-x-3">
-                                <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
-                                    <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
-                                    <span>Pilih File</span>
-                                    <input type="file" name="photo_2" accept="image/*" class="hidden" onchange="previewPhoto(this, 'preview_p2')">
-                                </label>
-                                <span id="label_p2" class="text-[11px] text-slate-500 truncate max-w-xs">
-                                    {% if inspection.photo_2 %}{{ inspection.photo_2.name|slice:"-30:" }}{% else %}Belum ada berkas dipilih{% endif %}
+                        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-xs font-bold text-slate-700">Foto Dokumentasi 2</label>
+                                <span id="badge_size_p2" class="{% if not inspection.photo_2 %}hidden{% endif %} text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                                    Siap untuk PDF
                                 </span>
                             </div>
 
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" onclick="openQCCameraModal(2)"
+                                    class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition flex items-center space-x-1.5 cursor-pointer">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <span>Ambil Kamera Langsung</span>
+                                </button>
+
+                                <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                    <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
+                                    <span>Pilih File</span>
+                                    <input type="file" id="file_input_p2" name="photo_2" accept="image/*" class="hidden" onchange="handleQCPhotoSelect(this, 2)">
+                                </label>
+
+                                <!-- Fallback Kamera Perangkat Native -->
+                                <input type="file" id="camera_input_p2" name="photo_2_camera" accept="image/*" capture="environment" class="hidden" onchange="handleQCPhotoSelect(this, 2)">
+                                <input type="hidden" name="photo_2_data" id="photo_2_data" value="">
+                                <input type="hidden" name="clear_photo_2" id="clear_photo_2" value="0">
+
+                                <button type="button" id="btn_clear_p2" onclick="clearQCPhoto(2)"
+                                    class="{% if not inspection.photo_2 %}hidden{% endif %} px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold transition flex items-center space-x-1 cursor-pointer"
+                                    title="Hapus Foto 2">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                    <span>Hapus</span>
+                                </button>
+                            </div>
+
+                            <div class="text-[11px] text-slate-500 truncate" id="label_p2">
+                                {% if inspection.photo_2 %}{{ inspection.photo_2.name|slice:"-35:" }}{% else %}Belum ada foto dipilih{% endif %}
+                            </div>
+
                             <!-- Pratinjau Foto 2 -->
-                            <div class="mt-2 h-44 w-full rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden relative">
+                            <div class="mt-1 h-44 w-full rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden relative">
                                 <img id="preview_p2" src="{% if inspection.photo_2 %}{{ inspection.photo_2.url }}{% endif %}"
                                     alt="Foto 2"
                                     class="{% if not inspection.photo_2 %}hidden{% endif %} max-h-full max-w-full object-contain">
-                                <div id="empty_p2" class="{% if inspection.photo_2 %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center p-3">
-                                    <i class="fa-solid fa-image text-2xl text-slate-300 mb-1"></i>
-                                    <span>Pratinjau Foto 2</span>
+                                <div id="empty_p2" onclick="openQCCameraModal(2)" class="{% if inspection.photo_2 %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center p-3 cursor-pointer hover:text-indigo-600 transition">
+                                    <i class="fa-solid fa-camera text-2xl text-slate-300 mb-1"></i>
+                                    <span class="font-semibold">Klik untuk Ambil Foto 2 via Kamera</span>
+                                    <span class="text-[10px] text-slate-400">atau pilih file gambar dari perangkat</span>
                                 </div>
                             </div>
                         </div>
@@ -844,31 +902,289 @@
         </div>
     </div>
 
+    <!-- ========================================================================= -->
+    <!-- MODAL KAMERA LANGSUNG (LIVE WEBRTC + PEMROSESAN KOMPRESI LOKAL)           -->
+    <!-- ========================================================================= -->
+    <div id="qcCameraModal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <!-- Header Modal Kamera -->
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">
+                        <i class="fa-solid fa-camera"></i>
+                    </span>
+                    <div>
+                        <h4 id="qcCameraModalTitle" class="font-bold text-sm text-slate-800">Ambil Foto Dokumentasi QC</h4>
+                        <p class="text-[11px] text-slate-500">Foto otomatis diproses &amp; dikompresi di perangkat lokal agar PDF ringan</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeQCCameraModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Body Viewfinder Kamera -->
+            <div class="p-4 sm:p-5 space-y-3">
+                <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-[4/3] flex items-center justify-center border border-slate-800">
+                    <video id="qcCameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                    <canvas id="qcPhotoCompressCanvas" class="hidden"></canvas>
+
+                    <!-- Tombol Ganti Kamera Depan / Belakang -->
+                    <button type="button" onclick="toggleQCCameraFacing()"
+                        class="absolute top-3 right-3 px-3 py-1.5 rounded-xl bg-black/60 hover:bg-black/80 text-white text-xs font-semibold backdrop-blur-sm transition flex items-center space-x-1.5 cursor-pointer"
+                        title="Ganti Kamera Depan / Belakang">
+                        <i class="fa-solid fa-camera-rotate"></i>
+                        <span>Putar Kamera</span>
+                    </button>
+
+                    <div id="qcCameraErrorBox" class="hidden absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-5 text-center space-y-3">
+                        <i class="fa-solid fa-camera-slash text-3xl text-amber-400"></i>
+                        <p id="qcCameraErrorMsg" class="text-xs text-slate-200">Kamera browser tidak dapat diakses secara langsung.</p>
+                        <button type="button" onclick="triggerNativeQCCamera()"
+                            class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow transition flex items-center space-x-1.5 cursor-pointer">
+                            <i class="fa-solid fa-mobile-screen"></i>
+                            <span>Buka Kamera Perangkat</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] text-slate-500">
+                    <span><i class="fa-solid fa-bolt text-emerald-600 mr-1"></i>Kompresi lokal otomatis (Maks 960px JPEG)</span>
+                    <button type="button" onclick="triggerNativeQCCamera()" class="text-indigo-600 hover:underline font-semibold cursor-pointer">
+                        Gunakan Kamera Sistem / Galeri
+                    </button>
+                </div>
+            </div>
+
+            <!-- Footer Modal Kamera -->
+            <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end space-x-2">
+                <button type="button" onclick="closeQCCameraModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="button" id="btnSnapQCPhoto" onclick="snapQCCameraPhoto()"
+                    class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md transition flex items-center space-x-1.5 cursor-pointer">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>Ambil Foto Sekarang</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 <!-- Script Interaktif QC Permakanan -->
 <script>
+    const QC_LOCAL_MAX_PX = 960;
+    const QC_LOCAL_JPEG_QUALITY = 0.72;
+
+    let activeQCPhotoSlot = 1;
+    let qcCameraStream = null;
+    let qcCameraFacingMode = 'environment';
+
     function setAllToLolos() {
         const radios = document.querySelectorAll('input[type="radio"][value="L"]');
         radios.forEach(r => r.checked = true);
     }
 
-    function previewPhoto(input, previewImgId) {
-        if (input.files && input.files[0]) {
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const img = document.getElementById(previewImgId);
-                const hint = document.getElementById(previewImgId.replace('preview_', 'empty_'));
-                const label = document.getElementById(previewImgId.replace('preview_', 'label_'));
-                if (img) {
-                    img.src = e.target.result;
-                    img.classList.remove('hidden');
-                }
-                if (hint) hint.classList.add('hidden');
-                if (label) label.innerText = input.files[0].name;
-            };
-            reader.readAsDataURL(input.files[0]);
+    // =========================================================================
+    // PEMROSESAN & KOMPRESI FOTO DI LOKAL (BROWSER CANVAS) + KAMERA LANGSUNG
+    // =========================================================================
+    function applyProcessedQCPhoto(slot, dataUrl, fileBlob, sourceLabel) {
+        const previewImg = document.getElementById(`preview_p${slot}`);
+        const emptyHint = document.getElementById(`empty_p${slot}`);
+        const labelEl = document.getElementById(`label_p${slot}`);
+        const badgeEl = document.getElementById(`badge_size_p${slot}`);
+        const hiddenB64 = document.getElementById(`photo_${slot}_data`);
+        const clearFlag = document.getElementById(`clear_photo_${slot}`);
+        const clearBtn = document.getElementById(`btn_clear_p${slot}`);
+        const fileInput = document.getElementById(`file_input_p${slot}`);
+        const camInput = document.getElementById(`camera_input_p${slot}`);
+
+        if (hiddenB64) hiddenB64.value = dataUrl;
+        if (clearFlag) clearFlag.value = '0';
+
+        // Ganti file pada input dengan file hasil kompresi lokal agar upload sangat ringan
+        const sizeKB = Math.max(1, Math.round((fileBlob ? fileBlob.size : (dataUrl.length * 0.75)) / 1024));
+        if (fileInput && fileBlob && typeof DataTransfer !== 'undefined') {
+            try {
+                const dt = new DataTransfer();
+                const compressedFile = new File([fileBlob], `qc_foto_${slot}.jpg`, { type: 'image/jpeg' });
+                dt.items.add(compressedFile);
+                fileInput.files = dt.files;
+            } catch (e) {}
         }
+        if (camInput) {
+            try { camInput.value = ''; } catch (e) {}
+        }
+
+        if (previewImg) {
+            previewImg.src = dataUrl;
+            previewImg.classList.remove('hidden');
+        }
+        if (emptyHint) emptyHint.classList.add('hidden');
+        if (clearBtn) clearBtn.classList.remove('hidden');
+        if (badgeEl) {
+            badgeEl.innerText = `Lokal ? ${sizeKB} KB`;
+            badgeEl.classList.remove('hidden');
+        }
+        if (labelEl) {
+            labelEl.innerText = `${sourceLabel} (Diproses lokal: ${sizeKB} KB)`;
+        }
+    }
+
+    function compressImageElementLocally(imgSource, origW, origH, slot, sourceLabel) {
+        let canvas = document.getElementById('qcPhotoCompressCanvas');
+        if (!canvas) {
+            canvas = document.createElement('canvas');
+        }
+        let targetW = origW || 800;
+        let targetH = origH || 600;
+        if (targetW > QC_LOCAL_MAX_PX || targetH > QC_LOCAL_MAX_PX) {
+            const ratio = Math.min(QC_LOCAL_MAX_PX / targetW, QC_LOCAL_MAX_PX / targetH);
+            targetW = Math.max(1, Math.round(targetW * ratio));
+            targetH = Math.max(1, Math.round(targetH * ratio));
+        }
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(imgSource, 0, 0, targetW, targetH);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', QC_LOCAL_JPEG_QUALITY);
+        if (canvas.toBlob) {
+            canvas.toBlob(function(blob) {
+                applyProcessedQCPhoto(slot, dataUrl, blob, sourceLabel);
+            }, 'image/jpeg', QC_LOCAL_JPEG_QUALITY);
+        } else {
+            applyProcessedQCPhoto(slot, dataUrl, null, sourceLabel);
+        }
+    }
+
+    function handleQCPhotoSelect(input, slot) {
+        if (!input.files || !input.files[0]) return;
+        const rawFile = input.files[0];
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = function() {
+                compressImageElementLocally(img, img.naturalWidth || img.width, img.naturalHeight || img.height, slot, rawFile.name);
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(rawFile);
+    }
+
+    function previewPhoto(input, previewImgId) {
+        const slot = previewImgId === 'preview_p2' ? 2 : 1;
+        handleQCPhotoSelect(input, slot);
+    }
+
+    function clearQCPhoto(slot) {
+        const previewImg = document.getElementById(`preview_p${slot}`);
+        const emptyHint = document.getElementById(`empty_p${slot}`);
+        const labelEl = document.getElementById(`label_p${slot}`);
+        const badgeEl = document.getElementById(`badge_size_p${slot}`);
+        const hiddenB64 = document.getElementById(`photo_${slot}_data`);
+        const clearFlag = document.getElementById(`clear_photo_${slot}`);
+        const clearBtn = document.getElementById(`btn_clear_p${slot}`);
+        const fileInput = document.getElementById(`file_input_p${slot}`);
+        const camInput = document.getElementById(`camera_input_p${slot}`);
+
+        if (hiddenB64) hiddenB64.value = '';
+        if (clearFlag) clearFlag.value = '1';
+        if (fileInput) fileInput.value = '';
+        if (camInput) camInput.value = '';
+
+        if (previewImg) {
+            previewImg.src = '';
+            previewImg.classList.add('hidden');
+        }
+        if (emptyHint) emptyHint.classList.remove('hidden');
+        if (clearBtn) clearBtn.classList.add('hidden');
+        if (badgeEl) badgeEl.classList.add('hidden');
+        if (labelEl) labelEl.innerText = 'Belum ada foto dipilih';
+    }
+
+    async function openQCCameraModal(slot) {
+        activeQCPhotoSlot = slot;
+        const modal = document.getElementById('qcCameraModal');
+        const titleEl = document.getElementById('qcCameraModalTitle');
+        if (titleEl) titleEl.innerText = `Ambil Foto Dokumentasi ${slot} (Kamera Langsung)`;
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            triggerNativeQCCamera();
+            return;
+        }
+
+        if (modal) modal.classList.remove('hidden');
+        await startQCCameraStream();
+    }
+
+    async function startQCCameraStream() {
+        stopQCCameraStream();
+        const video = document.getElementById('qcCameraVideo');
+        const errBox = document.getElementById('qcCameraErrorBox');
+        const snapBtn = document.getElementById('btnSnapQCPhoto');
+
+        if (errBox) errBox.classList.add('hidden');
+        if (snapBtn) snapBtn.disabled = false;
+
+        try {
+            qcCameraStream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: qcCameraFacingMode },
+                    width: { ideal: 1280 },
+                    height: { ideal: 960 }
+                },
+                audio: false
+            });
+            if (video) {
+                video.srcObject = qcCameraStream;
+                await video.play().catch(() => {});
+            }
+        } catch (err) {
+            if (errBox) errBox.classList.remove('hidden');
+            if (snapBtn) snapBtn.disabled = true;
+        }
+    }
+
+    function stopQCCameraStream() {
+        if (qcCameraStream) {
+            qcCameraStream.getTracks().forEach(track => track.stop());
+            qcCameraStream = null;
+        }
+        const video = document.getElementById('qcCameraVideo');
+        if (video) video.srcObject = null;
+    }
+
+    function toggleQCCameraFacing() {
+        qcCameraFacingMode = (qcCameraFacingMode === 'environment') ? 'user' : 'environment';
+        startQCCameraStream();
+    }
+
+    function snapQCCameraPhoto() {
+        const video = document.getElementById('qcCameraVideo');
+        if (!video || !qcCameraStream) {
+            triggerNativeQCCamera();
+            return;
+        }
+        const vw = video.videoWidth || 960;
+        const vh = video.videoHeight || 720;
+        compressImageElementLocally(video, vw, vh, activeQCPhotoSlot, `Kamera_Foto_${activeQCPhotoSlot}.jpg`);
+        closeQCCameraModal();
+    }
+
+    function closeQCCameraModal() {
+        stopQCCameraStream();
+        const modal = document.getElementById('qcCameraModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function triggerNativeQCCamera() {
+        closeQCCameraModal();
+        const camInput = document.getElementById(`camera_input_p${activeQCPhotoSlot}`);
+        if (camInput) camInput.click();
     }
 
     // =========================================================================

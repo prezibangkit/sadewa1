@@ -164,6 +164,8 @@ class RoleAccessControlMiddleware:
             return ('mapping_room', 'tbl_mapping_room', 'edit')
         if path.startswith('/api/buildings/'):
             return ('dashboard', 'tbl_dashboard_summary', 'edit')
+        if path.startswith('/api/bookings/bulk-checkin/'):
+            return ('bulk_checkin', 'tbl_bulk_checkin', 'add')
         if path.startswith('/api/bookings/to-requests/'):
             if path.endswith('/to-requests/'):
                 return ('to_quota_list', 'tbl_to_quota', 'add')

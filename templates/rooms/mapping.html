@@ -1,988 +1,1029 @@
-{% extends 'base.html' %}
-
-{% block title %}Mapping Room - SADEWA{% endblock %}
-{% block header_title %}Mapping Kamar & Status Bed {% endblock %}
-
-{% block content %}
-<div class="space-y-6">
-
-    <!-- Top Action & Legend Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-        <div class="space-y-0.5">
-            <h3 class="font-bold text-sm text-slate-800 flex items-center space-x-2">
-                <span>Visualisasi Kamar & Bed per Gedung</span>
-                {% if is_admin %}
-                <span class="inline-flex items-center space-x-1 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
-                    <i class="fa-solid fa-arrows-up-down-left-right text-[10px]"></i>
-                    <span>Drag & Drop Aktif</span>
-                </span>
-                {% endif %}
-            </h3>
-            <p class="text-xs text-slate-500">
-                Pantau okupansi, klik bed untuk isi/kosongkan tamu, atau <strong class="text-blue-600 font-semibold">drag & drop</strong> kartu bed penghuni untuk memindahkan / menukar kamar.
-            </p>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3 text-xs">
-            <!-- Legend Status -->
-            <div class="flex items-center space-x-3 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
-                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-emerald-500"></i> <span>Tersedia</span></span>
-                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-sky-500"></i> <span>Terisi</span></span>
-                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-amber-500"></i> <span>Hold</span></span>
-                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-rose-500"></i> <span>Rusak</span></span>
-            </div>
-
-            {% if is_admin %}
-            <button onclick="openAddRoomModal()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm transition flex items-center space-x-1.5 text-xs">
-                <i class="fa-solid fa-plus"></i>
-                <span>Tambah Kamar Baru</span>
-            </button>
-            {% endif %}
-        </div>
-    </div>
-
-    <!-- Building Cards -->
-    {% for building in buildings %}
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between border-b border-slate-100 pb-3 gap-3">
-            <div class="flex items-center space-x-2">
-                <span class="w-3.5 h-3.5 rounded-full {% if building.room_type == 'Executive' %}bg-purple-600{% else %}bg-slate-600{% endif %}"></span>
-                <h4 class="font-bold text-base text-slate-800">Gedung {{ building.name }}</h4>
-                <span class="px-2 py-0.5 rounded text-[10px] font-semibold {% if building.room_type == 'Executive' %}bg-purple-100 text-purple-700{% else %}bg-slate-100 text-slate-700{% endif %}">
-                    {{ building.room_type }}
-                </span>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-                {% if building.is_divided %}
-                <!-- Floor Selector Filter Pills -->
-                <div class="flex items-center space-x-1 bg-slate-100 p-0.5 rounded-lg text-[11px] font-semibold border border-slate-200">
-                    <button type="button" onclick="filterBuildingFloor({{ building.id }}, 'all')" id="floor-btn-{{ building.id }}-all" class="px-2.5 py-1 rounded-md bg-white text-blue-700 shadow-2xs transition">
-                        Semua ({{ building.rooms.count }})
-                    </button>
-                    <button type="button" onclick="filterBuildingFloor({{ building.id }}, 1)" id="floor-btn-{{ building.id }}-1" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">
-                        Lantai 1
-                    </button>
-                    <button type="button" onclick="filterBuildingFloor({{ building.id }}, 2)" id="floor-btn-{{ building.id }}-2" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">
-                        Lantai 2
-                    </button>
-                </div>
-                {% else %}
-                <span class="text-xs text-slate-500 font-medium">{{ building.rooms.count }} Kamar</span>
-                {% endif %}
-
-                {% if is_admin %}
-                <button onclick="openAddRoomModal({{ building.id }}, '{{ building.name }}')" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-lg text-[11px] font-medium transition">
-                    <i class="fa-solid fa-plus mr-1"></i> Tambah Kamar di Gedung Ini
-                </button>
-                <button onclick="confirmDeleteBuilding({{ building.id }}, '{{ building.name }}')" title="Hapus Gedung {{ building.name }}" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-medium transition">
-                    <i class="fa-solid fa-trash-can mr-1"></i> Hapus Gedung
-                </button>
-                {% endif %}
-            </div>
-        </div>
-
-        {% if building.is_divided %}
-        <!-- Gedung Terbagi (Lantai 1 & Lantai 2 dengan Sayap Kiri & Sayap Kanan) -->
-        <div id="building-floors-{{ building.id }}" class="space-y-6">
-            {% for floor in building.floors %}
-            <div class="floor-block bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-4 transition-all duration-200" data-floor="{{ floor.id }}">
-                <!-- Floor Header -->
-                <div class="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
-                    <div class="flex items-center space-x-2.5">
-                        <span class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
-                            <i class="fa-solid fa-layer-group"></i>
-                        </span>
-                        <div>
-                            <h5 class="font-extrabold text-sm text-slate-800 uppercase tracking-wide">{{ floor.name }}</h5>
-                        </div>
-                    </div>
-                    <span class="text-[11px] font-semibold text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs">
-                        {{ floor.total_rooms }} Kamar
-                    </span>
-                </div>
-
-                <!-- Wings Side-by-Side: Sayap Kiri (Kiri) & Sayap Kanan (Kanan) -->
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 items-start">
-                    {% for wing in floor.wings %}
-                    <div class="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-2xs space-y-3">
-                        <!-- Wing Header -->
-                        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                            <div class="flex items-center space-x-2.5">
-                                <span class="w-6 h-6 rounded-md {% if wing.side == 'kiri' %}bg-sky-100 text-sky-700 border border-sky-200{% else %}bg-indigo-100 text-indigo-700 border border-indigo-200{% endif %} flex items-center justify-center text-[10px] font-bold shadow-2xs">
-                                    <i class="{% if wing.side == 'kiri' %}fa-solid fa-arrow-left{% else %}fa-solid fa-arrow-right{% endif %}"></i>
-                                </span>
-                                <div class="flex items-center space-x-2">
-                                    <h6 class="font-bold text-xs text-slate-800 uppercase tracking-wider">{{ wing.name }}</h6>
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if wing.side == 'kiri' %}bg-sky-50 text-sky-700 border border-sky-200{% else %}bg-indigo-50 text-indigo-700 border border-indigo-200{% endif %}">
-                                        Kamar {{ wing.range_label }}
-                                    </span>
-                                </div>
-                            </div>
-                            <span class="text-[11px] font-semibold text-slate-500 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-100 flex items-center space-x-1">
-                                <i class="fa-solid fa-bed text-slate-400 text-[10px]"></i>
-                                <span>{{ wing.rooms|length }} Kamar</span>
-                            </span>
-                        </div>
-
-                        <!-- Rooms Grid in Wing (Side-by-side view) -->
-                        <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
-                            {% for room in wing.rooms %}
-                                {% include 'rooms/inc_room_card.html' with room=room is_admin=is_admin %}
-                            {% empty %}
-                                <div class="col-span-full text-center py-6 text-xs text-slate-400 italic">Belum ada kamar di sayap ini.</div>
-                            {% endfor %}
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-            {% endfor %}
-
-            <!-- Other Rooms if any -->
-            {% if building.other_rooms %}
-            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
-                <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <h6 class="font-bold text-xs text-slate-800 uppercase tracking-wider">Kamar Lainnya</h6>
-                    <span class="text-[11px] font-semibold text-slate-400">{{ building.other_rooms|length }} Kamar</span>
-                </div>
-                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-                    {% for room in building.other_rooms %}
-                        {% include 'rooms/inc_room_card.html' with room=room is_admin=is_admin %}
-                    {% endfor %}
-                </div>
-            </div>
-            {% endif %}
-        </div>
-        {% else %}
-        <!-- Undivided Building (Arjuna, Kresna, Janoko, Abimanyu) -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-            {% for room in building.sorted_rooms %}
-                {% include 'rooms/inc_room_card.html' with room=room is_admin=is_admin %}
-            {% empty %}
-            <div class="col-span-full text-center py-6 text-xs text-slate-400">Belum ada kamar di gedung ini.</div>
-            {% endfor %}
-        </div>
-        {% endif %}
-    </div>
-    {% endfor %}
-
-</div>
-
-<!-- Modal 1: Tambah Kamar Baru (Admin Only) -->
-{% if is_admin %}
-<div id="addRoomModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 class="font-bold text-sm text-slate-800">Tambah Kamar Baru</h3>
-            <button onclick="closeAddRoomModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
-        </div>
-
-        <form id="addRoomForm" class="space-y-4 text-xs">
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Pilih Gedung *</label>
-                <select id="modal_building_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                    <option value="">-- Pilih Gedung --</option>
-                    {% for b in all_buildings %}
-                        <option value="{{ b.id }}">{{ b.name }} ({{ b.room_type }})</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Nomor Kamar *</label>
-                <input type="text" id="modal_room_number" required placeholder="Contoh: 101, 102, 103"
-                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                <p class="text-[10px] text-slate-500 mt-0.5">Bisa input satu nomor kamar (misal: <code>101</code>) atau banyak sekaligus dipisahkan tanda koma (misal: <code>101, 102, 103</code>).</p>
-            </div>
-
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block font-medium text-slate-700 mb-1">Jumlah Bed Awal</label>
-                    <input type="number" id="modal_bed_count" min="1" max="10" value="2" required
-                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                </div>
-                <div class="flex items-center pt-5">
-                    <label class="flex items-center space-x-2 cursor-pointer">
-                        <input type="checkbox" id="modal_single_bed_only" class="rounded border-slate-300 text-purple-600">
-                        <span class="font-medium text-slate-700">Single Bed Only</span>
-                    </label>
-                </div>
-            </div>
-
-            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
-                <button type="button" onclick="closeAddRoomModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
-                <button type="submit" id="btnSubmitAddRoom" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">
-                    Simpan Kamar
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Modal 2: Tambah Bed ke Kamar (Admin Only) -->
-<div id="addBedModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 class="font-bold text-sm text-slate-800">Tambah Bed Baru</h3>
-            <button onclick="closeAddBedModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
-        </div>
-
-        <p class="text-xs text-slate-600 font-medium">Kamar Sasaran: <span id="addBedRoomKey" class="font-bold text-blue-600"></span></p>
-
-        <form id="addBedForm" class="space-y-4 text-xs">
-            <input type="hidden" id="addBedRoomId">
-
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Kode Bed (Opsional)</label>
-                <input type="text" id="addBedCode" placeholder="Biarkan kosong untuk huruf otomatis (A, B, C...)"
-                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                <p class="text-[10px] text-slate-500 mt-1">Jika dikosongkan, kode huruf berikutnya akan digenerate secara otomatis.</p>
-            </div>
-
-            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
-                <button type="button" onclick="closeAddBedModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
-                <button type="submit" id="btnSubmitAddBed" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">
-                    Tambah Bed
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Modal 3: Konfirmasi Pindah / Tukar Kamar (Drag & Drop) -->
-<div id="transferModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div class="flex items-center space-x-2.5">
-                <span id="transferActionIcon" class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold bg-blue-100 text-blue-600">
-                    <i class="fa-solid fa-arrow-right"></i>
-                </span>
-                <div>
-                    <h3 id="transferModalTitle" class="font-bold text-sm text-slate-800">Konfirmasi Perpindahan</h3>
-                    <p id="transferModalSubtitle" class="text-[11px] text-slate-500">Periksa detail perubahan sebelum memproses</p>
-                </div>
-            </div>
-            <button onclick="closeTransferModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
-        </div>
-
-        <div class="space-y-3 text-xs">
-            <!-- Box Asal & Tujuan -->
-            <div class="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                <div class="space-y-1">
-                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Asal</span>
-                    <div id="transferSourceRoom" class="font-bold text-slate-800 text-sm">--</div>
-                    <div id="transferSourceOccupant" class="text-blue-600 font-semibold truncate">--</div>
-                </div>
-                <div class="space-y-1 border-l border-slate-200 pl-3">
-                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Tujuan</span>
-                    <div id="transferTargetRoom" class="font-bold text-slate-800 text-sm">--</div>
-                    <div id="transferTargetOccupant" class="text-emerald-600 font-semibold truncate">--</div>
-                </div>
-            </div>
-
-            <div id="transferNote" class="p-2.5 rounded-lg text-[11px] bg-blue-50 text-blue-800 border border-blue-100 flex items-start space-x-2">
-                <i class="fa-solid fa-circle-info mt-0.5 text-blue-500"></i>
-                <span id="transferNoteText">Tindakan ini akan memindahkan data penghuni dan memperbarui status okupansi kamar serta riwayat kamar secara otomatis.</span>
-            </div>
-        </div>
-
-        <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
-            <button type="button" onclick="closeTransferModal()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg text-xs">Batal</button>
-            <button type="button" id="btnConfirmTransfer" onclick="submitTransfer()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm text-xs flex items-center space-x-1.5">
-                <span>Ya, Proses Sekarang</span>
-            </button>
-        </div>
-    </div>
-</div>
-
-<!-- Modal 4: Kelola / Isi Penghuni Bed -->
-<div id="bedOccupantModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 class="font-bold text-sm text-slate-800">Kelola Tamu Bed</h3>
-            <button onclick="closeBedOccupantModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
-        </div>
-
-        <p class="text-xs text-slate-600 font-medium">Bed Sasaran: <span id="bedOccupantTargetTitle" class="font-bold text-blue-600"></span></p>
-
-        <form id="bedOccupantForm" onsubmit="submitBedOccupant(event)" class="space-y-4 text-xs">
-            <input type="hidden" id="bedOccupantId">
-
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Nama Penghuni / Tamu *</label>
-                <input type="text" id="bedOccupantNameInput" required placeholder="Contoh: Ahmad Dahlan"
-                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
-                <p class="text-[10px] text-slate-500 mt-1">Setelah diisi, bed ini akan berstatus terisi dan dapat langsung di-drag & drop untuk dipindahkan atau ditukar.</p>
-            </div>
-
-            <div class="flex items-center justify-between pt-3 border-t border-slate-100">
-                <div class="flex items-center space-x-1.5">
-                    <button type="button" id="btnVacateBed" onclick="vacateBed()" class="hidden px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg border border-amber-200 text-xs">
-                        <i class="fa-solid fa-arrow-right-from-bracket mr-1"></i> Kosongkan
-                    </button>
-                    <button type="button" id="btnDeleteBedInModal" onclick="deleteCurrentBedFromModal()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg border border-rose-200 text-xs" title="Hapus bed ini dari kamar">
-                        <i class="fa-solid fa-trash-can mr-1"></i> Hapus Bed
-                    </button>
-                </div>
-                <div class="flex items-center space-x-2 ml-auto">
-                    <button type="button" onclick="closeBedOccupantModal()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg text-xs">Batal</button>
-                    <button type="submit" id="btnSaveBedOccupant" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm text-xs">
-                        Simpan
-                    </button>
-                </div>
-            </div>
-        </form>
-    </div>
-</div>
-{% endif %}
-{% endblock %}
-
-{% block extra_scripts %}
-<script>
-    // ==========================================================
-    // FILTER LANTAI GEDUNG (GATOTKACA & TETUKO)
-    // ==========================================================
-    function filterBuildingFloor(buildingId, floorId) {
-        const container = document.getElementById(`building-floors-${buildingId}`);
-        if (!container) return;
-        const floors = container.querySelectorAll('.floor-block');
-        floors.forEach(f => {
-            if (floorId === 'all' || f.getAttribute('data-floor') === String(floorId)) {
-                f.classList.remove('hidden');
-            } else {
-                f.classList.add('hidden');
-            }
-        });
-        const btns = document.querySelectorAll(`[id^="floor-btn-${buildingId}-"]`);
-        btns.forEach(btn => {
-            btn.classList.remove('bg-white', 'text-blue-700', 'shadow-2xs');
-            btn.classList.add('text-slate-600');
-        });
-        const activeBtn = document.getElementById(`floor-btn-${buildingId}-${floorId}`);
-        if (activeBtn) {
-            activeBtn.classList.add('bg-white', 'text-blue-700', 'shadow-2xs');
-            activeBtn.classList.remove('text-slate-600');
-        }
-    }
-
-    // ==========================================================
-    // FAST STATUS UPDATE
-    // ==========================================================
-    async function updateRoomStatusFast(roomId, newStatus) {
-        if (!newStatus) return;
-        try {
-            const res = await fetch(`/api/rooms/${roomId}/status/`, {
-                method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                },
-                body: JSON.stringify({ status: newStatus })
-            });
-            if (res.ok) {
-                window.location.reload();
-            } else {
-                const data = await res.json();
-                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
-            }
-        } catch (e) {
-            alert('Gagal menghubungi server.');
-        }
-    }
-
-    // ==========================================================
-    // MODAL TAMBAH KAMAR & BED
-    // ==========================================================
-    function openAddRoomModal(buildingId = null, buildingName = '') {
-        const modal = document.getElementById('addRoomModal');
-        if (!modal) return;
-        modal.classList.remove('hidden');
-        if (buildingId) {
-            document.getElementById('modal_building_id').value = buildingId;
-        }
-        document.getElementById('modal_room_number').focus();
-    }
-
-    function closeAddRoomModal() {
-        const modal = document.getElementById('addRoomModal');
-        if (modal) modal.classList.add('hidden');
-    }
-
-    function openAddBedModal(roomId, roomKey) {
-        const modal = document.getElementById('addBedModal');
-        if (!modal) return;
-        document.getElementById('addBedRoomId').value = roomId;
-        document.getElementById('addBedRoomKey').innerText = roomKey;
-        document.getElementById('addBedCode').value = '';
-        modal.classList.remove('hidden');
-        document.getElementById('addBedCode').focus();
-    }
-
-    function closeAddBedModal() {
-        const modal = document.getElementById('addBedModal');
-        if (modal) modal.classList.add('hidden');
-    }
-
-    // Submit Tambah Kamar
-    const addRoomForm = document.getElementById('addRoomForm');
-    if (addRoomForm) {
-        addRoomForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const btn = document.getElementById('btnSubmitAddRoom');
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
-
-            const payload = {
-                building_id: document.getElementById('modal_building_id').value,
-                number: document.getElementById('modal_room_number').value,
-                bed_count: document.getElementById('modal_bed_count').value,
-                single_bed_only: document.getElementById('modal_single_bed_only').checked,
-            };
-
-            try {
-                const res = await fetch('/api/rooms/create/', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': getCookie('csrftoken'),
-                    },
-                    body: JSON.stringify(payload)
-                });
-                const data = await res.json();
-
-                if (res.ok) {
-                    alert(data.message);
-                    window.location.reload();
-                } else {
-                    alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
-                    btn.disabled = false;
-                    btn.innerHTML = 'Simpan Kamar';
-                }
-            } catch (err) {
-                alert('Gagal menghubungi server.');
-                btn.disabled = false;
-                btn.innerHTML = 'Simpan Kamar';
-            }
-        });
-    }
-
-    // Submit Tambah Bed
-    const addBedForm = document.getElementById('addBedForm');
-    if (addBedForm) {
-        addBedForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const roomId = document.getElementById('addBedRoomId').value;
-            const code = document.getElementById('addBedCode').value;
-            const btn = document.getElementById('btnSubmitAddBed');
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menambahkan...';
-
-            try {
-                const res = await fetch(`/api/rooms/${roomId}/beds/create/`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': getCookie('csrftoken'),
-                    },
-                    body: JSON.stringify({ code: code })
-                });
-                const data = await res.json();
-
-                if (res.ok) {
-                    alert(data.message);
-                    window.location.reload();
-                } else {
-                    alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
-                    btn.disabled = false;
-                    btn.innerHTML = 'Tambah Bed';
-                }
-            } catch (err) {
-                alert('Gagal menghubungi server.');
-                btn.disabled = false;
-                btn.innerHTML = 'Tambah Bed';
-            }
-        });
-    }
-
-    // Hapus Kamar
-    async function confirmDeleteRoom(roomId, roomKey) {
-        if (!confirm(`Apakah Anda yakin ingin menghapus kamar ${roomKey} beserta data bed di dalamnya?\n\nTindakan ini tidak dapat dibatalkan.`)) {
-            return;
-        }
-
-        try {
-            const res = await fetch(`/api/rooms/${roomId}/delete/`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                }
-            });
-            const data = await res.json();
-
-            if (res.ok) {
-                alert(data.message);
-                window.location.reload();
-            } else {
-                alert('Gagal menghapus kamar: ' + (data.error || 'Terjadi kesalahan'));
-            }
-        } catch (err) {
-            alert('Gagal menghubungi server.');
-        }
-    }
-
-    // Hapus Gedung
-    async function confirmDeleteBuilding(buildingId, buildingName) {
-        if (!confirm(`Apakah Anda yakin ingin menghapus Gedung "${buildingName}" beserta seluruh kamar dan bed di dalamnya?\n\nTindakan ini tidak dapat dibatalkan.`)) {
-            return;
-        }
-
-        try {
-            const res = await fetch(`/api/buildings/${buildingId}/delete/`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                }
-            });
-            const data = await res.json();
-
-            if (res.ok) {
-                alert(data.message);
-                window.location.reload();
-            } else {
-                alert('Gagal menghapus gedung: ' + (data.error || 'Terjadi kesalahan'));
-            }
-        } catch (err) {
-            alert('Gagal menghubungi server.');
-        }
-    }
-
-    // Hapus Bed
-    async function confirmDeleteBed(bedId, bedCode, roomKey, isOccupied) {
-        if (isOccupied) {
-            alert(`Bed ${bedCode} pada kamar ${roomKey} sedang terisi penghuni.\n\nSilakan kosongkan penghuni terlebih dahulu sebelum menghapus bed.`);
-            return;
-        }
-
-        if (!confirm(`Apakah Anda yakin ingin menghapus Bed ${bedCode} pada kamar ${roomKey}?\n\nTindakan ini tidak dapat dibatalkan.`)) {
-            return;
-        }
-
-        await executeDeleteBed(bedId);
-    }
-
-    async function deleteCurrentBedFromModal() {
-        const bedId = document.getElementById('bedOccupantId').value;
-        const targetTitle = document.getElementById('bedOccupantTargetTitle').innerText;
-        const currentName = document.getElementById('bedOccupantNameInput').value.trim();
-
-        if (currentName) {
-            alert(`Bed pada ${targetTitle} sedang terisi (${currentName}).\n\nSilakan kosongkan terlebih dahulu sebelum menghapus bed.`);
-            return;
-        }
-
-        if (!confirm(`Apakah Anda yakin ingin menghapus Bed pada ${targetTitle}?\n\nTindakan ini tidak dapat dibatalkan.`)) {
-            return;
-        }
-
-        await executeDeleteBed(bedId);
-    }
-
-    async function executeDeleteBed(bedId) {
-        try {
-            const res = await fetch(`/api/rooms/beds/${bedId}/delete/`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                }
-            });
-            const data = await res.json();
-
-            if (res.ok) {
-                alert(data.message);
-                window.location.reload();
-            } else {
-                alert('Gagal menghapus bed: ' + (data.error || 'Terjadi kesalahan'));
-            }
-        } catch (err) {
-            alert('Gagal menghubungi server.');
-        }
-    }
-
-    // ==========================================================
-    // MODAL KELOLA TAMU BED (CLICK TO ASSIGN/VACATE)
-    // ==========================================================
-    function handleBedClick(bedId, bedCode, roomKey, currentOccupant, isOccupied) {
-        const isAdmin = {{ is_admin|yesno:"true,false" }};
-        if (!isAdmin) return;
-
-        if (isDragging) return;
-
-        const modal = document.getElementById('bedOccupantModal');
-        if (!modal) return;
-
-        document.getElementById('bedOccupantId').value = bedId;
-        document.getElementById('bedOccupantTargetTitle').innerText = `${roomKey} - Bed ${bedCode}`;
-        const input = document.getElementById('bedOccupantNameInput');
-        input.value = currentOccupant || '';
-
-        const vacateBtn = document.getElementById('btnVacateBed');
-        if (isOccupied && currentOccupant) {
-            vacateBtn.classList.remove('hidden');
-        } else {
-            vacateBtn.classList.add('hidden');
-        }
-
-        modal.classList.remove('hidden');
-        input.focus();
-    }
-
-    function closeBedOccupantModal() {
-        const modal = document.getElementById('bedOccupantModal');
-        if (modal) modal.classList.add('hidden');
-    }
-
-    async function submitBedOccupant(e) {
-        e.preventDefault();
-        const bedId = document.getElementById('bedOccupantId').value;
-        const name = document.getElementById('bedOccupantNameInput').value.trim();
-        const btn = document.getElementById('btnSaveBedOccupant');
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
-
-        try {
-            const res = await fetch(`/api/rooms/beds/${bedId}/occupant/`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                },
-                body: JSON.stringify({ action: 'set', occupant_name: name })
-            });
-            const data = await res.json();
-            if (res.ok) {
-                window.location.reload();
-            } else {
-                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
-                btn.disabled = false;
-                btn.innerHTML = 'Simpan';
-            }
-        } catch (err) {
-            alert('Gagal menghubungi server.');
-            btn.disabled = false;
-            btn.innerHTML = 'Simpan';
-        }
-    }
-
-    async function vacateBed() {
-        if (!confirm('Apakah Anda yakin ingin mengosongkan bed ini?')) return;
-        const bedId = document.getElementById('bedOccupantId').value;
-        try {
-            const res = await fetch(`/api/rooms/beds/${bedId}/occupant/`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                },
-                body: JSON.stringify({ action: 'clear' })
-            });
-            if (res.ok) {
-                window.location.reload();
-            } else {
-                const data = await res.json();
-                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
-            }
-        } catch (err) {
-            alert('Gagal menghubungi server.');
-        }
-    }
-
-    // ==========================================================
-    // DRAG AND DROP ENGINE: PINDAH & TUKAR KAMAR
-    // ==========================================================
-    let draggedBed = null;
-    let isDragging = false;
-    let pendingTransferPayload = null;
-
-    function initDragAndDrop() {
-        const isAdmin = {{ is_admin|yesno:"true,false" }};
-        if (!isAdmin) return;
-
-        // 1. Draggable Beds (Bed yang terisi)
-        const draggableBeds = document.querySelectorAll('.bed-item[draggable="true"]');
-        draggableBeds.forEach(bedEl => {
-            bedEl.addEventListener('dragstart', (e) => {
-                isDragging = true;
-                draggedBed = {
-                    bedId: bedEl.getAttribute('data-bed-id'),
-                    bedCode: bedEl.getAttribute('data-bed-code'),
-                    roomId: bedEl.getAttribute('data-room-id'),
-                    roomKey: bedEl.getAttribute('data-room-key'),
-                    occupant: bedEl.getAttribute('data-occupant'),
-                };
-                e.dataTransfer.setData('text/plain', JSON.stringify(draggedBed));
-                e.dataTransfer.effectAllowed = 'move';
-
-                bedEl.classList.add('opacity-40', 'scale-95');
-
-                // Tampilkan visual highlight pada calon drop target
-                document.querySelectorAll('.bed-item').forEach(b => {
-                    const bId = b.getAttribute('data-bed-id');
-                    if (bId !== draggedBed.bedId) {
-                        const isOcc = b.getAttribute('data-occupied') === 'true';
-                        if (isOcc) {
-                            b.classList.add('border-amber-400', 'border-dashed');
-                        } else {
-                            b.classList.add('border-emerald-400', 'border-dashed');
-                        }
-                    }
-                });
-            });
-
-            bedEl.addEventListener('dragend', () => {
-                bedEl.classList.remove('opacity-40', 'scale-95');
-                clearDropHighlights();
-                setTimeout(() => { isDragging = false; }, 100);
-                draggedBed = null;
-            });
-        });
-
-        // 2. Drop Targets: Bed Items
-        const allBeds = document.querySelectorAll('.bed-item');
-        allBeds.forEach(targetBedEl => {
-            targetBedEl.addEventListener('dragover', (e) => {
-                if (!draggedBed) return;
-                const targetBedId = targetBedEl.getAttribute('data-bed-id');
-                if (targetBedId === draggedBed.bedId) return;
-
-                e.preventDefault();
-                e.stopPropagation();
-                e.dataTransfer.dropEffect = 'move';
-
-                const isOccupied = targetBedEl.getAttribute('data-occupied') === 'true';
-                resetHoverStyles();
-
-                if (isOccupied) {
-                    targetBedEl.classList.add('ring-4', 'ring-amber-500', 'bg-amber-100', 'scale-[1.04]');
-                } else {
-                    targetBedEl.classList.add('ring-4', 'ring-emerald-500', 'bg-emerald-100', 'scale-[1.04]');
-                }
-            });
-
-            targetBedEl.addEventListener('dragleave', (e) => {
-                const related = e.relatedTarget;
-                if (!targetBedEl.contains(related)) {
-                    targetBedEl.classList.remove('ring-4', 'ring-amber-500', 'ring-emerald-500', 'bg-amber-100', 'bg-emerald-100', 'scale-[1.04]');
-                }
-            });
-
-            targetBedEl.addEventListener('drop', (e) => {
-                if (!draggedBed) return;
-                e.preventDefault();
-                e.stopPropagation();
-                clearDropHighlights();
-
-                const targetBedId = targetBedEl.getAttribute('data-bed-id');
-                const targetBedCode = targetBedEl.getAttribute('data-bed-code');
-                const targetRoomId = targetBedEl.getAttribute('data-room-id');
-                const targetRoomKey = targetBedEl.getAttribute('data-room-key');
-                const targetRoomStatus = targetBedEl.getAttribute('data-room-status');
-                const isOccupied = targetBedEl.getAttribute('data-occupied') === 'true';
-                const targetOccupant = targetBedEl.getAttribute('data-occupant');
-
-                if (targetBedId === draggedBed.bedId) return;
-
-                handleDropAction({
-                    sourceBedId: draggedBed.bedId,
-                    sourceBedCode: draggedBed.bedCode,
-                    sourceRoomKey: draggedBed.roomKey,
-                    sourceOccupant: draggedBed.occupant,
-                    targetBedId: targetBedId,
-                    targetBedCode: targetBedCode,
-                    targetRoomId: targetRoomId,
-                    targetRoomKey: targetRoomKey,
-                    targetRoomStatus: targetRoomStatus,
-                    isOccupied: isOccupied,
-                    targetOccupant: targetOccupant,
-                });
-            });
-        });
-
-        // 3. Drop Targets: Room Cards
-        const roomCards = document.querySelectorAll('.room-card');
-        roomCards.forEach(roomCardEl => {
-            roomCardEl.addEventListener('dragover', (e) => {
-                if (!draggedBed) return;
-                const roomId = roomCardEl.getAttribute('data-room-id');
-                if (roomId === draggedBed.roomId) return;
-
-                e.preventDefault();
-                e.dataTransfer.dropEffect = 'move';
-                roomCardEl.classList.add('ring-4', 'ring-blue-500', 'bg-blue-50/70');
-            });
-
-            roomCardEl.addEventListener('dragleave', (e) => {
-                const related = e.relatedTarget;
-                if (!roomCardEl.contains(related)) {
-                    roomCardEl.classList.remove('ring-4', 'ring-blue-500', 'bg-blue-50/70');
-                }
-            });
-
-            roomCardEl.addEventListener('drop', (e) => {
-                if (!draggedBed) return;
-                e.preventDefault();
-                clearDropHighlights();
-
-                const targetRoomId = roomCardEl.getAttribute('data-room-id');
-                const targetRoomKey = roomCardEl.getAttribute('data-room-key');
-                const targetRoomStatus = roomCardEl.getAttribute('data-room-status');
-
-                if (targetRoomId === draggedBed.roomId) return;
-
-                handleDropAction({
-                    sourceBedId: draggedBed.bedId,
-                    sourceBedCode: draggedBed.bedCode,
-                    sourceRoomKey: draggedBed.roomKey,
-                    sourceOccupant: draggedBed.occupant,
-                    targetBedId: null,
-                    targetRoomId: targetRoomId,
-                    targetRoomKey: targetRoomKey,
-                    targetRoomStatus: targetRoomStatus,
-                    isOccupied: false,
-                    targetOccupant: null,
-                });
-            });
-        });
-    }
-
-    function resetHoverStyles() {
-        document.querySelectorAll('.bed-item').forEach(el => {
-            el.classList.remove('ring-4', 'ring-amber-500', 'ring-emerald-500', 'bg-amber-100', 'bg-emerald-100', 'scale-[1.04]');
-        });
-        document.querySelectorAll('.room-card').forEach(el => {
-            el.classList.remove('ring-4', 'ring-blue-500', 'bg-blue-50/70');
-        });
-    }
-
-    function clearDropHighlights() {
-        resetHoverStyles();
-        document.querySelectorAll('.bed-item').forEach(el => {
-            el.classList.remove('border-amber-400', 'border-emerald-400', 'border-dashed');
-        });
-    }
-
-    function handleDropAction(info) {
-        if (info.targetRoomStatus === 'rusak') {
-            alert(`Kamar tujuan (${info.targetRoomKey}) sedang dalam status RUSAK. Tidak dapat memindahkan penghuni ke kamar ini.`);
-            return;
-        }
-
-        const modal = document.getElementById('transferModal');
-        if (!modal) return;
-
-        const isSwap = info.isOccupied && info.targetOccupant;
-
-        const titleEl = document.getElementById('transferModalTitle');
-        const iconEl = document.getElementById('transferActionIcon');
-        const sourceRoomEl = document.getElementById('transferSourceRoom');
-        const sourceOccEl = document.getElementById('transferSourceOccupant');
-        const targetRoomEl = document.getElementById('transferTargetRoom');
-        const targetOccEl = document.getElementById('transferTargetOccupant');
-        const noteEl = document.getElementById('transferNoteText');
-        const confirmBtn = document.getElementById('btnConfirmTransfer');
-
-        sourceRoomEl.innerText = `${info.sourceRoomKey} (Bed ${info.sourceBedCode})`;
-        sourceOccEl.innerText = info.sourceOccupant;
-
-        if (isSwap) {
-            titleEl.innerText = 'Konfirmasi Tukar Kamar';
-            iconEl.className = 'w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold bg-amber-100 text-amber-700';
-            iconEl.innerHTML = '<i class="fa-solid fa-right-left"></i>';
-            targetRoomEl.innerText = `${info.targetRoomKey} (Bed ${info.targetBedCode})`;
-            targetOccEl.innerText = info.targetOccupant;
-            targetOccEl.className = 'text-amber-700 font-bold truncate';
-            noteEl.innerText = `Penghuni '${info.sourceOccupant}' akan bertukar kamar dengan '${info.targetOccupant}'. Riwayat kedua kamar dan reservasi akan disinkronkan secara otomatis.`;
-            confirmBtn.className = 'px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-sm text-xs flex items-center space-x-1.5';
-            confirmBtn.innerHTML = '<span>Ya, Tukar Kamar</span>';
-        } else {
-            titleEl.innerText = 'Konfirmasi Pindah Kamar';
-            iconEl.className = 'w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold bg-emerald-100 text-emerald-700';
-            iconEl.innerHTML = '<i class="fa-solid fa-arrow-right"></i>';
-            targetRoomEl.innerText = info.targetBedCode ? `${info.targetRoomKey} (Bed ${info.targetBedCode})` : info.targetRoomKey;
-            targetOccEl.innerText = 'Bed Kosong (Tersedia)';
-            targetOccEl.className = 'text-emerald-600 font-bold truncate';
-            noteEl.innerText = `Penghuni '${info.sourceOccupant}' akan dipindahkan dari ${info.sourceRoomKey} ke ${info.targetRoomKey}. Status kamar asal akan diperbarui otomatis.`;
-            confirmBtn.className = 'px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm text-xs flex items-center space-x-1.5';
-            confirmBtn.innerHTML = '<span>Ya, Pindahkan Penghuni</span>';
-        }
-
-        pendingTransferPayload = {
-            source_bed_id: info.sourceBedId,
-            target_bed_id: info.targetBedId,
-            target_room_id: info.targetRoomId,
-        };
-
-        modal.classList.remove('hidden');
-    }
-
-    function closeTransferModal() {
-        const modal = document.getElementById('transferModal');
-        if (modal) modal.classList.add('hidden');
-        pendingTransferPayload = null;
-    }
-
-    async function submitTransfer() {
-        if (!pendingTransferPayload) return;
-        const btn = document.getElementById('btnConfirmTransfer');
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Memproses...';
-
-        try {
-            const res = await fetch('/api/rooms/occupants/transfer/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                },
-                body: JSON.stringify(pendingTransferPayload)
-            });
-
-            const data = await res.json();
-            if (res.ok) {
-                alert(data.message || 'Perpindahan berhasil.');
-                window.location.reload();
-            } else {
-                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
-                btn.disabled = false;
-                btn.innerHTML = '<span>Coba Lagi</span>';
-            }
-        } catch (err) {
-            alert('Gagal menghubungi server.');
-            btn.disabled = false;
-            btn.innerHTML = '<span>Coba Lagi</span>';
-        }
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-        initDragAndDrop();
-    });
-
-    function getCookie(name) {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== '') {
-            const cookies = document.cookie.split(';');
-            for (let i = 0; i < cookies.length; i++) {
-                const cookie = cookies[i].trim();
-                if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                    break;
-                }
-            }
-        }
-        return cookieValue;
-    }
-</script>
-{% endblock %}
+{% extends 'base.html' %}
+
+{% block title %}Mapping Room - SADEWA{% endblock %}
+{% block header_title %}Mapping Kamar & Status Bed {% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Top Action & Legend Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <div class="space-y-0.5">
+            <h3 class="font-bold text-sm text-slate-800 flex items-center space-x-2">
+                <span>Visualisasi Kamar & Bed per Gedung</span>
+                {% if is_admin %}
+                <span class="inline-flex items-center space-x-1 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                    <i class="fa-solid fa-arrows-up-down-left-right text-[10px]"></i>
+                    <span>Drag & Drop Aktif</span>
+                </span>
+                {% endif %}
+            </h3>
+            <p class="text-xs text-slate-500">
+                Pantau okupansi, klik bed untuk isi/kosongkan tamu, atau <strong class="text-blue-600 font-semibold">drag & drop</strong> kartu bed penghuni untuk memindahkan / menukar kamar.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 text-xs">
+            <!-- Legend Status -->
+            <div class="flex items-center space-x-3 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
+                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-emerald-500"></i> <span>Tersedia</span></span>
+                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-sky-500"></i> <span>Terisi</span></span>
+                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-amber-500"></i> <span>Hold</span></span>
+                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-rose-500"></i> <span>Rusak</span></span>
+            </div>
+
+            {% if is_admin %}
+            <button onclick="openAddRoomModal()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm transition flex items-center space-x-1.5 text-xs">
+                <i class="fa-solid fa-plus"></i>
+                <span>Tambah Kamar Baru</span>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Building Cards -->
+    {% for building in buildings %}
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between border-b border-slate-100 pb-3 gap-3">
+            <div class="flex items-center space-x-2">
+                <span class="w-3.5 h-3.5 rounded-full {% if building.room_type == 'Executive' %}bg-purple-600{% else %}bg-slate-600{% endif %}"></span>
+                <h4 class="font-bold text-base text-slate-800">Gedung {{ building.name }}</h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-semibold {% if building.room_type == 'Executive' %}bg-purple-100 text-purple-700{% else %}bg-slate-100 text-slate-700{% endif %}">
+                    {{ building.room_type }}
+                </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                {% if building.is_divided %}
+                <!-- Floor Selector Filter Pills -->
+                <div class="flex items-center space-x-1 bg-slate-100 p-0.5 rounded-lg text-[11px] font-semibold border border-slate-200">
+                    <button type="button" onclick="filterBuildingFloor({{ building.id }}, 'all')" id="floor-btn-{{ building.id }}-all" class="px-2.5 py-1 rounded-md bg-white text-blue-700 shadow-2xs transition">
+                        Semua ({{ building.rooms.count }})
+                    </button>
+                    <button type="button" onclick="filterBuildingFloor({{ building.id }}, 1)" id="floor-btn-{{ building.id }}-1" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">
+                        Lantai 1
+                    </button>
+                    <button type="button" onclick="filterBuildingFloor({{ building.id }}, 2)" id="floor-btn-{{ building.id }}-2" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">
+                        Lantai 2
+                    </button>
+                </div>
+                {% else %}
+                <span class="text-xs text-slate-500 font-medium">{{ building.rooms.count }} Kamar</span>
+                {% endif %}
+
+                {% if is_admin %}
+                <button onclick="openAddRoomModal({{ building.id }}, '{{ building.name }}')" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-lg text-[11px] font-medium transition">
+                    <i class="fa-solid fa-plus mr-1"></i> Tambah Kamar di Gedung Ini
+                </button>
+                <button onclick="confirmDeleteBuilding({{ building.id }}, '{{ building.name }}')" title="Hapus Gedung {{ building.name }}" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-medium transition">
+                    <i class="fa-solid fa-trash-can mr-1"></i> Hapus Gedung
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if building.is_divided %}
+        <!-- Gedung Terbagi (Lantai 1 & Lantai 2 dengan Sayap Kiri & Sayap Kanan) -->
+        <div id="building-floors-{{ building.id }}" class="space-y-6">
+            {% for floor in building.floors %}
+            <div class="floor-block bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-4 transition-all duration-200" data-floor="{{ floor.id }}">
+                <!-- Floor Header -->
+                <div class="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
+                    <div class="flex items-center space-x-2.5">
+                        <span class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+                            <i class="fa-solid fa-layer-group"></i>
+                        </span>
+                        <div>
+                            <h5 class="font-extrabold text-sm text-slate-800 uppercase tracking-wide">{{ floor.name }}</h5>
+                        </div>
+                    </div>
+                    <span class="text-[11px] font-semibold text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs">
+                        {{ floor.total_rooms }} Kamar
+                    </span>
+                </div>
+
+                <!-- Wings Side-by-Side: Sayap Kiri (Kiri) & Sayap Kanan (Kanan) -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 items-start">
+                    {% for wing in floor.wings %}
+                    <div class="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-2xs space-y-3">
+                        <!-- Wing Header -->
+                        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="w-6 h-6 rounded-md {% if wing.side == 'kiri' %}bg-sky-100 text-sky-700 border border-sky-200{% else %}bg-indigo-100 text-indigo-700 border border-indigo-200{% endif %} flex items-center justify-center text-[10px] font-bold shadow-2xs">
+                                    <i class="{% if wing.side == 'kiri' %}fa-solid fa-arrow-left{% else %}fa-solid fa-arrow-right{% endif %}"></i>
+                                </span>
+                                <div class="flex items-center space-x-2">
+                                    <h6 class="font-bold text-xs text-slate-800 uppercase tracking-wider">{{ wing.name }}</h6>
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if wing.side == 'kiri' %}bg-sky-50 text-sky-700 border border-sky-200{% else %}bg-indigo-50 text-indigo-700 border border-indigo-200{% endif %}">
+                                        Kamar {{ wing.range_label }}
+                                    </span>
+                                </div>
+                            </div>
+                            <span class="text-[11px] font-semibold text-slate-500 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-100 flex items-center space-x-1">
+                                <i class="fa-solid fa-bed text-slate-400 text-[10px]"></i>
+                                <span>{{ wing.rooms|length }} Kamar</span>
+                            </span>
+                        </div>
+
+                        <!-- Rooms Grid in Wing (Side-by-side view) -->
+                        <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
+                            {% for room in wing.rooms %}
+                                {% include 'rooms/inc_room_card.html' with room=room is_admin=is_admin %}
+                            {% empty %}
+                                <div class="col-span-full text-center py-6 text-xs text-slate-400 italic">Belum ada kamar di sayap ini.</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+
+            <!-- Other Rooms if any -->
+            {% if building.other_rooms %}
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
+                <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <h6 class="font-bold text-xs text-slate-800 uppercase tracking-wider">Kamar Lainnya</h6>
+                    <span class="text-[11px] font-semibold text-slate-400">{{ building.other_rooms|length }} Kamar</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                    {% for room in building.other_rooms %}
+                        {% include 'rooms/inc_room_card.html' with room=room is_admin=is_admin %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <!-- Undivided Building (Arjuna, Kresna, Janoko, Abimanyu) -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            {% for room in building.sorted_rooms %}
+                {% include 'rooms/inc_room_card.html' with room=room is_admin=is_admin %}
+            {% empty %}
+            <div class="col-span-full text-center py-6 text-xs text-slate-400">Belum ada kamar di gedung ini.</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+
+</div>
+
+<!-- Modal 1: Tambah Kamar Baru (Admin Only) -->
+{% if is_admin %}
+<div id="addRoomModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-sm text-slate-800">Tambah Kamar Baru</h3>
+            <button onclick="closeAddRoomModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+        </div>
+
+        <form id="addRoomForm" class="space-y-4 text-xs">
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Pilih Gedung *</label>
+                <select id="modal_building_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    <option value="">-- Pilih Gedung --</option>
+                    {% for b in all_buildings %}
+                        <option value="{{ b.id }}">{{ b.name }} ({{ b.room_type }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Nomor Kamar *</label>
+                <input type="text" id="modal_room_number" required placeholder="Contoh: 101, 102, 103"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                <p class="text-[10px] text-slate-500 mt-0.5">Bisa input satu nomor kamar (misal: <code>101</code>) atau banyak sekaligus dipisahkan tanda koma (misal: <code>101, 102, 103</code>).</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Jumlah Bed Awal</label>
+                    <input type="number" id="modal_bed_count" min="1" max="10" value="2" required
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                </div>
+                <div class="flex items-center pt-5">
+                    <label class="flex items-center space-x-2 cursor-pointer">
+                        <input type="checkbox" id="modal_single_bed_only" class="rounded border-slate-300 text-purple-600">
+                        <span class="font-medium text-slate-700">Single Bed Only</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeAddRoomModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
+                <button type="submit" id="btnSubmitAddRoom" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">
+                    Simpan Kamar
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal 2: Tambah Bed ke Kamar (Admin Only) -->
+<div id="addBedModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-sm text-slate-800">Tambah Bed Baru</h3>
+            <button onclick="closeAddBedModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+        </div>
+
+        <p class="text-xs text-slate-600 font-medium">Kamar Sasaran: <span id="addBedRoomKey" class="font-bold text-blue-600"></span></p>
+
+        <form id="addBedForm" class="space-y-4 text-xs">
+            <input type="hidden" id="addBedRoomId">
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Kode Bed (Opsional)</label>
+                <input type="text" id="addBedCode" placeholder="Biarkan kosong untuk huruf otomatis (A, B, C...)"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                <p class="text-[10px] text-slate-500 mt-1">Jika dikosongkan, kode huruf berikutnya akan digenerate secara otomatis.</p>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeAddBedModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg">Batal</button>
+                <button type="submit" id="btnSubmitAddBed" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm">
+                    Tambah Bed
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal 3: Konfirmasi Pindah / Tukar Kamar (Drag & Drop) -->
+<div id="transferModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center space-x-2.5">
+                <span id="transferActionIcon" class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold bg-blue-100 text-blue-600">
+                    <i class="fa-solid fa-arrow-right"></i>
+                </span>
+                <div>
+                    <h3 id="transferModalTitle" class="font-bold text-sm text-slate-800">Konfirmasi Perpindahan</h3>
+                    <p id="transferModalSubtitle" class="text-[11px] text-slate-500">Periksa detail perubahan sebelum memproses</p>
+                </div>
+            </div>
+            <button onclick="closeTransferModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+        </div>
+
+        <div class="space-y-3 text-xs">
+            <!-- Box Asal & Tujuan -->
+            <div class="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <div class="space-y-1">
+                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Asal</span>
+                    <div id="transferSourceRoom" class="font-bold text-slate-800 text-sm">--</div>
+                    <div id="transferSourceOccupant" class="text-blue-600 font-semibold truncate">--</div>
+                </div>
+                <div class="space-y-1 border-l border-slate-200 pl-3">
+                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Tujuan</span>
+                    <div id="transferTargetRoom" class="font-bold text-slate-800 text-sm">--</div>
+                    <div id="transferTargetOccupant" class="text-emerald-600 font-semibold truncate">--</div>
+                </div>
+            </div>
+
+            <div id="transferNote" class="p-2.5 rounded-lg text-[11px] bg-blue-50 text-blue-800 border border-blue-100 flex items-start space-x-2">
+                <i class="fa-solid fa-circle-info mt-0.5 text-blue-500"></i>
+                <span id="transferNoteText">Tindakan ini akan memindahkan data penghuni dan memperbarui status okupansi kamar serta riwayat kamar secara otomatis.</span>
+            </div>
+        </div>
+
+        <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="closeTransferModal()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg text-xs">Batal</button>
+            <button type="button" id="btnConfirmTransfer" onclick="submitTransfer()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm text-xs flex items-center space-x-1.5">
+                <span>Ya, Proses Sekarang</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 4: Kelola / Isi Penghuni Bed -->
+<div id="bedOccupantModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-sm text-slate-800 flex items-center" id="bedOccupantModalTitle">
+                <i class="fa-solid fa-user-pen mr-2 text-blue-600"></i>
+                <span id="bedOccupantModalTitleText">Kelola Tamu Bed</span>
+            </h3>
+            <button onclick="closeBedOccupantModal()" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-1">
+            <div class="flex items-center justify-between">
+                <span class="text-[11px] text-slate-500 font-medium">Bed Sasaran:</span>
+                <span id="bedOccupantTargetTitle" class="font-bold text-xs text-blue-700 bg-white px-2 py-0.5 rounded border border-blue-200 shadow-2xs"></span>
+            </div>
+            <div id="bedOccupantCurrentBox" class="hidden flex items-center justify-between pt-1 border-t border-slate-200/60">
+                <span class="text-[11px] text-slate-500 font-medium">Nama Saat Ini:</span>
+                <span id="bedOccupantCurrentNameDisplay" class="font-bold text-xs text-slate-700 truncate max-w-[170px]"></span>
+            </div>
+        </div>
+
+        <form id="bedOccupantForm" onsubmit="submitBedOccupant(event)" class="space-y-4 text-xs">
+            <input type="hidden" id="bedOccupantId">
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1" id="bedOccupantInputLabel">Nama Penghuni / Tamu *</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                        <i class="fa-solid fa-user text-xs"></i>
+                    </span>
+                    <input type="text" id="bedOccupantNameInput" required placeholder="Contoh: Ahmad Dahlan"
+                        class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors">
+                </div>
+                <p id="bedOccupantHelpText" class="text-[10px] text-slate-500 mt-1.5 leading-relaxed">Setelah diisi, bed ini akan berstatus terisi dan dapat langsung di-drag & drop untuk dipindahkan atau ditukar.</p>
+            </div>
+
+            <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+                <div class="flex items-center space-x-1.5">
+                    <button type="button" id="btnVacateBed" onclick="vacateBed()" class="hidden px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg border border-amber-200 text-xs transition">
+                        <i class="fa-solid fa-arrow-right-from-bracket mr-1"></i> Kosongkan
+                    </button>
+                    <button type="button" id="btnDeleteBedInModal" onclick="deleteCurrentBedFromModal()" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg border border-rose-200 text-xs transition" title="Hapus bed ini dari kamar">
+                        <i class="fa-solid fa-trash-can mr-1"></i> Hapus Bed
+                    </button>
+                </div>
+                <div class="flex items-center space-x-2 ml-auto">
+                    <button type="button" onclick="closeBedOccupantModal()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-lg text-xs transition">Batal</button>
+                    <button type="submit" id="btnSaveBedOccupant" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm text-xs transition flex items-center space-x-1">
+                        <i class="fa-solid fa-check mr-1"></i>
+                        <span id="btnSaveBedOccupantText">Simpan</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // ==========================================================
+    // FILTER LANTAI GEDUNG (GATOTKACA & TETUKO)
+    // ==========================================================
+    function filterBuildingFloor(buildingId, floorId) {
+        const container = document.getElementById(`building-floors-${buildingId}`);
+        if (!container) return;
+        const floors = container.querySelectorAll('.floor-block');
+        floors.forEach(f => {
+            if (floorId === 'all' || f.getAttribute('data-floor') === String(floorId)) {
+                f.classList.remove('hidden');
+            } else {
+                f.classList.add('hidden');
+            }
+        });
+        const btns = document.querySelectorAll(`[id^="floor-btn-${buildingId}-"]`);
+        btns.forEach(btn => {
+            btn.classList.remove('bg-white', 'text-blue-700', 'shadow-2xs');
+            btn.classList.add('text-slate-600');
+        });
+        const activeBtn = document.getElementById(`floor-btn-${buildingId}-${floorId}`);
+        if (activeBtn) {
+            activeBtn.classList.add('bg-white', 'text-blue-700', 'shadow-2xs');
+            activeBtn.classList.remove('text-slate-600');
+        }
+    }
+
+    // ==========================================================
+    // FAST STATUS UPDATE
+    // ==========================================================
+    async function updateRoomStatusFast(roomId, newStatus) {
+        if (!newStatus) return;
+        try {
+            const res = await fetch(`/api/rooms/${roomId}/status/`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ status: newStatus })
+            });
+            if (res.ok) {
+                window.location.reload();
+            } else {
+                const data = await res.json();
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch (e) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    // ==========================================================
+    // MODAL TAMBAH KAMAR & BED
+    // ==========================================================
+    function openAddRoomModal(buildingId = null, buildingName = '') {
+        const modal = document.getElementById('addRoomModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        if (buildingId) {
+            document.getElementById('modal_building_id').value = buildingId;
+        }
+        document.getElementById('modal_room_number').focus();
+    }
+
+    function closeAddRoomModal() {
+        const modal = document.getElementById('addRoomModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function openAddBedModal(roomId, roomKey) {
+        const modal = document.getElementById('addBedModal');
+        if (!modal) return;
+        document.getElementById('addBedRoomId').value = roomId;
+        document.getElementById('addBedRoomKey').innerText = roomKey;
+        document.getElementById('addBedCode').value = '';
+        modal.classList.remove('hidden');
+        document.getElementById('addBedCode').focus();
+    }
+
+    function closeAddBedModal() {
+        const modal = document.getElementById('addBedModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // Submit Tambah Kamar
+    const addRoomForm = document.getElementById('addRoomForm');
+    if (addRoomForm) {
+        addRoomForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnSubmitAddRoom');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
+
+            const payload = {
+                building_id: document.getElementById('modal_building_id').value,
+                number: document.getElementById('modal_room_number').value,
+                bed_count: document.getElementById('modal_bed_count').value,
+                single_bed_only: document.getElementById('modal_single_bed_only').checked,
+            };
+
+            try {
+                const res = await fetch('/api/rooms/create/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    alert(data.message);
+                    window.location.reload();
+                } else {
+                    alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+                    btn.disabled = false;
+                    btn.innerHTML = 'Simpan Kamar';
+                }
+            } catch (err) {
+                alert('Gagal menghubungi server.');
+                btn.disabled = false;
+                btn.innerHTML = 'Simpan Kamar';
+            }
+        });
+    }
+
+    // Submit Tambah Bed
+    const addBedForm = document.getElementById('addBedForm');
+    if (addBedForm) {
+        addBedForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const roomId = document.getElementById('addBedRoomId').value;
+            const code = document.getElementById('addBedCode').value;
+            const btn = document.getElementById('btnSubmitAddBed');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menambahkan...';
+
+            try {
+                const res = await fetch(`/api/rooms/${roomId}/beds/create/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify({ code: code })
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    alert(data.message);
+                    window.location.reload();
+                } else {
+                    alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+                    btn.disabled = false;
+                    btn.innerHTML = 'Tambah Bed';
+                }
+            } catch (err) {
+                alert('Gagal menghubungi server.');
+                btn.disabled = false;
+                btn.innerHTML = 'Tambah Bed';
+            }
+        });
+    }
+
+    // Hapus Kamar
+    async function confirmDeleteRoom(roomId, roomKey) {
+        if (!confirm(`Apakah Anda yakin ingin menghapus kamar ${roomKey} beserta data bed di dalamnya?\n\nTindakan ini tidak dapat dibatalkan.`)) {
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/rooms/${roomId}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                }
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                alert(data.message);
+                window.location.reload();
+            } else {
+                alert('Gagal menghapus kamar: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    // Hapus Gedung
+    async function confirmDeleteBuilding(buildingId, buildingName) {
+        if (!confirm(`Apakah Anda yakin ingin menghapus Gedung "${buildingName}" beserta seluruh kamar dan bed di dalamnya?\n\nTindakan ini tidak dapat dibatalkan.`)) {
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/buildings/${buildingId}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                }
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                alert(data.message);
+                window.location.reload();
+            } else {
+                alert('Gagal menghapus gedung: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    // Hapus Bed
+    async function confirmDeleteBed(bedId, bedCode, roomKey, isOccupied) {
+        if (isOccupied) {
+            alert(`Bed ${bedCode} pada kamar ${roomKey} sedang terisi penghuni.\n\nSilakan kosongkan penghuni terlebih dahulu sebelum menghapus bed.`);
+            return;
+        }
+
+        if (!confirm(`Apakah Anda yakin ingin menghapus Bed ${bedCode} pada kamar ${roomKey}?\n\nTindakan ini tidak dapat dibatalkan.`)) {
+            return;
+        }
+
+        await executeDeleteBed(bedId);
+    }
+
+    async function deleteCurrentBedFromModal() {
+        const bedId = document.getElementById('bedOccupantId').value;
+        const targetTitle = document.getElementById('bedOccupantTargetTitle').innerText;
+        const currentName = document.getElementById('bedOccupantNameInput').value.trim();
+
+        if (currentName) {
+            alert(`Bed pada ${targetTitle} sedang terisi (${currentName}).\n\nSilakan kosongkan terlebih dahulu sebelum menghapus bed.`);
+            return;
+        }
+
+        if (!confirm(`Apakah Anda yakin ingin menghapus Bed pada ${targetTitle}?\n\nTindakan ini tidak dapat dibatalkan.`)) {
+            return;
+        }
+
+        await executeDeleteBed(bedId);
+    }
+
+    async function executeDeleteBed(bedId) {
+        try {
+            const res = await fetch(`/api/rooms/beds/${bedId}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                }
+            });
+            const data = await res.json();
+
+            if (res.ok) {
+                alert(data.message);
+                window.location.reload();
+            } else {
+                alert('Gagal menghapus bed: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    // ==========================================================
+    // MODAL KELOLA TAMU BED (CLICK TO ASSIGN/VACATE)
+    // ==========================================================
+    function handleBedClick(bedId, bedCode, roomKey, currentOccupant, isOccupied) {
+        const isAdmin = {{ is_admin|yesno:"true,false" }};
+        if (!isAdmin) return;
+
+        if (isDragging) return;
+
+        const modal = document.getElementById('bedOccupantModal');
+        if (!modal) return;
+
+        document.getElementById('bedOccupantId').value = bedId;
+        document.getElementById('bedOccupantTargetTitle').innerText = `${roomKey} - Bed ${bedCode}`;
+        const input = document.getElementById('bedOccupantNameInput');
+        input.value = currentOccupant || '';
+
+        const titleText = document.getElementById('bedOccupantModalTitleText');
+        const inputLabel = document.getElementById('bedOccupantInputLabel');
+        const helpText = document.getElementById('bedOccupantHelpText');
+        const currentBox = document.getElementById('bedOccupantCurrentBox');
+        const currentNameDisplay = document.getElementById('bedOccupantCurrentNameDisplay');
+        const saveBtnText = document.getElementById('btnSaveBedOccupantText');
+        const vacateBtn = document.getElementById('btnVacateBed');
+
+        if (isOccupied && currentOccupant) {
+            if (titleText) titleText.innerText = 'Ganti / Koreksi Nama Penghuni';
+            if (inputLabel) inputLabel.innerText = 'Nama Penghuni Baru *';
+            if (helpText) helpText.innerText = 'Ubah nama penghuni jika terjadi kesalahan ketik atau pergantian tamu. Riwayat koreksi nama akan dicatat otomatis ke log sistem.';
+            if (currentBox) {
+                currentBox.classList.remove('hidden');
+                if (currentNameDisplay) currentNameDisplay.innerText = currentOccupant;
+            }
+            if (saveBtnText) saveBtnText.innerText = 'Simpan Perubahan';
+            if (vacateBtn) vacateBtn.classList.remove('hidden');
+        } else {
+            if (titleText) titleText.innerText = 'Isi Tamu / Check-in Bed';
+            if (inputLabel) inputLabel.innerText = 'Nama Penghuni / Tamu *';
+            if (helpText) helpText.innerText = 'Setelah diisi, bed ini akan berstatus terisi dan dapat langsung di-drag & drop untuk dipindahkan atau ditukar.';
+            if (currentBox) currentBox.classList.add('hidden');
+            if (saveBtnText) saveBtnText.innerText = 'Simpan Tamu';
+            if (vacateBtn) vacateBtn.classList.add('hidden');
+        }
+
+        modal.classList.remove('hidden');
+        input.focus();
+        if (currentOccupant) {
+            input.select();
+        }
+    }
+
+    function closeBedOccupantModal() {
+        const modal = document.getElementById('bedOccupantModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    async function submitBedOccupant(e) {
+        e.preventDefault();
+        const bedId = document.getElementById('bedOccupantId').value;
+        const name = document.getElementById('bedOccupantNameInput').value.trim();
+        const btn = document.getElementById('btnSaveBedOccupant');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
+
+        try {
+            const res = await fetch(`/api/rooms/beds/${bedId}/occupant/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ action: 'set', occupant_name: name })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+                btn.disabled = false;
+                btn.innerHTML = 'Simpan';
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server.');
+            btn.disabled = false;
+            btn.innerHTML = 'Simpan';
+        }
+    }
+
+    async function vacateBed() {
+        if (!confirm('Apakah Anda yakin ingin mengosongkan bed ini?')) return;
+        const bedId = document.getElementById('bedOccupantId').value;
+        try {
+            const res = await fetch(`/api/rooms/beds/${bedId}/occupant/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ action: 'clear' })
+            });
+            if (res.ok) {
+                window.location.reload();
+            } else {
+                const data = await res.json();
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    // ==========================================================
+    // DRAG AND DROP ENGINE: PINDAH & TUKAR KAMAR
+    // ==========================================================
+    let draggedBed = null;
+    let isDragging = false;
+    let pendingTransferPayload = null;
+
+    function initDragAndDrop() {
+        const isAdmin = {{ is_admin|yesno:"true,false" }};
+        if (!isAdmin) return;
+
+        // 1. Draggable Beds (Bed yang terisi)
+        const draggableBeds = document.querySelectorAll('.bed-item[draggable="true"]');
+        draggableBeds.forEach(bedEl => {
+            bedEl.addEventListener('dragstart', (e) => {
+                isDragging = true;
+                draggedBed = {
+                    bedId: bedEl.getAttribute('data-bed-id'),
+                    bedCode: bedEl.getAttribute('data-bed-code'),
+                    roomId: bedEl.getAttribute('data-room-id'),
+                    roomKey: bedEl.getAttribute('data-room-key'),
+                    occupant: bedEl.getAttribute('data-occupant'),
+                };
+                e.dataTransfer.setData('text/plain', JSON.stringify(draggedBed));
+                e.dataTransfer.effectAllowed = 'move';
+
+                bedEl.classList.add('opacity-40', 'scale-95');
+
+                // Tampilkan visual highlight pada calon drop target
+                document.querySelectorAll('.bed-item').forEach(b => {
+                    const bId = b.getAttribute('data-bed-id');
+                    if (bId !== draggedBed.bedId) {
+                        const isOcc = b.getAttribute('data-occupied') === 'true';
+                        if (isOcc) {
+                            b.classList.add('border-amber-400', 'border-dashed');
+                        } else {
+                            b.classList.add('border-emerald-400', 'border-dashed');
+                        }
+                    }
+                });
+            });
+
+            bedEl.addEventListener('dragend', () => {
+                bedEl.classList.remove('opacity-40', 'scale-95');
+                clearDropHighlights();
+                setTimeout(() => { isDragging = false; }, 100);
+                draggedBed = null;
+            });
+        });
+
+        // 2. Drop Targets: Bed Items
+        const allBeds = document.querySelectorAll('.bed-item');
+        allBeds.forEach(targetBedEl => {
+            targetBedEl.addEventListener('dragover', (e) => {
+                if (!draggedBed) return;
+                const targetBedId = targetBedEl.getAttribute('data-bed-id');
+                if (targetBedId === draggedBed.bedId) return;
+
+                e.preventDefault();
+                e.stopPropagation();
+                e.dataTransfer.dropEffect = 'move';
+
+                const isOccupied = targetBedEl.getAttribute('data-occupied') === 'true';
+                resetHoverStyles();
+
+                if (isOccupied) {
+                    targetBedEl.classList.add('ring-4', 'ring-amber-500', 'bg-amber-100', 'scale-[1.04]');
+                } else {
+                    targetBedEl.classList.add('ring-4', 'ring-emerald-500', 'bg-emerald-100', 'scale-[1.04]');
+                }
+            });
+
+            targetBedEl.addEventListener('dragleave', (e) => {
+                const related = e.relatedTarget;
+                if (!targetBedEl.contains(related)) {
+                    targetBedEl.classList.remove('ring-4', 'ring-amber-500', 'ring-emerald-500', 'bg-amber-100', 'bg-emerald-100', 'scale-[1.04]');
+                }
+            });
+
+            targetBedEl.addEventListener('drop', (e) => {
+                if (!draggedBed) return;
+                e.preventDefault();
+                e.stopPropagation();
+                clearDropHighlights();
+
+                const targetBedId = targetBedEl.getAttribute('data-bed-id');
+                const targetBedCode = targetBedEl.getAttribute('data-bed-code');
+                const targetRoomId = targetBedEl.getAttribute('data-room-id');
+                const targetRoomKey = targetBedEl.getAttribute('data-room-key');
+                const targetRoomStatus = targetBedEl.getAttribute('data-room-status');
+                const isOccupied = targetBedEl.getAttribute('data-occupied') === 'true';
+                const targetOccupant = targetBedEl.getAttribute('data-occupant');
+
+                if (targetBedId === draggedBed.bedId) return;
+
+                handleDropAction({
+                    sourceBedId: draggedBed.bedId,
+                    sourceBedCode: draggedBed.bedCode,
+                    sourceRoomKey: draggedBed.roomKey,
+                    sourceOccupant: draggedBed.occupant,
+                    targetBedId: targetBedId,
+                    targetBedCode: targetBedCode,
+                    targetRoomId: targetRoomId,
+                    targetRoomKey: targetRoomKey,
+                    targetRoomStatus: targetRoomStatus,
+                    isOccupied: isOccupied,
+                    targetOccupant: targetOccupant,
+                });
+            });
+        });
+
+        // 3. Drop Targets: Room Cards
+        const roomCards = document.querySelectorAll('.room-card');
+        roomCards.forEach(roomCardEl => {
+            roomCardEl.addEventListener('dragover', (e) => {
+                if (!draggedBed) return;
+                const roomId = roomCardEl.getAttribute('data-room-id');
+                if (roomId === draggedBed.roomId) return;
+
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                roomCardEl.classList.add('ring-4', 'ring-blue-500', 'bg-blue-50/70');
+            });
+
+            roomCardEl.addEventListener('dragleave', (e) => {
+                const related = e.relatedTarget;
+                if (!roomCardEl.contains(related)) {
+                    roomCardEl.classList.remove('ring-4', 'ring-blue-500', 'bg-blue-50/70');
+                }
+            });
+
+            roomCardEl.addEventListener('drop', (e) => {
+                if (!draggedBed) return;
+                e.preventDefault();
+                clearDropHighlights();
+
+                const targetRoomId = roomCardEl.getAttribute('data-room-id');
+                const targetRoomKey = roomCardEl.getAttribute('data-room-key');
+                const targetRoomStatus = roomCardEl.getAttribute('data-room-status');
+
+                if (targetRoomId === draggedBed.roomId) return;
+
+                handleDropAction({
+                    sourceBedId: draggedBed.bedId,
+                    sourceBedCode: draggedBed.bedCode,
+                    sourceRoomKey: draggedBed.roomKey,
+                    sourceOccupant: draggedBed.occupant,
+                    targetBedId: null,
+                    targetRoomId: targetRoomId,
+                    targetRoomKey: targetRoomKey,
+                    targetRoomStatus: targetRoomStatus,
+                    isOccupied: false,
+                    targetOccupant: null,
+                });
+            });
+        });
+    }
+
+    function resetHoverStyles() {
+        document.querySelectorAll('.bed-item').forEach(el => {
+            el.classList.remove('ring-4', 'ring-amber-500', 'ring-emerald-500', 'bg-amber-100', 'bg-emerald-100', 'scale-[1.04]');
+        });
+        document.querySelectorAll('.room-card').forEach(el => {
+            el.classList.remove('ring-4', 'ring-blue-500', 'bg-blue-50/70');
+        });
+    }
+
+    function clearDropHighlights() {
+        resetHoverStyles();
+        document.querySelectorAll('.bed-item').forEach(el => {
+            el.classList.remove('border-amber-400', 'border-emerald-400', 'border-dashed');
+        });
+    }
+
+    function handleDropAction(info) {
+        if (info.targetRoomStatus === 'rusak') {
+            alert(`Kamar tujuan (${info.targetRoomKey}) sedang dalam status RUSAK. Tidak dapat memindahkan penghuni ke kamar ini.`);
+            return;
+        }
+
+        const modal = document.getElementById('transferModal');
+        if (!modal) return;
+
+        const isSwap = info.isOccupied && info.targetOccupant;
+
+        const titleEl = document.getElementById('transferModalTitle');
+        const iconEl = document.getElementById('transferActionIcon');
+        const sourceRoomEl = document.getElementById('transferSourceRoom');
+        const sourceOccEl = document.getElementById('transferSourceOccupant');
+        const targetRoomEl = document.getElementById('transferTargetRoom');
+        const targetOccEl = document.getElementById('transferTargetOccupant');
+        const noteEl = document.getElementById('transferNoteText');
+        const confirmBtn = document.getElementById('btnConfirmTransfer');
+
+        sourceRoomEl.innerText = `${info.sourceRoomKey} (Bed ${info.sourceBedCode})`;
+        sourceOccEl.innerText = info.sourceOccupant;
+
+        if (isSwap) {
+            titleEl.innerText = 'Konfirmasi Tukar Kamar';
+            iconEl.className = 'w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold bg-amber-100 text-amber-700';
+            iconEl.innerHTML = '<i class="fa-solid fa-right-left"></i>';
+            targetRoomEl.innerText = `${info.targetRoomKey} (Bed ${info.targetBedCode})`;
+            targetOccEl.innerText = info.targetOccupant;
+            targetOccEl.className = 'text-amber-700 font-bold truncate';
+            noteEl.innerText = `Penghuni '${info.sourceOccupant}' akan bertukar kamar dengan '${info.targetOccupant}'. Riwayat kedua kamar dan reservasi akan disinkronkan secara otomatis.`;
+            confirmBtn.className = 'px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-sm text-xs flex items-center space-x-1.5';
+            confirmBtn.innerHTML = '<span>Ya, Tukar Kamar</span>';
+        } else {
+            titleEl.innerText = 'Konfirmasi Pindah Kamar';
+            iconEl.className = 'w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold bg-emerald-100 text-emerald-700';
+            iconEl.innerHTML = '<i class="fa-solid fa-arrow-right"></i>';
+            targetRoomEl.innerText = info.targetBedCode ? `${info.targetRoomKey} (Bed ${info.targetBedCode})` : info.targetRoomKey;
+            targetOccEl.innerText = 'Bed Kosong (Tersedia)';
+            targetOccEl.className = 'text-emerald-600 font-bold truncate';
+            noteEl.innerText = `Penghuni '${info.sourceOccupant}' akan dipindahkan dari ${info.sourceRoomKey} ke ${info.targetRoomKey}. Status kamar asal akan diperbarui otomatis.`;
+            confirmBtn.className = 'px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm text-xs flex items-center space-x-1.5';
+            confirmBtn.innerHTML = '<span>Ya, Pindahkan Penghuni</span>';
+        }
+
+        pendingTransferPayload = {
+            source_bed_id: info.sourceBedId,
+            target_bed_id: info.targetBedId,
+            target_room_id: info.targetRoomId,
+        };
+
+        modal.classList.remove('hidden');
+    }
+
+    function closeTransferModal() {
+        const modal = document.getElementById('transferModal');
+        if (modal) modal.classList.add('hidden');
+        pendingTransferPayload = null;
+    }
+
+    async function submitTransfer() {
+        if (!pendingTransferPayload) return;
+        const btn = document.getElementById('btnConfirmTransfer');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Memproses...';
+
+        try {
+            const res = await fetch('/api/rooms/occupants/transfer/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify(pendingTransferPayload)
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message || 'Perpindahan berhasil.');
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan'));
+                btn.disabled = false;
+                btn.innerHTML = '<span>Coba Lagi</span>';
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server.');
+            btn.disabled = false;
+            btn.innerHTML = '<span>Coba Lagi</span>';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        initDragAndDrop();
+    });
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+{% endblock %}

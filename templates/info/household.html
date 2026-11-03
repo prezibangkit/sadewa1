@@ -308,7 +308,7 @@
                             </div>
                             <span>{{ rec.recipient_name }}</span>
                         </td>
-                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.recorded_by.full_name|default:rec.recorded_by.username|default:"-" }}</td>
+                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{% if rec.recorded_by %}{{ rec.recorded_by.full_name|default:rec.recorded_by.username }}{% else %}-{% endif %}</td>
                         <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.notes|default:"-" }}</td>
                     </tr>
                     {% empty %}
@@ -344,7 +344,7 @@
                         <td class="py-2.5 px-4 font-bold text-slate-800">{{ rec.item.name }}</td>
                         <td class="py-2.5 px-4 text-center font-bold text-blue-600 whitespace-nowrap">+{{ rec.quantity }} {{ rec.item.unit }}</td>
                         <td class="py-2.5 px-4 text-slate-700">{{ rec.source_origin|default:"Pengadaan Internal" }}</td>
-                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.recorded_by.full_name|default:rec.recorded_by.username|default:"-" }}</td>
+                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{% if rec.recorded_by %}{{ rec.recorded_by.full_name|default:rec.recorded_by.username }}{% else %}-{% endif %}</td>
                         <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.notes|default:"-" }}</td>
                     </tr>
                     {% empty %}

@@ -8,7 +8,7 @@ from django.contrib import messages
 from django.http import HttpResponse
 from django.utils import timezone
 from django.db.models import Q
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from .models import RoomTariff, InvoiceMeta, InvoiceDocument
 from .export_utils import (
@@ -20,6 +20,16 @@ from .export_utils import (
 from bookings.models import Reservation
 from access.permissions import can_view, can_do
 from display.models import ChangeStamp
+
+
+def _parse_decimal(val, default=Decimal('0')):
+    if val is None or val == '':
+        return default
+    try:
+        cleaned = str(val).replace('.', '').replace(',', '').strip() if isinstance(val, str) and '.' in str(val) and not str(val).replace('.', '', 1).isdigit() else str(val).strip()
+        return max(Decimal('0'), Decimal(cleaned))
+    except (InvalidOperation, ValueError, TypeError):
+        return default
 
 
 class TariffAPIView(APIView):
@@ -64,32 +74,71 @@ class TariffAPIView(APIView):
 
 class InvoiceMetaAPIView(APIView):
     """
-    Update metadata invoice (deposit, extra bed, status lunas) (F-IV-1, F-IV-2).
+    Update metadata invoice (deposit, extra bed, biaya admin, status lunas) (F-IV-1, F-IV-2).
+    Dapat diakses oleh Admin dan Petugas (serta role dengan izin edit invoice).
     """
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, pk):
-        invoice = get_object_or_404(InvoiceMeta, pk=pk)
+        if not (
+            request.user.is_superuser
+            or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU')
+            or can_do(request.user, 'tbl_invoices', 'edit')
+        ):
+            return Response({'error': 'Anda tidak memiliki hak akses untuk mengubah rincian tagihan invoice.'}, status=status.HTTP_403_FORBIDDEN)
+
+        invoice = get_object_or_404(InvoiceMeta.objects.select_related('reservation'), pk=pk)
 
         deposit = request.data.get('deposit')
+        admin_fee = request.data.get('admin_fee')
         paid_status = request.data.get('paid_status')
         notes = request.data.get('notes')
         extra_bed_count = request.data.get('extra_bed_count')
+        extra_bed_price = request.data.get('extra_bed_price')
 
         if deposit is not None:
-            invoice.deposit = Decimal(str(deposit or 0))
+            invoice.deposit = _parse_decimal(deposit)
+        if admin_fee is not None:
+            invoice.admin_fee = _parse_decimal(admin_fee)
+        if extra_bed_price is not None and str(extra_bed_price).strip() != '':
+            invoice.extra_bed_price = _parse_decimal(extra_bed_price)
+        if extra_bed_count is not None:
+            try:
+                invoice.extra_bed_count = max(0, int(extra_bed_count or 0))
+            except (ValueError, TypeError):
+                invoice.extra_bed_count = 0
+            if invoice.extra_bed_count > 0 and invoice.extra_bed_price <= 0:
+                tariff = RoomTariff.objects.filter(is_active=True).first()
+                invoice.extra_bed_price = tariff.extra_bed if tariff else Decimal('100000')
+            if invoice.reservation_id:
+                has_extra = invoice.extra_bed_count > 0
+                if invoice.reservation.extra_bed != has_extra:
+                    invoice.reservation.extra_bed = has_extra
+                    invoice.reservation.save(update_fields=['extra_bed'])
+
         if paid_status is not None and paid_status in dict(InvoiceMeta.PAID_CHOICES):
             invoice.paid_status = paid_status
             if paid_status == InvoiceMeta.PAID_LUNAS and not invoice.paid_at:
                 invoice.paid_at = timezone.now()
+            elif paid_status == InvoiceMeta.PAID_BELUM:
+                invoice.paid_at = None
         if notes is not None:
-            invoice.notes = notes
-        if extra_bed_count is not None:
-            invoice.extra_bed_count = int(extra_bed_count)
+            invoice.notes = str(notes)
 
         invoice.save()
         ChangeStamp.bump('analytics')
-        return Response({'message': 'Invoice berhasil diperbarui.', 'total_due': float(invoice.total_due), 'status': invoice.paid_status})
+        return Response({
+            'message': 'Rincian tagihan & invoice berhasil diperbarui.',
+            'room_total': float(invoice.room_total),
+            'extra_bed_count': invoice.extra_bed_count,
+            'extra_bed_price': float(invoice.extra_bed_price),
+            'extra_bed_total': float(invoice.extra_bed_total),
+            'subtotal': float(invoice.subtotal),
+            'admin_fee': float(invoice.admin_fee),
+            'deposit': float(invoice.deposit),
+            'total_due': float(invoice.total_due),
+            'status': invoice.paid_status,
+        })
 
 
 def _ensure_invoices_for_reservations():
@@ -124,17 +173,26 @@ def _ensure_invoices_for_reservations():
 @login_required
 def invoice_list_view(request):
     """
-    Daftar Invoice dan kelola pembayaran.
+    Daftar Invoice dan kelola pembayaran (deposit, extra bed, biaya admin, pelunasan).
     """
     if not can_view(request.user, 'invoices'):
         messages.error(request, 'Anda tidak memiliki hak akses untuk melihat menu Invoice.')
         return redirect('dashboard')
 
-    _ensure_invoices_for_reservations()
+    tariff = _ensure_invoices_for_reservations()
     invoices = InvoiceMeta.objects.filter(deleted_at__isnull=True).select_related(
-        'reservation', 'reservation__room', 'reservation__bed'
+        'reservation', 'reservation__room', 'reservation__room__building', 'reservation__bed'
     )
-    return render(request, 'billing/invoices.html', {'invoices': invoices})
+    can_edit_invoice = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU')
+        or can_do(request.user, 'tbl_invoices', 'edit')
+    )
+    return render(request, 'billing/invoices.html', {
+        'invoices': invoices,
+        'tariff': tariff,
+        'can_edit_invoice': can_edit_invoice,
+    })
 
 
 @login_required
@@ -217,7 +275,10 @@ def _prepare_invoice_dict(inv, today=None):
         'room_label': room_label,
         'room_type': room_type,
         'night_count': inv.night_count,
+        'extra_bed_count': inv.extra_bed_count,
+        'extra_bed_total': float(inv.extra_bed_total),
         'subtotal': float(inv.subtotal),
+        'admin_fee': float(inv.admin_fee),
         'deposit': float(inv.deposit),
         'total_due': float(inv.total_due),
         'paid_status': inv.paid_status,

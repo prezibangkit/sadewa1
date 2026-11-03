@@ -10,6 +10,7 @@ class CsrfExemptSessionAuthentication(SessionAuthentication):
         return
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import Http404, HttpResponse
+from django.core.exceptions import ValidationError
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import models, transaction
@@ -65,6 +66,7 @@ def _serialize_booking_status(booking):
     )
     total_tagihan = 0
     subtotal_tagihan = 0
+    admin_fee_tagihan = 0
     deposit_tagihan = 0
     allocated_rooms = []
     reservation_codes = []
@@ -77,6 +79,7 @@ def _serialize_booking_status(booking):
         )
         total_tagihan += int(inv.total_due)
         subtotal_tagihan += int(inv.subtotal)
+        admin_fee_tagihan += int(inv.admin_fee)
         deposit_tagihan += int(inv.deposit)
         allocated_rooms.append({
             'building': rsv.room.building.name,
@@ -88,8 +91,9 @@ def _serialize_booking_status(booking):
             'invoice_number': inv.invoice_number,
             'night_count': inv.night_count,
             'room_rate': int(inv.room_rate),
-            'extra_bed': rsv.extra_bed,
-            'extra_bed_price': int(inv.extra_bed_price) if rsv.extra_bed else 0,
+            'extra_bed': rsv.extra_bed or (inv.extra_bed_count > 0),
+            'extra_bed_count': inv.extra_bed_count,
+            'extra_bed_price': int(inv.extra_bed_price) if (rsv.extra_bed or inv.extra_bed_count > 0) else 0,
             'subtotal': int(inv.subtotal),
             'total_due': int(inv.total_due),
             'paid_status': inv.paid_status,
@@ -118,6 +122,7 @@ def _serialize_booking_status(booking):
         'is_confirmed': is_confirmed,
         'allocated_rooms': allocated_rooms,
         'subtotal_tagihan': subtotal_tagihan,
+        'admin_fee_tagihan': admin_fee_tagihan,
         'deposit_tagihan': deposit_tagihan,
         'total_tagihan': total_tagihan,
         'paid_status': InvoiceMeta.PAID_LUNAS if all_lunas else InvoiceMeta.PAID_BELUM,
@@ -344,13 +349,15 @@ class PublicBookingStatusAPIView(APIView):
                         'invoice_number': inv.invoice_number,
                         'night_count': inv.night_count,
                         'room_rate': int(inv.room_rate),
-                        'extra_bed': rsv.extra_bed,
-                        'extra_bed_price': int(inv.extra_bed_price) if rsv.extra_bed else 0,
+                        'extra_bed': rsv.extra_bed or (inv.extra_bed_count > 0),
+                        'extra_bed_count': inv.extra_bed_count,
+                        'extra_bed_price': int(inv.extra_bed_price) if (rsv.extra_bed or inv.extra_bed_count > 0) else 0,
                         'subtotal': int(inv.subtotal),
                         'total_due': int(inv.total_due),
                         'paid_status': inv.paid_status,
                     }],
                     'subtotal_tagihan': int(inv.subtotal),
+                    'admin_fee_tagihan': int(inv.admin_fee),
                     'deposit_tagihan': int(inv.deposit),
                     'total_tagihan': int(inv.total_due),
                     'paid_status': inv.paid_status,
@@ -932,13 +939,15 @@ def public_booking_invoice_view(request, code):
                     'invoice_number': inv.invoice_number,
                     'night_count': inv.night_count,
                     'room_rate': int(inv.room_rate),
-                    'extra_bed': rsv.extra_bed,
-                    'extra_bed_price': int(inv.extra_bed_price) if rsv.extra_bed else 0,
+                    'extra_bed': rsv.extra_bed or (inv.extra_bed_count > 0),
+                    'extra_bed_count': inv.extra_bed_count,
+                    'extra_bed_price': int(inv.extra_bed_price) if (rsv.extra_bed or inv.extra_bed_count > 0) else 0,
                     'subtotal': int(inv.subtotal),
                     'total_due': int(inv.total_due),
                     'paid_status': inv.paid_status,
                 }],
                 'subtotal_tagihan': int(inv.subtotal),
+                'admin_fee_tagihan': int(inv.admin_fee),
                 'deposit_tagihan': int(inv.deposit),
                 'total_tagihan': int(inv.total_due),
                 'paid_status': inv.paid_status,
@@ -2291,3 +2300,756 @@ class RunAutoCheckInOutAPIView(APIView):
             'checkout_count': result['checkout_count'],
             'checkin_count': result['checkin_count'],
         })
+
+
+def _normalize_gender_input(raw_val):
+    """
+    Menormalisasi input jenis kelamin dari form atau hasil copy-paste Excel
+    menjadi 'Laki-laki' atau 'Perempuan'.
+    """
+    val = str(raw_val or '').strip().lower()
+    if not val:
+        return ''
+    if val in ('l', 'lk', 'laki', 'laki-laki', 'laki - laki', 'laki2', 'pria', 'cowok', 'm', 'male', 'bapak', 'tn', 'tuan'):
+        return 'Laki-laki'
+    if val in ('p', 'pr', 'perempuan', 'wanita', 'cewek', 'f', 'female', 'w', 'ibu', 'ny', 'nona', 'nn'):
+        return 'Perempuan'
+    if val.startswith('l') or 'laki' in val or 'pria' in val:
+        return 'Laki-laki'
+    if val.startswith('p') or 'perempuan' in val or 'wanita' in val:
+        return 'Perempuan'
+    return ''
+
+
+def _normalize_room_type_param(room_type):
+    rt = str(room_type or '').strip()
+    if rt in ('Standar', 'Standard', 'standard', 'standar'):
+        return 'Standard'
+    if rt in ('Executive', 'executive', 'Eksekutif', 'eksekutif'):
+        return 'Executive'
+    return 'Semua Type'
+
+
+def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms_requested=1, capacity_mode='Sharing Room', limit=5):
+    """
+    Mencari 5 rekomendasi periode tanggal yang tersedia dengan durasi malam (nights) yang sama
+    apabila pada tanggal yang dipilih tidak ada kamar tersedia atau jumlah kamar kurang dari pesanan.
+    """
+    nights_count = max(1, (check_out - check_in).days)
+    norm_type = _normalize_room_type_param(room_type)
+    today = timezone.localdate()
+
+    # Bangun kandidat tanggal mulai (prioritas tanggal terdekat setelah/sekitar check_in)
+    candidate_starts = []
+    seen_starts = {check_in}
+    for delta in range(1, 95):
+        fwd = check_in + timedelta(days=delta)
+        if fwd not in seen_starts:
+            seen_starts.add(fwd)
+            candidate_starts.append(fwd)
+        bwd = check_in - timedelta(days=delta)
+        if bwd >= today and bwd not in seen_starts:
+            seen_starts.add(bwd)
+            candidate_starts.append(bwd)
+
+    if not candidate_starts:
+        return []
+
+    min_date = min(candidate_starts)
+    max_date = max(candidate_starts) + timedelta(days=nights_count)
+
+    beds_with_active_rsv = (
+        BedNight.objects.exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+        .values_list('bed_id', flat=True)
+        .distinct()
+    )
+    manually_occupied_bed_ids = set(
+        Bed.objects.filter(is_occupied=True)
+        .exclude(id__in=beds_with_active_rsv)
+        .values_list('id', flat=True)
+    )
+
+    beds_qs = (
+        Bed.objects.select_related('room', 'room__building')
+        .exclude(id__in=manually_occupied_bed_ids)
+        .exclude(room__status__in=[Room.STATUS_RUSAK, Room.STATUS_HOLD])
+        .exclude(Q(room__single_bed_only=True) & Q(code__iexact='B'))
+        .filter(room__building__visible=True)
+    )
+    if norm_type in ('Executive', 'Standard'):
+        beds_qs = beds_qs.filter(room__building__room_type=norm_type)
+
+    eligible_beds = list(beds_qs.order_by('room__building__order', 'room__building__name', 'room__number', 'code'))
+    if not eligible_beds:
+        return []
+
+    eligible_bed_ids = [b.id for b in eligible_beds]
+    eligible_room_ids = list({b.room_id for b in eligible_beds})
+
+    # Preload BedNight pada rentang [min_date, max_date]
+    active_bed_nights = (
+        BedNight.objects.filter(
+            bed_id__in=eligible_bed_ids,
+            date__gte=min_date,
+            date__lt=max_date,
+        )
+        .exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+        .values_list('bed_id', 'bed__room_id', 'date')
+    )
+    occupied_dates_by_bed = {}
+    occupied_dates_by_room = {}
+    for b_id, r_id, dt in active_bed_nights:
+        occupied_dates_by_bed.setdefault(b_id, set()).add(dt)
+        occupied_dates_by_room.setdefault(r_id, set()).add(dt)
+
+    # Preload TOAssignment terkonfirmasi pada rentang [min_date, max_date]
+    to_locks = (
+        TOAssignment.objects.filter(
+            status=TOAssignment.STATUS_KONFIRMASI,
+            check_in__lt=max_date,
+            check_out__gt=min_date,
+            rooms__id__in=eligible_room_ids,
+        )
+        .values_list('rooms__id', 'check_in', 'check_out')
+    )
+    to_intervals_by_room = {}
+    for r_id, t_in, t_out in to_locks:
+        if r_id:
+            to_intervals_by_room.setdefault(r_id, []).append((t_in, t_out))
+
+    is_single_mode = (capacity_mode == 'Single Room')
+    full_matches = []
+    partial_matches = []
+
+    for cand_in in candidate_starts:
+        cand_out = cand_in + timedelta(days=nights_count)
+        cand_nights = [cand_in + timedelta(days=i) for i in range(nights_count)]
+        cand_nights_set = set(cand_nights)
+
+        rooms_free_beds = {}
+        for b in eligible_beds:
+            r_id = b.room_id
+            # Cek apakah kamar dikunci TOAssignment pada periode ini
+            to_locked = False
+            for t_in, t_out in to_intervals_by_room.get(r_id, []):
+                if t_in < cand_out and t_out > cand_in:
+                    to_locked = True
+                    break
+            if to_locked:
+                continue
+
+            # Jika Single Room, kamar harus benar-benar kosong (tidak ada bed lain yang terisi di kamar tsb)
+            if is_single_mode and (occupied_dates_by_room.get(r_id, set()) & cand_nights_set):
+                continue
+
+            # Cek apakah bed ini kosong di seluruh malam cand_nights
+            if occupied_dates_by_bed.get(b.id, set()) & cand_nights_set:
+                continue
+
+            rooms_free_beds.setdefault(r_id, []).append(b.id)
+
+        avail_rooms_count = len(rooms_free_beds)
+        if avail_rooms_count <= 0:
+            continue
+
+        if is_single_mode:
+            avail_beds_count = avail_rooms_count
+        else:
+            avail_beds_count = sum(len(b_list) for b_list in rooms_free_beds.values())
+
+        item = {
+            'check_in': cand_in.strftime('%Y-%m-%d'),
+            'check_out': cand_out.strftime('%Y-%m-%d'),
+            'check_in_label': cand_in.strftime('%d/%m/%Y'),
+            'check_out_label': cand_out.strftime('%d/%m/%Y'),
+            'nights': nights_count,
+            'available_rooms_count': avail_rooms_count,
+            'available_beds_count': avail_beds_count,
+            'meets_requested_quota': avail_rooms_count >= rooms_requested,
+        }
+
+        if avail_rooms_count >= rooms_requested:
+            full_matches.append(item)
+            if len(full_matches) >= limit:
+                break
+        else:
+            partial_matches.append(item)
+
+    recommendations = list(full_matches[:limit])
+    if len(recommendations) < limit and partial_matches:
+        partial_sorted = sorted(
+            partial_matches,
+            key=lambda x: (-x['available_rooms_count'], x['check_in'])
+        )
+        for pm in partial_sorted:
+            if len(recommendations) >= limit:
+                break
+            recommendations.append(pm)
+
+    return recommendations[:limit]
+
+
+@login_required
+def bulk_checkin_view(request):
+    """
+    Halaman Menubar Check In Massal:
+    Memungkinkan Admin/Petugas memesan & check-in kamar secara massal berdasarkan:
+    - Periode tanggal & jumlah kamar yang dipesan
+    - Pilihan Type Kamar (Executive / Standar / Semua Type)
+    - Checklist Gedung & Checklist Nomor Kamar sesuai ketersediaan
+    - Penghuni dalam 1 Kamar (Sesama Jenis / Beda Jenis Kelamin)
+    - Kapasitas Per Kamar (Sharing Room / Single Room)
+    - Nama Diklat (Opsional) & Nama PIC (Opsional)
+    - 5 Rekomendasi Periode Tanggal otomatis jika kamar tidak tersedia / kurang pada tanggal yang dipilih
+    - Input Massal peserta/penghuni dengan Copy-Paste dari Excel (Nama, Jenis Kelamin, Alamat/Instansi, No.HP/WA opsional)
+    """
+    process_auto_checkin_checkout()
+    recent_bulk_bookings = list(
+        BookingRequest.objects.filter(source='CheckIn_Massal')
+        .prefetch_related('reservations', 'reservations__room', 'reservations__bed', 'reservations__room__building')
+        .order_by('-created_at')[:25]
+    )
+    buildings = list(Building.objects.filter(visible=True).order_by('order', 'name'))
+    return render(request, 'bookings/bulk_checkin.html', {
+        'recent_bulk_bookings': recent_bulk_bookings,
+        'buildings': buildings,
+    })
+
+
+class BulkCheckInAvailabilityAPIView(APIView):
+    """
+    API Cek Ketersediaan Kamar untuk Check In Massal (/api/bookings/bulk-checkin/availability/).
+    Mengembalikan:
+    - Daftar gedung dan kamar yang tersedia beserta status hunian eksisting di kamar tersebut
+    - 5 rekomendasi periode tanggal yang tersedia apabila kamar penuh atau kurang dari jumlah yang dipesan
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from_str = str(request.query_params.get('from', '')).strip()
+        to_str = str(request.query_params.get('to', '')).strip()
+        raw_room_type = request.query_params.get('room_type', 'Semua Type')
+        room_type = _normalize_room_type_param(raw_room_type)
+        capacity_mode = str(request.query_params.get('capacity_mode', 'Sharing Room')).strip() or 'Sharing Room'
+        if capacity_mode not in ('Sharing Room', 'Single Room'):
+            capacity_mode = 'Sharing Room'
+
+        try:
+            rooms_requested = max(1, int(request.query_params.get('rooms_requested', 1) or 1))
+        except (ValueError, TypeError):
+            rooms_requested = 1
+
+        if not from_str or not to_str:
+            return Response(
+                {'error': 'Parameter tanggal Check-In (from) dan Check-Out (to) wajib diisi.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            check_in = datetime.strptime(from_str, '%Y-%m-%d').date()
+            check_out = datetime.strptime(to_str, '%Y-%m-%d').date()
+        except ValueError:
+            return Response(
+                {'error': 'Format tanggal tidak valid (gunakan YYYY-MM-DD).'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if check_in >= check_out:
+            return Response(
+                {'error': 'Tanggal Check-Out harus setelah Tanggal Check-In.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        nights = max(1, (check_out - check_in).days)
+        avail_beds = list(get_available_beds(check_in, check_out, room_type=room_type))
+        candidate_room_ids = list({b.room_id for b in avail_beds})
+
+        # Cek apakah di kamar yang memiliki bed kosong tersebut sudah ada penghuni (mis. 1 bed terisi, 1 bed kosong)
+        existing_rsvs = []
+        if candidate_room_ids:
+            existing_rsvs = list(
+                Reservation.objects.filter(
+                    room_id__in=candidate_room_ids,
+                    status=BookingRequest.STATUS_KONFIRMASI,
+                    check_in__lt=check_out,
+                    check_out__gt=check_in,
+                ).order_by('id')
+            )
+        existing_by_room = {}
+        for rsv in existing_rsvs:
+            existing_by_room.setdefault(rsv.room_id, []).append(rsv)
+
+        is_single_mode = (capacity_mode == 'Single Room')
+
+        # Kelompokkan per Gedung -> Kamar -> Bed
+        buildings_map = {}
+        all_buildings_qs = Building.objects.filter(visible=True).order_by('order', 'name')
+        if room_type in ('Executive', 'Standard'):
+            all_buildings_qs = all_buildings_qs.filter(room_type=room_type)
+
+        for bldg in all_buildings_qs:
+            buildings_map[bldg.id] = {
+                'building_id': bldg.id,
+                'building_name': bldg.name,
+                'room_type': bldg.room_type,
+                'rooms_dict': {},
+            }
+
+        filtered_beds = []
+        for b in avail_beds:
+            r_id = b.room_id
+            room_existing = existing_by_room.get(r_id, [])
+            # Jika Single Room, kamar yang sudah ada penghuninya tidak bisa dipilih sebagai Single Room
+            if is_single_mode and len(room_existing) > 0:
+                continue
+
+            bldg_id = b.room.building_id
+            if bldg_id not in buildings_map:
+                buildings_map[bldg_id] = {
+                    'building_id': bldg_id,
+                    'building_name': b.room.building.name,
+                    'room_type': b.room.building.room_type,
+                    'rooms_dict': {},
+                }
+
+            rooms_dict = buildings_map[bldg_id]['rooms_dict']
+            if r_id not in rooms_dict:
+                existing_genders = [er.gender for er in room_existing if er.gender]
+                existing_gender = existing_genders[0] if existing_genders else None
+                rooms_dict[r_id] = {
+                    'room_id': r_id,
+                    'room_key': b.room.key,
+                    'room_number': b.room.number,
+                    'building_id': bldg_id,
+                    'building_name': b.room.building.name,
+                    'room_type': b.room.building.room_type,
+                    'single_bed_only': bool(b.room.single_bed_only),
+                    'existing_occupants_count': len(room_existing),
+                    'existing_gender': existing_gender,
+                    'beds': [],
+                }
+
+            # Jika Single Room, cukup gunakan 1 bed (Bed A / bed pertama yang tersedia) untuk kamar tersebut
+            if is_single_mode and len(rooms_dict[r_id]['beds']) >= 1:
+                continue
+
+            rooms_dict[r_id]['beds'].append({
+                'bed_id': b.id,
+                'bed_code': b.code,
+            })
+            filtered_beds.append({
+                'bed_id': b.id,
+                'bed_code': b.code,
+                'room_id': r_id,
+                'room_key': b.room.key,
+                'room_number': b.room.number,
+                'building_id': bldg_id,
+                'building_name': b.room.building.name,
+                'room_type': b.room.building.room_type,
+            })
+
+        buildings_list = []
+        total_available_rooms = 0
+        for bldg_data in buildings_map.values():
+            rooms_list = list(bldg_data['rooms_dict'].values())
+            for r_info in rooms_list:
+                r_info['available_beds_count'] = len(r_info['beds'])
+            total_available_rooms += len(rooms_list)
+            buildings_list.append({
+                'building_id': bldg_data['building_id'],
+                'building_name': bldg_data['building_name'],
+                'room_type': bldg_data['room_type'],
+                'available_rooms_count': len(rooms_list),
+                'rooms': rooms_list,
+            })
+
+        is_sufficient = (total_available_rooms > 0) and (total_available_rooms >= rooms_requested)
+        recommended_periods = []
+        if not is_sufficient or request.query_params.get('include_recommendations') == '1':
+            recommended_periods = _find_recommended_periods(
+                check_in=check_in,
+                check_out=check_out,
+                room_type=room_type,
+                rooms_requested=rooms_requested,
+                capacity_mode=capacity_mode,
+                limit=5,
+            )
+
+        return Response({
+            'check_in': check_in.strftime('%Y-%m-%d'),
+            'check_out': check_out.strftime('%Y-%m-%d'),
+            'nights': nights,
+            'room_type': room_type,
+            'capacity_mode': capacity_mode,
+            'rooms_requested': rooms_requested,
+            'available_count': len(filtered_beds),
+            'available_rooms_count': total_available_rooms,
+            'is_sufficient': is_sufficient,
+            'buildings': buildings_list,
+            'recommended_periods': recommended_periods,
+        })
+
+
+class BulkCheckInSubmitAPIView(APIView):
+    """
+    API Eksekusi Check In Massal (/api/bookings/bulk-checkin/submit/).
+    Memproses pemilihan gedung, nomor kamar, aturan jenis kelamin (Sesama Jenis / Beda Jenis Kelamin),
+    kapasitas kamar (Sharing Room / Single Room), Nama Diklat (opsional), Nama PIC (opsional),
+    serta daftar penghuni hasil input massal / copy-paste Excel.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        is_staff_allowed = bool(
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+        )
+        if not is_staff_allowed:
+            return Response(
+                {'error': 'Hanya Admin atau Petugas yang dapat memproses Check In Massal.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        data = request.data or {}
+        check_in_str = str(data.get('check_in', '')).strip()
+        check_out_str = str(data.get('check_out', '')).strip()
+        raw_room_type = data.get('room_type', 'Semua Type')
+        room_type = _normalize_room_type_param(raw_room_type)
+
+        gender_rule = str(data.get('gender_rule', 'Sesama Jenis')).strip() or 'Sesama Jenis'
+        if gender_rule not in ('Sesama Jenis', 'Beda Jenis Kelamin'):
+            gender_rule = 'Sesama Jenis'
+
+        capacity_mode = str(data.get('capacity_mode', 'Sharing Room')).strip() or 'Sharing Room'
+        if capacity_mode not in ('Sharing Room', 'Single Room'):
+            capacity_mode = 'Sharing Room'
+
+        training_name = str(data.get('training_name', '') or '').strip()
+        pic_name = str(data.get('pic_name', '') or '').strip()
+
+        try:
+            rooms_requested = max(1, int(data.get('rooms_requested', 1) or 1))
+        except (ValueError, TypeError):
+            rooms_requested = 1
+
+        if not check_in_str or not check_out_str:
+            return Response(
+                {'error': 'Periode tanggal Check-In dan Check-Out wajib diisi.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            check_in = datetime.strptime(check_in_str, '%Y-%m-%d').date()
+            check_out = datetime.strptime(check_out_str, '%Y-%m-%d').date()
+        except ValueError:
+            return Response(
+                {'error': 'Format tanggal tidak valid (gunakan YYYY-MM-DD).'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if check_in >= check_out:
+            return Response(
+                {'error': 'Tanggal Check-Out harus setelah Tanggal Check-In.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        raw_room_ids = data.get('room_ids') or []
+        if not isinstance(raw_room_ids, list) or len(raw_room_ids) == 0:
+            return Response(
+                {'error': 'Silakan ceklist minimal 1 Nomor Kamar yang tersedia.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        clean_room_ids = []
+        for rid in raw_room_ids:
+            try:
+                rid_int = int(rid)
+                if rid_int not in clean_room_ids:
+                    clean_room_ids.append(rid_int)
+            except (ValueError, TypeError):
+                continue
+
+        if not clean_room_ids:
+            return Response(
+                {'error': 'Nomor kamar yang dipilih tidak valid.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        raw_participants = data.get('participants') or []
+        if not isinstance(raw_participants, list) or len(raw_participants) == 0:
+            return Response(
+                {'error': 'Silakan masukkan daftar penghuni/peserta (bisa melalui Copy-Paste dari Excel atau tabel input).'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        parsed_participants = []
+        for idx, row in enumerate(raw_participants, start=1):
+            if not isinstance(row, dict):
+                continue
+            p_name = str(row.get('name', '') or '').strip()
+            if not p_name:
+                continue
+            p_gender = _normalize_gender_input(row.get('gender', ''))
+            if p_gender not in ('Laki-laki', 'Perempuan'):
+                return Response(
+                    {
+                        'error': (
+                            f"Baris ke-{idx} ({p_name}): Jenis Kelamin tidak valid atau belum diisi. "
+                            f"Gunakan 'Laki-laki' (L) atau 'Perempuan' (P)."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            p_inst = str(row.get('institution', '') or '').strip()
+            p_wa = str(row.get('wa', '') or '').strip()
+            p_room_id = row.get('room_id')
+            p_bed_id = row.get('bed_id')
+            parsed_participants.append({
+                'index': idx,
+                'name': p_name,
+                'gender': p_gender,
+                'institution': p_inst,
+                'wa': p_wa,
+                'room_id': int(p_room_id) if str(p_room_id or '').isdigit() else None,
+                'bed_id': int(p_bed_id) if str(p_bed_id or '').isdigit() else None,
+            })
+
+        if not parsed_participants:
+            return Response(
+                {'error': 'Data penghuni masih kosong. Pastikan kolom Nama dan Jenis Kelamin terisi.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Cek ketersediaan kamar secara keseluruhan terlebih dahulu
+        avail_beds = list(get_available_beds(check_in, check_out, room_type=room_type))
+        avail_bed_ids = {b.id for b in avail_beds}
+        avail_room_ids = {b.room_id for b in avail_beds}
+
+        for rid in clean_room_ids:
+            if rid not in avail_room_ids:
+                r_obj = Room.objects.filter(pk=rid).first()
+                r_label = r_obj.key if r_obj else str(rid)
+                recommended = _find_recommended_periods(
+                    check_in=check_in,
+                    check_out=check_out,
+                    room_type=room_type,
+                    rooms_requested=rooms_requested,
+                    capacity_mode=capacity_mode,
+                    limit=5,
+                )
+                return Response(
+                    {
+                        'error': f"Kamar {r_label} tidak tersedia pada periode {check_in.strftime('%d/%m/%Y')} s.d {check_out.strftime('%d/%m/%Y')}.",
+                        'recommended_periods': recommended,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        selected_rooms = list(
+            Room.objects.select_related('building')
+            .filter(id__in=clean_room_ids)
+            .order_by('building__order', 'building__name', 'number')
+        )
+
+        is_single_mode = (capacity_mode == 'Single Room')
+
+        try:
+            with transaction.atomic():
+                # Kunci bed di semua kamar terpilih dan bangun state alokasi kamar
+                room_states = []
+                room_state_by_id = {}
+
+                for room in selected_rooms:
+                    locked_beds = list(Bed.objects.select_for_update().filter(room=room).order_by('code'))
+                    existing_rsvs = list(
+                        Reservation.objects.filter(
+                            room=room,
+                            status=BookingRequest.STATUS_KONFIRMASI,
+                            check_in__lt=check_out,
+                            check_out__gt=check_in,
+                        )
+                    )
+                    occupied_bed_ids_in_room = {r.bed_id for r in existing_rsvs}
+                    occupant_genders = [r.gender for r in existing_rsvs if r.gender]
+
+                    room_single = is_single_mode or bool(room.single_bed_only)
+                    max_occupants = 1 if room_single else 2
+                    remaining_slots = max(0, max_occupants - len(existing_rsvs))
+
+                    free_beds = []
+                    for b in locked_beds:
+                        if room.single_bed_only and b.code.upper() == 'B':
+                            continue
+                        if b.id in occupied_bed_ids_in_room:
+                            continue
+                        if b.id not in avail_bed_ids:
+                            continue
+                        if len(free_beds) < remaining_slots:
+                            free_beds.append(b)
+
+                    st = {
+                        'room': room,
+                        'free_beds': free_beds,
+                        'occupant_genders': occupant_genders,
+                        'max_occupants': max_occupants,
+                    }
+                    room_states.append(st)
+                    room_state_by_id[room.id] = st
+
+                def _can_assign(st, gender_val):
+                    if not st['free_beds']:
+                        return False
+                    if gender_rule == 'Sesama Jenis' and st['occupant_genders']:
+                        if any(g != gender_val for g in st['occupant_genders']):
+                            return False
+                    return True
+
+                allocations = [None] * len(parsed_participants)
+
+                # Pass 1: Peserta yang memilih kamar/bed spesifik dari preview
+                for i, p in enumerate(parsed_participants):
+                    if p['room_id'] and p['room_id'] in room_state_by_id:
+                        st = room_state_by_id[p['room_id']]
+                        if not _can_assign(st, p['gender']):
+                            raise ValidationError(
+                                f"Peserta {p['name']} ({p['gender']}) tidak dapat ditempatkan di kamar {st['room'].key} "
+                                f"karena keterbatasan kapasitas atau aturan '{gender_rule}'."
+                            )
+                        chosen_bed = None
+                        if p['bed_id']:
+                            for idx_b, b_obj in enumerate(st['free_beds']):
+                                if b_obj.id == p['bed_id']:
+                                    chosen_bed = st['free_beds'].pop(idx_b)
+                                    break
+                        if not chosen_bed:
+                            chosen_bed = st['free_beds'].pop(0)
+                        st['occupant_genders'].append(p['gender'])
+                        allocations[i] = (st['room'], chosen_bed)
+
+                # Pass 2: Alokasi otomatis untuk peserta lainnya
+                for i, p in enumerate(parsed_participants):
+                    if allocations[i] is not None:
+                        continue
+
+                    chosen_state = None
+                    if gender_rule == 'Sesama Jenis' and not is_single_mode:
+                        # Prioritaskan kamar yang sudah terisi 1 orang dengan jenis kelamin yang sama
+                        for st in room_states:
+                            if _can_assign(st, p['gender']) and len(st['occupant_genders']) > 0:
+                                chosen_state = st
+                                break
+
+                    if chosen_state is None:
+                        for st in room_states:
+                            if _can_assign(st, p['gender']):
+                                chosen_state = st
+                                break
+
+                    if chosen_state is None:
+                        raise ValidationError(
+                            f"Kapasitas kamar yang diceklist tidak mencukupi untuk menempatkan peserta ke-{p['index']} "
+                            f"({p['name']} - {p['gender']}) dengan aturan '{capacity_mode}' & '{gender_rule}'. "
+                            f"Silakan tambah ceklist nomor kamar yang dipilih."
+                        )
+
+                    chosen_bed = chosen_state['free_beds'].pop(0)
+                    chosen_state['occupant_genders'].append(p['gender'])
+                    allocations[i] = (chosen_state['room'], chosen_bed)
+
+                used_room_ids = {rm.id for rm, _ in allocations if rm}
+                first_p = parsed_participants[0]
+                requester_display = pic_name or training_name or first_p['name']
+                requester_wa = first_p['wa'] or '-'
+                institution_display = training_name or first_p['institution'] or '-'
+                booking_room_type = room_type if room_type in ('Executive', 'Standard') else selected_rooms[0].building.room_type
+
+                note_parts = [
+                    f"Check In Massal ({len(parsed_participants)} Penghuni, {len(used_room_ids)} Kamar)",
+                    f"Type: {raw_room_type}",
+                    f"Kapasitas: {capacity_mode}",
+                    f"Penghuni: {gender_rule}",
+                ]
+                if training_name:
+                    note_parts.append(f"Diklat: {training_name}")
+                if pic_name:
+                    note_parts.append(f"PIC: {pic_name}")
+
+                booking = BookingRequest.objects.create(
+                    requester_name=requester_display,
+                    requester_wa=requester_wa,
+                    institution_address=institution_display,
+                    rooms_requested=max(len(used_room_ids), rooms_requested),
+                    room_type_preference=booking_room_type,
+                    check_in=check_in,
+                    check_out=check_out,
+                    note=' | '.join(note_parts),
+                    status=BookingRequest.STATUS_KONFIRMASI,
+                    source='CheckIn_Massal',
+                    created_by=request.user,
+                )
+
+                created_reservations = []
+                for i, p in enumerate(parsed_participants):
+                    target_room, target_bed = allocations[i]
+                    inst_val = p['institution']
+                    if pic_name and inst_val:
+                        inst_val = f"{inst_val} (PIC: {pic_name})"
+                    elif pic_name and not inst_val:
+                        inst_val = f"PIC: {pic_name}"
+
+                    rsv = create_reservation_atomic(
+                        guest_name=p['name'],
+                        room=target_room,
+                        bed=target_bed,
+                        check_in=check_in,
+                        check_out=check_out,
+                        booking_request=booking,
+                        guest_wa=p['wa'],
+                        gender=p['gender'],
+                        institution=inst_val,
+                        training_name=training_name,
+                        source='CheckIn_Massal',
+                        by_user=request.user,
+                    )
+                    inv = _create_invoice_for_reservation(
+                        rsv, target_bed, check_in, check_out, extra_bed=False
+                    )
+                    created_reservations.append({
+                        'rsv_id': rsv.id,
+                        'rsv_code': rsv.code,
+                        'invoice_number': inv.invoice_number,
+                        'guest_name': rsv.guest_name,
+                        'gender': rsv.gender,
+                        'institution': p['institution'] or '-',
+                        'guest_wa': rsv.guest_wa or '-',
+                        'building_name': target_room.building.name,
+                        'room_key': target_room.key,
+                        'room_number': target_room.number,
+                        'bed_code': target_bed.code,
+                        'room_type': target_room.building.room_type,
+                    })
+
+            ChangeStamp.bump('sync')
+            ChangeStamp.bump('analytics')
+
+            return Response({
+                'message': (
+                    f"Check In Massal berhasil diproses! {len(created_reservations)} penghuni telah ditempatkan "
+                    f"di {len(used_room_ids)} kamar (Kode Booking: {booking.code})."
+                ),
+                'booking_id': booking.id,
+                'booking_code': booking.code,
+                'training_name': training_name,
+                'pic_name': pic_name,
+                'check_in': check_in.strftime('%d/%m/%Y'),
+                'check_out': check_out.strftime('%d/%m/%Y'),
+                'rooms_used_count': len(used_room_ids),
+                'participants_count': len(created_reservations),
+                'reservations': created_reservations,
+            }, status=status.HTTP_201_CREATED)
+
+        except ValidationError as ve:
+            err_msg = ve.messages[0] if hasattr(ve, 'messages') and ve.messages else str(ve)
+            return Response({'error': err_msg}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+

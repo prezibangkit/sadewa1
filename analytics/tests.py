@@ -117,3 +117,68 @@ class AnalyticsDiagramAndTargetTest(TestCase):
         self.assertEqual(res_petugas.status_code, 200)
         setting = AnalyticsSetting.get_settings()
         self.assertEqual(setting.target_occupancy, 75)
+
+    def test_role_based_diagram_display_and_api_isolation(self):
+        """
+        Memastikan diagram keseluruhan hanya menampilkan data dan grafik
+        sesuai yang diizinkan menurut role masing-masing pengguna.
+        """
+        # 1. Admin memiliki hak penuh untuk semua modul
+        self.client.force_login(self.admin)
+        res_admin = self.client.get(reverse('api_analytics_summary'))
+        self.assertEqual(res_admin.status_code, 200)
+        perms_admin = res_admin.json().get('permissions', {})
+        self.assertTrue(perms_admin.get('occupancy'))
+        self.assertTrue(perms_admin.get('maintenance'))
+        self.assertTrue(perms_admin.get('revenue'))
+        self.assertTrue(perms_admin.get('attendance'))
+
+        page_admin = self.client.get(reverse('analytics_diagram'))
+        self.assertContains(page_admin, 'id="chartOkupansiGedung"')
+        self.assertContains(page_admin, 'id="chartKerusakanGedung"')
+        self.assertContains(page_admin, 'id="chartTrenPendapatan"')
+        self.assertContains(page_admin, 'id="chartPresensi14"')
+
+        # 2. Teknisi: hanya boleh okupansi & pemeliharaan, dilarang keuangan & presensi
+        teknisi = User.objects.create_user(
+            username='teknisi_diagram_test',
+            password='password123',
+            role=User.TEKNISI,
+            status=User.STATUS_ACTIVE,
+        )
+        MenuPermission.objects.update_or_create(
+            role='Teknisi', menu_key='analytics', defaults={'custom_allowed': True}
+        )
+        self.client.force_login(teknisi)
+        res_tek = self.client.get(reverse('api_analytics_summary'))
+        self.assertEqual(res_tek.status_code, 200)
+        perms_tek = res_tek.json().get('permissions', {})
+        self.assertTrue(perms_tek.get('occupancy'))
+        self.assertTrue(perms_tek.get('maintenance'))
+        self.assertFalse(perms_tek.get('revenue'))
+        self.assertFalse(perms_tek.get('attendance'))
+
+        page_tek = self.client.get(reverse('analytics_diagram'))
+        self.assertContains(page_tek, 'id="chartOkupansiGedung"')
+        self.assertContains(page_tek, 'id="chartKerusakanGedung"')
+        self.assertNotContains(page_tek, 'id="chartTrenPendapatan"')
+        self.assertNotContains(page_tek, 'id="chartPresensi14"')
+
+        # 3. Viewer: hanya boleh okupansi, dilarang pemeliharaan, keuangan & presensi
+        MenuPermission.objects.update_or_create(
+            role='Viewer', menu_key='analytics', defaults={'custom_allowed': True}
+        )
+        self.client.force_login(self.viewer)
+        res_view = self.client.get(reverse('api_analytics_summary'))
+        self.assertEqual(res_view.status_code, 200)
+        perms_view = res_view.json().get('permissions', {})
+        self.assertTrue(perms_view.get('occupancy'))
+        self.assertFalse(perms_view.get('maintenance'))
+        self.assertFalse(perms_view.get('revenue'))
+        self.assertFalse(perms_view.get('attendance'))
+
+        page_view = self.client.get(reverse('analytics_diagram'))
+        self.assertContains(page_view, 'id="chartOkupansiGedung"')
+        self.assertNotContains(page_view, 'id="chartKerusakanGedung"')
+        self.assertNotContains(page_view, 'id="chartTrenPendapatan"')
+        self.assertNotContains(page_view, 'id="chartPresensi14"')

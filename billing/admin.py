@@ -10,7 +10,7 @@ class RoomTariffAdmin(admin.ModelAdmin):
 
 @admin.register(InvoiceMeta)
 class InvoiceMetaAdmin(admin.ModelAdmin):
-    list_display = ('invoice_number', 'reservation', 'night_count', 'subtotal', 'deposit', 'total_due', 'paid_status', 'paid_at')
+    list_display = ('invoice_number', 'reservation', 'night_count', 'extra_bed_count', 'subtotal', 'admin_fee', 'deposit', 'total_due', 'paid_status', 'paid_at')
     list_filter = ('paid_status', 'deleted_at')
     search_fields = ('invoice_number', 'reservation__guest_name', 'reservation__code')
 

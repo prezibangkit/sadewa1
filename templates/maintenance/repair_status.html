@@ -62,11 +62,28 @@
             </div>
             
             <div class="flex items-center gap-2 flex-wrap">
+                <!-- Tombol Export Excel & PDF -->
+                <div class="inline-flex items-center rounded-lg border border-slate-300 bg-white p-0.5 shadow-xs">
+                    <button type="button" onclick="triggerExport('excel')" 
+                        class="px-3 py-1.5 hover:bg-emerald-50 text-emerald-700 font-semibold text-xs rounded-md transition inline-flex items-center gap-1.5 cursor-pointer"
+                        title="Export seluruh / data terpilih ke Microsoft Excel (.xlsx)">
+                        <i class="fa-solid fa-file-excel text-emerald-600"></i>
+                        <span>Export Excel</span>
+                    </button>
+                    <div class="h-4 w-px bg-slate-200"></div>
+                    <button type="button" onclick="triggerExport('pdf')" 
+                        class="px-3 py-1.5 hover:bg-rose-50 text-rose-700 font-semibold text-xs rounded-md transition inline-flex items-center gap-1.5 cursor-pointer"
+                        title="Export seluruh / data terpilih ke Dokumen PDF (A4 Landscape)">
+                        <i class="fa-solid fa-file-pdf text-rose-600"></i>
+                        <span>Export PDF</span>
+                    </button>
+                </div>
+
                 <!-- Tombol Hapus Masal (Khusus Admin / Superuser) -->
                 {% if request.user.role == 'Admin' or request.user.is_superuser %}
                 <button type="button" id="btnBulkDelete" onclick="confirmBulkDeleteDamages()" disabled 
-                    class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
-                    title="Ceklist baris di bawah lalu klik tombol ini untuk menghapus">
+                    class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+                    title="Ceklist baris di tabel lalu klik tombol ini untuk menghapus">
                     <i class="fa-solid fa-trash-can"></i>
                     <span>Hapus Terpilih (<span id="selectedCountText">0</span>)</span>
                 </button>
@@ -723,9 +740,9 @@
             const row = cb.closest('tr');
             if (row) {
                 if (cb.checked) {
-                    row.classList.add('bg-rose-50/40');
+                    row.classList.add('bg-rose-50/70', 'font-medium');
                 } else {
-                    row.classList.remove('bg-rose-50/40');
+                    row.classList.remove('bg-rose-50/70', 'font-medium');
                 }
             }
         });
@@ -806,11 +823,11 @@
         if (cb.checked) {
             selectedIds.add(cb.value);
             const row = cb.closest('tr');
-            if (row) row.classList.add('bg-rose-50/40');
+            if (row) row.classList.add('bg-rose-50/70', 'font-medium');
         } else {
             selectedIds.delete(cb.value);
             const row = cb.closest('tr');
-            if (row) row.classList.remove('bg-rose-50/40');
+            if (row) row.classList.remove('bg-rose-50/70', 'font-medium');
         }
         updateMasterCheckboxState();
         updateSelectedCounterUI();
@@ -829,10 +846,10 @@
                 cb.checked = masterCb.checked;
                 if (masterCb.checked) {
                     selectedIds.add(cb.value);
-                    row.classList.add('bg-rose-50/40');
+                    row.classList.add('bg-rose-50/70', 'font-medium');
                 } else {
                     selectedIds.delete(cb.value);
-                    row.classList.remove('bg-rose-50/40');
+                    row.classList.remove('bg-rose-50/70', 'font-medium');
                 }
             }
         });
@@ -1173,6 +1190,27 @@
     }
 
     // -------------------------------------------------------------
+    
+    // -------------------------------------------------------------
+    // EXPORT EXCEL & PDF
+    // -------------------------------------------------------------
+    function triggerExport(format) {
+        const query = (document.getElementById('searchInput') ? document.getElementById('searchInput').value : '').trim();
+        const status = currentStatusFilter || 'all';
+        let url = `{% url 'repair_status_export' %}?format=${encodeURIComponent(format)}&status=${encodeURIComponent(status)}&q=${encodeURIComponent(query)}`;
+
+        if (selectedIds && selectedIds.size > 0) {
+            const count = selectedIds.size;
+            const idsList = Array.from(selectedIds).join(',');
+            const wantSelected = confirm(`Anda telah mencentang ${count} baris laporan kerusakan.\n\nKlik [OK] untuk mengekspor HANYA ${count} baris yang dicentang.\nKlik [Batal] untuk mengekspor SELURUH data sesuai filter.`);
+            if (wantSelected) {
+                url += `&selected_ids=${encodeURIComponent(idsList)}`;
+            }
+        }
+
+        window.location.href = url;
+    }
+
     // CSRF COOKIE HELPER
     // -------------------------------------------------------------
     function getCookie(name) {
