@@ -201,19 +201,19 @@ def display_fullscreen_view(request):
         poll_results.append({'menu': m, 'votes': cnt})
 
     # Data QC Permakanan Hari Ini
-    qc_inspections = FoodQCInspection.objects.filter(date=today).order_by('meal_time')
+    qc_inspections = FoodQCInspection.objects.filter(date=today).select_related('inspector').order_by('meal_time')
 
     # Data Dokumen SOP
     documents = Document.objects.all().order_by('-updated_at')[:6]
 
     # Data Lembar Kerja / Lapor PA
-    workorders = LaporPAReport.objects.all().order_by('-created_at')[:6]
+    workorders = LaporPAReport.objects.select_related('officer').order_by('-created_at')[:6]
 
     # Data Tambahan Submenu SADEWA
-    room_histories = RoomHistory.objects.select_related('room', 'bed').order_by('-created_at')[:8]
+    room_histories = RoomHistory.objects.select_related('room', 'room__building', 'bed', 'by_user').order_by('-created_at')[:8]
     paid_orders = PaidFoodOrder.objects.all().order_by('-created_at')[:6]
     inventory_items = InventoryItem.objects.select_related('room').order_by('-updated_at')[:8]
-    care_reports = CareReport.objects.select_related('care_state__building', 'officer').order_by('-check_date', '-created_at')[:6]
+    care_reports = CareReport.objects.select_related('care_state__building', 'care_state__template', 'officer').order_by('-check_date', '-created_at')[:6]
     from rooms.views import get_mapping_buildings_data
     mapping_buildings = get_mapping_buildings_data()
 
