@@ -73,7 +73,7 @@ def prepare_attendance_dict(session):
         'officer_name': officer_name,
         'officer_username': f"@{username}" if username != '-' else '-',
         'work_date': work_date_str,
-        'shift': f"Shift {session.shift}" if session.shift else '-',
+        'shift': f"Shift {session.shift}" if session.shift and not str(session.shift).lower().startswith(('shift', 'full')) else (session.shift or '-'),
         'departure_time': dep_time,
         'departure_status': dep_status,
         'departure_location': dep_loc,

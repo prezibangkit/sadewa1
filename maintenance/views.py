@@ -14,6 +14,7 @@ from django.db.models import Q
 from .models import DamageReport
 from rooms.models import Room
 from display.models import ChangeStamp
+from access.permissions import can_do
 
 
 class CompleteDamageReportAPIView(APIView):
@@ -86,7 +87,7 @@ class DamageReportDeleteAPIView(APIView):
 
     def delete(self, request, pk=None):
         is_admin_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin',)
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin',) or (str(getattr(request.user, 'role', '')).lower() == 'cs' and can_do(request.user, 'tbl_repair_status', 'delete'))
         )
         if not is_admin_allowed:
             return Response(
@@ -213,7 +214,7 @@ def repair_status_view(request):
         # 1. Hapus Laporan Kerusakan oleh Admin
         if action == 'delete':
             is_admin_allowed = bool(
-                request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin',)
+                request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin',) or (str(getattr(request.user, 'role', '')).lower() == 'cs' and can_do(request.user, 'tbl_repair_status', 'delete'))
             )
             if not is_admin_allowed:
                 messages.error(request, "Hanya Admin yang berwenang menghapus data laporan kerusakan.")

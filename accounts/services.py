@@ -10,7 +10,7 @@ def cleanup_expired_resident_accounts(today=None):
 
     Kriteria akun penghuni (resident):
     - username berawalan 'penghuni_' ATAU role == User.USER dan memiliki reservation_code.
-    - Bukan superuser dan bukan staf operasional (Admin, Petugas, TO, Teknisi, Kitchen, Penjual, UPU).
+    - Bukan superuser dan bukan staf operasional (Admin, Petugas, TO, Teknisi, Kitchen, Penjual, UPU, CS).
 
     Kondisi penghapusan akun:
     1. today > check_out_date (tanggal akhir sewa sudah lewat).
@@ -30,7 +30,7 @@ def cleanup_expired_resident_accounts(today=None):
     resident_users = User.objects.filter(
         Q(username__startswith='penghuni_') | (Q(role=User.USER) & ~Q(reservation_code=''))
     ).exclude(is_superuser=True).exclude(
-        role__in=[User.ADMIN, User.PETUGAS, User.TO, User.TEKNISI, User.KITCHEN, User.PENJUAL, User.UPU]
+        role__in=[User.ADMIN, User.PETUGAS, User.TO, User.TEKNISI, User.KITCHEN, User.PENJUAL, User.UPU, User.CS]
     )
 
     deleted_usernames = []

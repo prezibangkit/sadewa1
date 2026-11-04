@@ -241,6 +241,72 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertContains(response, 'Stok Habis')
         self.assertContains(response, 'Ahmad Fauzi')
 
+    def test_household_stock_in_access_control(self):
+        """
+        Admin dapat mengontrol akses "Tambah Barang Baru & Input Barang Masuk" pada Sub Menu Barang Rumah Tangga.
+        Jika role tidak diberi akses, tombol "+ Tambah Barang Baru", "Input Barang Masuk", dan "+ Masuk" tidak dimunculkan.
+        """
+        petugas = User.objects.create_user(
+            username='petugas_rt',
+            password='password123',
+            role='Petugas',
+            status='active'
+        )
+        item = HouseholdItem.objects.create(name='Sapu Lidi Taman', category='Kebersihan', unit='pcs', min_stock=2)
+        HouseholdStockIn.objects.create(item=item, quantity=10, recorded_by=self.user)
+
+        # 1. Admin mencabut akses "Tambah Barang Baru & Input Barang Masuk" untuk Petugas
+        res_update = self.client.post(reverse('inventory_household'), {
+            'action': 'update_stock_in_access',
+            'allowed_roles[]': ['UPU'],  # Petugas tidak dicentang
+        })
+        self.assertEqual(res_update.status_code, 302)
+
+        # 2. Login sebagai Petugas -> tombol Tambah Barang Baru & Input Barang Masuk hilang / tidak dimunculkan
+        self.client.login(username='petugas_rt', password='password123')
+        res_page = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_page.status_code, 200)
+        self.assertNotContains(res_page, 'openNewItemModal()')
+        self.assertNotContains(res_page, 'openRestockModal()')
+        self.assertNotContains(res_page, 'quickStockIn(')
+        self.assertNotContains(res_page, 'id="stockInModal"')
+        # Namun tombol Form Pengambilan Barang tetap muncul
+        self.assertContains(res_page, 'openStockOutModal()')
+
+        # 3. Jika Petugas mencoba POST langsung ke household_stock_in -> ditolak, tidak tersimpan
+        res_blocked = self.client.post(reverse('household_stock_in'), {
+            'mode': 'new',
+            'new_name[]': ['Barang Ilegal'],
+            'new_unit[]': ['pcs'],
+            'new_quantity[]': ['5'],
+        })
+        self.assertEqual(res_blocked.status_code, 302)
+        self.assertFalse(HouseholdItem.objects.filter(name='Barang Ilegal').exists())
+
+        # 4. Pengambilan barang keluar (Form Pengambilan Barang) tetap berjalan normal untuk Petugas
+        res_out = self.client.post(reverse('household_stock_out'), {
+            'allocation': 'Halaman Depan',
+            'recipient_name': 'Budi Petugas',
+            'item_id[]': [item.id],
+            'quantity[]': ['2'],
+        })
+        self.assertEqual(res_out.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 8)
+
+        # 5. Admin memberikan kembali akses untuk Petugas -> tombol kembali muncul
+        self.client.login(username='admin_test', password='password123')
+        self.client.post(reverse('inventory_household'), {
+            'action': 'update_stock_in_access',
+            'allowed_roles[]': ['Petugas', 'UPU'],
+        })
+        self.client.login(username='petugas_rt', password='password123')
+        res_page_allowed = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_page_allowed.status_code, 200)
+        self.assertContains(res_page_allowed, 'openNewItemModal()')
+        self.assertContains(res_page_allowed, 'openRestockModal()')
+        self.assertContains(res_page_allowed, 'id="stockInModal"')
+
 
 class FacilityManagementAndDragDropTests(TestCase):
     def setUp(self):

@@ -41,6 +41,8 @@
                         <option value="Pagi" {% if shift_filter == 'Pagi' %}selected{% endif %}>Pagi (07:00 - 15:00)</option>
                         <option value="Siang" {% if shift_filter == 'Siang' %}selected{% endif %}>Siang (15:00 - 23:00)</option>
                         <option value="Malam" {% if shift_filter == 'Malam' %}selected{% endif %}>Malam (23:00 - 07:00)</option>
+                        <option value="Full time 1" {% if shift_filter == 'Full time 1' %}selected{% endif %}>Full time 1 (07:00 - 23:00)</option>
+                        <option value="Full time 2" {% if shift_filter == 'Full time 2' %}selected{% endif %}>Full time 2 (15:00 - 07:00)</option>
                     </select>
                 </div>
 
@@ -101,17 +103,26 @@
                 <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
                     <span>Daftar Sesi Kerja &amp; Shift Petugas</span>
                     <span id="selectedCountBadge" class="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
-                        {{ attendances|length }} Terpilih
+                        0 Terpilih
                     </span>
                 </h3>
                 <p class="text-xs text-slate-500">Mencakup jam masuk/pulang, foto kamera langsung, titik area lokasi GPS, dan durasi kerja</p>
             </div>
 
-            <!-- Tombol Aksi Export PDF & Excel -->
+            <!-- Tombol Aksi: Hapus Terpilih (Admin) & Export Dokumen -->
             <div class="flex flex-wrap items-center gap-2">
+                {% if can_delete or request.user.is_admin %}
+                <button type="button" id="btnDeleteSelectedAttendance" onclick="openAttendanceDeleteModal()"
+                    class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                    title="Ceklist baris riwayat presensi lalu klik tombol ini untuk menghapus">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Hapus Terpilih</span>
+                    <span id="deleteSelectedBadge" class="hidden px-1.5 py-0.5 rounded-full bg-white text-rose-700 text-[10px] font-extrabold">0</span>
+                </button>
+                {% endif %}
                 <button type="button" onclick="openAttendanceExportModal('pdf')"
-                    class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer">
-                    <i class="fa-solid fa-file-pdf"></i>
+                    class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer">
+                    <i class="fa-solid fa-file-pdf text-rose-600"></i>
                     <span>Export PDF</span>
                 </button>
                 <button type="button" onclick="openAttendanceExportModal('excel')"
@@ -130,7 +141,7 @@
                 <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
                         <th class="py-3 px-3 w-8 text-center">
-                            <input type="checkbox" id="chkAllAttendanceRows" onchange="toggleSelectAllAttendanceRows(this)" checked title="Pilih Semua Baris">
+                            <input type="checkbox" id="chkAllAttendanceRows" onchange="toggleSelectAllAttendanceRows(this)" title="Pilih / Batal Pilih Semua Baris">
                         </th>
                         <th class="py-3 px-3 w-10 text-center">No</th>
                         <th class="py-3 px-3">Nama Petugas</th>
@@ -139,6 +150,9 @@
                         <th class="py-3 px-3">Presensi Pulang (Foto &amp; GPS)</th>
                         <th class="py-3 px-3 text-center">Durasi Kerja</th>
                         <th class="py-3 px-3">Catatan</th>
+                        {% if can_delete or request.user.is_admin %}
+                        <th class="py-3 px-3 text-center w-14">Aksi</th>
+                        {% endif %}
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -147,7 +161,11 @@
                         <!-- Checkbox Pemilihan Baris -->
                         <td class="py-3 px-3 text-center">
                             <input type="checkbox" class="att-row-chk rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
-                                value="{{ att.id }}" checked onchange="updateAttendanceSelectedCount()">
+                                value="{{ att.id }}"
+                                data-name="{{ att.officer.full_name|default:att.officer.username }}"
+                                data-date="{{ att.work_date|date:'d M Y' }}"
+                                data-shift="{% if 'Full' in att.shift %}{{ att.shift }}{% else %}Shift {{ att.shift }}{% endif %}"
+                                onchange="updateAttendanceSelectedCount()">
                         </td>
                         <td class="py-3 px-3 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
                         <td class="py-3 px-3">
@@ -159,7 +177,7 @@
                         <td class="py-3 px-3 whitespace-nowrap">
                             <span class="font-semibold text-slate-700 block">{{ att.work_date|date:"d M Y" }}</span>
                             <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 inline-block mt-0.5">
-                                Shift {{ att.shift }}
+                                {% if 'Full' in att.shift %}{{ att.shift }}{% else %}Shift {{ att.shift }}{% endif %}
                             </span>
                         </td>
                         <!-- Masuk -->
@@ -238,10 +256,18 @@
                         <td class="py-3 px-3 text-slate-500 text-[11px] max-w-[180px] truncate" title="{{ att.notes }}">
                             {{ att.notes|default:"-" }}
                         </td>
+                        {% if can_delete or request.user.is_admin %}
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            <button type="button" onclick="confirmDeleteSingleAttendance({{ att.id }}, '{{ att.officer.full_name|default:att.officer.username|escapejs }}', '{{ att.work_date|date:"d M Y" }}', {% if 'Full' in att.shift %}'{{ att.shift }}'{% else %}'Shift {{ att.shift }}'{% endif %})"
+                                class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Hapus riwayat presensi ini">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                        </td>
+                        {% endif %}
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="8" class="text-center py-10 text-slate-400">
+                        <td colspan="{% if can_delete or request.user.is_admin %}9{% else %}8{% endif %}" class="text-center py-10 text-slate-400">
                             <i class="fa-solid fa-clipboard-user text-3xl mb-2 text-slate-300 block"></i>
                             Belum ada data rekap presensi yang sesuai kriteria filter.
                         </td>
@@ -454,6 +480,61 @@
         </div>
     </div>
 </div>
+
+<!-- MODAL KONFIRMASI HAPUS PRESENSI PETUGAS JAGA -->
+<div id="attendanceDeleteModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="relative bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
+        <!-- Header Modal -->
+        <div class="p-4 border-b border-rose-100 flex items-center justify-between bg-rose-50/80">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-lg shadow-xs">
+                    <i class="fa-solid fa-trash-can"></i>
+                </div>
+                <div>
+                    <h4 class="text-sm font-extrabold text-slate-800">Konfirmasi Hapus Riwayat Presensi</h4>
+                    <p class="text-xs text-rose-600 font-medium">Tindakan ini permanen dan tidak dapat dibatalkan</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeAttendanceDeleteModal()" class="w-8 h-8 rounded-lg bg-white/80 hover:bg-slate-100 text-slate-500 hover:text-slate-700 flex items-center justify-center text-lg leading-none transition cursor-pointer">&times;</button>
+        </div>
+
+        <div class="p-5 space-y-4 text-xs">
+            <div class="p-3 bg-rose-50/50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-rose-800">
+                <i class="fa-solid fa-triangle-exclamation text-rose-500 text-base mt-0.5 flex-shrink-0"></i>
+                <div class="leading-relaxed">
+                    <p class="font-bold text-rose-900">Peringatan Penghapusan Data</p>
+                    <p class="text-[11px] text-rose-700 mt-0.5">
+                        Anda akan menghapus <strong id="deleteModalCountText">0 baris</strong> riwayat presensi yang telah diceklist. Data jam masuk, jam pulang, titik GPS, dan file foto kehadiran akan dihapus permanen dari sistem.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Daftar Ringkasan Data yang Akan Dihapus -->
+            <div class="space-y-1.5">
+                <span class="font-bold text-slate-700 flex items-center gap-1.5 text-xs">
+                    <i class="fa-solid fa-clipboard-list text-slate-500"></i>
+                    <span>Rincian Baris yang Dipilih:</span>
+                </span>
+                <div id="deleteModalItemList" class="max-h-48 overflow-y-auto space-y-1 p-2.5 bg-slate-50 rounded-xl border border-slate-200 divide-y divide-slate-100 text-[11px]">
+                    <!-- Item baris dinamis -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Tombol Aksi Modal -->
+        <div class="p-4 border-t border-slate-100 flex items-center justify-end gap-2 bg-slate-50/80">
+            <button type="button" onclick="closeAttendanceDeleteModal()" class="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer">
+                Batal
+            </button>
+            <button type="button" id="btnConfirmDeleteAttendance" onclick="executeAttendanceDelete()"
+                class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer">
+                <i class="fa-solid fa-trash-can"></i>
+                <span id="btnConfirmDeleteAttendanceText">Ya, Hapus Sekarang</span>
+            </button>
+        </div>
+    </div>
+</div>
+
 {% endblock %}
 
 {% block extra_scripts %}
@@ -506,6 +587,22 @@
         document.getElementById('recapFilterForm').submit();
     }
 
+    // Helper CSRF Token
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
     // Pemilihan Baris Data
     function toggleSelectAllAttendanceRows(masterCheckbox) {
         const chks = document.querySelectorAll('.att-row-chk');
@@ -522,13 +619,24 @@
             if (chk.checked) selected++;
         });
 
-        // Update badge tabel
+        // Update badge tabel header
         const tableBadge = document.getElementById('selectedCountBadge');
         if (tableBadge) {
             tableBadge.innerText = `${selected} Terpilih`;
         }
 
-        // Update badge modal
+        // Update badge tombol Hapus Terpilih
+        const delBadge = document.getElementById('deleteSelectedBadge');
+        if (delBadge) {
+            delBadge.innerText = selected;
+            if (selected > 0) {
+                delBadge.classList.remove('hidden');
+            } else {
+                delBadge.classList.add('hidden');
+            }
+        }
+
+        // Update badge modal export
         const modalBadge = document.getElementById('attModalSelectedCountBadge');
         if (modalBadge) {
             modalBadge.innerText = `${selected} dari ${chks.length} Data Terpilih`;
@@ -550,8 +658,122 @@
         updateAttendanceSelectedCount();
     }
 
+    // ==========================================
+    // LOGIKA PENGHAPUSAN RIWAYAT PRESENSI (ADMIN)
+    // ==========================================
+    let pendingAttendanceDeleteIds = [];
+
+    function openAttendanceDeleteModal() {
+        const checkedBoxes = Array.from(document.querySelectorAll('.att-row-chk:checked'));
+        if (checkedBoxes.length === 0) {
+            alert('Silakan ceklist minimal satu baris riwayat presensi yang ingin Anda hapus.');
+            return;
+        }
+
+        pendingAttendanceDeleteIds = checkedBoxes.map(cb => parseInt(cb.value, 10));
+        populateAttendanceDeleteModal(checkedBoxes);
+        const modal = document.getElementById('attendanceDeleteModal');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function confirmDeleteSingleAttendance(id, name, date, shift) {
+        pendingAttendanceDeleteIds = [id];
+        const dummyItem = [{
+            value: id,
+            getAttribute: (attr) => {
+                if (attr === 'data-name') return name;
+                if (attr === 'data-date') return date;
+                if (attr === 'data-shift') return shift;
+                return '';
+            }
+        }];
+        populateAttendanceDeleteModal(dummyItem);
+        const modal = document.getElementById('attendanceDeleteModal');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function populateAttendanceDeleteModal(items) {
+        const countText = document.getElementById('deleteModalCountText');
+        if (countText) countText.textContent = `${items.length} baris`;
+
+        const listEl = document.getElementById('deleteModalItemList');
+        if (!listEl) return;
+        listEl.innerHTML = '';
+
+        const maxPreview = 8;
+        items.slice(0, maxPreview).forEach(item => {
+            const name = item.getAttribute('data-name') || 'Petugas';
+            const date = item.getAttribute('data-date') || '-';
+            const shift = item.getAttribute('data-shift') || '-';
+
+            const row = document.createElement('div');
+            row.className = 'py-1 flex items-center justify-between text-slate-700';
+            row.innerHTML = `
+                <span class="font-semibold truncate max-w-[220px]">${name}</span>
+                <span class="text-slate-500 font-mono text-[10px] ml-2 flex-shrink-0">${date} (${shift})</span>
+            `;
+            listEl.appendChild(row);
+        });
+
+        if (items.length > maxPreview) {
+            const moreRow = document.createElement('div');
+            moreRow.className = 'py-1 text-center text-slate-500 font-medium italic text-[10px]';
+            moreRow.textContent = `... dan ${items.length - maxPreview} baris data lainnya`;
+            listEl.appendChild(moreRow);
+        }
+    }
+
+    function closeAttendanceDeleteModal() {
+        const modal = document.getElementById('attendanceDeleteModal');
+        if (modal) modal.classList.add('hidden');
+        pendingAttendanceDeleteIds = [];
+    }
+
+    async function executeAttendanceDelete() {
+        if (!pendingAttendanceDeleteIds || pendingAttendanceDeleteIds.length === 0) return;
+
+        const btn = document.getElementById('btnConfirmDeleteAttendance');
+        const btnText = document.getElementById('btnConfirmDeleteAttendanceText');
+        if (btn) btn.disabled = true;
+        if (btnText) btnText.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menghapus...';
+
+        try {
+            const csrfToken = getCookie('csrftoken') || '{{ csrf_token }}';
+            const response = await fetch("{% url 'attendance_recap_delete' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ ids: pendingAttendanceDeleteIds })
+            });
+
+            const data = await response.json();
+            if (response.ok && data.success) {
+                closeAttendanceDeleteModal();
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus presensi.'));
+                if (btn) btn.disabled = false;
+                if (btnText) btnText.textContent = 'Ya, Hapus Sekarang';
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan atau server saat menghapus presensi.');
+            if (btn) btn.disabled = false;
+            if (btnText) btnText.textContent = 'Ya, Hapus Sekarang';
+        }
+    }
+
     // Modal Export
     function openAttendanceExportModal(format) {
+        // Jika belum ada baris yang dipilih saat membuka modal ekspor,
+        // otomatis centang semua baris untuk kenyamanan ekspor dokumen
+        const checkedCount = document.querySelectorAll('.att-row-chk:checked').length;
+        if (checkedCount === 0) {
+            selectAllAttendanceModalRows(true);
+        }
+
         currentAttendanceExportFormat = format || 'excel';
         const titleEl = document.getElementById('attExportTitle');
         const iconEl = document.getElementById('attExportIcon');

@@ -11,10 +11,14 @@ class AttendanceSession(models.Model):
     SHIFT_PAGI = 'Pagi'
     SHIFT_SIANG = 'Siang'
     SHIFT_MALAM = 'Malam'
+    SHIFT_FULL_1 = 'Full time 1'
+    SHIFT_FULL_2 = 'Full time 2'
     SHIFT_CHOICES = [
         (SHIFT_PAGI, 'Pagi (07:00 - 15:00)'),
         (SHIFT_SIANG, 'Siang (15:00 - 23:00)'),
         (SHIFT_MALAM, 'Malam (23:00 - 07:00)'),
+        (SHIFT_FULL_1, 'Full time 1 (07:00 - 23:00)'),
+        (SHIFT_FULL_2, 'Full time 2 (15:00 - 07:00)'),
     ]
 
     officer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='attendances', verbose_name="Petugas")

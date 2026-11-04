@@ -5,7 +5,15 @@ from django.http import JsonResponse
 from django.db import transaction
 from django.db.models import Sum, Q
 from django.utils import timezone
-from access.permissions import can_do
+from access.models import MenuPermission, ActionPermission
+from access.permissions import (
+    can_do,
+    can_view,
+    get_role_view_permission,
+    get_role_action_permission,
+    build_permission_cache,
+)
+from accounts.models import User
 from .models import (
     Facility, Documentation, Document,
     InventoryItem, HouseholdItem, HouseholdStockIn, HouseholdStockOut,
@@ -801,6 +809,27 @@ def inventory_room_delete_view(request, pk):
     return redirect('inventory_rooms')
 
 
+def _role_can_manage_household_stock_in(role_code, cache=None):
+    if str(role_code).lower() == 'admin':
+        return True
+    return (
+        get_role_view_permission(role_code, 'inventory_household', cache=cache)
+        and get_role_view_permission(role_code, 'household_stock_in', cache=cache)
+        and get_role_action_permission(role_code, 'household_stock_in', 'add', cache=cache)
+        and get_role_action_permission(role_code, 'inventory_household', 'add', cache=cache)
+        and get_role_action_permission(role_code, 'tbl_inventory_household', 'add', cache=cache)
+    )
+
+
+def _can_manage_household_stock_in(user, cache=None):
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin':
+        return True
+    role = getattr(user, 'role', '')
+    return _role_can_manage_household_stock_in(role, cache=cache)
+
+
 @login_required
 def inventory_household_view(request):
     """
@@ -808,6 +837,77 @@ def inventory_household_view(request):
     Memantau Stok Aktual, Stok Menipis, Stok Habis, Input Barang Masuk,
     serta Form Pengambilan Barang Keluar.
     """
+    is_household_admin = (
+        request.user.is_superuser
+        or str(getattr(request.user, 'role', '')).lower() == 'admin'
+    )
+
+    if request.method == 'POST' and request.POST.get('action') == 'update_stock_in_access':
+        if not is_household_admin:
+            messages.error(request, 'Akses ditolak: Hanya Admin yang dapat mengatur kontrol akses fitur ini.')
+            return redirect('inventory_household')
+
+        allowed_roles = set(
+            request.POST.getlist('allowed_roles[]')
+            or request.POST.getlist('allowed_roles')
+        )
+        with transaction.atomic():
+            for r_code, _r_label in User.ROLE_CHOICES:
+                if r_code == 'Admin':
+                    continue
+                is_allowed = r_code in allowed_roles
+                MenuPermission.objects.update_or_create(
+                    role=r_code,
+                    menu_key='household_stock_in',
+                    defaults={'level': 0, 'custom_allowed': is_allowed}
+                )
+                ActionPermission.objects.update_or_create(
+                    role=r_code,
+                    menu_key='household_stock_in',
+                    action='add',
+                    defaults={'allowed': is_allowed}
+                )
+                if is_allowed:
+                    MenuPermission.objects.update_or_create(
+                        role=r_code,
+                        menu_key='inventory_household',
+                        defaults={'level': 0, 'custom_allowed': True}
+                    )
+                    ActionPermission.objects.update_or_create(
+                        role=r_code,
+                        menu_key='inventory_household',
+                        action='add',
+                        defaults={'allowed': True}
+                    )
+                    ActionPermission.objects.update_or_create(
+                        role=r_code,
+                        menu_key='tbl_inventory_household',
+                        action='add',
+                        defaults={'allowed': True}
+                    )
+        try:
+            ChangeStamp.bump('sync')
+        except Exception:
+            pass
+        messages.success(
+            request,
+            'Kontrol akses "Tambah Barang Baru & Input Barang Masuk" berhasil diperbarui!'
+        )
+        return redirect('inventory_household')
+
+    perm_cache = build_permission_cache()
+    can_manage_stock_in = _can_manage_household_stock_in(request.user, cache=perm_cache)
+    stock_in_role_access = []
+    if is_household_admin:
+        for r_code, r_label in User.ROLE_CHOICES:
+            if r_code == 'Admin':
+                continue
+            stock_in_role_access.append({
+                'code': r_code,
+                'label': r_label,
+                'allowed': _role_can_manage_household_stock_in(r_code, cache=perm_cache),
+            })
+
     all_items = list(HouseholdItem.objects.prefetch_related('incoming_records', 'outgoing_records').all())
 
     # KPI Aggregation
@@ -885,6 +985,9 @@ def inventory_household_view(request):
         'stock_out_list': stock_out_list,
         'stock_in_list': stock_in_list,
         'today': timezone.localdate().isoformat(),
+        'can_manage_stock_in': can_manage_stock_in,
+        'is_household_admin': is_household_admin,
+        'stock_in_role_access': stock_in_role_access,
     }
     return render(request, 'info/household.html', context)
 
@@ -894,6 +997,13 @@ def household_stock_in_view(request):
     """
     Proses input barang rumah tangga masuk (mendukung multi-input restock maupun tambah barang baru).
     """
+    if not _can_manage_household_stock_in(request.user):
+        messages.error(
+            request,
+            'Akses ditolak: Anda tidak memiliki izin akses untuk fitur "Tambah Barang Baru dan Input Barang Masuk".'
+        )
+        return redirect('inventory_household')
+
     if request.method == 'POST':
         mode = request.POST.get('mode', '').strip().lower()
         date = request.POST.get('date') or timezone.localdate()

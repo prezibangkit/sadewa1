@@ -208,3 +208,137 @@ class AttendanceLiveCameraAndGPSTests(TestCase):
         self.assertEqual(res.status_code, 302)
         self.assertEqual(res.url, reverse('dashboard'))
 
+
+    def test_admin_bulk_delete_attendance_json(self):
+        """
+        Admin dapat menghapus beberapa riwayat presensi sekaligus melalui request JSON.
+        """
+        import datetime
+        self.client.login(username='admin_asrama', password='password123')
+
+        d1 = datetime.date(2026, 10, 11)
+        d2 = datetime.date(2026, 10, 12)
+        d3 = datetime.date(2026, 10, 13)
+
+        s1 = AttendanceSession.objects.create(officer=self.user, work_date=d1, shift='Pagi')
+        s2 = AttendanceSession.objects.create(officer=self.user, work_date=d2, shift='Siang')
+        s3 = AttendanceSession.objects.create(officer=self.user, work_date=d3, shift='Malam')
+
+        # Admin menceklist dan menghapus s1 dan s2
+        res = self.client.post(
+            reverse('attendance_recap_delete'),
+            data={'ids': [s1.id, s2.id]},
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data.get('success'))
+        self.assertEqual(data.get('deleted_count'), 2)
+
+        # Pastikan s1 dan s2 terhapus, sedangkan s3 tetap ada
+        self.assertFalse(AttendanceSession.objects.filter(id=s1.id).exists())
+        self.assertFalse(AttendanceSession.objects.filter(id=s2.id).exists())
+        self.assertTrue(AttendanceSession.objects.filter(id=s3.id).exists())
+
+    def test_admin_bulk_delete_attendance_form_data(self):
+        """
+        Admin dapat menghapus riwayat presensi melalui form POST standard.
+        """
+        import datetime
+        self.client.login(username='admin_asrama', password='password123')
+
+        d = datetime.date(2026, 10, 14)
+        s = AttendanceSession.objects.create(officer=self.user, work_date=d, shift='Pagi')
+
+        res = self.client.post(
+            reverse('attendance_recap_delete'),
+            data={'ids': [s.id]}
+        )
+        self.assertEqual(res.status_code, 302)
+        self.assertFalse(AttendanceSession.objects.filter(id=s.id).exists())
+
+    def test_unauthorized_user_cannot_delete_attendance(self):
+        """
+        Pengguna non-admin / petugas biasa tidak berhak menghapus riwayat presensi (403 Forbidden).
+        """
+        import datetime
+        # Petugas biasa yang login
+        self.client.login(username='petugas_jaga', password='password123')
+
+        d = datetime.date(2026, 10, 15)
+        s = AttendanceSession.objects.create(officer=self.user, work_date=d, shift='Pagi')
+
+        res = self.client.post(
+            reverse('attendance_recap_delete'),
+            data={'ids': [s.id]},
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 403)
+        # Pastikan data TIDAK terhapus
+        self.assertTrue(AttendanceSession.objects.filter(id=s.id).exists())
+
+    def test_bulk_delete_empty_or_invalid_ids(self):
+        """
+        Validasi error ketika IDs yang dikirim kosong atau tidak valid.
+        """
+        self.client.login(username='admin_asrama', password='password123')
+
+        # Kosong
+        res = self.client.post(
+            reverse('attendance_recap_delete'),
+            data={'ids': []},
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 400)
+
+        # ID tidak valid / tidak ada di DB
+        res = self.client.post(
+            reverse('attendance_recap_delete'),
+            data={'ids': [999999]},
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 404)
+
+    def test_recap_view_can_delete_context_for_admin(self):
+        """
+        Context can_delete bernilai True untuk Admin di halaman Rekap Kehadiran.
+        """
+        self.client.login(username='admin_asrama', password='password123')
+        res = self.client.get(reverse('attendance_recap'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.context['can_delete'])
+        self.assertContains(res, 'Hapus Terpilih')
+
+    def test_full_time_shifts_dropdown_and_workflow(self):
+        """
+        Pengujian dropdown Shift Jaga baru:
+        Full time 1 (07:00 - 23:00) dan Full time 2 (15:00 - 07:00).
+        """
+        import datetime
+        self.client.login(username='petugas_jaga', password='password123')
+
+        # 1. Halaman presensi menampilkan opsi Full time 1 dan Full time 2
+        res_presensi = self.client.get(reverse('attendance'))
+        self.assertEqual(res_presensi.status_code, 200)
+        self.assertContains(res_presensi, 'Full time 1 (07:00 - 23:00)')
+        self.assertContains(res_presensi, 'Full time 2 (15:00 - 07:00)')
+
+        # 2. Halaman rekap menampilkan opsi Full time 1 dan Full time 2 di filter
+        self.client.login(username='admin_asrama', password='password123')
+        res_recap = self.client.get(reverse('attendance_recap'))
+        self.assertEqual(res_recap.status_code, 200)
+        self.assertContains(res_recap, 'Full time 1 (07:00 - 23:00)')
+        self.assertContains(res_recap, 'Full time 2 (15:00 - 07:00)')
+
+        # 3. Buat sesi dengan shift Full time 1 dan Full time 2
+        d1 = datetime.date(2026, 11, 1)
+        d2 = datetime.date(2026, 11, 2)
+        s1 = AttendanceSession.objects.create(officer=self.user, work_date=d1, shift='Full time 1')
+        s2 = AttendanceSession.objects.create(officer=self.user, work_date=d2, shift='Full time 2')
+
+        # Filter shift Full time 1 di rekap
+        res_filter = self.client.get(reverse('attendance_recap'), {'shift': 'Full time 1'})
+        self.assertEqual(res_filter.status_code, 200)
+        att_ids = [a.id for a in res_filter.context['attendances']]
+        self.assertIn(s1.id, att_ids)
+        self.assertNotIn(s2.id, att_ids)

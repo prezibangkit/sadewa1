@@ -291,7 +291,7 @@ def get_staff_wa_targets(category):
     if not targets:
         User = get_user_model()
         role_map = {
-            'booking': ['Admin', 'Petugas'],
+            'booking': ['Admin', 'Petugas', 'CS'],
             'food': ['Kitchen', 'Penjual', 'Admin'],
             'damage': ['Teknisi', 'Admin', 'Petugas'],
         }
@@ -342,7 +342,7 @@ def create_booking_notification(booking):
         message=in_app_message,
         category=InAppNotification.CATEGORY_BOOKING,
         link_url='/pemesanan/daftar/',
-        target_role='Admin,Petugas'
+        target_role='Admin,Petugas,CS'
     )
 
     # B. Kirim Notifikasi WhatsApp ke Petugas / Admin
@@ -429,7 +429,7 @@ def create_to_quota_notification(to_req, is_additional=False):
         message=in_app_message,
         category=InAppNotification.CATEGORY_BOOKING,
         link_url='/pemesanan/diklat-to/',
-        target_role='Admin,Petugas,UPU'
+        target_role='Admin,Petugas,UPU,CS'
     )
 
     # B. Kirim Notifikasi WhatsApp ke Petugas / Admin SADEWA

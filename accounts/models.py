@@ -6,6 +6,7 @@ class User(AbstractUser):
     ADMIN = 'Admin'
     PETUGAS = 'Petugas'
     UPU = 'UPU'
+    CS = 'CS'
     TEKNISI = 'Teknisi'
     USER = 'User'
     VIEWER = 'Viewer'
@@ -17,6 +18,7 @@ class User(AbstractUser):
         (ADMIN, 'Admin'),
         (PETUGAS, 'Petugas'),
         (UPU, 'Unit Pengembangan Usaha (UPU)'),
+        (CS, 'CS'),
         (TEKNISI, 'Teknisi'),
         (USER, 'User (Internal)'),
         (VIEWER, 'Viewer'),

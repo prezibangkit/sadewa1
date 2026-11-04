@@ -6,10 +6,12 @@ from django.contrib import messages
 from django.core.files.base import ContentFile
 from django.utils import timezone
 from django.db.models import Q
-from django.http import HttpResponse
+import json
+from django.http import HttpResponse, JsonResponse
+from django.db import transaction
 from .models import AttendanceSession
 from .export_utils import prepare_attendance_dict, generate_attendance_excel, generate_attendance_pdf
-from access.permissions import can_view
+from access.permissions import can_view, can_do
 
 
 def _process_attendance_photo(photo_file, photo_data_base64, username, prefix):
@@ -144,6 +146,13 @@ def attendance_recap_view(request):
     total_count = qs.count()
     attendances = qs[:300]
 
+    can_delete = bool(
+        request.user.is_superuser or
+        str(getattr(request.user, 'role', '')).lower() == 'admin' or
+        getattr(request.user, 'is_admin', False) or
+        can_do(request.user, 'tbl_attendance_recap', 'delete')
+    )
+
     return render(request, 'attendance/recap.html', {
         'attendances': attendances,
         'total_count': total_count,
@@ -152,6 +161,7 @@ def attendance_recap_view(request):
         'date_filter': date_filter,
         'shift_filter': shift_filter,
         'officer_filter': officer_filter,
+        'can_delete': can_delete,
     })
 
 
@@ -256,3 +266,90 @@ def attendance_export_view(request):
         )
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
+
+
+@login_required
+def attendance_bulk_delete_view(request):
+    """
+    Menghapus satu atau beberapa riwayat presensi petugas jaga asrama (bulk delete)
+    berdasarkan checklist baris yang dipilih oleh Admin.
+    """
+    can_delete = bool(
+        request.user.is_superuser or
+        str(getattr(request.user, 'role', '')).lower() == 'admin' or
+        getattr(request.user, 'is_admin', False) or
+        can_do(request.user, 'tbl_attendance_recap', 'delete')
+    )
+    if not can_delete:
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+            return JsonResponse({'error': 'Hanya Admin yang berwenang menghapus riwayat presensi.'}, status=403)
+        messages.error(request, 'Anda tidak memiliki hak akses untuk menghapus riwayat presensi.')
+        return redirect('attendance_recap')
+
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Metode HTTP tidak diizinkan.'}, status=405)
+
+    # Parse IDs dari JSON body atau form POST data
+    ids = []
+    if request.content_type == 'application/json' or request.body:
+        try:
+            body_data = json.loads(request.body.decode('utf-8'))
+            if isinstance(body_data, dict):
+                ids = body_data.get('ids', [])
+        except Exception:
+            ids = []
+
+    if not ids:
+        ids = request.POST.getlist('ids')
+    if not ids and request.POST.get('ids'):
+        raw_ids = request.POST.get('ids')
+        if isinstance(raw_ids, str):
+            ids = [x.strip() for x in raw_ids.split(',') if x.strip()]
+        elif isinstance(raw_ids, (list, tuple)):
+            ids = raw_ids
+
+    clean_ids = []
+    if isinstance(ids, (list, tuple)):
+        for item in ids:
+            try:
+                clean_ids.append(int(item))
+            except (ValueError, TypeError):
+                continue
+    elif isinstance(ids, int):
+        clean_ids = [ids]
+
+    if not clean_ids:
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+            return JsonResponse({'error': 'Silakan pilih atau checklist minimal satu baris riwayat presensi yang ingin dihapus.'}, status=400)
+        messages.error(request, 'Silakan pilih minimal satu baris riwayat presensi yang ingin dihapus.')
+        return redirect('attendance_recap')
+
+    with transaction.atomic():
+        records = list(AttendanceSession.objects.filter(id__in=clean_ids))
+        if not records:
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+                return JsonResponse({'error': 'Data riwayat presensi tidak ditemukan atau sudah dihapus.'}, status=404)
+            messages.warning(request, 'Tidak ada data presensi yang ditemukan untuk dihapus.')
+            return redirect('attendance_recap')
+
+        deleted_count = len(records)
+        for rec in records:
+            if rec.departure_photo:
+                try:
+                    rec.departure_photo.delete(save=False)
+                except Exception:
+                    pass
+            if rec.return_photo:
+                try:
+                    rec.return_photo.delete(save=False)
+                except Exception:
+                    pass
+            rec.delete()
+
+    msg = f"Berhasil menghapus {deleted_count} data riwayat presensi petugas jaga."
+    messages.success(request, msg)
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+        return JsonResponse({'success': True, 'deleted_count': deleted_count, 'message': msg})
+
+    return redirect('attendance_recap')

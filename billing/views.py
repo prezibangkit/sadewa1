@@ -51,7 +51,7 @@ class TariffAPIView(APIView):
         })
 
     def put(self, request):
-        if not (request.user.is_superuser or request.user.role == 'Admin'):
+        if not (request.user.is_superuser or request.user.role == 'Admin' or can_do(request.user, 'tariffs', 'edit')):
             return Response({'error': 'Hanya Admin yang dapat mengubah tarif sewa.'}, status=status.HTTP_403_FORBIDDEN)
 
         exec_rate = request.data.get('executive')

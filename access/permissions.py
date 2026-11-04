@@ -614,6 +614,14 @@ ACCESS_CATALOG = [
         'level': 0,
     },
     {
+        'key': 'household_stock_in',
+        'label': 'Tabel: Tambah Barang Baru & Input Barang Masuk',
+        'category': 'table',
+        'menubar_key': 'menubar_informasi',
+        'parent_key': 'inventory_household',
+        'level': 0,
+    },
+    {
         'key': 'tbl_inventory_household',
         'label': 'Tabel: Stok & Pengambilan Barang Rumah Tangga',
         'category': 'table',
@@ -750,6 +758,7 @@ PATH_ACCESS_MAP = [
     ('/keuangan/rekap-sewa/', 'rent_recap', 'tbl_rent_recap'),
     ('/kehadiran/presensi/', 'attendance', 'tbl_attendance'),
     ('/kehadiran/rekap/', 'attendance_recap', 'tbl_attendance_recap'),
+    ('/kehadiran/rekap/delete/', 'attendance_recap', 'tbl_attendance_recap'),
     ('/pemeliharaan/lapor-kerusakan/', 'damage_report', 'tbl_damage_report'),
     ('/pemeliharaan/status-perbaikan/', 'repair_status', 'tbl_repair_status'),
     ('/pemeliharaan/lembar-kerja/', 'workorders', 'tbl_workorders'),
@@ -764,6 +773,8 @@ PATH_ACCESS_MAP = [
     ('/informasi/dokumentasi/', 'documentation', 'tbl_documentation'),
     ('/informasi/dokumen/', 'documents', 'tbl_documents'),
     ('/informasi/inventaris/ruangan/', 'inventory_rooms', 'tbl_inventory_rooms'),
+    ('/informasi/inventaris/rumah-tangga/masuk/', 'inventory_household', 'household_stock_in'),
+    ('/informasi/inventaris/rumah-tangga/keluar/', 'inventory_household', 'tbl_inventory_household'),
     ('/informasi/inventaris/rumah-tangga/', 'inventory_household', 'tbl_inventory_household'),
     ('/informasi/inventaris/', 'inventory', 'tbl_inventory'),
     ('/informasi/lembur/', 'overtime_report', 'tbl_overtime'),
@@ -784,6 +795,7 @@ def _normalize_role(role_val):
         'admin': 'Admin',
         'petugas': 'Petugas',
         'upu': 'UPU',
+        'cs': 'CS',
         'teknisi': 'Teknisi',
         'user': 'User',
         'viewer': 'Viewer',
@@ -835,17 +847,17 @@ def get_default_view_for_role(role, menu_key):
     if level == 1:
         return role == 'Admin'
 
-    # Level 2: Admin, Petugas, UPU (Analytics, Booking List, Checkout Aktual, Invoices, Work Orders, Perawatan)
+    # Level 2: Admin, Petugas, UPU, CS (Analytics, Booking List, Checkout Aktual, Invoices, Work Orders, Perawatan)
     if level == 2:
-        return role in ('Admin', 'Petugas', 'UPU')
+        return role in ('Admin', 'Petugas', 'UPU', 'CS')
 
-    # Level 3: Admin, Petugas, UPU, dan Training Officer (TO) (Kuota Kamar Diklat TO)
+    # Level 3: Admin, Petugas, UPU, CS, dan Training Officer (TO) (Kuota Kamar Diklat TO)
     if level == 3:
-        return role in ('Admin', 'Petugas', 'UPU', 'TO')
+        return role in ('Admin', 'Petugas', 'UPU', 'CS', 'TO')
 
     # Level 0 (Level umum):
-    # Petugas, UPU, Teknisi, User, TO, Penjual, Kitchen, Viewer
-    if role in ('Admin', 'Petugas', 'UPU'):
+    # Petugas, UPU, CS, Teknisi, User, TO, Penjual, Kitchen, Viewer
+    if role in ('Admin', 'Petugas', 'UPU', 'CS'):
         return True
 
     if role == 'Teknisi':

@@ -19,6 +19,13 @@
             </a>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            {% if is_household_admin %}
+            <button type="button" onclick="openHouseholdAccessModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg shadow-sm transition" title="Kontrol Hak Akses Tambah Barang Baru & Input Barang Masuk">
+                <i class="fa-solid fa-user-shield text-amber-400"></i>
+                <span>Kontrol Akses Input</span>
+            </button>
+            {% endif %}
+            {% if can_manage_stock_in %}
             <button type="button" onclick="openNewItemModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
                 <i class="fa-solid fa-plus-circle"></i>
                 <span>+ Tambah Barang Baru</span>
@@ -27,7 +34,8 @@
                 <i class="fa-solid fa-arrow-down"></i>
                 <span>Input Barang Masuk</span>
             </button>
-            <button type="button" onclick="openStockOutModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
+            {% endif %}
+            <button type="button" data-rbac-ignore="1" onclick="openStockOutModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
                 <i class="fa-solid fa-hand-holding-hand"></i>
                 <span>Form Pengambilan Barang</span>
             </button>
@@ -109,11 +117,13 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+                {% if can_manage_stock_in %}
                 <button type="button" onclick="openNewItemModal()" class="px-3.5 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs rounded-lg shadow-sm transition inline-flex items-center gap-2">
                     <i class="fa-solid fa-plus-circle"></i>
                     <span>+ Tambah Barang Baru</span>
                 </button>
-                <button type="button" onclick="openStockOutModal()" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-lg shadow-sm transition inline-flex items-center gap-2">
+                {% endif %}
+                <button type="button" data-rbac-ignore="1" onclick="openStockOutModal()" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-lg shadow-sm transition inline-flex items-center gap-2">
                     <i class="fa-solid fa-pencil"></i>
                     <span>Buka Form Pengambilan Multi-Input</span>
                 </button>
@@ -226,7 +236,7 @@
                         <td class="py-3 px-4 text-center">
                             <div class="flex items-center justify-center gap-1">
                                 {% if row.current_stock > 0 %}
-                                <button type="button" onclick="quickStockOut('{{ row.obj.id }}')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold rounded shadow-sm transition inline-flex items-center gap-1" title="Form Pengambilan Barang">
+                                <button type="button" data-rbac-ignore="1" onclick="quickStockOut('{{ row.obj.id }}')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold rounded shadow-sm transition inline-flex items-center gap-1" title="Form Pengambilan Barang">
                                     <i class="fa-solid fa-minus text-[9px]"></i> Ambil
                                 </button>
                                 {% else %}
@@ -234,9 +244,11 @@
                                     <i class="fa-solid fa-ban text-[9px]"></i> Habis
                                 </button>
                                 {% endif %}
+                                {% if can_manage_stock_in %}
                                 <button type="button" onclick="quickStockIn('{{ row.obj.id }}')" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-semibold rounded transition inline-flex items-center gap-1" title="Restock Masuk">
                                     <i class="fa-solid fa-plus text-[9px]"></i> Masuk
                                 </button>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>
@@ -363,7 +375,7 @@
 <!-- ============================================================== -->
 <!-- MODAL: FORM PENGAMBILAN BARANG (MULTI-INPUT) -->
 <!-- ============================================================== -->
-<div id="stockOutModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+<div id="stockOutModal" data-rbac-ignore="1" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn">
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-emerald-50/70 flex-shrink-0">
             <div class="flex items-center gap-2.5">
@@ -421,23 +433,89 @@
                     </button>
                 </div>
 
-                <div class="border border-slate-200 rounded-lg overflow-hidden">
+                <div class="border border-slate-200 rounded-lg overflow-visible">
                     <table class="w-full text-left text-xs">
                         <thead class="bg-slate-100 text-slate-700 font-semibold text-[11px] border-b border-slate-200">
                             <tr>
-                                <th class="py-2 px-3">Nama Barang (Katalog Master)</th>
+                                <th class="py-2 px-3 rounded-tl-lg">Cari &amp; Pilih Nama Barang (Katalog Master)</th>
                                 <th class="py-2 px-3 w-32 text-center">Jumlah Diambil</th>
-                                <th class="py-2 px-2 w-10 text-center">Aksi</th>
+                                <th class="py-2 px-2 w-10 text-center rounded-tr-lg">Aksi</th>
                             </tr>
                         </thead>
                         <tbody id="stockOutRowsContainer" class="divide-y divide-slate-100 bg-white">
                             <!-- Row Template 1 (Default) -->
                             <tr class="stock-out-row">
-                                <td class="py-2 px-3">
-                                    <select name="item_id[]" required onchange="handleStockOutSelectChange(this)" class="stock-out-select w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                                <td class="py-2.5 px-3 align-top">
+                                    <!-- Pencarian Nama Barang per Baris -->
+                                    <div class="stock-out-search-wrapper relative mb-1.5">
+                                        <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-400 pointer-events-none">
+                                            <i class="fa-solid fa-magnifying-glass text-[11px]"></i>
+                                        </span>
+                                        <input type="text"
+                                               placeholder="Ketik untuk mencari nama barang..."
+                                               autocomplete="off"
+                                               oninput="filterStockOutRow(this)"
+                                               onfocus="openStockOutDropdown(this)"
+                                               onkeydown="handleStockOutSearchKeydown(event, this)"
+                                               class="stock-out-search-input w-full pl-8 pr-7 py-1.5 text-xs rounded-md border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:outline-none bg-white placeholder:text-slate-400">
+                                        <button type="button"
+                                                onclick="clearStockOutSearch(this)"
+                                                title="Bersihkan pencarian"
+                                                class="stock-out-search-clear hidden absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-rose-500 transition">
+                                            <i class="fa-solid fa-circle-xmark text-xs"></i>
+                                        </button>
+
+                                        <!-- Dropdown Hasil Pencarian Interaktif -->
+                                        <div class="stock-out-dropdown-menu hidden absolute left-0 right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-lg shadow-xl max-h-52 overflow-y-auto divide-y divide-slate-100">
+                                            {% for row in dropdown_items %}
+                                            <button type="button"
+                                                    data-id="{{ row.obj.id }}"
+                                                    data-name="{{ row.obj.name }}"
+                                                    data-category="{{ row.obj.get_category_display|default:row.obj.category }}"
+                                                    data-stock="{{ row.current_stock }}"
+                                                    data-unit="{{ row.obj.unit }}"
+                                                    {% if row.current_stock <= 0 %}disabled{% else %}onclick="selectStockOutItemFromDropdown(this)"{% endif %}
+                                                    class="stock-out-dropdown-option w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition {% if row.current_stock <= 0 %}bg-slate-50/80 text-slate-400 cursor-not-allowed{% else %}hover:bg-emerald-50 text-slate-700 cursor-pointer{% endif %}">
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="font-bold text-xs truncate {% if row.current_stock <= 0 %}text-slate-400{% else %}text-slate-800{% endif %}">
+                                                        {{ row.obj.name }}
+                                                    </div>
+                                                    <div class="text-[10px] text-slate-400">
+                                                        Kategori: {{ row.obj.get_category_display|default:row.obj.category }}
+                                                    </div>
+                                                </div>
+                                                <div class="flex-shrink-0">
+                                                    {% if row.current_stock <= 0 %}
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-600">
+                                                        HABIS (0 {{ row.obj.unit }})
+                                                    </span>
+                                                    {% elif row.stock_status == 'Menipis' %}
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700">
+                                                        Stok: {{ row.current_stock }} {{ row.obj.unit }}
+                                                    </span>
+                                                    {% else %}
+                                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                                                        Stok: {{ row.current_stock }} {{ row.obj.unit }}
+                                                    </span>
+                                                    {% endif %}
+                                                </div>
+                                            </button>
+                                            {% empty %}
+                                            <div class="px-3 py-3 text-center text-slate-400 text-[11px]">
+                                                Belum ada katalog barang terdaftar.
+                                            </div>
+                                            {% endfor %}
+                                            <div class="stock-out-dropdown-empty hidden px-3 py-3 text-center text-slate-400 text-[11px]">
+                                                <i class="fa-solid fa-magnifying-glass mr-1"></i> Barang tidak ditemukan.
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Pilihan Barang (Tersinkronisasi dengan Pencarian) -->
+                                    <select name="item_id[]" required onchange="handleStockOutSelectChange(this)" class="stock-out-select w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-slate-50/70">
                                         <option value="">-- Pilih Nama Barang --</option>
                                         {% for row in dropdown_items %}
-                                        <option value="{{ row.obj.id }}" data-stock="{{ row.current_stock }}" data-unit="{{ row.obj.unit }}" {% if row.current_stock <= 0 %}disabled class="text-slate-300 bg-slate-50"{% endif %}>
+                                        <option value="{{ row.obj.id }}" data-name="{{ row.obj.name }}" data-category="{{ row.obj.get_category_display|default:row.obj.category }}" data-stock="{{ row.current_stock }}" data-unit="{{ row.obj.unit }}" {% if row.current_stock <= 0 %}disabled class="text-slate-300 bg-slate-50"{% endif %}>
                                             {{ row.obj.name }} &mdash; [Stok: {{ row.current_stock }} {{ row.obj.unit }}] {% if row.current_stock <= 0 %}(HABIS){% endif %}
                                         </option>
                                         {% endfor %}
@@ -470,6 +548,7 @@
     </div>
 </div>
 
+{% if can_manage_stock_in %}
 <!-- ============================================================== -->
 <!-- MODAL: INPUT BARANG MASUK & TAMBAH BARANG BARU (MULTI-INPUT) -->
 <!-- ============================================================== -->
@@ -646,6 +725,97 @@
         </form>
     </div>
 </div>
+{% endif %}
+
+{% if is_household_admin %}
+<!-- ============================================================== -->
+<!-- MODAL ADMIN: KONTROL AKSES TAMBAH BARANG BARU & INPUT BARANG MASUK -->
+<!-- ============================================================== -->
+<div id="householdAccessModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-900 text-white flex-shrink-0">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-400/30 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-user-shield"></i>
+                </div>
+                <div>
+                    <h4 class="font-bold text-sm text-white">Kontrol Akses: Tambah Barang Baru &amp; Input Barang Masuk</h4>
+                    <p class="text-[11px] text-slate-300">Role yang tidak diberi akses tidak akan melihat tombol Tambah Barang Baru &amp; Input Barang Masuk</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeHouseholdAccessModal()" class="text-slate-400 hover:text-white transition">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form method="post" action="{% url 'inventory_household' %}" class="flex-1 overflow-y-auto p-5 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_stock_in_access">
+
+            <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 text-xs">
+                <span class="font-semibold text-slate-700">Pilih Role yang Diizinkan:</span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="toggleAllStockInRoles(true)" class="px-2 py-1 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-bold transition">
+                        Pilih Semua
+                    </button>
+                    <button type="button" onclick="toggleAllStockInRoles(false)" class="px-2 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-bold transition">
+                        Cabut Semua
+                    </button>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <!-- Admin (Selalu Aktif) -->
+                <div class="flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-emerald-200 bg-emerald-50/50 text-xs">
+                    <div class="flex items-center gap-2.5">
+                        <i class="fa-solid fa-crown text-amber-500"></i>
+                        <div>
+                            <span class="font-bold text-slate-800">Admin / Super Admin</span>
+                            <span class="block text-[10px] text-slate-500">Selalu memiliki akses penuh</span>
+                        </div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        Selalu Aktif
+                    </span>
+                </div>
+
+                {% for r in stock_in_role_access %}
+                <label class="flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/30 cursor-pointer transition text-xs select-none">
+                    <div class="flex items-center gap-2.5">
+                        <input type="checkbox"
+                               name="allowed_roles[]"
+                               value="{{ r.code }}"
+                               {% if r.allowed %}checked{% endif %}
+                               class="stock-in-role-checkbox w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                        <div>
+                            <span class="font-bold text-slate-800">{{ r.label }}</span>
+                            <span class="text-[10px] text-slate-400 ml-1">({{ r.code }})</span>
+                        </div>
+                    </div>
+                    <span class="text-[10px] font-semibold {% if r.allowed %}text-emerald-600{% else %}text-rose-500{% endif %}">
+                        {% if r.allowed %}Diizinkan{% else %}Tombol Disembunyikan{% endif %}
+                    </span>
+                </label>
+                {% endfor %}
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-shrink-0">
+                <a href="{% url 'access_settings' %}" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1">
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                    <span>Matriks Hak Akses Lengkap</span>
+                </a>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeHouseholdAccessModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg transition">Batal</button>
+                    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Simpan Kontrol Akses</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 
 <script>
 // ==============================================================
@@ -656,17 +826,226 @@ function openStockOutModal() {
 }
 
 function closeStockOutModal() {
+    closeAllStockOutDropdowns();
     document.getElementById('stockOutModal').classList.add('hidden');
 }
 
-function handleStockOutSelectChange(selectElem) {
+function closeAllStockOutDropdowns(exceptMenu) {
+    document.querySelectorAll('.stock-out-dropdown-menu').forEach(menu => {
+        if (menu !== exceptMenu) {
+            menu.classList.add('hidden');
+        }
+    });
+}
+
+function openStockOutDropdown(inputElem) {
+    const wrapper = inputElem.closest('.stock-out-search-wrapper');
+    if (!wrapper) return;
+    const menu = wrapper.querySelector('.stock-out-dropdown-menu');
+    closeAllStockOutDropdowns(menu);
+    filterStockOutRow(inputElem);
+    if (menu) {
+        menu.classList.remove('hidden');
+    }
+}
+
+function filterStockOutRow(inputElem) {
+    const row = inputElem.closest('.stock-out-row');
+    if (!row) return;
+
+    const query = (inputElem.value || '').trim().toLowerCase();
+    const clearBtn = row.querySelector('.stock-out-search-clear');
+    const menu = row.querySelector('.stock-out-dropdown-menu');
+    const selectElem = row.querySelector('.stock-out-select');
+
+    if (clearBtn) {
+        if (query.length > 0) {
+            clearBtn.classList.remove('hidden');
+        } else {
+            clearBtn.classList.add('hidden');
+        }
+    }
+
+    if (menu) {
+        menu.classList.remove('hidden');
+        const options = menu.querySelectorAll('.stock-out-dropdown-option');
+        let visibleCount = 0;
+
+        options.forEach(opt => {
+            const name = (opt.getAttribute('data-name') || '').toLowerCase();
+            const category = (opt.getAttribute('data-category') || '').toLowerCase();
+            const match = !query || name.includes(query) || category.includes(query);
+            opt.classList.remove('bg-emerald-100/80', 'ring-1', 'ring-emerald-400');
+            opt.removeAttribute('data-active-item');
+            if (match) {
+                opt.classList.remove('hidden');
+                visibleCount++;
+            } else {
+                opt.classList.add('hidden');
+            }
+        });
+
+        const emptyNotice = menu.querySelector('.stock-out-dropdown-empty');
+        if (emptyNotice) {
+            if (visibleCount === 0 && options.length > 0) {
+                emptyNotice.classList.remove('hidden');
+            } else {
+                emptyNotice.classList.add('hidden');
+            }
+        }
+    }
+
+    if (selectElem) {
+        Array.from(selectElem.options).forEach(opt => {
+            if (!opt.value) return;
+            const name = (opt.getAttribute('data-name') || opt.textContent || '').toLowerCase();
+            const category = (opt.getAttribute('data-category') || '').toLowerCase();
+            const match = !query || name.includes(query) || category.includes(query) || opt.selected;
+            opt.hidden = !match;
+            opt.style.display = match ? '' : 'none';
+        });
+    }
+}
+
+function selectStockOutItemFromDropdown(optionBtn) {
+    if (optionBtn.disabled) return;
+    const row = optionBtn.closest('.stock-out-row');
+    if (!row) return;
+
+    const itemId = optionBtn.getAttribute('data-id');
+    const itemName = optionBtn.getAttribute('data-name') || '';
+    const searchInput = row.querySelector('.stock-out-search-input');
+    const clearBtn = row.querySelector('.stock-out-search-clear');
+    const menu = row.querySelector('.stock-out-dropdown-menu');
+    const selectElem = row.querySelector('.stock-out-select');
+
+    if (searchInput) {
+        searchInput.value = itemName;
+    }
+    if (clearBtn) {
+        if (itemName) {
+            clearBtn.classList.remove('hidden');
+        } else {
+            clearBtn.classList.add('hidden');
+        }
+    }
+    if (selectElem) {
+        Array.from(selectElem.options).forEach(opt => {
+            opt.hidden = false;
+            opt.style.display = '';
+        });
+        selectElem.value = itemId;
+        handleStockOutSelectChange(selectElem, true);
+    }
+    if (menu) {
+        menu.classList.add('hidden');
+    }
+}
+
+function clearStockOutSearch(clearBtn) {
+    const row = clearBtn.closest('.stock-out-row');
+    if (!row) return;
+
+    const searchInput = row.querySelector('.stock-out-search-input');
+    const selectElem = row.querySelector('.stock-out-select');
+
+    if (searchInput) {
+        searchInput.value = '';
+    }
+    clearBtn.classList.add('hidden');
+
+    if (selectElem) {
+        Array.from(selectElem.options).forEach(opt => {
+            opt.hidden = false;
+            opt.style.display = '';
+        });
+        selectElem.value = '';
+        handleStockOutSelectChange(selectElem, true);
+    }
+
+    if (searchInput) {
+        openStockOutDropdown(searchInput);
+        searchInput.focus();
+    }
+}
+
+function handleStockOutSearchKeydown(event, inputElem) {
+    const row = inputElem.closest('.stock-out-row');
+    if (!row) return;
+    const menu = row.querySelector('.stock-out-dropdown-menu');
+    if (!menu) return;
+
+    const enabledVisibleOptions = Array.from(
+        menu.querySelectorAll('.stock-out-dropdown-option:not(.hidden):not([disabled])')
+    );
+
+    if (event.key === 'Escape') {
+        menu.classList.add('hidden');
+        return;
+    }
+
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        menu.classList.remove('hidden');
+        if (enabledVisibleOptions.length === 0) return;
+
+        let currentIndex = enabledVisibleOptions.findIndex(opt => opt.getAttribute('data-active-item') === 'true');
+        enabledVisibleOptions.forEach(opt => {
+            opt.classList.remove('bg-emerald-100/80', 'ring-1', 'ring-emerald-400');
+            opt.removeAttribute('data-active-item');
+        });
+
+        if (event.key === 'ArrowDown') {
+            currentIndex = (currentIndex + 1) % enabledVisibleOptions.length;
+        } else {
+            currentIndex = currentIndex <= 0 ? enabledVisibleOptions.length - 1 : currentIndex - 1;
+        }
+
+        const targetOpt = enabledVisibleOptions[currentIndex];
+        targetOpt.setAttribute('data-active-item', 'true');
+        targetOpt.classList.add('bg-emerald-100/80', 'ring-1', 'ring-emerald-400');
+        targetOpt.scrollIntoView({ block: 'nearest' });
+        return;
+    }
+
+    if (event.key === 'Enter') {
+        if (!menu.classList.contains('hidden')) {
+            event.preventDefault();
+            const activeOpt = enabledVisibleOptions.find(opt => opt.getAttribute('data-active-item') === 'true') || enabledVisibleOptions[0];
+            if (activeOpt) {
+                selectStockOutItemFromDropdown(activeOpt);
+            }
+        }
+    }
+}
+
+document.addEventListener('click', function(event) {
+    if (!event.target.closest('.stock-out-search-wrapper')) {
+        closeAllStockOutDropdowns();
+    }
+});
+
+function handleStockOutSelectChange(selectElem, skipSearchSync) {
     const selected = selectElem.options[selectElem.selectedIndex];
-    const stock = selected.getAttribute('data-stock');
-    const unit = selected.getAttribute('data-unit');
+    const stock = selected ? selected.getAttribute('data-stock') : null;
+    const unit = selected ? selected.getAttribute('data-unit') : null;
+    const itemName = selected ? (selected.getAttribute('data-name') || '') : '';
     const row = selectElem.closest('tr');
     const infoDiv = row.querySelector('.row-stock-info');
     const qtyInput = row.querySelector('.stock-out-qty');
     const hintSpan = row.querySelector('.row-qty-hint');
+    const searchInput = row.querySelector('.stock-out-search-input');
+    const clearBtn = row.querySelector('.stock-out-search-clear');
+
+    if (!skipSearchSync && searchInput) {
+        if (selected && selected.value) {
+            searchInput.value = itemName;
+            if (clearBtn) clearBtn.classList.remove('hidden');
+        } else {
+            searchInput.value = '';
+            if (clearBtn) clearBtn.classList.add('hidden');
+        }
+    }
 
     if (stock !== null && stock !== undefined && selected.value) {
         const numStock = parseInt(stock, 10);
@@ -700,8 +1079,29 @@ function addStockOutRow() {
     const qty = newRow.querySelector('.stock-out-qty');
     const info = newRow.querySelector('.row-stock-info');
     const hint = newRow.querySelector('.row-qty-hint');
+    const searchInput = newRow.querySelector('.stock-out-search-input');
+    const clearBtn = newRow.querySelector('.stock-out-search-clear');
+    const menu = newRow.querySelector('.stock-out-dropdown-menu');
 
-    select.value = '';
+    if (searchInput) searchInput.value = '';
+    if (clearBtn) clearBtn.classList.add('hidden');
+    if (menu) {
+        menu.classList.add('hidden');
+        menu.querySelectorAll('.stock-out-dropdown-option').forEach(opt => {
+            opt.classList.remove('hidden', 'bg-emerald-100/80', 'ring-1', 'ring-emerald-400');
+            opt.removeAttribute('data-active-item');
+        });
+        const emptyNotice = menu.querySelector('.stock-out-dropdown-empty');
+        if (emptyNotice) emptyNotice.classList.add('hidden');
+    }
+
+    if (select) {
+        Array.from(select.options).forEach(opt => {
+            opt.hidden = false;
+            opt.style.display = '';
+        });
+        select.value = '';
+    }
     qty.value = '1';
     qty.removeAttribute('max');
     info.classList.add('hidden');
@@ -710,6 +1110,9 @@ function addStockOutRow() {
     hint.className = 'row-qty-hint text-[9px] text-slate-400 block text-center mt-0.5';
 
     container.appendChild(newRow);
+    if (searchInput) {
+        searchInput.focus();
+    }
 }
 
 function removeStockOutRow(btn) {
@@ -730,8 +1133,20 @@ function quickStockOut(itemId) {
     for (let i = 1; i < rows.length; i++) {
         rows[i].remove();
     }
+    const firstRow = container.querySelector('.stock-out-row');
+    if (firstRow) {
+        const menu = firstRow.querySelector('.stock-out-dropdown-menu');
+        if (menu) {
+            menu.classList.add('hidden');
+            menu.querySelectorAll('.stock-out-dropdown-option').forEach(opt => opt.classList.remove('hidden'));
+        }
+    }
     const select = container.querySelector('.stock-out-select');
     if (select) {
+        Array.from(select.options).forEach(opt => {
+            opt.hidden = false;
+            opt.style.display = '';
+        });
         select.value = itemId;
         handleStockOutSelectChange(select);
     }
@@ -740,18 +1155,41 @@ function quickStockOut(itemId) {
 // ==============================================================
 // 2. Input Barang Masuk & Tambah Barang Baru (Multi-Input)
 // ==============================================================
+function openHouseholdAccessModal() {
+    const modal = document.getElementById('householdAccessModal');
+    if (modal) modal.classList.remove('hidden');
+}
+
+function closeHouseholdAccessModal() {
+    const modal = document.getElementById('householdAccessModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function toggleAllStockInRoles(checked) {
+    document.querySelectorAll('.stock-in-role-checkbox').forEach(cb => {
+        cb.checked = checked;
+    });
+}
+
+{% if can_manage_stock_in %}
 function openNewItemModal() {
-    document.getElementById('stockInModal').classList.remove('hidden');
+    const modal = document.getElementById('stockInModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
     switchStockInMode('new');
 }
 
 function openRestockModal() {
-    document.getElementById('stockInModal').classList.remove('hidden');
+    const modal = document.getElementById('stockInModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
     switchStockInMode('existing');
 }
 
 function closeStockInModal() {
-    document.getElementById('stockInModal').classList.add('hidden');
+    const modal = document.getElementById('stockInModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
 }
 
 function switchStockInMode(mode) {
@@ -856,6 +1294,7 @@ function quickStockIn(itemId) {
         select.value = itemId;
     }
 }
+{% endif %}
 
 // ==============================================================
 // 3. Tab Switcher Riwayat Mutasi (Vanilla JS)

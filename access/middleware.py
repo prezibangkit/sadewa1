@@ -118,7 +118,7 @@ class RoleAccessControlMiddleware:
                 'delete': 'Hapus',
             }
             lbl = action_labels.get(req_action, req_action)
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest' or 'application/json' in request.headers.get('Accept', ''):
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest' or 'application/json' in request.headers.get('Accept', '') or request.content_type == 'application/json':
                 return JsonResponse(
                     {'error': f'Akses ditolak: Role Anda tidak memiliki izin "{lbl}" pada menu/tabel ini.'},
                     status=403
@@ -136,6 +136,9 @@ class RoleAccessControlMiddleware:
             return 'delete'
         if request.method in ('PUT', 'PATCH'):
             return 'edit'
+
+        if request.path.startswith('/informasi/inventaris/rumah-tangga/keluar/'):
+            return 'view'
 
         act_param = str(
             request.POST.get('action')

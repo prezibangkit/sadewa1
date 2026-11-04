@@ -650,7 +650,7 @@ def paid_food_orders_view(request):
     """
     Daftar Pesanan Makanan Berbayar & Chat Penjual/Pembeli (F-MK-4).
     """
-    if request.user.role in ['Admin', 'Penjual']:
+    if request.user.is_superuser or request.user.role in ['Admin', 'Penjual'] or (request.user.role == 'CS' and can_do(request.user, 'tbl_paid_food_orders', 'edit')):
         orders = PaidFoodOrder.objects.all().prefetch_related('items', 'chats')
     else:
         orders = PaidFoodOrder.objects.filter(buyer=request.user).prefetch_related('items', 'chats')

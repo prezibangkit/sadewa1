@@ -23,6 +23,7 @@ from .services import get_available_beds, create_reservation_atomic, process_aut
 from .qr_generator import generate_qr_png_bytes
 from rooms.models import Room, Bed, Building, RoomHistory
 from rooms.views import refresh_room_occupancy
+from access.permissions import can_view, can_do
 from billing.models import InvoiceMeta, RoomTariff
 from display.models import ChangeStamp
 from notifications.models import InAppNotification
@@ -546,7 +547,7 @@ class BookingDeleteAPIView(APIView):
 
     def delete(self, request, pk=None):
         is_staff_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or can_do(request.user, 'tbl_booking_list', 'delete')
         )
         if not is_staff_allowed:
             return Response(
@@ -633,7 +634,7 @@ class ReservationBulkCheckoutAPIView(APIView):
 
     def post(self, request, pk=None):
         is_staff_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or can_do(request.user, 'tbl_booking_list', 'edit') or can_do(request.user, 'tbl_actual_checkout', 'add')
         )
         if not is_staff_allowed:
             return Response(
@@ -770,7 +771,7 @@ class ReservationDeleteAPIView(APIView):
 
     def delete(self, request, pk=None):
         is_staff_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or can_do(request.user, 'tbl_booking_list', 'delete')
         )
         if not is_staff_allowed:
             return Response(
@@ -985,7 +986,7 @@ def booking_list_view(request):
         )[:100]
     )
     is_admin_or_petugas = bool(
-        request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+        request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or can_do(request.user, 'tbl_booking_list', 'edit')
     )
     to_qs = TOAssignment.objects.select_related('to_user', 'confirmed_by').prefetch_related(
         'rooms', 'rooms__building', 'reservations'
@@ -1167,7 +1168,7 @@ def to_quota_list_view(request):
     - Mendapatkan Link & QR Code khusus Form Daftar Nama Penghuni Asrama / Peserta Diklat
     """
     is_admin_or_petugas = bool(
-        request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+        request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'edit'))
     )
     qs = TOAssignment.objects.select_related('to_user', 'confirmed_by').prefetch_related(
         'rooms', 'rooms__building', 'reservations'
@@ -1224,7 +1225,8 @@ def to_shared_form_view(request, token):
     is_to_or_staff = bool(
         request.user.is_authenticated and (
             request.user.is_superuser
-            or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu', 'to')
+            or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu', 'cs', 'to')
+            or can_do(request.user, 'tbl_to_quota', 'edit')
             or to_req.to_user_id == request.user.id
         )
     )
@@ -1263,7 +1265,7 @@ def to_export_participants_view(request):
 
     if request.user.is_authenticated and not token:
         user_role = str(getattr(request.user, 'role', '')).lower()
-        if not (request.user.is_superuser or user_role in ('admin', 'petugas', 'upu', 'to') or to_req.to_user_id == request.user.id):
+        if not (request.user.is_superuser or user_role in ('admin', 'petugas', 'upu', 'cs', 'to') or can_view(request.user, 'to_quota_list') or to_req.to_user_id == request.user.id):
             return HttpResponse("Akses ditolak untuk akun Anda.", status=403)
 
     export_format = (request.GET.get('format') or request.POST.get('format') or 'excel').lower()
@@ -1412,7 +1414,7 @@ class TOQuotaConfirmAPIView(APIView):
 
     def post(self, request, pk):
         is_staff_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'edit'))
         )
         if not is_staff_allowed:
             return Response(
@@ -1524,7 +1526,7 @@ class TOQuotaStatusUpdateAPIView(APIView):
 
     def patch(self, request, pk):
         is_staff_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'edit'))
         )
         to_req = get_object_or_404(TOAssignment, pk=pk)
         if not is_staff_allowed and to_req.to_user_id != request.user.id:
@@ -1580,7 +1582,7 @@ class TOQuotaDeleteAPIView(APIView):
 
     def delete(self, request, pk):
         is_staff_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'delete'))
         )
         if not is_staff_allowed:
             return Response(
@@ -1843,7 +1845,7 @@ class TOSharedParticipantManageAPIView(APIView):
         user = self._get_session_user(request)
         if not user:
             return False
-        if user.is_superuser or str(getattr(user, 'role', '')).lower() in ('to', 'admin', 'petugas', 'upu'):
+        if user.is_superuser or str(getattr(user, 'role', '')).lower() in ('to', 'admin', 'petugas', 'upu', 'cs') or can_do(user, 'tbl_to_quota', 'edit'):
             return True
         if to_req.to_user_id == user.id:
             return True
@@ -2218,7 +2220,7 @@ class BookingSettingsAPIView(APIView):
 
     def post(self, request):
         is_staff_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or can_do(request.user, 'booking_list', 'edit')
         )
         if not is_staff_allowed:
             return Response(
@@ -2286,7 +2288,7 @@ class RunAutoCheckInOutAPIView(APIView):
 
     def post(self, request):
         is_staff_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or can_do(request.user, 'booking_list', 'edit') or can_do(request.user, 'actual_checkout', 'edit')
         )
         if not is_staff_allowed:
             return Response(
@@ -2701,7 +2703,7 @@ class BulkCheckInSubmitAPIView(APIView):
 
     def post(self, request):
         is_staff_allowed = bool(
-            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or can_do(request.user, 'bulk_checkin', 'add')
         )
         if not is_staff_allowed:
             return Response(

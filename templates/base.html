@@ -591,6 +591,7 @@
             // 4. Kontrol Hak Akses TAMBAH (add)
             if (currentPageAccess.add === false) {
                 mainEl.querySelectorAll('button[type="submit"], button, input[type="submit"]').forEach(el => {
+                    if (el.dataset.rbacIgnore === '1' || el.closest('[data-rbac-ignore="1"]')) return;
                     const txt = (el.innerText || el.value || el.title || '').toLowerCase();
                     const onclickAttr = (el.getAttribute('onclick') || '').toLowerCase();
                     if (

@@ -80,7 +80,7 @@
                 </div>
 
                 <!-- Tombol Hapus Masal (Khusus Admin / Superuser) -->
-                {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                {% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}
                 <button type="button" id="btnBulkDelete" onclick="confirmBulkDeleteDamages()" disabled 
                     class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
                     title="Ceklist baris di tabel lalu klik tombol ini untuk menghapus">
@@ -150,7 +150,7 @@
                 <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200 select-none">
                     <tr>
                         <!-- Checkbox Kolom Khusus Admin -->
-                        {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                        {% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}
                         <th class="py-3 px-3 w-10 text-center">
                             <input type="checkbox" id="checkAllDamages" onchange="toggleSelectAllDamages(this)" 
                                 title="Pilih Semua di Halaman Ini" 
@@ -170,7 +170,7 @@
                     {% for d in damages %}
                     <tr class="hover:bg-slate-50 transition damage-row" id="damage-row-{{ d.id }}" data-id="{{ d.id }}" data-status="{{ d.progress }}" data-code="{{ d.code }}" data-location="{{ d.location_name }}" data-reporter="{{ d.reporter_name }}" data-officer="{{ d.repair_officer_name }}">
                         <!-- Checkbox Baris (Admin / Superuser) -->
-                        {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                        {% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}
                         <td class="py-3 px-3 text-center">
                             <input type="checkbox" class="damage-row-chk rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer" 
                                 value="{{ d.id }}" data-code="{{ d.code }}" data-location="{{ d.location_name }}"
@@ -285,7 +285,7 @@
                                 {% endif %}
 
                                 <!-- Tombol Hapus Baris Satuan (Khusus Admin / Superuser) -->
-                                {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                                {% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}
                                 <button type="button" onclick="confirmSingleDeleteDamage({{ d.id }}, '{{ d.code|escapejs }}', '{{ d.location_name|escapejs }}')" 
                                     class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" 
                                     title="Hapus laporan ini">
@@ -297,14 +297,14 @@
                     </tr>
                     {% empty %}
                     <tr id="emptyTableRow">
-                        <td colspan="{% if request.user.role == 'Admin' or request.user.is_superuser %}8{% else %}7{% endif %}" class="text-center py-10 text-slate-400">
+                        <td colspan="{% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}8{% else %}7{% endif %}" class="text-center py-10 text-slate-400">
                             <i class="fa-regular fa-folder-open text-3xl mb-2 text-slate-300 block"></i>
                             Belum ada laporan kerusakan yang tercatat.
                         </td>
                     </tr>
                     {% endfor %}
                     <tr id="noMatchRow" class="hidden">
-                        <td colspan="{% if request.user.role == 'Admin' or request.user.is_superuser %}8{% else %}7{% endif %}" class="text-center py-8 text-slate-400 italic">
+                        <td colspan="{% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}8{% else %}7{% endif %}" class="text-center py-8 text-slate-400 italic">
                             Tidak ada data yang sesuai dengan filter atau kata kunci pencarian.
                         </td>
                     </tr>

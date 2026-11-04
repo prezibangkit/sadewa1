@@ -299,7 +299,7 @@ def display_settings_view(request):
         messages.error(request, 'Anda tidak memiliki hak akses untuk mengubah pengaturan Display.')
         return redirect('dashboard')
 
-    ALL_ROLES = ['Admin', 'Petugas', 'Kitchen', 'Penjual', 'UPU', 'Teknisi', 'TO', 'User', 'Tamu', 'Viewer']
+    ALL_ROLES = ['Admin', 'Petugas', 'Kitchen', 'Penjual', 'UPU', 'CS', 'Teknisi', 'TO', 'User', 'Tamu', 'Viewer']
     for r in ALL_ROLES:
         da, created = DisplayAccess.objects.get_or_create(role=r)
         if created and r == 'Admin':

@@ -20,6 +20,12 @@ class AccessRulesTest(TestCase):
             role=User.PETUGAS,
             status=User.STATUS_ACTIVE,
         )
+        self.cs_user = User.objects.create_user(
+            username='cs_test',
+            password='password',
+            role=User.CS,
+            status=User.STATUS_ACTIVE,
+        )
         self.to_user = User.objects.create_user(
             username='to_test',
             password='password',
@@ -194,3 +200,68 @@ class AccessRulesTest(TestCase):
         res_allowed = self.client.get(reverse('notification_history'))
         self.assertEqual(res_allowed.status_code, 200)
 
+    def test_cs_role_permissions_configured_via_access_settings(self):
+        """
+        Memastikan role 'CS' terdaftar di sistem, muncul di Pengaturan Hak Akses & Manajemen Akun,
+        dan seluruh hak aksesnya (Lihat, Ubah, Tambah, Hapus) diatur sesuai menu Pengaturan Hak Akses.
+        """
+        self.client.force_login(self.admin)
+
+        # 1. Pastikan role 'CS' tampil di halaman Pengaturan Hak Akses
+        url_access = reverse('access_settings')
+        res_get = self.client.get(url_access)
+        self.assertEqual(res_get.status_code, 200)
+        self.assertIn('CS', res_get.context['roles'])
+        self.assertContains(res_get, 'data-role-col="CS"')
+
+        # 2. Pastikan role 'CS' dapat dipilih dan ditetapkan pada Manajemen Akun
+        url_accounts = reverse('account_management')
+        res_acc = self.client.post(url_accounts, data={
+            'user_id': self.viewer.id,
+            'action': 'update_role',
+            'role': User.CS,
+        })
+        self.assertEqual(res_acc.status_code, 302)
+        self.viewer.refresh_from_db()
+        self.assertEqual(self.viewer.role, User.CS)
+
+        # 3. Atur hak akses role 'CS' melalui Menu Pengaturan Hak Akses:
+        #    Izinkan Lihat & Ubah pada booking_list / tbl_booking_list, tetapi nonaktifkan Hapus (delete)
+        #    dan nonaktifkan akses ke invoices.
+        post_data = {
+            'action_type': 'update_rbac_permissions',
+            'rbac_mode': 'full_crud',
+            'target_role': 'CS',
+            'active_role_tab': 'CS',
+            'perm_CS_menubar_utama_view': 'on',
+            'perm_CS_dashboard_view': 'on',
+            'perm_CS_tbl_dashboard_summary_view': 'on',
+            'perm_CS_menubar_pemesanan_view': 'on',
+            'perm_CS_menubar_pemesanan_edit': 'on',
+            'perm_CS_menubar_pemesanan_add': 'on',
+            'perm_CS_booking_list_view': 'on',
+            'perm_CS_booking_list_edit': 'on',
+            'perm_CS_booking_list_add': 'on',
+            'perm_CS_tbl_booking_list_view': 'on',
+            'perm_CS_tbl_booking_list_edit': 'on',
+            'perm_CS_tbl_booking_list_add': 'on',
+            # perm_CS_tbl_booking_list_delete tidak dicentang (False)
+            # perm_CS_invoices_view tidak dicentang (False)
+        }
+        res_post = self.client.post(url_access, data=post_data)
+        self.assertEqual(res_post.status_code, 302)
+
+        self.assertTrue(can_view(self.cs_user, 'booking_list'))
+        self.assertTrue(can_do(self.cs_user, 'tbl_booking_list', 'edit'))
+        self.assertFalse(can_do(self.cs_user, 'tbl_booking_list', 'delete'))
+        self.assertFalse(can_view(self.cs_user, 'invoices'))
+
+        # 4. Verifikasi ketika user CS mengakses halaman sesuai hak akses yang telah diatur
+        self.client.force_login(self.cs_user)
+        res_booking = self.client.get(reverse('booking_list'))
+        self.assertEqual(res_booking.status_code, 200)
+        self.assertTrue(res_booking.context['is_admin_or_petugas'])
+
+        # Halaman invoices yang tidak diizinkan harus ditolak (redirect ke dashboard)
+        res_inv = self.client.get(reverse('invoices'))
+        self.assertEqual(res_inv.status_code, 302)
