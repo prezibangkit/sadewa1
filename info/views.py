@@ -82,7 +82,39 @@ def facilities_view(request):
             return redirect('facilities')
 
         # -------------------------------------------------------------
-        # 2. TAMBAH FASILITAS BARU (ADD)
+        # 2. QUICK RESIZE PHOTO DARI KARTU (TARIK UKURAN MANUAL)
+        # -------------------------------------------------------------
+        elif action == 'resize':
+            if not can_edit_facility:
+                return JsonResponse({'status': 'error', 'message': 'Tidak memiliki hak akses.'}, status=403)
+
+            facility_id = request.POST.get('facility_id')
+            facility = get_object_or_404(Facility, pk=facility_id)
+
+            try:
+                facility.photo_width = int(request.POST.get('photo_width', facility.photo_width) or 0)
+            except (ValueError, TypeError):
+                pass
+
+            try:
+                facility.photo_height = int(request.POST.get('photo_height', facility.photo_height) or 220)
+            except (ValueError, TypeError):
+                pass
+
+            facility.save()
+
+            try:
+                ChangeStamp.bump('facility')
+            except Exception:
+                pass
+
+            return JsonResponse({
+                'status': 'success',
+                'message': f"Ukuran foto fasilitas '{facility.name}' berhasil disesuaikan ({facility.photo_width or 'Auto'} × {facility.photo_height}px)."
+            })
+
+        # -------------------------------------------------------------
+        # 3. TAMBAH FASILITAS BARU (ADD)
         # -------------------------------------------------------------
         elif action == 'add':
             if not can_manage_facility:
@@ -121,8 +153,8 @@ def facilities_view(request):
                 if ext not in ['jpg', 'jpeg', 'png', 'webp', 'gif']:
                     messages.error(request, 'Format foto tidak didukung. Gunakan JPG, PNG, atau WEBP.')
                     return redirect('facilities')
-                if photo_file.size > 10 * 1024 * 1024:
-                    messages.error(request, 'Ukuran foto maksimal 10 MB.')
+                if photo_file.size > 25 * 1024 * 1024:
+                    messages.error(request, 'Ukuran foto maksimal 25 MB.')
                     return redirect('facilities')
 
             facility = Facility.objects.create(
@@ -144,7 +176,7 @@ def facilities_view(request):
             return redirect('facilities')
 
         # -------------------------------------------------------------
-        # 3. UBAH FASILITAS (EDIT)
+        # 4. UBAH FASILITAS (EDIT)
         # -------------------------------------------------------------
         elif action == 'edit':
             if not can_edit_facility:
@@ -197,8 +229,8 @@ def facilities_view(request):
                 if ext not in ['jpg', 'jpeg', 'png', 'webp', 'gif']:
                     messages.error(request, 'Format foto tidak didukung. Gunakan JPG, PNG, atau WEBP.')
                     return redirect('facilities')
-                if photo_file.size > 10 * 1024 * 1024:
-                    messages.error(request, 'Ukuran foto maksimal 10 MB.')
+                if photo_file.size > 25 * 1024 * 1024:
+                    messages.error(request, 'Ukuran foto maksimal 25 MB.')
                     return redirect('facilities')
                 facility.photo = photo_file
 
@@ -213,7 +245,7 @@ def facilities_view(request):
             return redirect('facilities')
 
         # -------------------------------------------------------------
-        # 4. HAPUS FASILITAS (DELETE)
+        # 5. HAPUS FASILITAS (DELETE)
         # -------------------------------------------------------------
         elif action == 'delete':
             if not can_delete_facility:
@@ -378,8 +410,8 @@ def documentation_view(request):
                 if ext not in ['jpg', 'jpeg', 'png', 'webp', 'gif']:
                     messages.error(request, 'Format foto tidak didukung. Gunakan JPG, PNG, atau WEBP.')
                     return redirect('documentation')
-                if photo_file.size > 10 * 1024 * 1024:
-                    messages.error(request, 'Ukuran foto maksimal 10 MB.')
+                if photo_file.size > 25 * 1024 * 1024:
+                    messages.error(request, 'Ukuran foto maksimal 25 MB.')
                     return redirect('documentation')
 
             doc = Documentation.objects.create(
@@ -453,8 +485,8 @@ def documentation_view(request):
                 if ext not in ['jpg', 'jpeg', 'png', 'webp', 'gif']:
                     messages.error(request, 'Format foto tidak didukung. Gunakan JPG, PNG, atau WEBP.')
                     return redirect('documentation')
-                if photo_file.size > 10 * 1024 * 1024:
-                    messages.error(request, 'Ukuran foto maksimal 10 MB.')
+                if photo_file.size > 25 * 1024 * 1024:
+                    messages.error(request, 'Ukuran foto maksimal 25 MB.')
                     return redirect('documentation')
                 doc.photo = photo_file
 

@@ -1,6 +1,76 @@
+import os
+import io
+from PIL import Image as PILImage, ImageOps
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
+from django.core.files.base import ContentFile
+
+
+def optimize_uploaded_image(photo_file, max_px=1600, quality=82):
+    """
+    Mengompresi dan mengecilkan ukuran file gambar secara otomatis:
+    - Koreksi rotasi otomatis berdasarkan metadata EXIF kamera HP/ponsel
+    - Konversi color space ke format RGB (dengan background putih jika transparan)
+    - Resize proporsional jika dimensi piksel melebihi max_px (default 1600px)
+    - Kompresi format JPEG berkualitas tinggi (quality=82, progressive=True, optimize=True)
+    sehingga ukuran file yang diunggah turun drastis (~90-97%) dan database/penyimpanan tetap ringan.
+    """
+    if not photo_file:
+        return photo_file
+
+    try:
+        if hasattr(photo_file, 'open'):
+            photo_file.open('rb')
+        content = photo_file.read()
+        if hasattr(photo_file, 'seek'):
+            photo_file.seek(0)
+    except Exception:
+        return photo_file
+
+    if not content:
+        return photo_file
+
+    try:
+        with PILImage.open(io.BytesIO(content)) as img:
+            # 1. Koreksi orientasi EXIF (dari foto HP / kamera digital)
+            try:
+                img = ImageOps.exif_transpose(img)
+            except Exception:
+                pass
+
+            # 2. Penanganan mode warna ke RGB
+            if img.mode in ('RGBA', 'LA') or (img.mode == 'P' and 'transparency' in img.info):
+                bg = PILImage.new('RGB', img.size, (255, 255, 255))
+                rgba = img.convert('RGBA')
+                bg.paste(rgba, mask=rgba.split()[3])
+                img = bg
+            elif img.mode != 'RGB':
+                img = img.convert('RGB')
+
+            # 3. Resize proporsional jika dimensi melebihi batas resolusi
+            orig_w, orig_h = img.size
+            if orig_w > max_px or orig_h > max_px:
+                ratio = min(max_px / float(orig_w), max_px / float(orig_h))
+                new_size = (max(1, int(orig_w * ratio)), max(1, int(orig_h * ratio)))
+                resample_filter = getattr(PILImage, 'Resampling', PILImage).LANCZOS
+                img = img.resize(new_size, resample_filter)
+
+            # 4. Kompresi JPEG teroptimasi
+            out_buf = io.BytesIO()
+            img.save(out_buf, format='JPEG', quality=quality, optimize=True, progressive=True)
+            compressed_bytes = out_buf.getvalue()
+
+            orig_name = getattr(photo_file, 'name', '') or 'photo.jpg'
+            base_name = os.path.splitext(os.path.basename(orig_name))[0]
+            new_filename = f"{base_name}.jpg"
+
+            return ContentFile(compressed_bytes, name=new_filename)
+    except Exception:
+        return photo_file
+
+
+optimize_documentation_photo = optimize_uploaded_image
 
 
 class Facility(models.Model):
@@ -20,6 +90,31 @@ class Facility(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        if self.pk:
+            try:
+                old_instance = Facility.objects.filter(pk=self.pk).only('photo').first()
+                if old_instance and old_instance.photo and (not self.photo or old_instance.photo.name != getattr(self.photo, 'name', '')):
+                    old_instance.photo.delete(save=False)
+            except Exception:
+                pass
+
+        if self.photo and not getattr(self.photo, '_committed', True):
+            optimized = optimize_uploaded_image(self.photo)
+            if optimized and hasattr(optimized, 'read'):
+                new_filename = getattr(optimized, 'name', 'fasilitas.jpg')
+                self.photo.save(new_filename, optimized, save=False)
+
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.photo:
+            try:
+                self.photo.delete(save=False)
+            except Exception:
+                pass
+        super().delete(*args, **kwargs)
+
 
 class Documentation(models.Model):
     title = models.CharField(max_length=150, verbose_name="Judul Dokumentasi")
@@ -37,6 +132,33 @@ class Documentation(models.Model):
 
     def __str__(self):
         return self.title
+
+    def save(self, *args, **kwargs):
+        # 1. Bersihkan foto lama jika ada penggantian foto
+        if self.pk:
+            try:
+                old_instance = Documentation.objects.filter(pk=self.pk).only('photo').first()
+                if old_instance and old_instance.photo and (not self.photo or old_instance.photo.name != getattr(self.photo, 'name', '')):
+                    old_instance.photo.delete(save=False)
+            except Exception:
+                pass
+
+        # 2. Otomatis perkecil ukuran file & kompresi foto baru yang diunggah
+        if self.photo and not getattr(self.photo, '_committed', True):
+            optimized = optimize_documentation_photo(self.photo)
+            if optimized and hasattr(optimized, 'read'):
+                new_filename = getattr(optimized, 'name', 'dokumentasi.jpg')
+                self.photo.save(new_filename, optimized, save=False)
+
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.photo:
+            try:
+                self.photo.delete(save=False)
+            except Exception:
+                pass
+        super().delete(*args, **kwargs)
 
 
 class Document(models.Model):

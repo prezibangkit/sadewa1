@@ -750,5 +750,169 @@ class DocumentManagementTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Document.objects.filter(title='Dokumen Ilegal Viewer').exists())
 
+from io import BytesIO, StringIO
+from PIL import Image as PILImage
+from django.core.management import call_command
+import os
 
 
+class DocumentationAutoCompressionTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_compress',
+            password='password123',
+            role='Admin',
+            is_staff=True,
+            is_superuser=True
+        )
+        self.client = Client()
+        self.client.login(username='admin_compress', password='password123')
+
+    def test_auto_compress_large_photo_on_upload(self):
+        """Foto beresolusi tinggi otomatis diperkecil dimensi dan ukuran filenya saat diupload."""
+        img = PILImage.new('RGB', (2400, 1800), color=(70, 130, 180))
+        buf = BytesIO()
+        img.save(buf, format='JPEG', quality=95)
+        raw_bytes = buf.getvalue()
+        raw_size = len(raw_bytes)
+
+        large_photo = SimpleUploadedFile(
+            'apel_akbar_kemenhub.jpg',
+            raw_bytes,
+            content_type='image/jpeg'
+        )
+
+        response = self.client.post(reverse('documentation'), {
+            'action': 'add',
+            'title': 'Apel Akbar Taruna Kemenhub',
+            'description': 'Dokumentasi apel akbar tahunan.',
+            'photo': large_photo,
+            'photo_width': 0,
+            'photo_height': 240,
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        doc = Documentation.objects.filter(title='Apel Akbar Taruna Kemenhub').first()
+        self.assertIsNotNone(doc)
+        self.assertTrue(bool(doc.photo))
+
+        with PILImage.open(doc.photo.path) as saved_img:
+            w, h = saved_img.size
+            self.assertLessEqual(w, 1600)
+            self.assertLessEqual(h, 1600)
+            self.assertEqual(w, 1600)
+            self.assertEqual(h, 1200)
+
+        compressed_size = os.path.getsize(doc.photo.path)
+        self.assertLess(compressed_size, raw_size)
+
+        if doc.photo:
+            doc.photo.delete(save=False)
+
+    def test_compress_documentation_photos_management_command(self):
+        """Management command compress_documentation_photos berjalan sukses tanpa error."""
+        img = PILImage.new('RGB', (100, 100), color=(50, 100, 150))
+        buf = BytesIO()
+        img.save(buf, format='JPEG')
+        uploaded = SimpleUploadedFile('test_cmd.jpg', buf.getvalue(), content_type='image/jpeg')
+        doc = Documentation.objects.create(title='Doc Command Test', photo=uploaded)
+
+        out = StringIO()
+        call_command('compress_documentation_photos', stdout=out)
+        output = out.getvalue()
+        self.assertIn('Selesai', output)
+
+        if doc.photo:
+            doc.photo.delete(save=False)
+
+class FacilityAutoCompressionTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_fac_compress',
+            password='password123',
+            role='Admin',
+            is_staff=True,
+            is_superuser=True
+        )
+        self.client = Client()
+        self.client.login(username='admin_fac_compress', password='password123')
+
+    def test_auto_compress_large_facility_photo_on_upload(self):
+        """Foto fasilitas beresolusi tinggi otomatis diperkecil dimensi dan ukuran filenya saat diupload."""
+        img = PILImage.new('RGB', (2400, 1800), color=(34, 139, 34))
+        buf = BytesIO()
+        img.save(buf, format='JPEG', quality=95)
+        raw_bytes = buf.getvalue()
+        raw_size = len(raw_bytes)
+
+        large_photo = SimpleUploadedFile(
+            'lapangan_futsal_curug.jpg',
+            raw_bytes,
+            content_type='image/jpeg'
+        )
+
+        response = self.client.post(reverse('facilities'), {
+            'action': 'add',
+            'name': 'Lapangan Futsal BP3 Curug',
+            'description': 'Fasilitas olahraga outdoor.',
+            'photo': large_photo,
+            'photo_width': 0,
+            'photo_height': 220,
+            'photo_fit': 'cover',
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        fac = Facility.objects.filter(name='Lapangan Futsal BP3 Curug').first()
+        self.assertIsNotNone(fac)
+        self.assertTrue(bool(fac.photo))
+
+        with PILImage.open(fac.photo.path) as saved_img:
+            w, h = saved_img.size
+            self.assertLessEqual(w, 1600)
+            self.assertLessEqual(h, 1600)
+            self.assertEqual(w, 1600)
+            self.assertEqual(h, 1200)
+
+        compressed_size = os.path.getsize(fac.photo.path)
+        self.assertLess(compressed_size, raw_size)
+
+        if fac.photo:
+            fac.photo.delete(save=False)
+
+    def test_compress_facility_photos_management_command(self):
+        """Management command compress_facility_photos berjalan sukses tanpa error."""
+        img = PILImage.new('RGB', (120, 120), color=(10, 80, 120))
+        buf = BytesIO()
+        img.save(buf, format='JPEG')
+        uploaded = SimpleUploadedFile('test_fac_cmd.jpg', buf.getvalue(), content_type='image/jpeg')
+        fac = Facility.objects.create(name='Fasilitas Command Test', photo=uploaded)
+
+        out = StringIO()
+        call_command('compress_facility_photos', stdout=out)
+        output = out.getvalue()
+        self.assertIn('Selesai', output)
+
+        if fac.photo:
+            fac.photo.delete(save=False)
+    def test_quick_resize_facility(self):
+        """Ukuran foto fasilitas dapat disesuaikan secara manual (samping & atas-bawah) via aksi resize."""
+        fac = Facility.objects.create(
+            name='Kantin Asrama BP3',
+            photo_width=240,
+            photo_height=200
+        )
+
+        response = self.client.post(reverse('facilities'), {
+            'action': 'resize',
+            'facility_id': fac.id,
+            'photo_width': 480,
+            'photo_height': 300,
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data.get('status'), 'success')
+
+        fac.refresh_from_db()
+        self.assertEqual(fac.photo_width, 480)
+        self.assertEqual(fac.photo_height, 300)

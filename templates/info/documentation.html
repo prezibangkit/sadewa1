@@ -327,25 +327,32 @@
                     <label class="block text-xs font-bold text-slate-700">
                         Foto Dokumentasi (Drag & Drop)
                     </label>
-                    <span class="text-[10px] text-slate-400">JPG, PNG, WEBP (Maks 10 MB)</span>
+                    <span class="text-[10px] text-purple-700 font-semibold bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
+                        <i class="fa-solid fa-bolt text-amber-500 mr-0.5"></i> Otomatis Diperkecil & Dikompresi
+                    </span>
                 </div>
 
                 <!-- Dropzone Interaktif -->
                 <div id="addDocDropzone"
                     ondragover="handleDocDropzoneDragOver(event, 'addDocDropzone')"
                     ondragleave="handleDocDropzoneDragLeave(event, 'addDocDropzone')"
-                    ondrop="handleDocDropzoneFileDrop(event, 'addDocPhotoInput', 'addDocPhotoPreviewImg', 'addDocPhotoPreviewWrapper', 'addDocDropzone', updateAddDocPreviewDimensions)"
+                    ondrop="handleDocDropzoneFileDrop(event, 'addDocPhotoInput', 'addDocPhotoPreviewImg', 'addDocPhotoPreviewWrapper', 'addDocDropzone', 'addDocOptInfo', updateAddDocPreviewDimensions)"
                     onclick="document.getElementById('addDocPhotoInput').click()"
                     class="border-2 border-dashed border-purple-300 hover:border-purple-500 bg-purple-50/40 hover:bg-purple-50/80 rounded-xl p-5 text-center cursor-pointer transition-all group">
                     <i class="fa-solid fa-cloud-arrow-up text-3xl text-purple-500 group-hover:scale-110 transition-transform mb-1"></i>
                     <p class="text-xs font-bold text-purple-900">Seret & Lepas (Drag and Drop) Foto ke Sini</p>
                     <p class="text-[11px] text-slate-500 mt-0.5">atau <span class="text-purple-600 underline font-semibold">klik untuk memilih dari komputer</span></p>
+                    <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-100/90 text-[10px] font-semibold text-purple-700">
+                        <i class="fa-solid fa-bolt text-amber-500"></i> Kompresi otomatis aktif (foto diperkecil agar database & memori ringan)
+                    </div>
                 </div>
                 <input type="file" name="photo" id="addDocPhotoInput" accept="image/png, image/jpeg, image/jpg, image/webp" class="hidden"
-                    onchange="handleDocFileInputChange(event, 'addDocPhotoPreviewImg', 'addDocPhotoPreviewWrapper', 'addDocDropzone', updateAddDocPreviewDimensions)">
+                    onchange="handleDocFileInputChange(event, 'addDocPhotoInput', 'addDocPhotoPreviewImg', 'addDocPhotoPreviewWrapper', 'addDocDropzone', 'addDocOptInfo', updateAddDocPreviewDimensions)">
 
                 <!-- Pratinjau Foto Langsung dengan Fitur Tarik Manual Samping & Atas-Bawah -->
                 <div id="addDocPhotoPreviewWrapper" class="hidden space-y-2 mt-2">
+                    <!-- Info Hasil Optimasi Foto Otomatis -->
+                    <div id="addDocOptInfo" class="hidden text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl flex items-center justify-between"></div>
                     <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col items-center justify-center overflow-hidden">
                         
                         <div class="text-[11px] text-slate-500 mb-2 font-medium flex items-center gap-1.5">
@@ -569,18 +576,23 @@
                 <div id="editDocDropzone"
                     ondragover="handleDocDropzoneDragOver(event, 'editDocDropzone')"
                     ondragleave="handleDocDropzoneDragLeave(event, 'editDocDropzone')"
-                    ondrop="handleDocDropzoneFileDrop(event, 'editDocPhotoInput', 'editDocNewPhotoPreviewImg', 'editDocNewPhotoPreviewWrapper', 'editDocDropzone', updateEditDocPreviewDimensions)"
+                    ondrop="handleDocDropzoneFileDrop(event, 'editDocPhotoInput', 'editDocNewPhotoPreviewImg', 'editDocNewPhotoPreviewWrapper', 'editDocDropzone', 'editDocOptInfo', updateEditDocPreviewDimensions)"
                     onclick="document.getElementById('editDocPhotoInput').click()"
                     class="border-2 border-dashed border-slate-300 hover:border-purple-500 bg-slate-50/60 hover:bg-purple-50/50 rounded-xl p-3.5 text-center cursor-pointer transition group">
                     <i class="fa-solid fa-cloud-arrow-up text-xl text-purple-500 mb-0.5"></i>
                     <p class="text-xs font-bold text-slate-700" id="editDocUploadBtnLabel">Pilih / Seret (Drag & Drop) Foto Baru</p>
                     <p class="text-[10px] text-slate-400">Biarkan kosong jika tidak ingin mengganti foto saat ini.</p>
+                    <div class="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-purple-100/90 text-[10px] font-semibold text-purple-700">
+                        <i class="fa-solid fa-bolt text-amber-500"></i> Kompresi otomatis aktif (foto diperkecil agar database & memori ringan)
+                    </div>
                 </div>
                 <input type="file" name="photo" id="editDocPhotoInput" accept="image/png, image/jpeg, image/jpg, image/webp" class="hidden"
-                    onchange="handleDocFileInputChange(event, 'editDocNewPhotoPreviewImg', 'editDocNewPhotoPreviewWrapper', 'editDocDropzone', updateEditDocPreviewDimensions)">
+                    onchange="handleDocFileInputChange(event, 'editDocPhotoInput', 'editDocNewPhotoPreviewImg', 'editDocNewPhotoPreviewWrapper', 'editDocDropzone', 'editDocOptInfo', updateEditDocPreviewDimensions)">
 
                 <!-- Pratinjau Foto Baru dengan Tarik Manual Samping & Atas-Bawah -->
                 <div id="editDocNewPhotoPreviewWrapper" class="hidden space-y-2 mt-2">
+                    <!-- Info Hasil Optimasi Foto Otomatis -->
+                    <div id="editDocOptInfo" class="hidden text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl flex items-center justify-between"></div>
                     <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col items-center justify-center overflow-hidden">
                         <div class="text-[11px] text-slate-500 mb-2 font-medium flex items-center gap-1.5">
                             <i class="fa-solid fa-arrows-up-down-left-right text-purple-600"></i>
@@ -1150,7 +1162,150 @@
         }
     }
 
-    function handleDocDropzoneFileDrop(event, inputId, previewImgId, previewWrapperId, dropzoneId, updateCallback) {
+    function formatDocFileSize(bytes) {
+        if (!bytes || bytes === 0) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    async function compressImageClient(file, maxDimension = 1600, quality = 0.82) {
+        return new Promise((resolve) => {
+            if (!file || !file.type.startsWith('image/')) {
+                resolve({ file, originalSize: file ? file.size : 0, compressedSize: file ? file.size : 0, optimized: false });
+                return;
+            }
+
+            const originalSize = file.size;
+            const reader = new FileReader();
+            reader.onerror = () => {
+                resolve({ file, originalSize, compressedSize: originalSize, optimized: false });
+            };
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onerror = () => {
+                    resolve({ file, originalSize, compressedSize: originalSize, optimized: false });
+                };
+                img.onload = () => {
+                    let { width, height } = img;
+                    let ratio = 1;
+                    if (width > maxDimension || height > maxDimension) {
+                        ratio = Math.min(maxDimension / width, maxDimension / height);
+                    }
+
+                    if (ratio === 1 && originalSize <= 300 * 1024) {
+                        resolve({ file, originalSize, compressedSize: originalSize, optimized: false, previewUrl: e.target.result });
+                        return;
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(width * ratio));
+                    canvas.height = Math.max(1, Math.round(height * ratio));
+
+                    const ctx = canvas.getContext('2d');
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.imageSmoothingQuality = 'high';
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                    canvas.toBlob((blob) => {
+                        if (!blob || (blob.size >= originalSize && ratio === 1)) {
+                            resolve({ file, originalSize, compressedSize: originalSize, optimized: false, previewUrl: e.target.result });
+                            return;
+                        }
+                        const baseName = file.name.replace(/\.[^/.]+$/, "");
+                        const newName = `${baseName}.jpg`;
+                        const compressedFile = new File([blob], newName, {
+                            type: 'image/jpeg',
+                            lastModified: Date.now()
+                        });
+                        resolve({
+                            file: compressedFile,
+                            originalSize,
+                            compressedSize: blob.size,
+                            optimized: true,
+                            previewUrl: canvas.toDataURL('image/jpeg', quality)
+                        });
+                    }, 'image/jpeg', quality);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function processDocFile(file, inputId, previewImgId, previewWrapperId, dropzoneId, optInfoId, updateCallback) {
+        if (!file) return;
+
+        const previewImg = document.getElementById(previewImgId);
+        const wrapper = document.getElementById(previewWrapperId);
+        const dropzone = document.getElementById(dropzoneId);
+        const optInfo = optInfoId ? document.getElementById(optInfoId) : null;
+        const input = document.getElementById(inputId);
+
+        const tempUrl = URL.createObjectURL(file);
+        if (previewImg) previewImg.src = tempUrl;
+        if (wrapper) wrapper.classList.remove('hidden');
+        if (dropzone) dropzone.classList.add('hidden');
+
+        if (optInfo) {
+            optInfo.classList.remove('hidden');
+            optInfo.innerHTML = `
+                <span class="inline-flex items-center gap-1.5 text-purple-700 animate-pulse font-medium">
+                    <i class="fa-solid fa-spinner fa-spin"></i> Memperkecil dan mengoptimalkan foto (${formatDocFileSize(file.size)})...
+                </span>
+            `;
+        }
+
+        if (typeof updateCallback === 'function') updateCallback();
+
+        try {
+            const result = await compressImageClient(file, 1600, 0.82);
+            const finalFile = result.file;
+
+            if (input) {
+                const dt = new DataTransfer();
+                dt.items.add(finalFile);
+                input.files = dt.files;
+            }
+
+            if (result.previewUrl && previewImg) {
+                previewImg.src = result.previewUrl;
+            }
+
+            if (optInfo) {
+                if (result.optimized) {
+                    const savingPct = Math.round((1 - (result.compressedSize / result.originalSize)) * 100);
+                    optInfo.innerHTML = `
+                        <div class="flex items-center gap-1.5 text-emerald-800">
+                            <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                            <span>Ukuran foto otomatis diperkecil: <strong>${formatDocFileSize(result.originalSize)}</strong> ➔ <strong class="text-emerald-700">${formatDocFileSize(result.compressedSize)}</strong> (Hemat ${savingPct}%)</span>
+                        </div>
+                        <span class="text-[10px] text-emerald-600 font-semibold bg-emerald-100/80 px-2 py-0.5 rounded-md">Ringan & Hemat Database</span>
+                    `;
+                } else {
+                    optInfo.innerHTML = `
+                        <div class="flex items-center gap-1.5 text-slate-700">
+                            <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                            <span>Ukuran foto sudah ideal: <strong>${formatDocFileSize(result.compressedSize)}</strong></span>
+                        </div>
+                        <span class="text-[10px] text-slate-500">Siap disimpan</span>
+                    `;
+                }
+            }
+        } catch (err) {
+            console.error('Optimasi client error:', err);
+            if (optInfo) {
+                optInfo.innerHTML = `
+                    <span class="text-amber-700 text-xs">
+                        <i class="fa-solid fa-info-circle mr-1"></i> Foto akan dioptimalkan otomatis oleh server saat disimpan.
+                    </span>
+                `;
+            }
+        }
+    }
+
+    function handleDocDropzoneFileDrop(event, inputId, previewImgId, previewWrapperId, dropzoneId, optInfoId, updateCallback) {
         event.preventDefault();
         event.stopPropagation();
 
@@ -1168,41 +1323,14 @@
             return;
         }
 
-        const input = document.getElementById(inputId);
-        if (input) {
-            const dataTransfer = new DataTransfer();
-            dataTransfer.items.add(file);
-            input.files = dataTransfer.files;
-        }
-
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const previewImg = document.getElementById(previewImgId);
-            const wrapper = document.getElementById(previewWrapperId);
-            if (previewImg) previewImg.src = e.target.result;
-            if (wrapper) wrapper.classList.remove('hidden');
-            if (dropzone) dropzone.classList.add('hidden');
-            if (typeof updateCallback === 'function') updateCallback();
-        };
-        reader.readAsDataURL(file);
+        processDocFile(file, inputId, previewImgId, previewWrapperId, dropzoneId, optInfoId, updateCallback);
     }
 
-    function handleDocFileInputChange(event, previewImgId, previewWrapperId, dropzoneId, updateCallback) {
+    function handleDocFileInputChange(event, inputId, previewImgId, previewWrapperId, dropzoneId, optInfoId, updateCallback) {
         const file = event.target.files[0];
         if (!file) return;
 
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const previewImg = document.getElementById(previewImgId);
-            const wrapper = document.getElementById(previewWrapperId);
-            const dropzone = document.getElementById(dropzoneId);
-
-            if (previewImg) previewImg.src = e.target.result;
-            if (wrapper) wrapper.classList.remove('hidden');
-            if (dropzone) dropzone.classList.add('hidden');
-            if (typeof updateCallback === 'function') updateCallback();
-        };
-        reader.readAsDataURL(file);
+        processDocFile(file, inputId, previewImgId, previewWrapperId, dropzoneId, optInfoId, updateCallback);
     }
 
     // -------------------------------------------------------------------------
@@ -1268,6 +1396,11 @@
         if (wrapper) wrapper.classList.add('hidden');
         const img = document.getElementById('addDocPhotoPreviewImg');
         if (img) img.src = '';
+        const optInfo = document.getElementById('addDocOptInfo');
+        if (optInfo) {
+            optInfo.classList.add('hidden');
+            optInfo.innerHTML = '';
+        }
         const dropzone = document.getElementById('addDocDropzone');
         if (dropzone) dropzone.classList.remove('hidden');
     }
@@ -1377,6 +1510,11 @@
         if (wrapper) wrapper.classList.add('hidden');
         const img = document.getElementById('editDocNewPhotoPreviewImg');
         if (img) img.src = '';
+        const optInfo = document.getElementById('editDocOptInfo');
+        if (optInfo) {
+            optInfo.classList.add('hidden');
+            optInfo.innerHTML = '';
+        }
         const dropzone = document.getElementById('editDocDropzone');
         if (dropzone) dropzone.classList.remove('hidden');
     }
