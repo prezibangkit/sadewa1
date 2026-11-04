@@ -361,3 +361,168 @@ class NeedReport(models.Model):
         verbose_name = "Laporan Kebutuhan"
         verbose_name_plural = "Daftar Laporan Kebutuhan"
         ordering = ['-created_at']
+
+
+
+class ItemLoan(models.Model):
+    """
+    Data Peminjaman Barang Asrama BP3 Curug:
+    - Data Barang (Mendukung Banyak Barang / Multi-Item): Nama Barang, Jumlah Barang, Serial Number (opsional)
+    - Data Peminjam: Nama Peminjam, NIK, Unit Kerja, No HP/WA
+    - Rincian Peminjaman: Tanggal Pinjam, Tanggal Kembali, Waktu Pinjam, Waktu Kembali, Tujuan Peminjaman
+    - Agreement, Ketentuan & Persyaratan Peminjaman (4 poin)
+    - Tanda Tangan Mengetahui Kepala Unit Asrama (ADE SUGANDI) & Tanda Tangan Peminjam
+    """
+    STATUS_CHOICES = [
+        ('Dipinjam', 'Dipinjam'),
+        ('Dikembalikan', 'Dikembalikan'),
+        ('Terlambat', 'Terlambat'),
+    ]
+
+    AGREEMENT_CLAUSES = [
+        "Peminjam bertanggung jawab penuh atas kebersihan, keamanan, dan keutuhan barang selama masa peminjaman.",
+        "Barang hanya digunakan sesuai peruntukan yang tertulis pada formulir ini.",
+        "Kerusakan atau kehilangan barang akibat kelalaian peminjam wajib diperbaiki atau diganti dengan barang bertipe sama/senilai.",
+        "Barang harus dikembalikan tepat waktu. Keterlambatan pengembalian tanpa konfirmasi dapat dikenakan sanksi/pembatasan peminjaman berikutnya.",
+    ]
+
+    # Data Barang (Ringkasan & Multi-Barang)
+    item_name = models.CharField(max_length=500, verbose_name="Nama Barang")
+    quantity = models.PositiveIntegerField(default=1, verbose_name="Total Jumlah Barang")
+    serial_number = models.CharField(max_length=300, blank=True, default='', verbose_name="Serial Number (Opsional)")
+    items_json = models.JSONField(default=list, blank=True, verbose_name="Rincian Daftar Barang (Multi-Item)")
+
+    # Data Peminjam
+    borrower_name = models.CharField(max_length=150, verbose_name="Nama Peminjam")
+    nik = models.CharField(max_length=50, verbose_name="NIK")
+    work_unit = models.CharField(max_length=150, verbose_name="Unit Kerja")
+    phone_wa = models.CharField(max_length=50, verbose_name="No HP/WA")
+
+    # Rincian Peminjaman
+    borrow_date = models.DateField(default=timezone.now, verbose_name="Tanggal Pinjam")
+    return_date = models.DateField(verbose_name="Tanggal Kembali")
+    borrow_time = models.TimeField(verbose_name="Waktu Pinjam")
+    return_time = models.TimeField(verbose_name="Waktu Kembali")
+    purpose = models.TextField(verbose_name="Tujuan Peminjaman")
+
+    # Agreement & Status
+    agreement_accepted = models.BooleanField(default=True, verbose_name="Menyetujui Ketentuan & Persyaratan")
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='Dipinjam', verbose_name="Status Peminjaman")
+    actual_returned_at = models.DateTimeField(null=True, blank=True, verbose_name="Waktu Dikembalikan Aktual")
+    return_condition = models.CharField(max_length=100, blank=True, default='Baik & Lengkap', verbose_name="Kondisi Barang Saat Dikembalikan")
+    return_notes = models.TextField(blank=True, default='', verbose_name="Catatan Pengembalian")
+    return_signature = models.TextField(blank=True, default='', verbose_name="Tanda Tangan Pengembalian (Base64)")
+    notes = models.TextField(blank=True, default='', verbose_name="Catatan Tambahan")
+
+    # Tanda Tangan
+    borrower_signature = models.TextField(blank=True, default='', verbose_name="Tanda Tangan Peminjam (Base64)")
+    head_unit_name = models.CharField(max_length=150, default='ADE SUGANDI', verbose_name="Nama Kepala Unit Asrama")
+    show_head_signature = models.BooleanField(default=True, verbose_name="Tampilkan TTD Kepala Unit Asrama")
+    head_unit_signature = models.TextField(blank=True, default='', verbose_name="Tanda Tangan Kepala Unit Asrama (Base64)")
+
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='recorded_item_loans',
+        verbose_name="Petugas Pencatat"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Peminjaman Barang Asrama"
+        verbose_name_plural = "Daftar Peminjaman Barang Asrama"
+        ordering = ['-borrow_date', '-borrow_time', '-id']
+
+    def __str__(self):
+        return f"{self.item_name} ({self.quantity}) - {self.borrower_name} ({self.borrow_date})"
+
+    def save(self, *args, **kwargs):
+        if self.items_json and isinstance(self.items_json, list):
+            cleaned = []
+            for it in self.items_json:
+                if not isinstance(it, dict):
+                    continue
+                nm = str(it.get('item_name', '')).strip()
+                if not nm:
+                    continue
+                try:
+                    qty = max(1, int(it.get('quantity', 1) or 1))
+                except (ValueError, TypeError):
+                    qty = 1
+                sn = str(it.get('serial_number', '')).strip()
+                ret = bool(it.get('returned', False))
+                ret_at = str(it.get('returned_at', '')).strip()
+                cleaned.append({'item_name': nm, 'quantity': qty, 'serial_number': sn, 'returned': ret, 'returned_at': ret_at})
+            if cleaned:
+                self.items_json = cleaned
+                self.item_name = ", ".join(c['item_name'] for c in cleaned)[:500]
+                self.quantity = sum(c['quantity'] for c in cleaned)
+                sns = [c['serial_number'] for c in cleaned if c['serial_number']]
+                self.serial_number = ", ".join(sns)[:300]
+        elif self.item_name:
+            self.items_json = [{
+                'item_name': str(self.item_name).strip(),
+                'quantity': max(1, int(self.quantity or 1)),
+                'serial_number': str(self.serial_number or '').strip(),
+            }]
+        super().save(*args, **kwargs)
+
+    @property
+    def items_list(self):
+        if self.items_json and isinstance(self.items_json, list):
+            res = []
+            for it in self.items_json:
+                if isinstance(it, dict) and str(it.get('item_name', '')).strip():
+                    try:
+                        qty = max(1, int(it.get('quantity', 1) or 1))
+                    except (ValueError, TypeError):
+                        qty = 1
+                    res.append({
+                        'item_name': str(it.get('item_name', '')).strip(),
+                        'quantity': qty,
+                        'serial_number': str(it.get('serial_number', '')).strip(),
+                        'returned': bool(it.get('returned', self.status == 'Dikembalikan')),
+                        'returned_at': str(it.get('returned_at', '')).strip(),
+                    })
+            if res:
+                return res
+        return [{
+            'item_name': self.item_name,
+            'quantity': self.quantity,
+            'serial_number': self.serial_number or '',
+        }]
+
+    @property
+    def items_json_str(self):
+        import json
+        return json.dumps(self.items_list)
+
+    @property
+    def loan_code(self):
+        date_part = self.borrow_date.strftime('%Y%m') if hasattr(self.borrow_date, 'strftime') else '000000'
+        pk_part = f"{self.pk:04d}" if self.pk else "BARU"
+        return f"BA-PJM/{date_part}/{pk_part}"
+
+    @property
+    def is_overdue(self):
+        if self.status == 'Dikembalikan':
+            return False
+        today = timezone.localdate()
+        if self.return_date and self.return_date < today:
+            return True
+        if self.return_date == today and self.return_time:
+            now_time = timezone.localtime().time()
+            if self.return_time < now_time:
+                return True
+        return False
+
+    @property
+    def effective_status(self):
+        if self.status == 'Dikembalikan':
+            return 'Dikembalikan'
+        if self.status == 'Terlambat' or self.is_overdue:
+            return 'Terlambat'
+        return 'Dipinjam'

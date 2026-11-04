@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     Facility, Documentation, Document, InventoryItem, OvertimeReport, NeedReport,
-    HouseholdItem, HouseholdStockIn, HouseholdStockOut
+    HouseholdItem, HouseholdStockIn, HouseholdStockOut, ItemLoan
 )
 
 
@@ -61,3 +61,10 @@ class OvertimeReportAdmin(admin.ModelAdmin):
 class NeedReportAdmin(admin.ModelAdmin):
     list_display = ('officer', 'item_name', 'quantity', 'urgency')
     list_filter = ('urgency',)
+
+
+@admin.register(ItemLoan)
+class ItemLoanAdmin(admin.ModelAdmin):
+    list_display = ('item_name', 'quantity', 'serial_number', 'borrower_name', 'nik', 'work_unit', 'borrow_date', 'return_date', 'status')
+    list_filter = ('status', 'borrow_date', 'return_date')
+    search_fields = ('item_name', 'serial_number', 'borrower_name', 'nik', 'work_unit', 'phone_wa')

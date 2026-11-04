@@ -10,6 +10,7 @@ PUBLIC_PATH_PREFIXES = (
     '/logout/',
     '/akun/ganti-password/',
     '/pesan-kamar/',
+    '/pinjam-barang/',
     '/diklat/',
     '/api/availability/',
     '/api/bookings/public/',

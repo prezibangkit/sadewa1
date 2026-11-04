@@ -916,3 +916,176 @@ class FacilityAutoCompressionTests(TestCase):
         fac.refresh_from_db()
         self.assertEqual(fac.photo_width, 480)
         self.assertEqual(fac.photo_height, 300)
+
+
+
+class ItemLoanTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_loan',
+            password='password123',
+            role='Admin',
+            is_staff=True,
+            is_superuser=True
+        )
+        self.client = Client()
+        self.client.login(username='admin_loan', password='password123')
+
+    def test_item_loans_page_renders_agreement_and_signatures(self):
+        """Halaman Peminjaman Barang menampilkan 4 poin ketentuan, ADE SUGANDI, dan form tanda tangan."""
+        response = self.client.get(reverse('item_loans'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Peminjaman Barang Asrama')
+        self.assertContains(response, 'Peminjam bertanggung jawab penuh atas kebersihan, keamanan, dan keutuhan barang selama masa peminjaman.')
+        self.assertContains(response, 'Barang hanya digunakan sesuai peruntukan yang tertulis pada formulir ini.')
+        self.assertContains(response, 'Kerusakan atau kehilangan barang akibat kelalaian peminjam wajib diperbaiki atau diganti dengan barang bertipe sama/senilai.')
+        self.assertContains(response, 'Barang harus dikembalikan tepat waktu. Keterlambatan pengembalian tanpa konfirmasi dapat dikenakan sanksi/pembatasan peminjaman berikutnya.')
+        self.assertContains(response, 'ADE SUGANDI')
+
+    def test_create_edit_return_and_export_pdf_item_loan(self):
+        """Dapat menambah peminjaman (dengan/tanpa serial number), mengedit, menandai kembali, dan export PDF."""
+        from .models import ItemLoan
+
+        response = self.client.post(reverse('item_loans'), {
+            'action': 'add',
+            'item_name': 'Proyektor Epson EB-X51',
+            'quantity': 2,
+            'serial_number': 'SN-EPS-99812',
+            'borrower_name': 'Budi Santoso',
+            'nik': '199001012020121001',
+            'work_unit': 'Subbag Umum BP3 Curug',
+            'phone_wa': '081298765432',
+            'borrow_date': '2026-11-04',
+            'return_date': '2026-11-05',
+            'borrow_time': '08:30',
+            'return_time': '16:30',
+            'purpose': 'Kegiatan rapat evaluasi pelayanan asrama gedung A',
+            'agreement_accepted': '1',
+            'head_unit_name': 'ADE SUGANDI',
+            'show_head_signature': '1',
+        }, follow=True)
+        self.assertEqual(response.status_code, 200)
+
+        loan = ItemLoan.objects.filter(item_name='Proyektor Epson EB-X51').first()
+        self.assertIsNotNone(loan)
+        self.assertEqual(loan.quantity, 2)
+        self.assertEqual(loan.serial_number, 'SN-EPS-99812')
+        self.assertEqual(loan.borrower_name, 'Budi Santoso')
+        self.assertEqual(loan.head_unit_name, 'ADE SUGANDI')
+        self.assertEqual(loan.status, 'Dipinjam')
+
+        # Test Export PDF Formulir satuan
+        pdf_res = self.client.get(reverse('item_loan_pdf', args=[loan.id]))
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf_res.content.startswith(b'%PDF-'))
+
+        # Test Export Rekap PDF
+        recap_res = self.client.get(reverse('item_loans_recap_pdf'))
+        self.assertEqual(recap_res.status_code, 200)
+        self.assertEqual(recap_res['Content-Type'], 'application/pdf')
+        self.assertTrue(recap_res.content.startswith(b'%PDF-'))
+
+        # Test Tandai Dikembalikan
+        ret_res = self.client.post(reverse('item_loans'), {
+            'action': 'return_item',
+            'loan_id': loan.id,
+        }, follow=True)
+        self.assertEqual(ret_res.status_code, 200)
+        loan.refresh_from_db()
+        self.assertEqual(loan.status, 'Dikembalikan')
+        self.assertIsNotNone(loan.actual_returned_at)
+
+
+    def test_public_form_without_login_and_multi_items(self):
+        """Peminjam dapat mengisi form tanpa login melalui link share dan menginput lebih dari 1 barang."""
+        from .models import ItemLoan
+
+        anon_client = Client()
+
+        # 1. Buka form publik tanpa login
+        get_res = anon_client.get(reverse('public_item_loan_form'))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'Formulir Peminjaman Barang Asrama')
+        self.assertContains(get_res, 'Tambah Barang Lain')
+
+        # 2. Submit banyak barang (3 jenis barang) tanpa login
+        post_res = anon_client.post(reverse('public_item_loan_form'), {
+            'item_name[]': ['Proyektor Epson', 'Kabel HDMI 10m', 'Speaker Portable'],
+            'quantity[]': ['1', '2', '1'],
+            'serial_number[]': ['SN-PRO-001', '', 'SN-SPK-77'],
+            'borrower_name': 'Andi Pratama',
+            'nik': '199505052022031002',
+            'work_unit': 'Pusbang SDM Perhubungan Udara',
+            'phone_wa': '081311223344',
+            'borrow_date': '2026-11-04',
+            'return_date': '2026-11-06',
+            'borrow_time': '09:00',
+            'return_time': '15:00',
+            'purpose': 'Pelatihan Keselamatan Penerbangan Ruang Kelas B',
+            'agreement_accepted': '1',
+        }, follow=True)
+        self.assertEqual(post_res.status_code, 200)
+
+        loan = ItemLoan.objects.filter(borrower_name='Andi Pratama').first()
+        self.assertIsNotNone(loan)
+        self.assertEqual(len(loan.items_list), 3)
+        self.assertEqual(loan.quantity, 4)
+        self.assertIn('Proyektor Epson', loan.item_name)
+        self.assertIn('Kabel HDMI 10m', loan.item_name)
+        self.assertIn('Speaker Portable', loan.item_name)
+
+        # 3. Unduh PDF bukti formulir dari link publik tanpa login
+        pub_pdf_res = anon_client.get(reverse('public_item_loan_pdf', args=[loan.id]))
+        self.assertEqual(pub_pdf_res.status_code, 200)
+        self.assertEqual(pub_pdf_res['Content-Type'], 'application/pdf')
+        self.assertTrue(pub_pdf_res.content.startswith(b'%PDF-'))
+
+        # 4. Cari data pinjaman berdasarkan Nama Peminjam / NIK untuk Formulir Pengembalian Barang
+        lookup_by_name = anon_client.get(reverse('public_lookup_loans_api'), {'q': 'Andi Pratama'})
+        self.assertEqual(lookup_by_name.status_code, 200)
+        data_name = lookup_by_name.json()
+        self.assertTrue(data_name['ok'])
+        self.assertEqual(len(data_name['loans']), 1)
+        self.assertEqual(data_name['loans'][0]['id'], loan.id)
+        self.assertEqual(len(data_name['loans'][0]['items']), 3)
+
+        lookup_by_nik = anon_client.get(reverse('public_lookup_loans_api'), {'q': '199505052022031002'})
+        self.assertEqual(lookup_by_nik.status_code, 200)
+        data_nik = lookup_by_nik.json()
+        self.assertTrue(data_nik['ok'])
+        self.assertEqual(len(data_nik['loans']), 1)
+        self.assertEqual(data_nik['loans'][0]['id'], loan.id)
+
+        # 5. Pengembalian sebagian barang terlebih dahulu (pilih barang index 0 & 1 dari 3 barang)
+        partial_ret_res = anon_client.post(reverse('public_item_loan_form'), {
+            'action': 'return_form',
+            'loan_id': str(loan.id),
+            'return_item_idx[]': ['0', '1'],
+            'return_condition': 'Baik & Lengkap',
+            'return_notes': 'Proyektor dan Kabel HDMI dikembalikan lebih dulu',
+        }, follow=True)
+        self.assertEqual(partial_ret_res.status_code, 200)
+        loan.refresh_from_db()
+        self.assertEqual(loan.status, 'Dipinjam')  # karena masih ada 1 barang belum dikembalikan
+        items_after_partial = loan.items_list
+        self.assertTrue(items_after_partial[0]['returned'])
+        self.assertTrue(items_after_partial[1]['returned'])
+        self.assertFalse(items_after_partial[2]['returned'])
+
+        # 6. Pengembalian sisa barang (barang index 2) -> status pinjaman otomatis menjadi Dikembalikan
+        final_ret_res = anon_client.post(reverse('public_item_loan_form'), {
+            'action': 'return_form',
+            'loan_id': str(loan.id),
+            'return_item_idx[]': ['2'],
+            'return_condition': 'Baik & Lengkap',
+            'return_notes': 'Speaker Portable sudah dikembalikan lengkap',
+        }, follow=True)
+        self.assertEqual(final_ret_res.status_code, 200)
+        loan.refresh_from_db()
+        self.assertEqual(loan.status, 'Dikembalikan')
+        self.assertIsNotNone(loan.actual_returned_at)
+        self.assertEqual(loan.return_condition, 'Baik & Lengkap')
+        items_after_final = loan.items_list
+        self.assertTrue(all(it['returned'] for it in items_after_final))
+

@@ -1318,3 +1318,588 @@ def need_report_view(request):
 
     reports = NeedReport.objects.all()
     return render(request, 'info/needs.html', {'reports': reports})
+
+
+
+def _extract_loan_items_from_post(post_data):
+    """
+    Mengekstrak daftar barang (banyak barang / multi-item) dari request.POST.
+    Mendukung input array (item_name[], quantity[], serial_number[]) maupun input tunggal (item_name, quantity, serial_number).
+    """
+    names = post_data.getlist('item_name[]') or post_data.getlist('item_name')
+    qtys = post_data.getlist('quantity[]') or post_data.getlist('quantity')
+    sns = post_data.getlist('serial_number[]') or post_data.getlist('serial_number')
+
+    items = []
+    for idx, raw_name in enumerate(names):
+        nm = str(raw_name or '').strip()
+        if not nm:
+            continue
+        raw_qty = qtys[idx] if idx < len(qtys) else 1
+        try:
+            qty = max(1, int(raw_qty or 1))
+        except (ValueError, TypeError):
+            qty = 1
+        raw_sn = sns[idx] if idx < len(sns) else ''
+        sn = str(raw_sn or '').strip()
+        items.append({
+            'item_name': nm,
+            'quantity': qty,
+            'serial_number': sn,
+            'returned': False,
+            'returned_at': '',
+        })
+    return items
+
+
+def _process_loan_return_submission(loan, post_data):
+    """
+    Memproses pengembalian barang sesuai data pinjaman (mendukung pengembalian penuh maupun pilih barang tertentu).
+    Mengembalikan tuple (returned_names_list, all_returned_bool).
+    """
+    selected_indices_raw = post_data.getlist('return_item_idx[]') or post_data.getlist('return_item_idx')
+    selected_indices = set()
+    for val in selected_indices_raw:
+        try:
+            selected_indices.add(int(val))
+        except (ValueError, TypeError):
+            pass
+
+    items_list = loan.items_list
+    now_str = timezone.localtime().strftime('%d/%m/%Y %H:%M WIB')
+
+    # Jika tidak ada indeks spesifik yang dikirim, tandai semua barang yang belum kembali sebagai dikembalikan
+    if not selected_indices:
+        selected_indices = set(range(len(items_list)))
+
+    returned_names = []
+    for idx, it in enumerate(items_list):
+        if idx in selected_indices and not it.get('returned'):
+            it['returned'] = True
+            it['returned_at'] = now_str
+            returned_names.append(f"{it['item_name']} ({it['quantity']} Unit)")
+        elif idx in selected_indices:
+            it['returned'] = True
+            if not it.get('returned_at'):
+                it['returned_at'] = now_str
+            returned_names.append(f"{it['item_name']} ({it['quantity']} Unit)")
+
+    all_returned = all(bool(it.get('returned')) for it in items_list)
+
+    return_condition = post_data.get('return_condition', 'Baik & Lengkap').strip() or 'Baik & Lengkap'
+    return_notes = post_data.get('return_notes', '').strip()
+    return_sig = post_data.get('return_signature', '').strip()
+
+    loan.items_json = items_list
+    loan.return_condition = return_condition
+    if return_notes:
+        loan.return_notes = return_notes
+    if return_sig:
+        loan.return_signature = return_sig
+
+    if all_returned:
+        loan.status = 'Dikembalikan'
+        loan.actual_returned_at = timezone.now()
+    else:
+        loan.status = 'Dipinjam'
+
+    loan.save()
+    return returned_names, all_returned
+
+
+def public_lookup_loans_api_view(request):
+    """
+    Endpoint pencarian data pinjaman aktif berdasarkan Nama Peminjam atau NIK
+    untuk Formulir Pengembalian Barang (dapat diakses dari form publik maupun internal).
+    """
+    from .models import ItemLoan
+
+    q = request.GET.get('q', '').strip()
+    qs = ItemLoan.objects.exclude(status='Dikembalikan').order_by('-borrow_date', '-id')
+    if q:
+        qs = qs.filter(
+            Q(borrower_name__icontains=q)
+            | Q(nik__icontains=q)
+            | Q(item_name__icontains=q)
+            | Q(phone_wa__icontains=q)
+        )
+    else:
+        qs = qs[:30]
+
+    results = []
+    for loan in qs[:30]:
+        items_data = []
+        for idx, it in enumerate(loan.items_list):
+            items_data.append({
+                'index': idx,
+                'item_name': it.get('item_name', ''),
+                'quantity': it.get('quantity', 1),
+                'serial_number': it.get('serial_number', ''),
+                'returned': bool(it.get('returned', False)),
+                'returned_at': it.get('returned_at', ''),
+            })
+        results.append({
+            'id': loan.id,
+            'loan_code': loan.loan_code,
+            'borrower_name': loan.borrower_name,
+            'nik': loan.nik,
+            'nik_masked': loan.nik,
+            'work_unit': loan.work_unit,
+            'phone_wa': loan.phone_wa,
+            'borrow_date': loan.borrow_date.strftime('%d/%m/%Y') if loan.borrow_date else '-',
+            'return_date': loan.return_date.strftime('%d/%m/%Y') if loan.return_date else '-',
+            'borrow_time': loan.borrow_time.strftime('%H:%M') if loan.borrow_time else '-',
+            'return_time': loan.return_time.strftime('%H:%M') if loan.return_time else '-',
+            'purpose': loan.purpose,
+            'status': loan.status,
+            'effective_status': loan.effective_status,
+            'items': items_data,
+        })
+
+    return JsonResponse({'ok': True, 'status': 'success', 'loans': results})
+
+
+@login_required
+def item_loans_view(request):
+    """
+    Menu Peminjaman Barang Asrama BP3 Curug:
+    - Data Barang (Mendukung Banyak Barang / Multi-Item): Nama Barang, Jumlah Barang, Serial Number (Opsional)
+    - Data Peminjam: Nama Peminjam, NIK, Unit Kerja, No HP/WA
+    - Rincian Peminjaman: Tanggal Pinjam, Tanggal Kembali, Waktu Pinjam, Waktu Kembali, Tujuan Peminjaman
+    - Agreement, Ketentuan & Persyaratan Peminjaman (4 poin resmi)
+    - Tanda Tangan Mengetahui Kepala Unit Asrama (ADE SUGANDI) & Tanda Tangan Peminjam
+    - Formulir Pengembalian Barang (Cari Nama/NIK & Pilih Barang yang Dikembalikan)
+    - Fitur Share Link Form Peminjaman/Pengembalian (Tanpa Login) & Export PDF
+    """
+    from django.urls import reverse
+    from .models import ItemLoan
+
+    can_add_loan = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas', 'UPU', 'CS', 'Teknisi', 'User']
+        or can_do(request.user, 'item_loans', 'add')
+    )
+    can_edit_loan = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas', 'UPU', 'CS']
+        or can_do(request.user, 'item_loans', 'edit')
+    )
+    can_delete_loan = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas']
+        or can_do(request.user, 'item_loans', 'delete')
+    )
+    is_admin = request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
+
+    if request.method == 'POST':
+        action = request.POST.get('action', '').strip()
+
+        # 1. TAMBAH PEMINJAMAN BARANG BARU (MENDUKUNG BANYAK BARANG)
+        if action == 'add':
+            if not can_add_loan:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk menambah data peminjaman barang.')
+                return redirect('item_loans')
+
+            items_list = _extract_loan_items_from_post(request.POST)
+            borrower_name = request.POST.get('borrower_name', '').strip()
+            nik = request.POST.get('nik', '').strip()
+            work_unit = request.POST.get('work_unit', '').strip()
+            phone_wa = request.POST.get('phone_wa', '').strip()
+            borrow_date = request.POST.get('borrow_date', '').strip()
+            return_date = request.POST.get('return_date', '').strip()
+            borrow_time = request.POST.get('borrow_time', '').strip()
+            return_time = request.POST.get('return_time', '').strip()
+            purpose = request.POST.get('purpose', '').strip()
+            notes = request.POST.get('notes', '').strip()
+            agreement_accepted = request.POST.get('agreement_accepted') in ['on', '1', 'true', 'True']
+
+            if not items_list or not all([borrower_name, nik, work_unit, phone_wa, borrow_date, return_date, borrow_time, return_time, purpose]):
+                messages.error(request, 'Gagal: Mohon isi minimal 1 barang dan lengkapi seluruh kolom wajib pada formulir peminjaman.')
+                return redirect('item_loans')
+
+            if not agreement_accepted:
+                messages.error(request, 'Gagal: Peminjam wajib menyetujui Ketentuan dan Persyaratan Peminjaman.')
+                return redirect('item_loans')
+
+            borrower_signature = request.POST.get('borrower_signature', '').strip()
+            head_unit_name = request.POST.get('head_unit_name', 'ADE SUGANDI').strip() or 'ADE SUGANDI'
+            show_head_signature = request.POST.get('show_head_signature', '1') in ['1', 'true', 'True', 'on']
+            head_unit_signature = request.POST.get('head_unit_signature', '').strip()
+
+            loan = ItemLoan.objects.create(
+                item_name=", ".join(it['item_name'] for it in items_list)[:500],
+                quantity=sum(it['quantity'] for it in items_list),
+                serial_number=", ".join(it['serial_number'] for it in items_list if it['serial_number'])[:300],
+                items_json=items_list,
+                borrower_name=borrower_name,
+                nik=nik,
+                work_unit=work_unit,
+                phone_wa=phone_wa,
+                borrow_date=borrow_date,
+                return_date=return_date,
+                borrow_time=borrow_time,
+                return_time=return_time,
+                purpose=purpose,
+                notes=notes,
+                agreement_accepted=True,
+                status='Dipinjam',
+                borrower_signature=borrower_signature,
+                head_unit_name=head_unit_name,
+                show_head_signature=show_head_signature,
+                head_unit_signature=head_unit_signature,
+                recorded_by=request.user,
+            )
+
+            messages.success(request, f'Data peminjaman {len(items_list)} jenis barang oleh "{loan.borrower_name}" ({loan.loan_code}) berhasil disimpan!')
+            return redirect('item_loans')
+
+        # 2. UBAH / EDIT DATA PEMINJAMAN BARANG
+        elif action == 'edit':
+            if not can_edit_loan:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk mengubah data peminjaman barang.')
+                return redirect('item_loans')
+
+            loan_id = request.POST.get('loan_id')
+            loan = get_object_or_404(ItemLoan, pk=loan_id)
+
+            items_list = _extract_loan_items_from_post(request.POST)
+            borrower_name = request.POST.get('borrower_name', '').strip()
+            nik = request.POST.get('nik', '').strip()
+            work_unit = request.POST.get('work_unit', '').strip()
+            phone_wa = request.POST.get('phone_wa', '').strip()
+            borrow_date = request.POST.get('borrow_date', '').strip()
+            return_date = request.POST.get('return_date', '').strip()
+            borrow_time = request.POST.get('borrow_time', '').strip()
+            return_time = request.POST.get('return_time', '').strip()
+            purpose = request.POST.get('purpose', '').strip()
+            notes = request.POST.get('notes', '').strip()
+            status_val = request.POST.get('status', loan.status).strip()
+
+            if not items_list or not all([borrower_name, nik, work_unit, phone_wa, borrow_date, return_date, borrow_time, return_time, purpose]):
+                messages.error(request, 'Gagal: Mohon isi minimal 1 barang dan lengkapi seluruh kolom wajib pada formulir peminjaman.')
+                return redirect('item_loans')
+
+            loan.items_json = items_list
+            loan.item_name = ", ".join(it['item_name'] for it in items_list)[:500]
+            loan.quantity = sum(it['quantity'] for it in items_list)
+            loan.serial_number = ", ".join(it['serial_number'] for it in items_list if it['serial_number'])[:300]
+            loan.borrower_name = borrower_name
+            loan.nik = nik
+            loan.work_unit = work_unit
+            loan.phone_wa = phone_wa
+            loan.borrow_date = borrow_date
+            loan.return_date = return_date
+            loan.borrow_time = borrow_time
+            loan.return_time = return_time
+            loan.purpose = purpose
+            loan.notes = notes
+
+            if status_val in ['Dipinjam', 'Dikembalikan', 'Terlambat']:
+                if status_val == 'Dikembalikan' and loan.status != 'Dikembalikan':
+                    loan.actual_returned_at = timezone.now()
+                elif status_val != 'Dikembalikan':
+                    loan.actual_returned_at = None
+                loan.status = status_val
+
+            head_unit_name = request.POST.get('head_unit_name', '').strip()
+            if head_unit_name:
+                loan.head_unit_name = head_unit_name
+
+            if 'show_head_signature_present' in request.POST:
+                loan.show_head_signature = request.POST.get('show_head_signature') in ['1', 'true', 'True', 'on']
+
+            borrower_sig = request.POST.get('borrower_signature', '').strip()
+            if request.POST.get('clear_borrower_signature') == '1':
+                loan.borrower_signature = ''
+            elif borrower_sig:
+                loan.borrower_signature = borrower_sig
+
+            head_sig = request.POST.get('head_unit_signature', '').strip()
+            if request.POST.get('clear_head_unit_signature') == '1':
+                loan.head_unit_signature = ''
+            elif head_sig:
+                loan.head_unit_signature = head_sig
+
+            loan.save()
+            messages.success(request, f'Data peminjaman barang ({loan.loan_code}) berhasil diperbarui!')
+            return redirect('item_loans')
+
+        # 3. PROSES FORMULIR PENGEMBALIAN BARANG (SESUAI DATA PINJAMAN)
+        elif action in ('return_item', 'return_form'):
+            loan_id = request.POST.get('loan_id')
+            loan = get_object_or_404(ItemLoan, pk=loan_id)
+            returned_names, all_returned = _process_loan_return_submission(loan, request.POST)
+            if all_returned:
+                messages.success(
+                    request,
+                    f'Pengembalian seluruh barang ({", ".join(returned_names)}) oleh "{loan.borrower_name}" ({loan.loan_code}) berhasil dikonfirmasi!'
+                )
+            else:
+                messages.success(
+                    request,
+                    f'Pengembalian sebagian barang ({", ".join(returned_names)}) oleh "{loan.borrower_name}" berhasil dicatat. Sisa barang masih berstatus Dipinjam.'
+                )
+            return redirect('item_loans')
+
+        # 4. HAPUS DATA PEMINJAMAN BARANG
+        elif action == 'delete':
+            if not can_delete_loan:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk menghapus data peminjaman barang.')
+                return redirect('item_loans')
+
+            loan_id = request.POST.get('loan_id')
+            loan = get_object_or_404(ItemLoan, pk=loan_id)
+            title_info = f"{loan.item_name} ({loan.borrower_name})"
+            loan.delete()
+            messages.success(request, f'Data peminjaman barang "{title_info}" berhasil dihapus.')
+            return redirect('item_loans')
+
+    # Filter & Pencarian
+    search_q = request.GET.get('q', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+
+    all_loans_qs = ItemLoan.objects.select_related('recorded_by').all()
+
+    total_loans = all_loans_qs.count()
+    returned_count = 0
+    overdue_count = 0
+    active_count = 0
+    for item in all_loans_qs:
+        eff = item.effective_status
+        if eff == 'Dikembalikan':
+            returned_count += 1
+        elif eff == 'Terlambat':
+            overdue_count += 1
+        else:
+            active_count += 1
+
+    loans_qs = all_loans_qs
+    if search_q:
+        loans_qs = loans_qs.filter(
+            Q(item_name__icontains=search_q)
+            | Q(serial_number__icontains=search_q)
+            | Q(borrower_name__icontains=search_q)
+            | Q(nik__icontains=search_q)
+            | Q(work_unit__icontains=search_q)
+            | Q(phone_wa__icontains=search_q)
+            | Q(purpose__icontains=search_q)
+        )
+
+    loans_list = list(loans_qs)
+    if status_filter in ['Dipinjam', 'Dikembalikan', 'Terlambat']:
+        loans_list = [l for l in loans_list if l.effective_status == status_filter]
+
+    inv_names = list(InventoryItem.objects.values_list('item_name', flat=True).distinct()[:100])
+    hh_names = list(HouseholdItem.objects.values_list('name', flat=True).distinct()[:100])
+    item_suggestions = sorted(set(inv_names + hh_names))
+
+    public_form_url = request.build_absolute_uri(reverse('public_item_loan_form'))
+    public_return_url = f"{public_form_url}?mode=return"
+    now_local = timezone.localtime()
+    context = {
+        'loans': loans_list,
+        'agreement_clauses': ItemLoan.AGREEMENT_CLAUSES,
+        'total_loans': total_loans,
+        'active_count': active_count,
+        'returned_count': returned_count,
+        'overdue_count': overdue_count,
+        'search_q': search_q,
+        'status_filter': status_filter,
+        'can_add_loan': can_add_loan,
+        'can_edit_loan': can_edit_loan,
+        'can_delete_loan': can_delete_loan,
+        'is_admin': is_admin,
+        'item_suggestions': item_suggestions,
+        'public_form_url': public_form_url,
+        'public_return_url': public_return_url,
+        'default_date': now_local.strftime('%Y-%m-%d'),
+        'default_time': now_local.strftime('%H:%M'),
+    }
+    return render(request, 'info/item_loans.html', context)
+
+
+def public_item_loan_form_view(request):
+    """
+    Halaman Formulir Peminjaman & Pengembalian Barang Asrama Publik (Tanpa Login):
+    - Mode 1: Formulir Peminjaman Barang (mendukung input banyak barang / multi-item)
+    - Mode 2: Formulir Pengembalian Barang (peminjam memasukkan Nama / NIK untuk memilih barang sesuai pinjaman)
+    """
+    from django.urls import reverse
+    from .models import ItemLoan
+
+    if request.method == 'POST':
+        action = request.POST.get('action', 'add').strip()
+
+        # PROSES FORMULIR PENGEMBALIAN BARANG (DARI FORM PUBLIK TANPA LOGIN)
+        if action == 'return_form':
+            loan_id = request.POST.get('loan_id')
+            if not loan_id:
+                messages.error(request, 'Mohon cari dan pilih data pinjaman barang Anda terlebih dahulu.')
+                return redirect(f"{reverse('public_item_loan_form')}?mode=return")
+
+            loan = get_object_or_404(ItemLoan, pk=loan_id)
+            returned_names, all_returned = _process_loan_return_submission(loan, request.POST)
+            if all_returned:
+                messages.success(
+                    request,
+                    f'Terima kasih! Pengembalian barang ({", ".join(returned_names)}) atas nama "{loan.borrower_name}" telah berhasil dikonfirmasi.'
+                )
+            else:
+                messages.success(
+                    request,
+                    f'Pengembalian sebagian barang ({", ".join(returned_names)}) atas nama "{loan.borrower_name}" berhasil dicatat.'
+                )
+            return redirect(f"{reverse('public_item_loan_form')}?submitted={loan.id}&mode=return")
+
+        # PROSES FORMULIR PEMINJAMAN BARANG BARU
+        items_list = _extract_loan_items_from_post(request.POST)
+        borrower_name = request.POST.get('borrower_name', '').strip()
+        nik = request.POST.get('nik', '').strip()
+        work_unit = request.POST.get('work_unit', '').strip()
+        phone_wa = request.POST.get('phone_wa', '').strip()
+        borrow_date = request.POST.get('borrow_date', '').strip()
+        return_date = request.POST.get('return_date', '').strip()
+        borrow_time = request.POST.get('borrow_time', '').strip()
+        return_time = request.POST.get('return_time', '').strip()
+        purpose = request.POST.get('purpose', '').strip()
+        notes = request.POST.get('notes', '').strip()
+        agreement_accepted = request.POST.get('agreement_accepted') in ['on', '1', 'true', 'True']
+        borrower_signature = request.POST.get('borrower_signature', '').strip()
+
+        if not items_list or not all([borrower_name, nik, work_unit, phone_wa, borrow_date, return_date, borrow_time, return_time, purpose]):
+            messages.error(request, 'Mohon isi minimal 1 barang dan lengkapi seluruh kolom wajib pada formulir peminjaman.')
+            return redirect('public_item_loan_form')
+
+        if not agreement_accepted:
+            messages.error(request, 'Anda wajib menyetujui Ketentuan dan Persyaratan Peminjaman Barang Asrama.')
+            return redirect('public_item_loan_form')
+
+        loan = ItemLoan.objects.create(
+            item_name=", ".join(it['item_name'] for it in items_list)[:500],
+            quantity=sum(it['quantity'] for it in items_list),
+            serial_number=", ".join(it['serial_number'] for it in items_list if it['serial_number'])[:300],
+            items_json=items_list,
+            borrower_name=borrower_name,
+            nik=nik,
+            work_unit=work_unit,
+            phone_wa=phone_wa,
+            borrow_date=borrow_date,
+            return_date=return_date,
+            borrow_time=borrow_time,
+            return_time=return_time,
+            purpose=purpose,
+            notes=notes,
+            agreement_accepted=True,
+            status='Dipinjam',
+            borrower_signature=borrower_signature,
+            head_unit_name='ADE SUGANDI',
+            show_head_signature=True,
+            recorded_by=request.user if getattr(request, 'user', None) and request.user.is_authenticated else None,
+        )
+
+        request.session['last_public_loan_id'] = loan.id
+        return redirect(f"{reverse('public_item_loan_form')}?submitted={loan.id}")
+
+    submitted_loan = None
+    submitted_id = request.GET.get('submitted')
+    if submitted_id:
+        try:
+            submitted_loan = ItemLoan.objects.filter(pk=int(submitted_id)).first()
+        except (ValueError, TypeError):
+            submitted_loan = None
+
+    active_mode = 'return' if request.GET.get('mode') == 'return' else 'borrow'
+
+    inv_names = list(InventoryItem.objects.values_list('item_name', flat=True).distinct()[:100])
+    hh_names = list(HouseholdItem.objects.values_list('name', flat=True).distinct()[:100])
+    item_suggestions = sorted(set(inv_names + hh_names))
+
+    now_local = timezone.localtime()
+    context = {
+        'agreement_clauses': ItemLoan.AGREEMENT_CLAUSES,
+        'item_suggestions': item_suggestions,
+        'submitted_loan': submitted_loan,
+        'active_mode': active_mode,
+        'default_date': now_local.strftime('%Y-%m-%d'),
+        'default_time': now_local.strftime('%H:%M'),
+    }
+    return render(request, 'info/public_item_loan_form.html', context)
+
+
+def public_item_loan_pdf_view(request, pk):
+    """
+    Unduh / Cetak PDF Formulir Peminjaman Barang Asrama untuk peminjam melalui tautan publik.
+    """
+    from django.http import HttpResponse
+    from .models import ItemLoan
+    from .loan_pdf_generator import generate_item_loan_pdf_bytes
+
+    loan = get_object_or_404(ItemLoan, pk=pk)
+    pdf_bytes = generate_item_loan_pdf_bytes(loan)
+
+    safe_borrower = "".join(c if c.isalnum() else "_" for c in (loan.borrower_name or "Peminjam"))[:30]
+    filename = f"Formulir_Peminjaman_Barang_{loan.pk:04d}_{safe_borrower}.pdf"
+    disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
+    return response
+
+
+@login_required
+def item_loan_pdf_view(request, pk):
+    """
+    Export / Cetak PDF Formulir Peminjaman Barang Asrama (Per Transaksi).
+    """
+    from django.http import HttpResponse
+    from .models import ItemLoan
+    from .loan_pdf_generator import generate_item_loan_pdf_bytes
+
+    loan = get_object_or_404(ItemLoan, pk=pk)
+    pdf_bytes = generate_item_loan_pdf_bytes(loan)
+
+    safe_borrower = "".join(c if c.isalnum() else "_" for c in (loan.borrower_name or "Peminjam"))[:30]
+    filename = f"Formulir_Peminjaman_Barang_{loan.pk:04d}_{safe_borrower}.pdf"
+    disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
+    return response
+
+
+@login_required
+def item_loans_recap_pdf_view(request):
+    """
+    Export / Cetak PDF Rekapitulasi Daftar Peminjaman Barang Asrama.
+    """
+    from django.http import HttpResponse
+    from .models import ItemLoan
+    from .loan_pdf_generator import generate_item_loans_recap_pdf_bytes
+
+    search_q = request.GET.get('q', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+
+    loans_qs = ItemLoan.objects.select_related('recorded_by').all()
+    if search_q:
+        loans_qs = loans_qs.filter(
+            Q(item_name__icontains=search_q)
+            | Q(serial_number__icontains=search_q)
+            | Q(borrower_name__icontains=search_q)
+            | Q(nik__icontains=search_q)
+            | Q(work_unit__icontains=search_q)
+            | Q(phone_wa__icontains=search_q)
+            | Q(purpose__icontains=search_q)
+        )
+
+    loans_list = list(loans_qs)
+    if status_filter in ['Dipinjam', 'Dikembalikan', 'Terlambat']:
+        loans_list = [l for l in loans_list if l.effective_status == status_filter]
+
+    pdf_bytes = generate_item_loans_recap_pdf_bytes(loans_list, status_filter=status_filter, search_query=search_q)
+    date_code = timezone.localdate().strftime('%Y%m%d')
+    filename = f"Rekap_Peminjaman_Barang_Asrama_{date_code}.pdf"
+    disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
+    return response

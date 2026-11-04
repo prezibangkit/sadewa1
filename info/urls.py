@@ -11,6 +11,12 @@ urlpatterns = [
     path('informasi/inventaris/rumah-tangga/', views.inventory_household_view, name='inventory_household'),
     path('informasi/inventaris/rumah-tangga/masuk/', views.household_stock_in_view, name='household_stock_in'),
     path('informasi/inventaris/rumah-tangga/keluar/', views.household_stock_out_view, name='household_stock_out'),
+    path('informasi/peminjaman-barang/', views.item_loans_view, name='item_loans'),
+    path('informasi/peminjaman-barang/<int:pk>/pdf/', views.item_loan_pdf_view, name='item_loan_pdf'),
+    path('informasi/peminjaman-barang/rekap-pdf/', views.item_loans_recap_pdf_view, name='item_loans_recap_pdf'),
+    path('pinjam-barang/', views.public_item_loan_form_view, name='public_item_loan_form'),
+    path('pinjam-barang/cari-pinjaman/', views.public_lookup_loans_api_view, name='public_lookup_loans_api'),
+    path('pinjam-barang/<int:pk>/pdf/', views.public_item_loan_pdf_view, name='public_item_loan_pdf'),
     path('informasi/lembur/', views.overtime_view, name='overtime_reports'),
     path('informasi/kebutuhan/', views.need_report_view, name='need_reports'),
 ]

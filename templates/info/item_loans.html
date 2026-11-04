@@ -1,0 +1,1372 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block page_title %}Peminjaman Barang Asrama{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- =================================================================== -->
+    <!-- BANNER HEADER UTAMA & TOMBOL AKSI (CENTERED DENGAN LOGO 1 & LOGO 2) -->
+    <!-- =================================================================== -->
+    <div class="bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 text-white rounded-3xl border border-blue-500/30 shadow-xl p-5 sm:p-7 space-y-5">
+        <div class="flex flex-row items-center justify-center gap-3 sm:gap-6 md:gap-8">
+            <!-- Logo 1 (Kiri Tulisan - Background Transparan) -->
+            <div class="flex-shrink-0 flex items-center justify-center bg-transparent">
+                <img src="{% static 'image/logo1.png' %}" alt="Logo 1 BP3 Curug"
+                     class="h-14 w-14 sm:h-20 sm:w-20 md:h-24 md:w-24 object-contain bg-transparent drop-shadow-2xl">
+            </div>
+
+            <!-- Tulisan Utama (Center) -->
+            <div class="text-center px-1 sm:px-3">
+                <span class="inline-block px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider bg-teal-400/20 text-teal-300 border border-teal-400/30 mb-1.5">
+                    Layanan Inventaris &amp; Asrama BP3 Curug
+                </span>
+                <h2 class="text-base sm:text-2xl md:text-3xl font-extrabold tracking-tight uppercase text-white drop-shadow-sm">
+                    Formulir Peminjaman Barang Asrama
+                </h2>
+                <p class="text-xs sm:text-sm text-blue-200 mt-1 max-w-2xl mx-auto">
+                    Asrama Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug
+                </p>
+            </div>
+
+            <!-- Logo 2 (Kanan Tulisan - Background Transparan) -->
+            <div class="flex-shrink-0 flex items-center justify-center bg-transparent">
+                <img src="{% static 'image/logo2.png' %}" alt="Logo 2 SADEWA"
+                     class="h-14 w-14 sm:h-20 sm:w-20 md:h-24 md:w-24 object-contain bg-transparent drop-shadow-2xl">
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2 border-t border-white/10">
+            <!-- Tombol Share Link Form Peminjaman & Pengembalian (Tanpa Login) -->
+            <button type="button" onclick="openShareLinkModal()"
+                class="px-4 py-2.5 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-400/40 text-xs font-bold transition flex items-center gap-2 shadow-2xs cursor-pointer"
+                title="Bagikan tautan formulir peminjaman &amp; pengembalian barang agar dapat diisi tanpa login">
+                <i class="fa-solid fa-share-nodes text-teal-300"></i>
+                <span>Share Link Form</span>
+            </button>
+
+            <!-- Tombol Export Rekap PDF -->
+            <a href="{% url 'item_loans_recap_pdf' %}?q={{ search_q|urlencode }}&status={{ status_filter|urlencode }}" target="_blank"
+                class="px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-xs font-bold transition flex items-center gap-2 shadow-2xs">
+                <i class="fa-solid fa-file-pdf text-rose-300"></i>
+                <span>Export Rekap PDF</span>
+            </a>
+
+            <!-- Tombol Form Pengembalian Barang -->
+            <button type="button" onclick="openReturnLoanModal()"
+                class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-2 shadow-md cursor-pointer"
+                title="Buka Formulir Pengembalian Barang berdasarkan Nama Peminjam / NIK">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span>Form Pengembalian Barang</span>
+            </button>
+
+            {% if can_add_loan %}
+            <button type="button" onclick="openCreateLoanModal()"
+                class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition flex items-center gap-2 shadow-md cursor-pointer">
+                <i class="fa-solid fa-plus"></i>
+                <span>Tambah Peminjaman Barang</span>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- KARTU RINGKASAN STATISTIK                                           -->
+    <!-- =================================================================== -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Peminjaman</p>
+                <p class="text-2xl font-extrabold text-slate-900 mt-1">{{ total_loans }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Seluruh transaksi tercatat</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-clipboard-list"></i>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-blue-200 p-4 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-blue-600">Sedang Dipinjam</p>
+                <p class="text-2xl font-extrabold text-blue-700 mt-1">{{ active_count }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Masa pinjam aktif</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-box-open"></i>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Sudah Dikembalikan</p>
+                <p class="text-2xl font-extrabold text-emerald-700 mt-1">{{ returned_count }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Selesai &amp; kembali</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-circle-check"></i>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-rose-600">Terlambat Kembali</p>
+                <p class="text-2xl font-extrabold text-rose-700 mt-1">{{ overdue_count }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Melewati batas waktu</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- PANEL KETENTUAN & PERSYARATAN PEMINJAMAN                            -->
+    <!-- =================================================================== -->
+    <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-2xs">
+        <div class="flex items-start justify-between gap-3">
+            <div class="flex items-start gap-3">
+                <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <i class="fa-solid fa-file-shield text-sm"></i>
+                </div>
+                <div>
+                    <h3 class="text-xs sm:text-sm font-bold text-amber-950 uppercase tracking-wide">
+                        Agreement, Ketentuan dan Persyaratan Peminjaman Barang Asrama
+                    </h3>
+                    <ol class="mt-2 space-y-1 text-xs text-amber-900 list-decimal list-inside leading-relaxed">
+                        {% for clause in agreement_clauses %}
+                        <li>{{ clause }}</li>
+                        {% endfor %}
+                    </ol>
+                </div>
+            </div>
+            <div class="hidden md:flex flex-col items-end text-right flex-shrink-0 text-[11px] text-amber-800 bg-white/80 px-3 py-2 rounded-xl border border-amber-200/80">
+                <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Mengetahui</span>
+                <span class="font-bold text-slate-800">Kepala Unit Asrama</span>
+                <span class="font-extrabold text-blue-900 underline mt-0.5">ADE SUGANDI</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- FILTER, PENCARIAN & TABEL DATA PEMINJAMAN BARANG                    -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 bg-slate-50/60 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800">Daftar Peminjaman Barang Asrama</h3>
+                <p class="text-xs text-slate-500">Klik tombol <b>PDF</b> pada baris data untuk mencetak Formulir Peminjaman resmi beserta tanda tangan.</p>
+            </div>
+
+            <form method="GET" action="{% url 'item_loans' %}" class="flex flex-wrap items-center gap-2">
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" name="q" value="{{ search_q }}"
+                        placeholder="Cari barang, S/N, peminjam, NIK, unit..."
+                        class="pl-8 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none w-60 sm:w-72">
+                </div>
+
+                <select name="status" onchange="this.form.submit()"
+                    class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    <option value="">Semua Status</option>
+                    <option value="Dipinjam" {% if status_filter == 'Dipinjam' %}selected{% endif %}>Dipinjam</option>
+                    <option value="Dikembalikan" {% if status_filter == 'Dikembalikan' %}selected{% endif %}>Dikembalikan</option>
+                    <option value="Terlambat" {% if status_filter == 'Terlambat' %}selected{% endif %}>Terlambat</option>
+                </select>
+
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition">
+                    Filter
+                </button>
+
+                {% if search_q or status_filter %}
+                <a href="{% url 'item_loans' %}" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition">
+                    Reset
+                </a>
+                {% endif %}
+            </form>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                    <tr class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                        <th class="py-3.5 px-4 w-10 text-center">No</th>
+                        <th class="py-3.5 px-4">Daftar Barang &amp; Serial Number</th>
+                        <th class="py-3.5 px-4 text-center">Total Jml</th>
+                        <th class="py-3.5 px-4">Identitas Peminjam</th>
+                        <th class="py-3.5 px-4">Rincian Waktu Pinjam &amp; Kembali</th>
+                        <th class="py-3.5 px-4">Tujuan Peminjaman</th>
+                        <th class="py-3.5 px-4 text-center">Tanda Tangan</th>
+                        <th class="py-3.5 px-4 text-center">Status</th>
+                        <th class="py-3.5 px-4 text-center">Aksi &amp; Export PDF</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for loan in loans %}
+                    <tr class="hover:bg-slate-50/90 transition align-top">
+                        <td class="py-3.5 px-4 text-center font-bold text-slate-500">{{ forloop.counter }}</td>
+
+                        <!-- Daftar Barang & S/N (Multi-Item) -->
+                        <td class="py-3.5 px-4">
+                            <div class="text-[10px] text-slate-500 font-mono mb-1.5">{{ loan.loan_code }}</div>
+                            <div class="space-y-1.5">
+                                {% for it in loan.items_list %}
+                                <div class="p-2 rounded-xl {% if it.returned %}bg-emerald-50/70 border border-emerald-200{% else %}bg-slate-50 border border-slate-200/80{% endif %}">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-bold text-slate-900 text-xs">
+                                            {% if loan.items_list|length > 1 %}{{ forloop.counter }}. {% endif %}{{ it.item_name }}
+                                        </span>
+                                        <div class="flex items-center gap-1 flex-shrink-0">
+                                            <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px] border border-indigo-200">
+                                                {{ it.quantity }} Unit
+                                            </span>
+                                            {% if it.returned %}
+                                            <span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold text-[9px]" title="Sudah Dikembalikan {% if it.returned_at %}({{ it.returned_at }}){% endif %}">
+                                                <i class="fa-solid fa-check"></i> Kembali
+                                            </span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    {% if it.serial_number %}
+                                    <div class="text-[10px] font-mono text-slate-600 mt-0.5">
+                                        <i class="fa-solid fa-barcode text-slate-400 mr-1"></i>S/N: {{ it.serial_number }}
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </td>
+
+                        <!-- Total Jumlah -->
+                        <td class="py-3.5 px-4 text-center">
+                            <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-extrabold text-xs border border-indigo-200">
+                                {{ loan.quantity }} Unit
+                            </span>
+                            {% if loan.items_list|length > 1 %}
+                            <div class="text-[10px] text-slate-400 mt-1">{{ loan.items_list|length }} Jenis Barang</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Peminjam -->
+                        <td class="py-3.5 px-4">
+                            <div class="font-bold text-slate-900">{{ loan.borrower_name }}</div>
+                            <div class="text-[11px] text-slate-600 mt-0.5">
+                                <span class="font-semibold text-slate-500">NIK:</span> {{ loan.nik }}
+                            </div>
+                            <div class="text-[11px] text-slate-600">
+                                <span class="font-semibold text-slate-500">Unit:</span> {{ loan.work_unit }}
+                            </div>
+                            <div class="text-[11px] text-emerald-700 font-medium mt-0.5 flex items-center gap-1">
+                                <i class="fa-brands fa-whatsapp"></i>
+                                <span>{{ loan.phone_wa }}</span>
+                            </div>
+                        </td>
+
+                        <!-- Jadwal Pinjam & Kembali -->
+                        <td class="py-3.5 px-4">
+                            <div class="space-y-1.5">
+                                <div class="flex items-center gap-1.5 text-[11px]">
+                                    <span class="w-14 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px] text-center">PINJAM</span>
+                                    <span class="font-semibold text-slate-800">{{ loan.borrow_date|date:"d/m/Y" }}</span>
+                                    <span class="text-slate-500 font-mono">({{ loan.borrow_time|time:"H:i" }})</span>
+                                </div>
+                                <div class="flex items-center gap-1.5 text-[11px]">
+                                    <span class="w-14 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[10px] text-center">KEMBALI</span>
+                                    <span class="font-semibold text-slate-800">{{ loan.return_date|date:"d/m/Y" }}</span>
+                                    <span class="text-slate-500 font-mono">({{ loan.return_time|time:"H:i" }})</span>
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Tujuan -->
+                        <td class="py-3.5 px-4 max-w-[200px]">
+                            <p class="text-slate-700 line-clamp-3 leading-relaxed">{{ loan.purpose }}</p>
+                            {% if loan.notes %}
+                            <p class="text-[10px] text-slate-500 italic mt-1">Catatan: {{ loan.notes }}</p>
+                            {% endif %}
+                        </td>
+
+                        <!-- Status Tanda Tangan -->
+                        <td class="py-3.5 px-4 text-center">
+                            <div class="flex flex-col items-center gap-1">
+                                {% if loan.borrower_signature %}
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <i class="fa-solid fa-signature mr-1"></i>Peminjam: Ada
+                                </span>
+                                {% else %}
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200">
+                                    Peminjam: TTD Basah
+                                </span>
+                                {% endif %}
+
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200" title="Mengetahui Kepala Unit Asrama: {{ loan.head_unit_name }}">
+                                    <i class="fa-solid fa-user-check mr-1"></i>{{ loan.head_unit_name }}
+                                </span>
+                            </div>
+                        </td>
+
+                        <!-- Status Peminjaman -->
+                        <td class="py-3.5 px-4 text-center">
+                            {% with eff=loan.effective_status %}
+                            {% if eff == 'Dikembalikan' %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                <i class="fa-solid fa-circle-check"></i> Dikembalikan
+                            </span>
+                            {% elif eff == 'Terlambat' %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                                <i class="fa-solid fa-triangle-exclamation"></i> Terlambat
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                                <i class="fa-solid fa-hourglass-half"></i> Dipinjam
+                            </span>
+                            {% endif %}
+                            {% endwith %}
+                        </td>
+
+                        <!-- Tombol Aksi -->
+                        <td class="py-3.5 px-4 text-center">
+                            <div class="flex flex-wrap items-center justify-center gap-1.5">
+                                <!-- Export PDF Formulir -->
+                                <a href="{% url 'item_loan_pdf' loan.id %}" target="_blank"
+                                    class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] transition flex items-center gap-1 shadow-2xs"
+                                    title="Buka / Cetak PDF Formulir Peminjaman Barang">
+                                    <i class="fa-solid fa-file-pdf"></i>
+                                    <span>PDF</span>
+                                </a>
+
+                                <!-- Form Pengembalian Barang (Sesuai Data Pinjaman) -->
+                                {% if can_edit_loan and loan.status != 'Dikembalikan' %}
+                                <button type="button"
+                                    onclick="openReturnLoanModal('{{ loan.nik|escapejs }}', {{ loan.id }})"
+                                    class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition flex items-center gap-1 shadow-2xs cursor-pointer"
+                                    title="Buka Formulir Pengembalian Barang untuk {{ loan.borrower_name }}">
+                                    <i class="fa-solid fa-rotate-left"></i>
+                                    <span>Kembali</span>
+                                </button>
+                                {% endif %}
+
+                                <!-- Edit Data & Tanda Tangan -->
+                                {% if can_edit_loan %}
+                                <button type="button"
+                                    onclick="openEditLoanModal(this)"
+                                    data-id="{{ loan.id }}"
+                                    data-code="{{ loan.loan_code }}"
+                                    data-items-json="{{ loan.items_json_str }}"
+                                    data-item-name="{{ loan.item_name }}"
+                                    data-quantity="{{ loan.quantity }}"
+                                    data-serial-number="{{ loan.serial_number }}"
+                                    data-borrower-name="{{ loan.borrower_name }}"
+                                    data-nik="{{ loan.nik }}"
+                                    data-work-unit="{{ loan.work_unit }}"
+                                    data-phone-wa="{{ loan.phone_wa }}"
+                                    data-borrow-date="{{ loan.borrow_date|date:'Y-m-d' }}"
+                                    data-return-date="{{ loan.return_date|date:'Y-m-d' }}"
+                                    data-borrow-time="{{ loan.borrow_time|time:'H:i' }}"
+                                    data-return-time="{{ loan.return_time|time:'H:i' }}"
+                                    data-purpose="{{ loan.purpose }}"
+                                    data-notes="{{ loan.notes }}"
+                                    data-status="{{ loan.status }}"
+                                    data-head-name="{{ loan.head_unit_name }}"
+                                    data-show-head="{{ loan.show_head_signature|yesno:'1,0' }}"
+                                    data-borrower-sig="{{ loan.borrower_signature }}"
+                                    data-head-sig="{{ loan.head_unit_signature }}"
+                                    class="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition cursor-pointer"
+                                    title="Edit Formulir / Tanda Tangan">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                                {% endif %}
+
+                                <!-- Hapus -->
+                                {% if can_delete_loan %}
+                                <form method="POST" action="{% url 'item_loans' %}" class="inline"
+                                    onsubmit="return confirm('Hapus data peminjaman {{ loan.item_name|escapejs }} oleh {{ loan.borrower_name|escapejs }}?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="loan_id" value="{{ loan.id }}">
+                                    <button type="submit"
+                                        class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition cursor-pointer"
+                                        title="Hapus Data Peminjaman">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="9" class="py-12 px-4 text-center">
+                            <div class="flex flex-col items-center justify-center text-slate-400">
+                                <div class="w-14 h-14 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 text-2xl mb-3">
+                                    <i class="fa-solid fa-hand-holding-hand"></i>
+                                </div>
+                                <p class="font-bold text-slate-700 text-sm">Belum Ada Data Peminjaman Barang Asrama</p>
+                                <p class="text-xs text-slate-500 mt-1 max-w-md">
+                                    Klik tombol <b>Tambah Peminjaman Barang</b> atau bagikan tautan melalui tombol <b>Share Link Form</b> di kanan atas.
+                                </p>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Datalist saran nama barang dari inventaris -->
+<datalist id="inventory_item_suggestions">
+    {% for name in item_suggestions %}
+    <option value="{{ name }}"></option>
+    {% endfor %}
+</datalist>
+
+<!-- ======================================================================= -->
+<!-- MODAL SHARE LINK FORM PEMINJAMAN BARANG (TANPA LOGIN)                   -->
+<!-- ======================================================================= -->
+<div id="shareLinkModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 bg-gradient-to-r from-teal-600 to-blue-700 text-white flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
+                    <i class="fa-solid fa-share-nodes text-lg"></i>
+                </div>
+                <div>
+                    <h3 class="font-extrabold text-base">Share Link Form Peminjaman Barang</h3>
+                    <p class="text-xs text-teal-100">Dapat diisi langsung oleh peminjam tanpa perlu login</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeShareLinkModal()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <div class="p-6 space-y-4">
+            <div class="p-3.5 rounded-2xl bg-teal-50/80 border border-teal-200 text-xs text-teal-900 flex items-start gap-2.5">
+                <i class="fa-solid fa-circle-info text-teal-600 mt-0.5"></i>
+                <span>
+                    Kirimkan tautan di bawah ini kepada peminjam. Peminjam dapat mengisi <b>banyak barang sekaligus</b>, menyetujui ketentuan, menandatangani formulir di layar HP/komputer, dan langsung mengunduh bukti PDF.
+                </span>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Tautan Publik Formulir Peminjaman Barang:</label>
+                <div class="flex items-center gap-2">
+                    <input type="text" id="publicLoanUrlInput" readonly value="{{ public_form_url }}"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono text-slate-800 focus:outline-none">
+                    <button type="button" onclick="copyPublicLoanUrl()"
+                        class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-1.5 flex-shrink-0 cursor-pointer">
+                        <i class="fa-solid fa-copy"></i>
+                        <span id="copyLinkBtnText">Salin Link</span>
+                    </button>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Tautan Publik Formulir Pengembalian Barang:</label>
+                <div class="flex items-center gap-2">
+                    <input type="text" id="publicReturnUrlInput" readonly value="{{ public_return_url }}"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono text-slate-800 focus:outline-none">
+                    <button type="button" onclick="copyPublicReturnUrl()"
+                        class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 flex-shrink-0 cursor-pointer">
+                        <i class="fa-solid fa-copy"></i>
+                        <span id="copyReturnLinkBtnText">Salin Link</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+                <a href="https://wa.me/?text=Silakan%20isi%20Formulir%20Peminjaman%20%2F%20Pengembalian%20Barang%20Asrama%20BP3%20Curug%20melalui%20tautan%20berikut%3A%20{{ public_form_url|urlencode }}"
+                    target="_blank"
+                    class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs">
+                    <i class="fa-brands fa-whatsapp text-sm"></i>
+                    <span>Bagikan ke WhatsApp</span>
+                </a>
+
+                <a href="{% url 'public_item_loan_form' %}" target="_blank"
+                    class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    <span>Buka Form Publik</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL FORMULIR PENGEMBALIAN BARANG ASRAMA (SESUAI DATA PINJAMAN)        -->
+<!-- ======================================================================= -->
+<div id="returnLoanModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden overflow-y-auto p-3 sm:p-6">
+    <div class="bg-white rounded-3xl max-w-4xl w-full mx-auto my-4 shadow-2xl border border-slate-200 overflow-hidden">
+        <!-- Header Modal (Centered dengan Logo 1 Kiri & Logo 2 Kanan, Background Logo Transparan) -->
+        <div class="relative px-6 py-5 bg-gradient-to-r from-slate-950 via-emerald-950 to-teal-950 text-white">
+            <button type="button" onclick="closeReturnLoanModal()" class="absolute top-3.5 right-4 w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer" title="Tutup">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="flex flex-row items-center justify-center gap-3 sm:gap-5 pr-6">
+                <div class="flex-shrink-0 flex items-center justify-center bg-transparent">
+                    <img src="{% static 'image/logo1.png' %}" alt="Logo 1 BP3 Curug" class="h-12 w-12 sm:h-16 sm:w-16 object-contain bg-transparent drop-shadow-xl">
+                </div>
+                <div class="text-center">
+                    <h3 class="font-extrabold text-base sm:text-xl uppercase tracking-tight">Formulir Pengembalian Barang Asrama</h3>
+                    <p class="text-xs text-emerald-200 mt-0.5">Masukkan Nama Peminjam / NIK untuk Memilih Barang Sesuai Data Pinjaman</p>
+                </div>
+                <div class="flex-shrink-0 flex items-center justify-center bg-transparent">
+                    <img src="{% static 'image/logo2.png' %}" alt="Logo 2 SADEWA" class="h-12 w-12 sm:h-16 sm:w-16 object-contain bg-transparent drop-shadow-xl">
+                </div>
+            </div>
+        </div>
+
+        <div class="p-5 sm:p-6 space-y-6">
+            <!-- Langkah 1: Cari Nama Peminjam / NIK -->
+            <div class="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-4">
+                <div class="flex items-center gap-2.5 border-b border-emerald-200 pb-2.5">
+                    <span class="w-6 h-6 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+                    <div>
+                        <h4 class="font-bold text-xs sm:text-sm text-emerald-950 uppercase tracking-wide">Cari Data Pinjaman (Nama Peminjam / NIK)</h4>
+                        <p class="text-[11px] text-emerald-800">Ketik Nama Peminjam atau NIK untuk memilih barang yang akan dikembalikan.</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                    <div class="relative flex-1">
+                        <i class="fa-solid fa-magnifying-glass text-emerald-600 text-xs absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="adminReturnSearchInput"
+                            placeholder="Ketik Nama Peminjam atau NIK..."
+                            onkeydown="if(event.key==='Enter'){event.preventDefault(); searchAdminActiveLoans();}"
+                            class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-emerald-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                    <button type="button" onclick="searchAdminActiveLoans()"
+                        class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <span>Cari Barang Pinjaman</span>
+                    </button>
+                </div>
+
+                <div id="adminReturnSearchResults" class="space-y-2 max-h-60 overflow-y-auto"></div>
+            </div>
+
+            <!-- Langkah 2 & 3: Form Konfirmasi Pengembalian -->
+            <form id="adminReturnSubmitForm" method="POST" action="{% url 'item_loans' %}" class="hidden space-y-5">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="return_form">
+                <input type="hidden" name="loan_id" id="adm_return_loan_id" value="">
+
+                <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+                            <h4 class="font-bold text-xs sm:text-sm text-slate-900 uppercase tracking-wide">Pilih Barang yang Dikembalikan</h4>
+                        </div>
+                        <span id="adm_selected_loan_code" class="px-2.5 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-mono text-xs font-bold"></span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-white p-3.5 rounded-xl border border-slate-200">
+                        <div>
+                            <p class="text-slate-500">Nama Peminjam: <b id="adm_selected_borrower" class="text-slate-900"></b></p>
+                            <p class="text-slate-500 mt-1">NIK: <b id="adm_selected_nik" class="font-mono text-slate-800"></b></p>
+                        </div>
+                        <div>
+                            <p class="text-slate-500">Unit Kerja: <b id="adm_selected_unit" class="text-slate-800"></b></p>
+                            <p class="text-slate-500 mt-1">Waktu Pinjam: <b id="adm_selected_schedule" class="text-slate-800"></b></p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-2">Centang Barang yang Dikembalikan:</label>
+                        <div id="admReturnItemsChecklist" class="space-y-2"></div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Kondisi Barang Saat Dikembalikan</label>
+                            <select name="return_condition" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900">
+                                <option value="Baik & Lengkap">Baik &amp; Lengkap (Sesuai Saat Dipinjam)</option>
+                                <option value="Kurang Lengkap / Ada Catatan">Kurang Lengkap / Ada Catatan</option>
+                                <option value="Rusak / Perlu Perbaikan">Rusak / Perlu Perbaikan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Catatan Pengembalian <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                            <input type="text" name="return_notes" placeholder="Catatan saat barang dikembalikan..."
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-900">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-200">
+                    <button type="button" onclick="closeReturnLoanModal()"
+                        class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit"
+                        class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-md flex items-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-circle-check"></i>
+                        <span>Konfirmasi Pengembalian Barang</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL FORMULIR TAMBAH / EDIT PEMINJAMAN BARANG ASRAMA                   -->
+<!-- ======================================================================= -->
+<div id="loanFormModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden overflow-y-auto p-3 sm:p-6">
+    <div class="bg-white rounded-3xl max-w-4xl w-full mx-auto my-4 shadow-2xl border border-slate-200 overflow-hidden">
+        <!-- Header Modal (Centered dengan Logo 1 Kiri & Logo 2 Kanan, Background Logo Transparan) -->
+        <div class="relative px-6 py-5 bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 text-white">
+            <button type="button" onclick="closeLoanModal()" class="absolute top-3.5 right-4 w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer" title="Tutup">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="flex flex-row items-center justify-center gap-3 sm:gap-5 pr-6">
+                <div class="flex-shrink-0 flex items-center justify-center bg-transparent">
+                    <img src="{% static 'image/logo1.png' %}" alt="Logo 1 BP3 Curug" class="h-12 w-12 sm:h-16 sm:w-16 object-contain bg-transparent drop-shadow-xl">
+                </div>
+                <div class="text-center">
+                    <h3 id="loanModalTitle" class="font-extrabold text-base sm:text-xl uppercase tracking-tight">Formulir Peminjaman Barang Asrama</h3>
+                    <p id="loanModalSubtitle" class="text-xs text-blue-200 mt-0.5">Asrama Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug</p>
+                </div>
+                <div class="flex-shrink-0 flex items-center justify-center bg-transparent">
+                    <img src="{% static 'image/logo2.png' %}" alt="Logo 2 SADEWA" class="h-12 w-12 sm:h-16 sm:w-16 object-contain bg-transparent drop-shadow-xl">
+                </div>
+            </div>
+        </div>
+
+        <form id="loanForm" method="POST" action="{% url 'item_loans' %}" onsubmit="return prepareLoanFormSubmit()" class="p-5 sm:p-6 space-y-6">
+            {% csrf_token %}
+            <input type="hidden" name="action" id="loan_form_action" value="add">
+            <input type="hidden" name="loan_id" id="loan_form_id" value="">
+            <input type="hidden" name="show_head_signature_present" value="1">
+
+            <!-- 1. DATA BARANG ASRAMA (MENDUKUNG LEBIH DARI 1 BARANG / BANYAK BARANG) -->
+            <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-blue-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+                        <div>
+                            <h4 class="font-bold text-xs sm:text-sm text-slate-800 uppercase tracking-wide">Daftar Barang yang Dipinjam</h4>
+                            <p class="text-[11px] text-slate-500">Anda dapat menambahkan lebih dari 1 barang (banyak barang) dalam satu formulir.</p>
+                        </div>
+                    </div>
+
+                    <button type="button" onclick="addItemRow()"
+                        class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Tambah Barang Lain</span>
+                    </button>
+                </div>
+
+                <div id="loanItemsContainer" class="space-y-3">
+                    <!-- Dynamic item rows inserted here by JS -->
+                </div>
+            </div>
+
+            <!-- 2. DATA PEMINJAM -->
+            <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                <div class="flex items-center gap-2 border-b border-slate-200 pb-2.5">
+                    <span class="w-6 h-6 rounded-lg bg-blue-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+                    <h4 class="font-bold text-xs sm:text-sm text-slate-800 uppercase tracking-wide">Data Identitas Peminjam</h4>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Peminjam <span class="text-rose-500">*</span></label>
+                        <input type="text" name="borrower_name" id="f_borrower_name" required
+                            placeholder="Nama lengkap peminjam"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">NIK <span class="text-rose-500">*</span></label>
+                        <input type="text" name="nik" id="f_nik" required
+                            placeholder="Nomor Induk Kependudukan / NIP / NIK Pegawai"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-mono text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Unit Kerja <span class="text-rose-500">*</span></label>
+                        <input type="text" name="work_unit" id="f_work_unit" required
+                            placeholder="Contoh: Unit Asrama / Subbag Umum / Peserta Diklat"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">No HP / WA <span class="text-rose-500">*</span></label>
+                        <input type="text" name="phone_wa" id="f_phone_wa" required
+                            placeholder="Contoh: 081234567890"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. RINCIAN PEMINJAMAN & TUJUAN PEMINJAMAN -->
+            <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-blue-600 text-white text-xs font-bold flex items-center justify-center">3</span>
+                        <h4 class="font-bold text-xs sm:text-sm text-slate-800 uppercase tracking-wide">Rincian Peminjaman &amp; Tujuan</h4>
+                    </div>
+                    <div id="statusFieldWrapper" class="hidden flex items-center gap-2">
+                        <label class="text-xs font-bold text-slate-700">Status:</label>
+                        <select name="status" id="f_status" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800">
+                            <option value="Dipinjam">Dipinjam</option>
+                            <option value="Dikembalikan">Dikembalikan</option>
+                            <option value="Terlambat">Terlambat</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Pinjam <span class="text-rose-500">*</span></label>
+                        <input type="date" name="borrow_date" id="f_borrow_date" value="{{ default_date }}" required
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Waktu Pinjam <span class="text-rose-500">*</span></label>
+                        <input type="time" name="borrow_time" id="f_borrow_time" value="{{ default_time }}" required
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Kembali <span class="text-rose-500">*</span></label>
+                        <input type="date" name="return_date" id="f_return_date" value="{{ default_date }}" required
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Waktu Kembali <span class="text-rose-500">*</span></label>
+                        <input type="time" name="return_time" id="f_return_time" value="17:00" required
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Tujuan Peminjaman <span class="text-rose-500">*</span></label>
+                    <textarea name="purpose" id="f_purpose" rows="2" required
+                        placeholder="Tuliskan tujuan dan keperluan peminjaman barang secara jelas..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                        Catatan Kondisi Barang / Keterangan Tambahan <span class="text-[11px] font-normal text-slate-400">(Opsional)</span>
+                    </label>
+                    <input type="text" name="notes" id="f_notes"
+                        placeholder="Contoh: Barang diserahkan dalam kondisi lengkap beserta kabel power & tas"
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+            </div>
+
+            <!-- 4. AGREEMENT, KETENTUAN DAN PERSYARATAN PEMINJAMAN -->
+            <div class="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-300 space-y-3">
+                <div class="flex items-center gap-2 border-b border-amber-200 pb-2">
+                    <span class="w-6 h-6 rounded-lg bg-amber-600 text-white text-xs font-bold flex items-center justify-center">4</span>
+                    <h4 class="font-bold text-xs sm:text-sm text-amber-950 uppercase tracking-wide">
+                        Agreement, Ketentuan dan Persyaratan Peminjaman
+                    </h4>
+                </div>
+
+                <ol class="space-y-1.5 text-xs text-amber-950 list-decimal list-inside bg-white/80 p-3.5 rounded-xl border border-amber-200 leading-relaxed">
+                    <li>Peminjam bertanggung jawab penuh atas kebersihan, keamanan, dan keutuhan barang selama masa peminjaman.</li>
+                    <li>Barang hanya digunakan sesuai peruntukan yang tertulis pada formulir ini.</li>
+                    <li>Kerusakan atau kehilangan barang akibat kelalaian peminjam wajib diperbaiki atau diganti dengan barang bertipe sama/senilai.</li>
+                    <li>Barang harus dikembalikan tepat waktu. Keterlambatan pengembalian tanpa konfirmasi dapat dikenakan sanksi/pembatasan peminjaman berikutnya.</li>
+                </ol>
+
+                <label class="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
+                    <input type="checkbox" name="agreement_accepted" id="f_agreement_accepted" value="1" checked required
+                        class="mt-0.5 w-4 h-4 rounded border-amber-400 text-blue-600 focus:ring-blue-500">
+                    <span class="text-xs font-bold text-slate-900">
+                        Saya selaku Peminjam telah membaca, memahami, dan menyetujui seluruh Ketentuan dan Persyaratan Peminjaman Barang Asrama di atas.
+                    </span>
+                </label>
+            </div>
+
+            <!-- 5. PENGESAHAN & TANDA TANGAN -->
+            <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                <div class="flex items-center gap-2 border-b border-slate-200 pb-2.5">
+                    <span class="w-6 h-6 rounded-lg bg-blue-600 text-white text-xs font-bold flex items-center justify-center">5</span>
+                    <h4 class="font-bold text-xs sm:text-sm text-slate-800 uppercase tracking-wide">
+                        Kolom Pengesahan &amp; Tanda Tangan
+                    </h4>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- KOLOM KIRI: MENGETAHUI KEPALA UNIT ASRAMA (ADE SUGANDI) -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col items-center text-center shadow-2xs">
+                        <p class="text-xs text-slate-500">Mengetahui,</p>
+                        <p class="text-xs font-bold text-slate-900">Kepala Unit Asrama</p>
+
+                        <div class="my-3 w-full h-28 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center p-2 relative overflow-hidden">
+                            <img id="head_sig_preview" src="{% static 'image/ttd_kepala_asrama.png' %}"
+                                alt="TTD Kepala Unit Asrama"
+                                class="max-h-24 max-w-[200px] object-contain">
+                            <span id="head_sig_hidden_label" class="hidden text-xs text-slate-400 italic">
+                                (Ruang tanda tangan basah pada PDF)
+                            </span>
+                        </div>
+
+                        <div class="w-full space-y-2">
+                            <input type="text" name="head_unit_name" id="f_head_unit_name" value="ADE SUGANDI"
+                                class="w-full text-center px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-900 uppercase underline">
+
+                            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                                    <input type="checkbox" name="show_head_signature" id="f_show_head_signature" value="1" checked
+                                        onchange="updateHeadSignaturePreview()"
+                                        class="rounded border-slate-300 text-blue-600">
+                                    <span>Tampilkan TTD Digital Kanit</span>
+                                </label>
+                            </div>
+                        </div>
+                        <input type="hidden" name="head_unit_signature" id="f_head_unit_signature" value="">
+                        <input type="hidden" name="clear_head_unit_signature" id="f_clear_head_unit_signature" value="0">
+                    </div>
+
+                    <!-- KOLOM KANAN: TANDA TANGAN PEMINJAM (CANVAS INTERAKTIF) -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col items-center text-center shadow-2xs">
+                        <p class="text-xs text-slate-500">Curug, Peminjam Barang</p>
+                        <p class="text-xs font-bold text-slate-900">Tanda Tangan Peminjam</p>
+
+                        <!-- Canvas Tanda Tangan Peminjam -->
+                        <div class="my-2 w-full">
+                            <div class="relative w-full h-32 rounded-xl border-2 border-dashed border-blue-300 bg-white overflow-hidden">
+                                <canvas id="borrowerSigCanvas" class="w-full h-full cursor-crosshair touch-none"></canvas>
+                                <img id="borrowerExistingSigImg" src="" alt="TTD Peminjam"
+                                    class="hidden absolute inset-0 m-auto max-h-28 max-w-[220px] object-contain pointer-events-none">
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1">
+                                Goreskan tanda tangan peminjam pada kotak di atas atau unggah foto TTD.
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-center gap-2 mt-1">
+                            <button type="button" onclick="clearBorrowerCanvas()"
+                                class="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-[11px] font-bold transition cursor-pointer">
+                                <i class="fa-solid fa-eraser mr-1"></i>Bersihkan TTD
+                            </button>
+
+                            <label class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-bold transition cursor-pointer">
+                                <i class="fa-solid fa-upload mr-1"></i>Upload TTD
+                                <input type="file" accept="image/png,image/jpeg" class="hidden" onchange="uploadBorrowerSignatureFile(event)">
+                            </label>
+                        </div>
+
+                        <input type="hidden" name="borrower_signature" id="f_borrower_signature" value="">
+                        <input type="hidden" name="clear_borrower_signature" id="f_clear_borrower_signature" value="0">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Modal -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-end gap-2.5 pt-2 border-t border-slate-200">
+                <button type="button" onclick="closeLoanModal()"
+                    class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-md flex items-center justify-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span id="loanSubmitBtnText">Simpan Formulir Peminjaman</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    let borrowerCanvas = null;
+    let borrowerCtx = null;
+    let isDrawingBorrower = false;
+    let borrowerCanvasDirty = false;
+
+    function openShareLinkModal() {
+        document.getElementById('shareLinkModal').classList.remove('hidden');
+    }
+
+    function closeShareLinkModal() {
+        document.getElementById('shareLinkModal').classList.add('hidden');
+    }
+
+    function copyPublicLoanUrl() {
+        const inp = document.getElementById('publicLoanUrlInput');
+        inp.select();
+        inp.setSelectionRange(0, 99999);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(inp.value);
+        } else {
+            document.execCommand('copy');
+        }
+        const btnTxt = document.getElementById('copyLinkBtnText');
+        btnTxt.textContent = 'Tersalin!';
+        setTimeout(() => { btnTxt.textContent = 'Salin Link'; }, 2000);
+    }
+
+    function createItemRowHtml(itemName = '', quantity = 1, serialNumber = '') {
+        const safeName = String(itemName || '').replace(/"/g, '&quot;');
+        const safeSn = String(serialNumber || '').replace(/"/g, '&quot;');
+        const safeQty = parseInt(quantity || 1, 10) || 1;
+        return `
+            <div class="loan-item-row p-3 rounded-xl bg-white border border-slate-200 shadow-2xs grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div class="sm:col-span-6">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">
+                        Nama Barang <span class="item-row-number text-blue-600"></span> <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" name="item_name[]" list="inventory_item_suggestions" required
+                        value="${safeName}"
+                        placeholder="Contoh: Proyektor Epson / Kabel HDMI / Speaker"
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Jumlah <span class="text-rose-500">*</span></label>
+                    <input type="number" name="quantity[]" min="1" value="${safeQty}" required
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+                <div class="sm:col-span-3">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-1">
+                        Serial Number <span class="text-[10px] font-normal text-slate-400">(Opsional)</span>
+                    </label>
+                    <input type="text" name="serial_number[]" value="${safeSn}"
+                        placeholder="Opsional"
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-mono text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+                <div class="sm:col-span-1 flex justify-end">
+                    <button type="button" onclick="removeItemRow(this)"
+                        class="btn-remove-item-row w-full sm:w-9 h-9 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center transition cursor-pointer"
+                        title="Hapus baris barang ini">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    function refreshItemRowNumbers() {
+        const container = document.getElementById('loanItemsContainer');
+        const rows = container.querySelectorAll('.loan-item-row');
+        rows.forEach((row, idx) => {
+            const numSpan = row.querySelector('.item-row-number');
+            if (numSpan) {
+                numSpan.textContent = rows.length > 1 ? `#${idx + 1}` : '';
+            }
+            const rmBtn = row.querySelector('.btn-remove-item-row');
+            if (rmBtn) {
+                if (rows.length <= 1) {
+                    rmBtn.classList.add('opacity-40', 'pointer-events-none');
+                } else {
+                    rmBtn.classList.remove('opacity-40', 'pointer-events-none');
+                }
+            }
+        });
+    }
+
+    function addItemRow(itemName = '', quantity = 1, serialNumber = '') {
+        const container = document.getElementById('loanItemsContainer');
+        container.insertAdjacentHTML('beforeend', createItemRowHtml(itemName, quantity, serialNumber));
+        refreshItemRowNumbers();
+    }
+
+    function removeItemRow(btn) {
+        const container = document.getElementById('loanItemsContainer');
+        const rows = container.querySelectorAll('.loan-item-row');
+        if (rows.length <= 1) return;
+        const row = btn.closest('.loan-item-row');
+        if (row) row.remove();
+        refreshItemRowNumbers();
+    }
+
+    function initBorrowerSignatureCanvas() {
+        borrowerCanvas = document.getElementById('borrowerSigCanvas');
+        if (!borrowerCanvas) return;
+        const rect = borrowerCanvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        borrowerCanvas.width = Math.max(280, rect.width) * dpr;
+        borrowerCanvas.height = Math.max(115, rect.height) * dpr;
+        borrowerCtx = borrowerCanvas.getContext('2d');
+        borrowerCtx.scale(dpr, dpr);
+        borrowerCtx.lineWidth = 2.2;
+        borrowerCtx.lineCap = 'round';
+        borrowerCtx.lineJoin = 'round';
+        borrowerCtx.strokeStyle = '#0f172a';
+
+        const getPos = (e) => {
+            const r = borrowerCanvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - r.left, y: clientY - r.top };
+        };
+
+        borrowerCanvas.onmousedown = (e) => {
+            isDrawingBorrower = true;
+            borrowerCanvasDirty = true;
+            document.getElementById('borrowerExistingSigImg').classList.add('hidden');
+            const p = getPos(e);
+            borrowerCtx.beginPath();
+            borrowerCtx.moveTo(p.x, p.y);
+        };
+        borrowerCanvas.onmousemove = (e) => {
+            if (!isDrawingBorrower) return;
+            const p = getPos(e);
+            borrowerCtx.lineTo(p.x, p.y);
+            borrowerCtx.stroke();
+        };
+        window.addEventListener('mouseup', () => { isDrawingBorrower = false; });
+
+        borrowerCanvas.ontouchstart = (e) => {
+            e.preventDefault();
+            isDrawingBorrower = true;
+            borrowerCanvasDirty = true;
+            document.getElementById('borrowerExistingSigImg').classList.add('hidden');
+            const p = getPos(e);
+            borrowerCtx.beginPath();
+            borrowerCtx.moveTo(p.x, p.y);
+        };
+        borrowerCanvas.ontouchmove = (e) => {
+            if (!isDrawingBorrower) return;
+            e.preventDefault();
+            const p = getPos(e);
+            borrowerCtx.lineTo(p.x, p.y);
+            borrowerCtx.stroke();
+        };
+        borrowerCanvas.ontouchend = () => { isDrawingBorrower = false; };
+    }
+
+    function clearBorrowerCanvas() {
+        if (borrowerCanvas && borrowerCtx) {
+            borrowerCtx.clearRect(0, 0, borrowerCanvas.width, borrowerCanvas.height);
+        }
+        borrowerCanvasDirty = false;
+        document.getElementById('f_borrower_signature').value = '';
+        document.getElementById('f_clear_borrower_signature').value = '1';
+        const existingImg = document.getElementById('borrowerExistingSigImg');
+        existingImg.src = '';
+        existingImg.classList.add('hidden');
+    }
+
+    function uploadBorrowerSignatureFile(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            const dataUrl = evt.target.result;
+            document.getElementById('f_borrower_signature').value = dataUrl;
+            document.getElementById('f_clear_borrower_signature').value = '0';
+            borrowerCanvasDirty = false;
+            if (borrowerCanvas && borrowerCtx) {
+                borrowerCtx.clearRect(0, 0, borrowerCanvas.width, borrowerCanvas.height);
+            }
+            const existingImg = document.getElementById('borrowerExistingSigImg');
+            existingImg.src = dataUrl;
+            existingImg.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function updateHeadSignaturePreview() {
+        const checked = document.getElementById('f_show_head_signature').checked;
+        const img = document.getElementById('head_sig_preview');
+        const label = document.getElementById('head_sig_hidden_label');
+        if (checked) {
+            img.classList.remove('hidden');
+            label.classList.add('hidden');
+        } else {
+            img.classList.add('hidden');
+            label.classList.remove('hidden');
+        }
+    }
+
+    function openCreateLoanModal() {
+        document.getElementById('loanModalTitle').textContent = 'Tambah Peminjaman Barang Asrama';
+        document.getElementById('loanSubmitBtnText').textContent = 'Simpan Formulir Peminjaman';
+        document.getElementById('loan_form_action').value = 'add';
+        document.getElementById('loan_form_id').value = '';
+        document.getElementById('statusFieldWrapper').classList.add('hidden');
+
+        const container = document.getElementById('loanItemsContainer');
+        container.innerHTML = '';
+        addItemRow('', 1, '');
+
+        document.getElementById('f_borrower_name').value = '';
+        document.getElementById('f_nik').value = '';
+        document.getElementById('f_work_unit').value = '';
+        document.getElementById('f_phone_wa').value = '';
+        document.getElementById('f_borrow_date').value = '{{ default_date }}';
+        document.getElementById('f_return_date').value = '{{ default_date }}';
+        document.getElementById('f_borrow_time').value = '{{ default_time }}';
+        document.getElementById('f_return_time').value = '17:00';
+        document.getElementById('f_purpose').value = '';
+        document.getElementById('f_notes').value = '';
+        document.getElementById('f_agreement_accepted').checked = true;
+        document.getElementById('f_head_unit_name').value = 'ADE SUGANDI';
+        document.getElementById('f_show_head_signature').checked = true;
+        document.getElementById('f_borrower_signature').value = '';
+        document.getElementById('f_clear_borrower_signature').value = '0';
+
+        updateHeadSignaturePreview();
+        document.getElementById('loanFormModal').classList.remove('hidden');
+        setTimeout(() => {
+            initBorrowerSignatureCanvas();
+            clearBorrowerCanvas();
+            document.getElementById('f_clear_borrower_signature').value = '0';
+        }, 60);
+    }
+
+    function openEditLoanModal(btn) {
+        const d = btn.dataset;
+        document.getElementById('loanModalTitle').textContent = 'Edit Peminjaman Barang (' + (d.code || '') + ')';
+        document.getElementById('loanSubmitBtnText').textContent = 'Simpan Perubahan';
+        document.getElementById('loan_form_action').value = 'edit';
+        document.getElementById('loan_form_id').value = d.id || '';
+        document.getElementById('statusFieldWrapper').classList.remove('hidden');
+
+        const container = document.getElementById('loanItemsContainer');
+        container.innerHTML = '';
+        let parsedItems = [];
+        try {
+            parsedItems = JSON.parse(d.itemsJson || '[]');
+        } catch (e) {
+            parsedItems = [];
+        }
+        if (Array.isArray(parsedItems) && parsedItems.length > 0) {
+            parsedItems.forEach(it => {
+                addItemRow(it.item_name || '', it.quantity || 1, it.serial_number || '');
+            });
+        } else {
+            addItemRow(d.itemName || '', d.quantity || 1, d.serialNumber || '');
+        }
+
+        document.getElementById('f_borrower_name').value = d.borrowerName || '';
+        document.getElementById('f_nik').value = d.nik || '';
+        document.getElementById('f_work_unit').value = d.workUnit || '';
+        document.getElementById('f_phone_wa').value = d.phoneWa || '';
+        document.getElementById('f_borrow_date').value = d.borrowDate || '{{ default_date }}';
+        document.getElementById('f_return_date').value = d.returnDate || '{{ default_date }}';
+        document.getElementById('f_borrow_time').value = d.borrowTime || '{{ default_time }}';
+        document.getElementById('f_return_time').value = d.returnTime || '17:00';
+        document.getElementById('f_purpose').value = d.purpose || '';
+        document.getElementById('f_notes').value = d.notes || '';
+        document.getElementById('f_status').value = d.status || 'Dipinjam';
+        document.getElementById('f_agreement_accepted').checked = true;
+        document.getElementById('f_head_unit_name').value = d.headName || 'ADE SUGANDI';
+        document.getElementById('f_show_head_signature').checked = (d.showHead !== '0');
+
+        updateHeadSignaturePreview();
+        document.getElementById('loanFormModal').classList.remove('hidden');
+
+        setTimeout(() => {
+            initBorrowerSignatureCanvas();
+            borrowerCanvasDirty = false;
+            document.getElementById('f_clear_borrower_signature').value = '0';
+            const existingSig = d.borrowerSig || '';
+            document.getElementById('f_borrower_signature').value = existingSig;
+            const existingImg = document.getElementById('borrowerExistingSigImg');
+            if (existingSig) {
+                existingImg.src = existingSig;
+                existingImg.classList.remove('hidden');
+            } else {
+                existingImg.src = '';
+                existingImg.classList.add('hidden');
+            }
+        }, 60);
+    }
+
+    function closeLoanModal() {
+        document.getElementById('loanFormModal').classList.add('hidden');
+    }
+
+    function prepareLoanFormSubmit() {
+        if (borrowerCanvas && borrowerCanvasDirty) {
+            const dataUrl = borrowerCanvas.toDataURL('image/png');
+            document.getElementById('f_borrower_signature').value = dataUrl;
+            document.getElementById('f_clear_borrower_signature').value = '0';
+        }
+        return true;
+    }
+
+    // =========================================================================
+    // FORMULIR PENGEMBALIAN BARANG (SESUAI DATA PINJAMAN) - MODAL ADMIN
+    // =========================================================================
+    let adminLoadedLoans = [];
+    let pendingTargetLoanId = null;
+
+    function copyPublicReturnUrl() {
+        const input = document.getElementById('publicReturnUrlInput');
+        if (!input) return;
+        input.select();
+        input.setSelectionRange(0, 99999);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(input.value);
+        } else {
+            document.execCommand('copy');
+        }
+        const btnText = document.getElementById('copyReturnBtnText');
+        if (btnText) {
+            btnText.textContent = 'Tersalin!';
+            setTimeout(() => { btnText.textContent = 'Salin Link'; }, 2000);
+        }
+    }
+
+    function openReturnLoanModal(initialQuery, targetLoanId) {
+        document.getElementById('returnLoanModal').classList.remove('hidden');
+        document.getElementById('adminReturnSubmitForm').classList.add('hidden');
+        document.getElementById('adminReturnSearchResults').innerHTML = '';
+        const searchInput = document.getElementById('adminReturnSearchInput');
+        pendingTargetLoanId = targetLoanId || null;
+        if (initialQuery) {
+            searchInput.value = initialQuery;
+            searchAdminActiveLoans();
+        } else {
+            searchInput.value = '';
+            setTimeout(() => searchInput.focus(), 80);
+        }
+    }
+
+    function closeReturnLoanModal() {
+        document.getElementById('returnLoanModal').classList.add('hidden');
+    }
+
+    function escapeHtmlAdm(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    async function searchAdminActiveLoans() {
+        const q = (document.getElementById('adminReturnSearchInput').value || '').trim();
+        const container = document.getElementById('adminReturnSearchResults');
+        const submitForm = document.getElementById('adminReturnSubmitForm');
+        submitForm.classList.add('hidden');
+
+        if (!q || q.length < 2) {
+            container.innerHTML = '<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold"><i class="fa-solid fa-circle-exclamation mr-1.5"></i>Masukkan minimal 2 karakter Nama Peminjam atau NIK.</div>';
+            return;
+        }
+
+        container.innerHTML = '<div class="p-3 text-xs text-slate-600 font-semibold"><i class="fa-solid fa-spinner fa-spin mr-1.5 text-emerald-600"></i>Mencari data pinjaman aktif...</div>';
+
+        try {
+            const resp = await fetch("{% url 'public_lookup_loans_api' %}?q=" + encodeURIComponent(q));
+            const data = await resp.json();
+            if (!data.ok) {
+                container.innerHTML = '<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">' + escapeHtmlAdm(data.message || 'Gagal mencari data.') + '</div>';
+                return;
+            }
+            adminLoadedLoans = data.loans || [];
+            if (adminLoadedLoans.length === 0) {
+                container.innerHTML = '<div class="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-medium"><i class="fa-solid fa-box-open mr-1.5"></i>Tidak ditemukan pinjaman aktif (belum dikembalikan) dengan Nama/NIK <b>"' + escapeHtmlAdm(q) + '"</b>.</div>';
+                return;
+            }
+
+            let html = '<div class="text-[11px] font-bold text-emerald-900 mb-1.5">Ditemukan ' + adminLoadedLoans.length + ' data pinjaman aktif. Klik untuk memilih barang yang dikembalikan:</div>';
+            adminLoadedLoans.forEach((loan, idx) => {
+                const itemsSummary = (loan.items || []).map(it => {
+                    const st = it.returned ? ' (Sudah Kembali)' : '';
+                    return escapeHtmlAdm(it.item_name) + ' (' + it.quantity + ' Unit)' + st;
+                }).join(', ');
+
+                html += `
+                    <div id="admLoanCard_${idx}" onclick="selectAdminLoanForReturn(${idx})"
+                        class="p-3 rounded-xl bg-white hover:bg-emerald-50/90 border-2 border-emerald-200 hover:border-emerald-500 transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
+                        <div class="space-y-0.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px] font-bold">${escapeHtmlAdm(loan.loan_code)}</span>
+                                <span class="font-extrabold text-xs text-slate-900">${escapeHtmlAdm(loan.borrower_name)}</span>
+                                <span class="text-[11px] text-slate-500 font-mono">(NIK: ${escapeHtmlAdm(loan.nik_masked)})</span>
+                            </div>
+                            <p class="text-xs font-semibold text-emerald-800"><i class="fa-solid fa-boxes-stacked mr-1"></i>${itemsSummary}</p>
+                            <p class="text-[11px] text-slate-500">Pinjam: ${escapeHtmlAdm(loan.borrow_date)} (${escapeHtmlAdm(loan.borrow_time)}) &bull; Jadwal Kembali: ${escapeHtmlAdm(loan.return_date)} (${escapeHtmlAdm(loan.return_time)})</p>
+                        </div>
+                        <button type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 self-start sm:self-center flex-shrink-0 cursor-pointer">
+                            <i class="fa-solid fa-check-to-slot"></i> Pilih Pinjaman Ini
+                        </button>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+
+            if (pendingTargetLoanId) {
+                const foundIdx = adminLoadedLoans.findIndex(l => l.id === pendingTargetLoanId);
+                pendingTargetLoanId = null;
+                if (foundIdx !== -1) {
+                    selectAdminLoanForReturn(foundIdx);
+                    return;
+                }
+            }
+            if (adminLoadedLoans.length === 1) {
+                selectAdminLoanForReturn(0);
+            }
+        } catch (err) {
+            container.innerHTML = '<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">Terjadi kesalahan koneksi saat mencari pinjaman.</div>';
+        }
+    }
+
+    function selectAdminLoanForReturn(idx) {
+        const loan = adminLoadedLoans[idx];
+        if (!loan) return;
+
+        adminLoadedLoans.forEach((_, i) => {
+            const card = document.getElementById('admLoanCard_' + i);
+            if (card) {
+                if (i === idx) {
+                    card.classList.add('ring-2', 'ring-emerald-600', 'bg-emerald-50');
+                } else {
+                    card.classList.remove('ring-2', 'ring-emerald-600', 'bg-emerald-50');
+                }
+            }
+        });
+
+        document.getElementById('adm_return_loan_id').value = loan.id;
+        document.getElementById('adm_selected_loan_code').textContent = loan.loan_code;
+        document.getElementById('adm_selected_borrower').textContent = loan.borrower_name;
+        document.getElementById('adm_selected_nik').textContent = loan.nik_masked;
+        document.getElementById('adm_selected_unit').textContent = loan.work_unit;
+        document.getElementById('adm_selected_schedule').textContent = loan.borrow_date + ' (' + loan.borrow_time + ') s/d ' + loan.return_date + ' (' + loan.return_time + ')';
+
+        const checklist = document.getElementById('admReturnItemsChecklist');
+        let itemsHtml = '';
+        (loan.items || []).forEach(it => {
+            if (it.returned) {
+                itemsHtml += `
+                    <div class="p-2.5 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between gap-3 opacity-75">
+                        <div class="flex items-center gap-2.5">
+                            <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                            <div>
+                                <div class="text-xs font-bold text-slate-700 line-through">${escapeHtmlAdm(it.item_name)} (${it.quantity} Unit)</div>
+                                ${it.serial_number ? '<div class="text-[10px] font-mono text-slate-500">S/N: ' + escapeHtmlAdm(it.serial_number) + '</div>' : ''}
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Sudah Dikembalikan (${escapeHtmlAdm(it.returned_at || '-')})</span>
+                    </div>
+                `;
+            } else {
+                itemsHtml += `
+                    <label class="p-3 rounded-xl bg-white hover:bg-emerald-50/60 border-2 border-emerald-300 flex items-center justify-between gap-3 cursor-pointer transition shadow-2xs">
+                        <div class="flex items-center gap-3">
+                            <input type="checkbox" name="return_item_idx[]" value="${it.index}" checked
+                                class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                            <div>
+                                <div class="text-xs font-extrabold text-slate-900">${escapeHtmlAdm(it.item_name)}</div>
+                                <div class="text-[11px] text-slate-500">
+                                    Jumlah: <b class="text-indigo-700">${it.quantity} Unit</b>
+                                    ${it.serial_number ? ' &bull; <span class="font-mono">S/N: ' + escapeHtmlAdm(it.serial_number) + '</span>' : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">Dikembalikan</span>
+                    </label>
+                `;
+            }
+        });
+        checklist.innerHTML = itemsHtml;
+
+        document.getElementById('adminReturnSubmitForm').classList.remove('hidden');
+    }
+</script>
+{% endblock %}

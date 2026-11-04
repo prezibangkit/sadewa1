@@ -290,10 +290,10 @@
             </div>
             {% endif %}
 
-            <!-- Group 8: Informasi -->
+            <!-- Group 8: Fasilitas dan Dokumentasi -->
             {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_informasi %}
             <div>
-                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Informasi</p>
+                <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Fasilitas dan Dokumentasi</p>
                 <div class="space-y-0.5">
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.facilities %}
                     <a href="{% url 'facilities' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
@@ -336,6 +336,12 @@
                             {% endif %}
                         </div>
                     </div>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.item_loans or user_perms.inventory %}
+                    <a href="{% url 'item_loans' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/peminjaman-barang' in request.path or request.resolver_match.url_name == 'item_loans' %}bg-slate-800 text-white font-medium{% endif %}">
+                        <i class="fa-solid fa-hand-holding-hand w-5 text-teal-400"></i>
+                        <span>Peminjaman Barang</span>
+                    </a>
                     {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.overtime_report %}
                     <a href="{% url 'overtime_reports' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
