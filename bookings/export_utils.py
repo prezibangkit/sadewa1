@@ -189,15 +189,20 @@ def generate_to_participants_excel(to_req, participants, selected_columns=None, 
 
     # Palet Warna Full Colour SADEWA
     navy_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid") # Deep Navy Header
-    white_fill = PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
-    alt_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")   # Zebra Striping Soft Slate
-    ttd_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    white_fill = PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid") # Putih Bersih
+    alt_fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")   # Shading Soft Blue Full Colour
+    ttd_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")   # Kolom TTD Lembut
 
     font_title = Font(name="Calibri", size=14, bold=True, color="1E3A8A")
     font_sub = Font(name="Calibri", size=10, italic=True, color="475569")
     font_to = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
     font_header = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
     font_cell = Font(name="Calibri", size=10.5, color="0F172A")
+    font_cell_bold = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
+    font_cell_no = Font(name="Calibri", size=10.5, bold=True, color="1E3A8A")
+    font_cell_male = Font(name="Calibri", size=10.5, bold=True, color="0284C7")
+    font_cell_female = Font(name="Calibri", size=10.5, bold=True, color="DB2777")
+    font_cell_room = Font(name="Calibri", size=10.5, bold=True, color="059669")
 
     border_thin = Side(border_style="thin", color="CBD5E1")
     cell_border = Border(left=border_thin, right=border_thin, top=border_thin, bottom=border_thin)
@@ -265,11 +270,18 @@ def generate_to_participants_excel(to_req, participants, selected_columns=None, 
             ws.cell(row=5, column=c_idx).border = cell_border
     else:
         participant_chunks = [participants[i:i + CHUNK_SIZE] for i in range(0, len(participants), CHUNK_SIZE)]
+        total_chunks = len(participant_chunks)
+        page1_len = len(participant_chunks[0]) if participant_chunks else 0
+        page1_row_h = (AVAILABLE_DATA_HEIGHT / page1_len) if page1_len > 0 else 21.25
+
         global_idx = 0
         for chunk_idx, chunk in enumerate(participant_chunks, 1):
             chunk_len = len(chunk)
-            # Jika baris penghuni kurang dari 20 (atau pas 20), dibuat full page dengan margin bawah 1.5 cm
-            row_h = AVAILABLE_DATA_HEIGHT / chunk_len if chunk_len > 0 else 21.25
+            # Jika terdapat lebih dari 1 halaman, ukuran baris di halaman berikutnya mengikuti ukuran baris halaman 1
+            if total_chunks > 1:
+                row_h = page1_row_h
+            else:
+                row_h = AVAILABLE_DATA_HEIGHT / chunk_len if chunk_len > 0 else 21.25
             chunk_start_no = (chunk_idx - 1) * CHUNK_SIZE
             chunk_start_r = 4 + chunk_start_no + 1
             chunk_room_numbers = all_room_numbers[chunk_start_no : chunk_start_no + chunk_len]
@@ -283,23 +295,31 @@ def generate_to_participants_excel(to_req, participants, selected_columns=None, 
 
                 for c_idx, (col_key, _, _, align_type) in enumerate(cols_def, 1):
                     val = ""
+                    c_font = font_cell
                     if col_key == 'no':
                         val = room_num
+                        c_font = font_cell_no
                     elif col_key == 'name':
                         val = p.get('guest_name') or '-'
+                        c_font = font_cell_bold
                     elif col_key == 'gender':
                         val = p.get('gender') or '-'
+                        if val == 'Laki-laki':
+                            c_font = font_cell_male
+                        elif val == 'Perempuan':
+                            c_font = font_cell_female
                     elif col_key == 'institution':
                         val = p.get('institution') or '-'
                     elif col_key == 'wa':
                         val = p.get('guest_wa') or '-'
                     elif col_key == 'room':
                         val = format_room_bed(p)
+                        c_font = font_cell_room
                     elif col_key == 'ttd':
                         val = "" # Kolom TTD tanpa angka dan titik-titik
 
                     c = ws.cell(row=r_idx, column=c_idx, value=val)
-                    c.font = font_cell
+                    c.font = c_font
                     c.fill = ttd_fill if col_key == 'ttd' else row_fill
                     c.border = cell_border
                     align_h = align_type
@@ -456,8 +476,7 @@ def generate_to_participants_pdf(to_req, participants, selected_columns=None, in
             story.append(PageBreak())
 
         # Header lembar dokumen
-        page_suffix = f" (Lembar {page_idx} dari {total_pages_est})" if total_pages_est > 1 else ""
-        story.append(Paragraph(f"{doc_title}{page_suffix}", style_title))
+        story.append(Paragraph(doc_title, style_title))
         story.append(Paragraph(f"Periode Check In: {check_in_str} s.d Check Out: {check_out_str} &bull; Lokasi: Asrama BP3 Curug", style_sub))
         story.append(Paragraph(f"<b>Training Officer (TO):</b> {to_name}", style_to_right))
 
@@ -498,9 +517,16 @@ def generate_to_participants_pdf(to_req, participants, selected_columns=None, in
             story.append(t)
             continue
 
-        # Baris Data Peserta (Maksimal 20 baris per lembar, full page jika kurang dari 20 baris)
+        # Baris Data Peserta (Maksimal 20 baris per lembar)
         chunk_len = len(chunk)
-        data_row_height = AVAILABLE_DATA_HEIGHT / chunk_len
+        page1_len = len(chunks[0]) if chunks else 0
+        page1_data_row_height = (AVAILABLE_DATA_HEIGHT / page1_len) if page1_len > 0 else 22.5
+
+        # Jika terdapat lebih dari 1 halaman, ukuran baris di halaman berikutnya mengikuti ukuran baris halaman 1
+        if total_pages_est > 1:
+            data_row_height = page1_data_row_height
+        else:
+            data_row_height = AVAILABLE_DATA_HEIGHT / chunk_len if chunk_len > 0 else 22.5
 
         start_no = (page_idx - 1) * CHUNK_SIZE
         chunk_room_numbers = all_room_numbers[start_no : start_no + chunk_len]
@@ -514,7 +540,7 @@ def generate_to_participants_pdf(to_req, participants, selected_columns=None, in
                 cell_txt = ""
 
                 if col_key == 'no':
-                    cell_txt = str(room_num)
+                    cell_txt = f"<font color='#1E3A8A'><b>{room_num}</b></font>"
                 elif col_key == 'name':
                     cell_txt = f"<b>{p.get('guest_name') or '-'}</b>"
                 elif col_key == 'gender':
@@ -562,7 +588,7 @@ def generate_to_participants_pdf(to_req, participants, selected_columns=None, in
 
         # Pewarnaan baris berdasarkan kamar agar penghuni di kamar yang sama serasi
         for idx_in_c, r_num in enumerate(chunk_room_numbers, 1):
-            bg = colors.HexColor('#F8FAFC') if (r_num % 2 == 0) else colors.white
+            bg = colors.HexColor('#DBEAFE') if (r_num % 2 == 0) else colors.white
             table_style_cmds.append(('BACKGROUND', (0, idx_in_c), (-1, idx_in_c), bg))
 
         # Gabungkan nomor baris untuk penghuni dengan kamar yang sama (SPAN)
