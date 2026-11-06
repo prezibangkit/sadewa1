@@ -42,6 +42,7 @@ class User(AbstractUser):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING, verbose_name="Status Akun")
     nik = models.CharField(max_length=30, blank=True, null=True, unique=True, verbose_name="NIK")
     phone_wa = models.CharField(max_length=25, blank=True, verbose_name="Nomor WhatsApp")
+    profile_photo = models.ImageField(upload_to='profiles/', blank=True, null=True, verbose_name="Foto Profil")
     reservation_code = models.CharField(max_length=50, blank=True, default='', verbose_name="Kode Reservasi Terkait")
     check_out_date = models.DateField(null=True, blank=True, verbose_name="Batas Akhir Masa Sewa")
     approved_by = models.ForeignKey(
@@ -67,3 +68,9 @@ class User(AbstractUser):
     @property
     def is_approved(self):
         return self.status == self.STATUS_ACTIVE
+
+    @property
+    def profile_photo_url(self):
+        if self.profile_photo and hasattr(self.profile_photo, 'url'):
+            return self.profile_photo.url
+        return ''

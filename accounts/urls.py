@@ -7,6 +7,8 @@ urlpatterns = [
     path('login/nik/', views.login_resident_view, name='login_nik'),
     path('register/', views.register_view, name='register'),
     path('logout/', views.logout_view, name='logout'),
+    path('akun/profil/', views.user_profile_view, name='user_profile'),
+    path('akun/ganti-foto/', views.update_my_photo_view, name='update_my_photo'),
     path('akun/ganti-password/', views.change_password_view, name='change_password'),
     path('administrasi/akun/', views.account_management_view, name='account_management'),
 ]

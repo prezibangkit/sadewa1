@@ -49,6 +49,10 @@ def attendance_view(request):
         gps = request.POST.get('gps', '').strip()
         location_area = request.POST.get('location_area', '').strip()
         notes = request.POST.get('notes', '').strip()
+        phone_wa = request.POST.get('phone_wa', '').strip()
+        if phone_wa and getattr(request.user, 'phone_wa', '') != phone_wa:
+            request.user.phone_wa = phone_wa
+            request.user.save(update_fields=['phone_wa'])
         photo_file = request.FILES.get('photo') or request.FILES.get('native_photo')
         photo_data = request.POST.get('photo_data', '').strip()
 
@@ -72,6 +76,13 @@ def attendance_view(request):
                     departure_photo=photo,
                     notes=notes
                 )
+                # Jika profil pengguna belum memiliki foto profil, gunakan foto presensi masuk ini sebagai foto profil
+                if not request.user.profile_photo and photo:
+                    try:
+                        request.user.profile_photo = photo
+                        request.user.save(update_fields=['profile_photo'])
+                    except Exception:
+                        pass
                 messages.success(request, 'Presensi masuk berhasil dicatat dengan foto kamera langsung dan titik lokasi GPS akurat!')
 
         elif action_type == 'check_out':
@@ -102,6 +113,177 @@ def attendance_view(request):
     })
     response['Permissions-Policy'] = 'camera=(self), geolocation=(self)'
     return response
+
+
+
+def _format_wa_number(phone):
+    """
+    Mengubah nomor telepon lokal (08xxx) menjadi format internasional (628xxx) untuk tautan wa.me.
+    """
+    if not phone:
+        return ''
+    import re
+    digits = re.sub(r'[^0-9]', '', str(phone))
+    if not digits:
+        return ''
+    if digits.startswith('0'):
+        return '62' + digits[1:]
+    if digits.startswith('8'):
+        return '62' + digits
+    return digits
+
+
+@login_required
+def today_officers_view(request):
+
+    """
+    Halaman Menubar 'Petugas Hari Ini':
+    Menampilkan daftar petugas jaga hari ini yang diambil dari data presensi:
+    - Nama Petugas
+    - Shift Jaga
+    - No WA / Telepon
+    - Foto Bukti Kehadiran
+    """
+    if not (request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin' or can_view(request.user, 'today_officers')):
+        messages.error(request, 'Anda tidak memiliki hak akses untuk melihat daftar Petugas Hari Ini.')
+        return redirect('dashboard')
+
+    if request.method == 'POST' and request.POST.get('action') == 'update_phone_wa':
+        officer_id = request.POST.get('officer_id')
+        new_phone = request.POST.get('phone_wa', '').strip()
+        from django.contrib.auth import get_user_model
+        UserModel = get_user_model()
+        target_user = UserModel.objects.filter(pk=officer_id).first() if officer_id else None
+        is_admin = request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin'
+        if target_user and (is_admin or target_user.id == request.user.id):
+            target_user.phone_wa = new_phone
+            target_user.save(update_fields=['phone_wa'])
+            messages.success(request, f"Nomor WA/Telepon untuk petugas {target_user.full_name or target_user.username} berhasil diperbarui.")
+        else:
+            messages.error(request, 'Anda tidak memiliki izin untuk mengubah nomor WA/Telepon petugas tersebut.')
+        return redirect(request.get_full_path())
+
+    if request.method == 'POST' and request.POST.get('action') == 'update_profile_photo':
+        officer_id = request.POST.get('officer_id')
+        from django.contrib.auth import get_user_model
+        UserModel = get_user_model()
+        target_user = UserModel.objects.filter(pk=officer_id).first() if officer_id else None
+        is_admin = request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin'
+        if target_user and (is_admin or target_user.id == request.user.id):
+            photo_file = request.FILES.get('profile_photo')
+            photo_data = request.POST.get('photo_data', '').strip()
+            from accounts.views import _process_profile_photo
+            new_photo = _process_profile_photo(photo_file, photo_data, target_user.username)
+            if new_photo:
+                target_user.profile_photo = new_photo
+                target_user.save(update_fields=['profile_photo'])
+                messages.success(request, f"Foto profil ID Card petugas {target_user.full_name or target_user.username} berhasil diperbarui.")
+            else:
+                messages.error(request, 'Gagal mengunggah foto. Pastikan berkas foto valid.')
+        else:
+            messages.error(request, 'Anda tidak memiliki izin untuk mengubah foto petugas tersebut.')
+        return redirect(request.get_full_path())
+
+    import datetime
+    today = timezone.localdate()
+    date_str = request.GET.get('date', '').strip()
+    selected_date = today
+    if date_str:
+        try:
+            selected_date = datetime.date.fromisoformat(date_str)
+        except ValueError:
+            selected_date = today
+
+    shift_filter = request.GET.get('shift', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+    search_q = request.GET.get('q', '').strip()
+
+    base_qs = AttendanceSession.objects.select_related('officer').filter(work_date=selected_date).order_by('-departure_at', '-id')
+
+    total_officers = base_qs.count()
+    active_officers_count = base_qs.filter(departure_at__isnull=False, return_at__isnull=True).count()
+    completed_officers_count = base_qs.filter(return_at__isnull=False).count()
+
+    shift_counts = {
+        'Pagi': base_qs.filter(shift='Pagi').count(),
+        'Siang': base_qs.filter(shift='Siang').count(),
+        'Malam': base_qs.filter(shift='Malam').count(),
+        'Full_1': base_qs.filter(shift='Full time 1').count(),
+        'Full_2': base_qs.filter(shift='Full time 2').count(),
+    }
+
+    qs = base_qs
+    if shift_filter:
+        qs = qs.filter(shift=shift_filter)
+    if status_filter == 'active':
+        qs = qs.filter(departure_at__isnull=False, return_at__isnull=True)
+    elif status_filter == 'completed':
+        qs = qs.filter(return_at__isnull=False)
+    if search_q:
+        qs = qs.filter(
+            Q(officer__full_name__icontains=search_q)
+            | Q(officer__username__icontains=search_q)
+            | Q(officer__phone_wa__icontains=search_q)
+            | Q(shift__icontains=search_q)
+        )
+
+    officers_list = list(qs)
+    officers_list.sort(key=lambda s: (0 if (s.departure_at and not s.return_at) else 1))
+
+    for s in officers_list:
+        s.officer_name = s.officer.full_name or s.officer.username
+        s.officer_phone = (s.officer.phone_wa or '').strip()
+        s.wa_number = _format_wa_number(s.officer_phone)
+        s.is_on_duty = bool(s.departure_at and not s.return_at)
+        # 1. Foto Profil Resmi Pengguna (prioritas utama ID CARD)
+        s.profile_photo_url = ''
+        s.has_profile_photo = False
+        if s.officer and getattr(s.officer, 'profile_photo', None):
+            try:
+                if bool(s.officer.profile_photo):
+                    s.profile_photo_url = s.officer.profile_photo.url
+                    s.has_profile_photo = True
+            except Exception:
+                s.profile_photo_url = ''
+                s.has_profile_photo = False
+
+        # 2. Foto Presensi Masuk / Pulang
+        s.attendance_photo_url = ''
+        if s.departure_photo:
+            try:
+                s.attendance_photo_url = s.departure_photo.url
+            except Exception:
+                pass
+        elif s.return_photo:
+            try:
+                s.attendance_photo_url = s.return_photo.url
+            except Exception:
+                pass
+
+        # 3. Foto utama untuk ID Card: diambil dari Foto Profil (fallback ke foto presensi)
+        s.photo_url = s.profile_photo_url or s.attendance_photo_url
+
+    resp = render(request, 'attendance/today_officers.html', {
+        'today_officers': officers_list,
+        'today': today,
+        'selected_date': selected_date,
+        'is_today': selected_date == today,
+        'shift_filter': shift_filter,
+        'status_filter': status_filter,
+        'search_q': search_q,
+        'total_officers': total_officers,
+        'active_officers_count': active_officers_count,
+        'completed_officers_count': completed_officers_count,
+        'shift_counts': shift_counts,
+        'shift_choices': AttendanceSession.SHIFT_CHOICES,
+        'can_view_table': can_view(request.user, 'tbl_today_officers'),
+    })
+    return resp
+
+
+
+
+
 
 
 @login_required
@@ -257,6 +439,7 @@ def attendance_export_view(request):
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
+    
     else:
         excel_bytes = generate_attendance_excel(attendances_data, meta_info=meta_info, selected_columns=selected_columns, include_ttd=include_ttd)
         filename = f"Rekap_Presensi_{timestamp}.xlsx"
@@ -266,6 +449,7 @@ def attendance_export_view(request):
         )
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
+    
 
 
 @login_required

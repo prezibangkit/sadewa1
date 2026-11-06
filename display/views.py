@@ -214,6 +214,34 @@ def display_fullscreen_view(request):
     paid_orders = PaidFoodOrder.objects.all().order_by('-created_at')[:6]
     inventory_items = InventoryItem.objects.select_related('room').order_by('-updated_at')[:8]
     care_reports = CareReport.objects.select_related('care_state__building', 'care_state__template', 'officer').order_by('-check_date', '-created_at')[:6]
+    from attendance.models import AttendanceSession
+    today_officers_qs = AttendanceSession.objects.select_related('officer').filter(work_date=today).order_by('-departure_at', '-id')
+    today_officers = []
+    for s in today_officers_qs:
+        s.officer_name = s.officer.full_name if (s.officer and s.officer.full_name) else (s.officer.username if s.officer else getattr(s, 'officer_name_snapshot', 'Petugas'))
+        s.officer_phone = s.officer.phone_wa if (s.officer and s.officer.phone_wa) else ''
+        s.is_on_duty = bool(s.departure_at and not s.return_at)
+        s.has_profile_photo = False
+        s.profile_photo_url = ''
+        if s.officer and s.officer.profile_photo:
+            try:
+                s.profile_photo_url = s.officer.profile_photo.url
+                s.has_profile_photo = True
+            except Exception:
+                pass
+        s.attendance_photo_url = ''
+        if s.departure_photo:
+            try:
+                s.attendance_photo_url = s.departure_photo.url
+            except Exception:
+                pass
+        elif s.return_photo:
+            try:
+                s.attendance_photo_url = s.return_photo.url
+            except Exception:
+                pass
+        s.photo_url = s.profile_photo_url or s.attendance_photo_url
+        today_officers.append(s)
     from rooms.views import get_mapping_buildings_data
     mapping_buildings = get_mapping_buildings_data()
     from analytics.models import AnalyticsSetting
@@ -269,6 +297,7 @@ def display_fullscreen_view(request):
         'paid_orders': paid_orders,
         'inventory_items': inventory_items,
         'care_reports': care_reports,
+        'today_officers': today_officers,
         'mapping_buildings': mapping_buildings,
         'can_manage_display': can_manage,
         'target_occupancy': target_occupancy,

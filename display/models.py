@@ -185,6 +185,23 @@ SADEWA_MENU_GROUPS = [
         ]
     },
     {
+        'menu_key': 'menubar_presensi',
+        'menu_name': 'Presensi & Petugas',
+        'icon': 'fa-solid fa-id-badge text-emerald-400',
+        'submenus': [
+            {
+                'id': 'today_officers',
+                'label': 'Petugas Jaga Asrama Hari Ini',
+                'menu_name': 'Presensi & Petugas',
+                'submenu_name': 'Petugas Hari Ini',
+                'description': 'Menampilkan daftar petugas jaga hari ini dari data presensi: Nama Petugas, Shift, No WA/Telpon, dan Foto.',
+                'default_duration': 12,
+                'default_transition': 'horizontal',
+                'default_enabled': True,
+            },
+        ]
+    },
+    {
         'menu_key': 'menubar_pemeliharaan',
         'menu_name': 'Pemeliharaan & Kerusakan',
         'icon': 'fa-solid fa-screwdriver-wrench text-rose-400',

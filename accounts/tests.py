@@ -390,3 +390,126 @@ class RegistrationAndRoleAssignmentTest(TestCase):
 
         # Akun admin tetap ada dan aman
         self.assertTrue(User.objects.filter(username='superadmin').exists())
+
+    def test_registration_with_profile_photo(self):
+        """
+        Pendaftaran akun baru dapat menyertakan Foto Profil.
+        """
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        tiny_gif = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
+        avatar_file = SimpleUploadedFile("avatar.gif", tiny_gif, content_type="image/gif")
+
+        response = self.client.post(reverse('register'), {
+            'username': 'user_photo1',
+            'full_name': 'User With Photo',
+            'nik': '3201019988776655',
+            'phone_wa': '081299887711',
+            'password': 'password123',
+            'profile_photo': avatar_file,
+        })
+        self.assertEqual(response.status_code, 302)
+
+        u = User.objects.get(username='user_photo1')
+        self.assertTrue(bool(u.profile_photo))
+        self.assertTrue(bool(u.profile_photo_url))
+
+    def test_admin_create_user_and_update_photo(self):
+        """
+        Superadmin dapat membuat akun baru dengan foto profil dan memperbarui foto profil.
+        """
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        tiny_gif = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
+        avatar_file = SimpleUploadedFile("avatar_admin.gif", tiny_gif, content_type="image/gif")
+
+        self.client.login(username='superadmin', password='password123')
+        res = self.client.post(reverse('account_management'), {
+            'action': 'create_user',
+            'username': 'petugas_baru_id',
+            'full_name': 'Petugas Baru ID',
+            'nik': '3201099881122334',
+            'phone_wa': '081288990011',
+            'role': User.PETUGAS,
+            'password': 'password123',
+            'profile_photo': avatar_file,
+        })
+        self.assertEqual(res.status_code, 302)
+
+        u = User.objects.get(username='petugas_baru_id')
+        self.assertEqual(u.role, User.PETUGAS)
+        self.assertEqual(u.status, User.STATUS_ACTIVE)
+        self.assertTrue(bool(u.profile_photo))
+
+        # Update photo
+        new_avatar = SimpleUploadedFile("avatar_update.gif", tiny_gif, content_type="image/gif")
+        res_update = self.client.post(reverse('account_management'), {
+            'action': 'update_photo',
+            'user_id': u.id,
+            'profile_photo': new_avatar,
+        })
+        self.assertEqual(res_update.status_code, 302)
+        u.refresh_from_db()
+        self.assertTrue(bool(u.profile_photo))
+
+    def test_user_can_view_and_update_own_profile_photo(self):
+        """
+        Setiap pemilik akun dapat melihat halaman profilnya dan mengganti foto profil mandiri.
+        """
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        tiny_gif = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
+        
+        user = User.objects.create_user(
+            username='user_mandiri',
+            password='password123',
+            full_name='User Mandiri',
+            role=User.PETUGAS,
+            status=User.STATUS_ACTIVE
+        )
+        self.client.login(username='user_mandiri', password='password123')
+
+        # 1. Buka halaman profil
+        res = self.client.get(reverse('user_profile'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Profil Saya')
+        self.assertContains(res, 'User Mandiri')
+
+        # 2. Upload foto profil mandiri
+        my_photo = SimpleUploadedFile("my_self_photo.gif", tiny_gif, content_type="image/gif")
+        res_photo = self.client.post(reverse('user_profile'), {
+            'action': 'update_photo',
+            'profile_photo': my_photo,
+        })
+        self.assertEqual(res_photo.status_code, 302)
+        user.refresh_from_db()
+        self.assertTrue(bool(user.profile_photo))
+        self.assertTrue('my_self_photo' in user.profile_photo.name)
+
+        # 3. Update info WhatsApp mandiri
+        res_info = self.client.post(reverse('user_profile'), {
+            'action': 'update_info',
+            'phone_wa': '081234567899',
+            'full_name': 'User Mandiri Updated',
+        })
+        self.assertEqual(res_info.status_code, 302)
+        user.refresh_from_db()
+        self.assertEqual(user.phone_wa, '081234567899')
+        self.assertEqual(user.full_name, 'User Mandiri Updated')
+
+        # 4. Update via update_my_photo (quick modal)
+        quick_photo = SimpleUploadedFile("quick_photo.gif", tiny_gif, content_type="image/gif")
+        res_quick = self.client.post(reverse('update_my_photo'), {
+            'action': 'update_photo',
+            'profile_photo': quick_photo,
+            'next': '/kehadiran/petugas-hari-ini/',
+        })
+        self.assertEqual(res_quick.status_code, 302)
+        self.assertEqual(res_quick['Location'], '/kehadiran/petugas-hari-ini/')
+        user.refresh_from_db()
+        self.assertTrue('quick_photo' in user.profile_photo.name)
+
+        # 5. Hapus foto profil mandiri
+        res_del = self.client.post(reverse('user_profile'), {
+            'action': 'remove_photo',
+        })
+        self.assertEqual(res_del.status_code, 302)
+        user.refresh_from_db()
+        self.assertFalse(bool(user.profile_photo))

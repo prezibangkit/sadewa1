@@ -1216,6 +1216,209 @@
         </div>
 
         <!-- --------------------------------------------------------------------- -->
+        <!-- SLIDE 17B: PETUGAS HARI INI (DATA PRESENSI) -->
+        <div id="slide-today_officers" class="slide-frame p-6 overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                        <i class="fa-solid fa-id-badge"></i>
+                    </span>
+                    <span>Petugas Jaga Asrama Hari Ini ({{ today|date:"d F Y" }})</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Presensi &rsaquo; Petugas Hari Ini
+                </span>
+            </div>
+
+            <!-- DAFTAR ID CARD LENGKAP PETUGAS HARI INI -->
+            <div class="flex flex-wrap justify-center items-stretch gap-6 mt-4">
+                {% for att in today_officers %}
+                <!-- ===================== OFFICIAL DISPLAY ID CARD ===================== -->
+                <div class="w-72 sm:w-80 flex-shrink-0 relative bg-white text-slate-800 rounded-3xl border-2 {% if att.departure_at and not att.return_at %}border-emerald-400 ring-4 ring-emerald-500/20{% else %}border-slate-300{% endif %} shadow-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 hover:scale-[1.02] group">
+                    
+                    <!-- Notch Lubang Tali Lanyard (Simulasi ID Card Gantung) -->
+                    <div class="pt-2.5 pb-1 bg-slate-950 text-center relative z-20">
+                        <div class="w-14 h-2.5 bg-slate-900 rounded-full mx-auto border border-slate-700 shadow-inner flex items-center justify-center">
+                            <span class="w-8 h-1 bg-slate-800 rounded-full"></span>
+                        </div>
+                    </div>
+
+                    <!-- Header Institusi ID CARD -->
+                    <div class="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white px-4 py-2.5 border-b-2 border-amber-400 relative">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <div class="w-7 h-7 rounded-lg overflow-hidden bg-white/10 p-0.5 flex items-center justify-center flex-shrink-0">
+                                    <img src="{% static 'image/logo1.png' %}" alt="Logo SADEWA" class="w-full h-full object-contain">
+                                </div>
+                                <div class="text-left">
+                                    <h5 class="font-black text-xs tracking-wider text-white uppercase leading-none">SADEWA</h5>
+                                    <p class="text-[8.5px] text-amber-300 font-semibold tracking-tight mt-0.5">ASRAMA BP3 CURUG</p>
+                                </div>
+                            </div>
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow-xs">
+                                <i class="fa-solid fa-shield-halved text-[8px]"></i>
+                                <span>DUTY BADGE</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Area Foto Portrait ID CARD Petugas -->
+                    <div class="pt-4 pb-2 px-4 text-center bg-gradient-to-b from-slate-100 to-white relative">
+                        <!-- Bingkai Foto Portrait -->
+                        <div class="relative w-32 h-40 sm:w-36 sm:h-44 mx-auto rounded-2xl overflow-hidden border-2 border-white shadow-xl ring-2 ring-slate-200 bg-slate-900 flex-shrink-0">
+                            {% if att.officer.profile_photo %}
+                            <img src="{{ att.officer.profile_photo.url }}"
+                                alt="Foto {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}"
+                                class="w-full h-full object-cover">
+                            {% elif att.photo_url %}
+                            <img src="{{ att.photo_url }}"
+                                alt="Foto {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}"
+                                class="w-full h-full object-cover">
+                            {% elif att.departure_photo %}
+                            <img src="{{ att.departure_photo.url }}"
+                                alt="Foto {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}"
+                                class="w-full h-full object-cover">
+                            {% elif att.return_photo %}
+                            <img src="{{ att.return_photo.url }}"
+                                alt="Foto {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}"
+                                class="w-full h-full object-cover">
+                            {% else %}
+                            <div class="w-full h-full flex flex-col items-center justify-center text-slate-400 p-2 space-y-1">
+                                <i class="fa-solid fa-user-tie text-4xl text-slate-600"></i>
+                                <span class="text-[10px] text-slate-400 font-medium">Belum Ada Foto</span>
+                            </div>
+                            {% endif %}
+
+                            <!-- Badge Sumber Foto -->
+                            <div class="absolute bottom-2 left-2">
+                                {% if att.has_profile_photo or att.officer.profile_photo %}
+                                <span class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-blue-600/90 text-white backdrop-blur-xs shadow-xs">
+                                    Foto Profil
+                                </span>
+                                {% elif att.attendance_photo_url or att.departure_photo or att.return_photo %}
+                                <span class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-600/90 text-white backdrop-blur-xs shadow-xs">
+                                    Presensi
+                                </span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- Badge Status Tugas -->
+                        <div class="mt-3 flex justify-center">
+                            {% if att.departure_at and not att.return_at %}
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white shadow-md shadow-emerald-600/30">
+                                <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                                <span>Sedang Bertugas</span>
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700">
+                                <i class="fa-solid fa-circle-check text-sky-600"></i>
+                                <span>Selesai Tugas</span>
+                            </span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Kredensial & Informasi Petugas -->
+                    <div class="px-4 pb-3 space-y-2.5 text-center flex-1">
+                        <!-- Nama & Role -->
+                        <div>
+                            <h4 class="font-black text-slate-900 text-base sm:text-lg leading-tight uppercase tracking-tight truncate" title="{{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}">
+                                {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}
+                            </h4>
+                            <div class="flex items-center justify-center gap-1.5 mt-1 text-[11px] text-slate-500 font-medium">
+                                <span class="font-mono text-[10px] text-slate-400">
+                                    {% if att.officer.nik %}NIK: {{ att.officer.nik }}{% else %}ID: #{{ att.officer.id }}{% endif %}
+                                </span>
+                                <span>&bull;</span>
+                                <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-extrabold text-[10px] uppercase tracking-wider">
+                                    {{ att.officer.get_role_display|default:att.officer.role }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Shift Jaga & Jam Kehadiran -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5 text-xs text-left space-y-1 shadow-2xs">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                                    <i class="fa-solid fa-clock text-blue-600"></i> Shift:
+                                </span>
+                                <span class="px-2.5 py-0.5 rounded text-[10px] font-extrabold
+                                    {% if att.shift == 'Pagi' %}bg-amber-100 text-amber-800 border border-amber-200
+                                    {% elif att.shift == 'Siang' %}bg-orange-100 text-orange-800 border border-orange-200
+                                    {% elif att.shift == 'Malam' %}bg-indigo-100 text-indigo-800 border border-indigo-200
+                                    {% else %}bg-blue-100 text-blue-800 border border-blue-200{% endif %}">
+                                    {{ att.get_shift_display }}
+                                </span>
+                            </div>
+                            <div class="flex items-center justify-between text-[11px] pt-1">
+                                <span class="text-slate-500">Masuk:</span>
+                                <span class="font-mono font-bold text-emerald-700">
+                                    {% if att.departure_at %}{{ att.departure_at|date:"H:i" }} WIB{% else %}-{% endif %}
+                                </span>
+                            </div>
+                            {% if att.return_at %}
+                            <div class="flex items-center justify-between text-[11px]">
+                                <span class="text-slate-500">Pulang:</span>
+                                <span class="font-mono font-bold text-rose-700">{{ att.return_at|date:"H:i" }} WIB</span>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Kontak WhatsApp / Telepon -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5 text-left">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mb-0.5">
+                                <i class="fa-brands fa-whatsapp text-emerald-600 text-xs"></i> No. WA / Telepon:
+                            </span>
+                            <div>
+                                {% if att.officer_phone or att.officer.phone_wa %}
+                                <span class="font-mono font-black text-sm text-slate-900 tracking-wider block">{{ att.officer_phone|default:att.officer.phone_wa }}</span>
+                                {% else %}
+                                <span class="text-[11px] text-slate-400 italic block">Belum dicantumkan</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer Barcode ID CARD Institusi Resmi -->
+                    <div class="p-3 bg-slate-50 border-t border-slate-200 text-center space-y-1">
+                        <div class="flex items-center justify-center gap-[2.5px] h-4 px-4 opacity-75">
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                            <span class="w-[4px] h-full bg-slate-800"></span>
+                            <span class="w-[1px] h-full bg-slate-800"></span>
+                            <span class="w-[3px] h-full bg-slate-800"></span>
+                            <span class="w-[1px] h-full bg-slate-800"></span>
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                            <span class="w-[5px] h-full bg-slate-800"></span>
+                            <span class="w-[1px] h-full bg-slate-800"></span>
+                            <span class="w-[3px] h-full bg-slate-800"></span>
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                            <span class="w-[4px] h-full bg-slate-800"></span>
+                        </div>
+                        <p class="font-mono text-[7.5px] text-slate-400 tracking-widest uppercase">
+                            OFFICIAL VERIFIED BADGE &bull; SADEWA BP3C
+                        </p>
+                    </div>
+
+                </div>
+                <!-- ===================== END DISPLAY ID CARD ===================== -->
+                {% empty %}
+                <div class="col-span-full py-16 text-center space-y-3 bg-slate-900/60 rounded-3xl border border-slate-800">
+                    <div class="w-16 h-16 rounded-2xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-3xl mx-auto border border-blue-500/20">
+                        <i class="fa-solid fa-id-card-clip"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-white">Belum Ada Petugas Jaga Terdaftar Hari Ini</h3>
+                        <p class="text-xs text-slate-400 max-w-md mx-auto mt-1">
+                            Data kehadiran petugas jaga hari ini ({{ today|date:"d F Y" }}) akan otomatis ditampilkan begitu petugas melakukan presensi.
+                        </p>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 18: UNIVERSAL FALLBACK SLIDE FRAME                              -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-generic" class="slide-frame p-6 overflow-y-auto">

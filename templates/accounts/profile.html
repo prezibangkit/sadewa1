@@ -1,0 +1,524 @@
+{% extends 'base.html' %}
+
+{% block title %}Profil Saya - SADEWA{% endblock %}
+{% block header_title %}Pengaturan Akun &amp; Foto Profil{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+
+    <!-- Header Profil -->
+    <div class="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-900 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
+        <div class="absolute -right-10 -bottom-10 w-48 h-48 bg-blue-500/10 rounded-full blur-2xl"></div>
+        <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5 relative z-10">
+            <!-- Avatar Header -->
+            <div class="relative group">
+                <div class="w-24 h-28 sm:w-28 sm:h-36 rounded-2xl overflow-hidden border-2 border-white/80 shadow-2xl bg-slate-800 flex-shrink-0">
+                    {% if profile_user.profile_photo %}
+                    <img src="{{ profile_user.profile_photo.url }}" alt="{{ profile_user.username }}" class="w-full h-full object-cover">
+                    {% else %}
+                    <div class="w-full h-full flex flex-col items-center justify-center text-slate-400 bg-slate-800 p-2 text-center">
+                        <i class="fa-solid fa-user-tie text-4xl mb-1 text-slate-500"></i>
+                        <span class="text-[9px] uppercase font-bold text-slate-400">Belum Ada Foto</span>
+                    </div>
+                    {% endif %}
+                </div>
+                <button type="button" onclick="scrollToPhotoSection()"
+                    class="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center text-xs shadow-lg border-2 border-slate-900 transition cursor-pointer"
+                    title="Ganti Foto Profil">
+                    <i class="fa-solid fa-camera"></i>
+                </button>
+            </div>
+
+            <!-- Detail Teks Header -->
+            <div class="space-y-2 text-center sm:text-left flex-1">
+                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    <h2 class="text-xl sm:text-2xl font-black tracking-tight text-white">
+                        {{ profile_user.full_name|default:profile_user.username }}
+                    </h2>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/20 text-blue-300 border border-blue-400/30">
+                        {{ profile_user.get_role_display|default:profile_user.role }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 inline-flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>Aktif</span>
+                    </span>
+                </div>
+                <p class="text-xs text-slate-300 font-mono">@{{ profile_user.username }}</p>
+                <p class="text-xs text-slate-300 max-w-xl">
+                    Kelola foto profil resmi ID Card, nomor WhatsApp/kontak darurat, serta keamanan kata sandi akun Anda secara mandiri.
+                </p>
+                <div class="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs text-slate-300">
+                    <div class="flex items-center gap-1.5">
+                        <i class="fa-brands fa-whatsapp text-emerald-400"></i>
+                        <span>{{ profile_user.phone_wa|default:"No. WA belum diisi" }}</span>
+                    </div>
+                    {% if profile_user.nik %}
+                    <div class="flex items-center gap-1.5">
+                        <i class="fa-solid fa-id-card text-blue-400"></i>
+                        <span>NIK: {{ profile_user.nik }}</span>
+                    </div>
+                    {% endif %}
+                    <div class="flex items-center gap-1.5">
+                        <i class="fa-solid fa-calendar-check text-slate-400"></i>
+                        <span>Bergabung: {{ profile_user.date_joined|date:"d M Y" }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Konten Utama: 2 Kolom -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- Kolom Kiri: Pratinjau ID Card Saya -->
+        <div class="space-y-5">
+            <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <div class="border-b border-slate-100 pb-3 flex items-center justify-between">
+                    <h3 class="font-extrabold text-xs text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-id-badge text-blue-600"></i>
+                        <span>Pratinjau ID Card Petugas</span>
+                    </h3>
+                    <span class="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                        Live Preview
+                    </span>
+                </div>
+
+                <!-- Simulasi Mini ID CARD -->
+                <div class="w-full max-w-[240px] mx-auto bg-white rounded-2xl border-2 border-slate-200 shadow-md overflow-hidden relative">
+                    <!-- Header Kartu -->
+                    <div class="bg-gradient-to-r from-blue-900 to-indigo-900 p-2.5 text-center text-white">
+                        <p class="font-black text-[9px] tracking-wider uppercase">BP3 CURUG &bull; SADEWA</p>
+                        <p class="text-[7.5px] text-blue-200 uppercase font-semibold">Official Duty Badge</p>
+                    </div>
+
+                    <!-- Foto Portrait -->
+                    <div class="p-3 text-center bg-slate-50">
+                        <div class="w-24 h-32 mx-auto rounded-xl overflow-hidden border border-slate-300 shadow-inner bg-slate-900">
+                            {% if profile_user.profile_photo %}
+                            <img id="cardMiniPreview" src="{{ profile_user.profile_photo.url }}" alt="Foto {{ profile_user.username }}" class="w-full h-full object-cover">
+                            {% else %}
+                            <div id="cardMiniPlaceholder" class="w-full h-full flex flex-col items-center justify-center text-slate-400 p-2">
+                                <i class="fa-solid fa-user-tie text-3xl mb-1 text-slate-500"></i>
+                                <span class="text-[8px] uppercase font-bold text-slate-400">Belum Ada Foto</span>
+                            </div>
+                            <img id="cardMiniPreview" src="" alt="Pratinjau" class="w-full h-full object-cover hidden">
+                            {% endif %}
+                        </div>
+
+                        <div class="mt-2 space-y-0.5">
+                            <h4 class="font-black text-xs text-slate-800 truncate">{{ profile_user.full_name|default:profile_user.username }}</h4>
+                            <p class="text-[10px] font-bold text-blue-600 uppercase">{{ profile_user.get_role_display|default:profile_user.role }}</p>
+                            <p class="text-[9px] text-slate-400 font-mono">@{{ profile_user.username }}</p>
+                        </div>
+                    </div>
+
+                    <!-- Footer Barcode Mini -->
+                    <div class="p-2 bg-white border-t border-dashed border-slate-200 text-center">
+                        <div class="flex items-center justify-center gap-[2px] h-3.5 px-3 opacity-70">
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                            <span class="w-[3px] h-full bg-slate-800"></span>
+                            <span class="w-[1px] h-full bg-slate-800"></span>
+                            <span class="w-[4px] h-full bg-slate-800"></span>
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                            <span class="w-[1px] h-full bg-slate-800"></span>
+                            <span class="w-[3px] h-full bg-slate-800"></span>
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                        </div>
+                        <p class="text-[7px] font-mono text-slate-400 tracking-wider uppercase mt-1">VERIFIED SADEWA USER</p>
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-slate-500 text-center leading-relaxed">
+                    Foto ini akan langsung digunakan pada <strong>ID Card Petugas Jaga Hari Ini</strong>, display monitor, dan avatar akun Anda.
+                </p>
+            </div>
+        </div>
+
+        <!-- Kolom Kanan: Form Ganti Foto & Form Info & Ganti Password -->
+        <div class="lg:col-span-2 space-y-6">
+
+            <!-- KARTU 1: GANTI FOTO PROFIL -->
+            <div id="photoSection" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-5">
+                <div class="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-extrabold text-sm text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-camera text-blue-600"></i>
+                            <span>Ganti Foto Profil Resmi</span>
+                        </h3>
+                        <p class="text-xs text-slate-500">Unggah berkas foto pasfoto atau ambil langsung melalui kamera webcam.</p>
+                    </div>
+                    {% if profile_user.profile_photo %}
+                    <form method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus foto profil saat ini?')">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="remove_photo">
+                        <button type="submit" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-regular fa-trash-can"></i>
+                            <span>Hapus Foto</span>
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+
+                <!-- Tab Pemilihan Metode Foto: Unggah File vs Kamera Live -->
+                <div class="flex items-center gap-2 p-1 bg-slate-100 rounded-2xl w-fit text-xs font-bold">
+                    <button type="button" id="tabUploadBtn" onclick="switchPhotoTab('upload')"
+                        class="px-4 py-2 rounded-xl bg-white text-blue-700 shadow-xs transition flex items-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-upload"></i>
+                        <span>Unggah Berkas</span>
+                    </button>
+                    <button type="button" id="tabCameraBtn" onclick="switchPhotoTab('camera')"
+                        class="px-4 py-2 rounded-xl text-slate-600 hover:text-slate-900 transition flex items-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-video"></i>
+                        <span>Ambil dari Kamera</span>
+                    </button>
+                </div>
+
+                <!-- FORM UTAMA SIMPAN FOTO -->
+                <form id="profilePhotoForm" method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_photo">
+                    <input type="hidden" name="photo_data" id="photoDataBase64">
+
+                    <!-- Opsi 1: Unggah File Foto -->
+                    <div id="uploadPane" class="space-y-3">
+                        <div class="border-2 border-dashed border-slate-200 hover:border-blue-500 rounded-2xl p-6 text-center space-y-3 transition bg-slate-50/50">
+                            <div class="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-2xl mx-auto shadow-inner">
+                                <i class="fa-solid fa-cloud-arrow-up"></i>
+                            </div>
+                            <div>
+                                <label for="profilePhotoInput" class="inline-block px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-sm cursor-pointer transition">
+                                    <i class="fa-solid fa-folder-open mr-1"></i> Pilih Berkas Foto
+                                </label>
+                                <input type="file" id="profilePhotoInput" name="profile_photo" accept="image/*" class="hidden" onchange="handleFileSelect(this)">
+                                <p class="text-[11px] text-slate-400 mt-2">Mendukung format JPG, PNG, atau JPEG (Maksimal 5MB)</p>
+                            </div>
+                        </div>
+
+                        <!-- Pratinjau File yang Dipilih -->
+                        <div id="filePreviewContainer" class="hidden p-3 bg-blue-50/70 border border-blue-200 rounded-2xl flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <img id="filePreviewImg" src="" alt="Preview" class="w-12 h-14 object-cover rounded-xl border border-blue-300 shadow-xs">
+                                <div>
+                                    <p id="filePreviewName" class="font-bold text-slate-800 text-xs">nama_file.jpg</p>
+                                    <p id="filePreviewSize" class="text-[10px] text-slate-500">120 KB</p>
+                                </div>
+                            </div>
+                            <button type="button" onclick="cancelFileSelection()" class="text-rose-600 hover:text-rose-800 font-bold text-xs p-2 cursor-pointer">
+                                Batalkan
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Opsi 2: Ambil Foto Langsung dari Kamera -->
+                    <div id="cameraPane" class="hidden space-y-3">
+                        <div class="bg-slate-900 rounded-2xl p-4 text-center overflow-hidden relative shadow-inner">
+                            <!-- Video Stream -->
+                            <video id="webcamVideo" autoplay playsinline class="w-full max-w-sm h-64 mx-auto rounded-xl object-cover bg-black hidden"></video>
+                            
+                            <!-- Canvas Capture (Disembunyikan) -->
+                            <canvas id="webcamCanvas" class="hidden"></canvas>
+
+                            <!-- Pratinjau Hasil Tangkapan Kamera -->
+                            <img id="webcamCapturedImg" src="" alt="Hasil Foto" class="w-full max-w-sm h-64 mx-auto rounded-xl object-cover border-2 border-emerald-400 hidden shadow-lg">
+
+                            <!-- Placeholder Kamera Mati -->
+                            <div id="cameraStandby" class="py-10 text-slate-400 space-y-2">
+                                <i class="fa-solid fa-camera-retro text-4xl text-slate-600"></i>
+                                <p class="text-xs">Kamera belum aktif. Klik tombol di bawah untuk mengaktifkan webcam.</p>
+                            </div>
+                        </div>
+
+                        <!-- Tombol Kontrol Kamera -->
+                        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                            <button type="button" id="startCamBtn" onclick="startWebcam()"
+                                class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition cursor-pointer">
+                                <i class="fa-solid fa-power-off text-emerald-400"></i>
+                                <span>Nyalakan Kamera</span>
+                            </button>
+                            <button type="button" id="captureCamBtn" onclick="takeWebcamSnapshot()"
+                                class="hidden px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-md transition cursor-pointer">
+                                <i class="fa-solid fa-camera"></i>
+                                <span>Ambil Foto</span>
+                            </button>
+                            <button type="button" id="retakeCamBtn" onclick="retakeWebcamSnapshot()"
+                                class="hidden px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition cursor-pointer">
+                                <i class="fa-solid fa-rotate-left"></i>
+                                <span>Foto Ulang</span>
+                            </button>
+                            <button type="button" id="stopCamBtn" onclick="stopWebcam()"
+                                class="hidden px-3.5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl font-semibold transition cursor-pointer">
+                                Matikan Kamera
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Simpan Foto Profil -->
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-end">
+                        <button type="submit" id="savePhotoBtn" disabled
+                            class="px-6 py-2.5 bg-blue-600 disabled:bg-slate-200 disabled:text-slate-400 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed">
+                            <i class="fa-solid fa-check"></i>
+                            <span>Simpan Foto Profil</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- KARTU 2: INFORMASI AKUN & KONTAK MANDIRI -->
+            <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <div class="border-b border-slate-100 pb-3">
+                    <h3 class="font-extrabold text-sm text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-user-pen text-blue-600"></i>
+                        <span>Informasi Kontak &amp; Data Diri</span>
+                    </h3>
+                    <p class="text-xs text-slate-500">Perbarui nama lengkap dan nomor WhatsApp aktif Anda untuk koordinasi jaga.</p>
+                </div>
+
+                <form method="POST" class="space-y-4 text-xs">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_info">
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Username (ID Akun)</label>
+                            <input type="text" value="{{ profile_user.username }}" disabled
+                                class="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl font-mono text-slate-500 cursor-not-allowed">
+                            <span class="text-[10px] text-slate-400 mt-1 block">Username tidak dapat diubah</span>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Role / Peran</label>
+                            <input type="text" value="{{ profile_user.get_role_display|default:profile_user.role }}" disabled
+                                class="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl font-bold text-blue-800 cursor-not-allowed">
+                            <span class="text-[10px] text-slate-400 mt-1 block">Role ditetapkan oleh Super Admin</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Nama Lengkap Petugas</label>
+                            <input type="text" name="full_name" value="{{ profile_user.full_name|default:'' }}" placeholder="Nama lengkap petugas"
+                                class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Nomor WhatsApp / Telepon <span class="text-rose-500">*</span></label>
+                            <input type="text" name="phone_wa" value="{{ profile_user.phone_wa|default:'' }}" placeholder="Contoh: 081234567890"
+                                class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl font-mono text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                            <span class="text-[10px] text-slate-400 mt-1 block">Ditampilkan pada tombol hubungi WA Petugas Jaga Hari Ini</span>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex justify-end">
+                        <button type="submit" class="px-5 py-2.5 bg-slate-900 hover:bg-blue-600 text-white font-bold rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-floppy-disk"></i>
+                            <span>Simpan Informasi Kontak</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- KARTU 3: KEAMANAN (GANTI KATA SANDI) -->
+            <div id="passwordSection" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <div class="border-b border-slate-100 pb-3">
+                    <h3 class="font-extrabold text-sm text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-shield-halved text-blue-600"></i>
+                        <span>Keamanan: Ganti Kata Sandi</span>
+                    </h3>
+                    <p class="text-xs text-slate-500">Perbarui kata sandi akun Anda secara berkala (minimal 6 karakter).</p>
+                </div>
+
+                <form method="POST" class="space-y-4 text-xs">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="change_password">
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Kata Sandi Lama <span class="text-rose-500">*</span></label>
+                        <input type="password" name="old_password" required placeholder="Masukkan kata sandi lama saat ini"
+                            class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Kata Sandi Baru <span class="text-rose-500">*</span></label>
+                            <input type="password" name="new_password" minlength="6" required placeholder="Minimal 6 karakter"
+                                class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Konfirmasi Kata Sandi Baru <span class="text-rose-500">*</span></label>
+                            <input type="password" name="confirm_password" minlength="6" required placeholder="Ulangi kata sandi baru"
+                                class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex justify-end">
+                        <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-key"></i>
+                            <span>Perbarui Kata Sandi</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let webcamStream = null;
+
+    function scrollToPhotoSection() {
+        const el = document.getElementById('photoSection');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function switchPhotoTab(mode) {
+        const tabUploadBtn = document.getElementById('tabUploadBtn');
+        const tabCameraBtn = document.getElementById('tabCameraBtn');
+        const uploadPane = document.getElementById('uploadPane');
+        const cameraPane = document.getElementById('cameraPane');
+
+        if (mode === 'upload') {
+            tabUploadBtn.classList.add('bg-white', 'text-blue-700', 'shadow-xs');
+            tabUploadBtn.classList.remove('text-slate-600');
+            tabCameraBtn.classList.remove('bg-white', 'text-blue-700', 'shadow-xs');
+            tabCameraBtn.classList.add('text-slate-600');
+
+            uploadPane.classList.remove('hidden');
+            cameraPane.classList.add('hidden');
+            stopWebcam();
+        } else {
+            tabCameraBtn.classList.add('bg-white', 'text-blue-700', 'shadow-xs');
+            tabCameraBtn.classList.remove('text-slate-600');
+            tabUploadBtn.classList.remove('bg-white', 'text-blue-700', 'shadow-xs');
+            tabUploadBtn.classList.add('text-slate-600');
+
+            cameraPane.classList.remove('hidden');
+            uploadPane.classList.add('hidden');
+            cancelFileSelection();
+        }
+    }
+
+    function handleFileSelect(input) {
+        if (input.files && input.files[0]) {
+            const file = input.files[0];
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = document.getElementById('filePreviewImg');
+                const miniImg = document.getElementById('cardMiniPreview');
+                const miniPl = document.getElementById('cardMiniPlaceholder');
+
+                img.src = e.target.result;
+                document.getElementById('filePreviewName').textContent = file.name;
+                document.getElementById('filePreviewSize').textContent = (file.size / 1024).toFixed(1) + ' KB';
+                document.getElementById('filePreviewContainer').classList.remove('hidden');
+
+                if (miniImg) {
+                    miniImg.src = e.target.result;
+                    miniImg.classList.remove('hidden');
+                }
+                if (miniPl) miniPl.classList.add('hidden');
+
+                document.getElementById('savePhotoBtn').disabled = false;
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function cancelFileSelection() {
+        const input = document.getElementById('profilePhotoInput');
+        if (input) input.value = '';
+        document.getElementById('filePreviewContainer').classList.add('hidden');
+        if (!document.getElementById('photoDataBase64').value) {
+            document.getElementById('savePhotoBtn').disabled = true;
+        }
+    }
+
+    async function startWebcam() {
+        const video = document.getElementById('webcamVideo');
+        const standby = document.getElementById('cameraStandby');
+        const startBtn = document.getElementById('startCamBtn');
+        const captureBtn = document.getElementById('captureCamBtn');
+        const stopBtn = document.getElementById('stopCamBtn');
+        const capturedImg = document.getElementById('webcamCapturedImg');
+
+        try {
+            webcamStream = await navigator.mediaDevices.getUserMedia({
+                video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }
+            });
+            video.srcObject = webcamStream;
+            video.classList.remove('hidden');
+            standby.classList.add('hidden');
+            capturedImg.classList.add('hidden');
+
+            startBtn.classList.add('hidden');
+            captureBtn.classList.remove('hidden');
+            stopBtn.classList.remove('hidden');
+            document.getElementById('retakeCamBtn').classList.add('hidden');
+        } catch (err) {
+            alert('Tidak dapat mengakses kamera. Pastikan izin kamera aktif pada peramban Anda.');
+            console.error(err);
+        }
+    }
+
+    function stopWebcam() {
+        if (webcamStream) {
+            webcamStream.getTracks().forEach(track => track.stop());
+            webcamStream = null;
+        }
+        const video = document.getElementById('webcamVideo');
+        const standby = document.getElementById('cameraStandby');
+        const startBtn = document.getElementById('startCamBtn');
+        const captureBtn = document.getElementById('captureCamBtn');
+        const stopBtn = document.getElementById('stopCamBtn');
+
+        if (video) video.classList.add('hidden');
+        if (standby && document.getElementById('webcamCapturedImg').classList.contains('hidden')) {
+            standby.classList.remove('hidden');
+        }
+        if (startBtn) startBtn.classList.remove('hidden');
+        if (captureBtn) captureBtn.classList.add('hidden');
+        if (stopBtn) stopBtn.classList.add('hidden');
+    }
+
+    function takeWebcamSnapshot() {
+        const video = document.getElementById('webcamVideo');
+        const canvas = document.getElementById('webcamCanvas');
+        const capturedImg = document.getElementById('webcamCapturedImg');
+        const hiddenData = document.getElementById('photoDataBase64');
+        const miniImg = document.getElementById('cardMiniPreview');
+        const miniPl = document.getElementById('cardMiniPlaceholder');
+
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        hiddenData.value = dataUrl;
+        capturedImg.src = dataUrl;
+        capturedImg.classList.remove('hidden');
+        video.classList.add('hidden');
+
+        if (miniImg) {
+            miniImg.src = dataUrl;
+            miniImg.classList.remove('hidden');
+        }
+        if (miniPl) miniPl.classList.add('hidden');
+
+        document.getElementById('captureCamBtn').classList.add('hidden');
+        document.getElementById('retakeCamBtn').classList.remove('hidden');
+        document.getElementById('savePhotoBtn').disabled = false;
+
+        stopWebcam();
+    }
+
+    function retakeWebcamSnapshot() {
+        document.getElementById('photoDataBase64').value = '';
+        document.getElementById('webcamCapturedImg').classList.add('hidden');
+        document.getElementById('savePhotoBtn').disabled = true;
+        startWebcam();
+    }
+</script>
+{% endblock %}

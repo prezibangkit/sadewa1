@@ -1,9 +1,34 @@
+import base64
+import uuid
+import re
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.core.files.base import ContentFile
 from django.utils import timezone
 from .models import User
+
+
+def _process_profile_photo(photo_file, photo_data_base64, username):
+    """
+    Memproses foto profil baik dari upload file biasa maupun dari data capture kamera live (Base64).
+    """
+    if photo_file:
+        return photo_file
+    if photo_data_base64 and ';base64,' in photo_data_base64:
+        try:
+            format_part, imgstr = photo_data_base64.split(';base64,')
+            ext = 'jpg'
+            if 'png' in format_part.lower():
+                ext = 'png'
+            elif 'jpeg' in format_part.lower():
+                ext = 'jpg'
+            file_name = f"profile_{username}_{uuid.uuid4().hex[:8]}.{ext}"
+            return ContentFile(base64.b64decode(imgstr), name=file_name)
+        except Exception:
+            return None
+    return None
 
 
 def login_view(request):
@@ -54,7 +79,6 @@ def login_resident_view(request):
 
         from bookings.models import Reservation, BookingRequest
         from django.db.models import Q
-        import re
 
         code_upper = code.upper()
         clean_alphanumeric = re.sub(r'[^A-Z0-9]', '', code_upper)
@@ -263,6 +287,7 @@ def register_view(request):
     Pendaftaran akun baru:
     - Default role ditetapkan sebagai Viewer.
     - Status pending menunggu persetujuan Super Admin.
+    - Pembuat akun baru dapat menambahkan Foto Profil.
     - Super Admin yang nantinya menetapkan role definitif saat persetujuan.
     """
     if request.method == 'POST':
@@ -271,6 +296,9 @@ def register_view(request):
         nik = request.POST.get('nik', '').strip()
         phone_wa = request.POST.get('phone_wa', '').strip()
         password = request.POST.get('password', '')
+        profile_file = request.FILES.get('profile_photo')
+        photo_data = request.POST.get('photo_data', '').strip()
+        photo = _process_profile_photo(profile_file, photo_data, username)
 
         if User.objects.filter(username=username).exists():
             messages.error(request, 'Username sudah digunakan.')
@@ -284,7 +312,8 @@ def register_view(request):
                 nik=nik or None,
                 phone_wa=phone_wa,
                 role=User.VIEWER,  # Default role Viewer
-                status=User.STATUS_PENDING
+                status=User.STATUS_PENDING,
+                profile_photo=photo,
             )
             messages.success(request, 'Pendaftaran berhasil! Akun Anda berstatus menunggu persetujuan dan penetapan role oleh Super Admin.')
             return redirect('login')
@@ -325,11 +354,119 @@ def change_password_view(request):
 
 
 @login_required
+def user_profile_view(request):
+    """
+    Halaman Profil Pengguna Mandiri (Pemilik Akun):
+    Memungkinkan setiap pemilik akun untuk:
+    - Mengganti / mengunggah foto profil (berkas atau kamera langsung)
+    - Menghapus foto profil
+    - Mengubah nomor WhatsApp / telepon
+    - Mengubah kata sandi mandiri
+    """
+    user = request.user
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'update_photo':
+            photo_file = request.FILES.get('profile_photo')
+            photo_data = request.POST.get('photo_data', '').strip()
+            new_photo = _process_profile_photo(photo_file, photo_data, user.username)
+            if new_photo:
+                user.profile_photo = new_photo
+                user.save(update_fields=['profile_photo'])
+                messages.success(request, 'Foto profil Anda berhasil diperbarui.')
+            else:
+                messages.error(request, 'Gagal mengunggah foto. Pastikan berkas atau tangkapan kamera valid.')
+            return redirect('user_profile')
+
+        elif action == 'remove_photo':
+            if user.profile_photo:
+                try:
+                    user.profile_photo.delete(save=False)
+                except Exception:
+                    pass
+                user.profile_photo = None
+                user.save(update_fields=['profile_photo'])
+                messages.success(request, 'Foto profil Anda berhasil dihapus.')
+            return redirect('user_profile')
+
+        elif action == 'update_info':
+            phone_wa = request.POST.get('phone_wa', '').strip()
+            full_name = request.POST.get('full_name', '').strip()
+            if full_name:
+                user.full_name = full_name
+            user.phone_wa = phone_wa
+            user.save(update_fields=['full_name', 'phone_wa'])
+            messages.success(request, 'Informasi profil berhasil diperbarui.')
+            return redirect('user_profile')
+
+        elif action == 'change_password':
+            old_pass = request.POST.get('old_password')
+            new_pass = request.POST.get('new_password')
+            confirm_pass = request.POST.get('confirm_password')
+
+            if not user.check_password(old_pass):
+                messages.error(request, 'Kata sandi lama tidak sesuai.')
+            elif new_pass != confirm_pass:
+                messages.error(request, 'Konfirmasi kata sandi baru tidak cocok.')
+            elif len(new_pass) < 6:
+                messages.error(request, 'Kata sandi minimal 6 karakter.')
+            else:
+                user.set_password(new_pass)
+                user.must_change_password = False
+                user.save()
+                messages.success(request, 'Kata sandi berhasil diubah. Silakan masuk kembali.')
+                return redirect('login')
+            return redirect('user_profile')
+
+    return render(request, 'accounts/profile.html', {'profile_user': user})
+
+
+@login_required
+def update_my_photo_view(request):
+    """
+    Endpoint pembaruan foto profil mandiri oleh pemilik akun dari modal global atau tombol pintas.
+    """
+    if request.method == 'POST':
+        action = request.POST.get('action', 'update_photo')
+        user = request.user
+        next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or '/akun/profil/'
+
+        if action == 'remove_photo':
+            if user.profile_photo:
+                try:
+                    user.profile_photo.delete(save=False)
+                except Exception:
+                    pass
+                user.profile_photo = None
+                user.save(update_fields=['profile_photo'])
+                messages.success(request, 'Foto profil berhasil dihapus.')
+            return redirect(next_url)
+
+        photo_file = request.FILES.get('profile_photo')
+        photo_data = request.POST.get('photo_data', '').strip()
+        new_photo = _process_profile_photo(photo_file, photo_data, user.username)
+        if new_photo:
+            user.profile_photo = new_photo
+            user.save(update_fields=['profile_photo'])
+            messages.success(request, 'Foto profil Anda berhasil diperbarui.')
+        else:
+            messages.error(request, 'Gagal mengunggah foto. Pastikan berkas atau tangkapan kamera valid.')
+        return redirect(next_url)
+
+    return redirect('user_profile')
+
+
+@login_required
 def account_management_view(request):
     """
     Manajemen Akun dan Penetapan Role Pengguna oleh Super Admin (F-IN-2, Bab 18).
-    Super Admin dapat menetapkan role saat menyetujui akun baru atau mengubah role akun yang ada.
-    Otomatis membersihkan akun penghuni (login kode reservasi) yang masa sewanya sudah habis.
+    Super Admin dapat:
+    - Menyetujui pendaftaran akun baru dan menetapkan peran.
+    - Membuat akun baru langsung lengkap dengan foto profil.
+    - Mengunggah / memperbarui foto profil pengguna.
+    - Mengubah role, menonaktifkan, dan menghapus akun.
+    - Otomatis membersihkan akun penghuni yang masa sewanya sudah habis.
     """
     if not (request.user.is_superuser or request.user.role == User.ADMIN):
         messages.error(request, 'Hanya Super Admin / Admin yang dapat mengakses manajemen akun.')
@@ -339,10 +476,49 @@ def account_management_view(request):
     cleanup_expired_resident_accounts()
 
     if request.method == 'POST':
-        user_id = request.POST.get('user_id')
         action = request.POST.get('action')
+        user_id = request.POST.get('user_id')
         new_role = request.POST.get('role')
-        target_user = get_object_or_404(User, pk=user_id)
+
+        # Action: Buat akun baru langsung oleh Admin
+        if action == 'create_user':
+            c_username = request.POST.get('username', '').strip()
+            c_fullname = request.POST.get('full_name', '').strip()
+            c_nik = request.POST.get('nik', '').strip()
+            c_phone = request.POST.get('phone_wa', '').strip()
+            c_password = request.POST.get('password', '')
+            c_role = request.POST.get('role', User.PETUGAS)
+            c_file = request.FILES.get('profile_photo')
+            c_data = request.POST.get('photo_data', '').strip()
+            c_photo = _process_profile_photo(c_file, c_data, c_username)
+
+            if not c_username or not c_password:
+                messages.error(request, 'Username dan kata sandi wajib diisi.')
+            elif User.objects.filter(username=c_username).exists():
+                messages.error(request, f"Username '{c_username}' sudah digunakan.")
+            elif c_nik and User.objects.filter(nik=c_nik).exists():
+                messages.error(request, f"NIK '{c_nik}' sudah terdaftar pada akun lain.")
+            else:
+                new_u = User.objects.create_user(
+                    username=c_username,
+                    password=c_password,
+                    full_name=c_fullname or c_username,
+                    nik=c_nik or None,
+                    phone_wa=c_phone,
+                    role=c_role if c_role in dict(User.ROLE_CHOICES) else User.PETUGAS,
+                    status=User.STATUS_ACTIVE,
+                    profile_photo=c_photo,
+                    approved_by=request.user,
+                    approved_at=timezone.now()
+                )
+                messages.success(request, f"Akun '{new_u.username}' ({new_u.get_role_display()}) berhasil dibuat!")
+            return redirect('account_management')
+
+        # Untuk action yang memerlukan target_user
+        target_user = get_object_or_404(User, pk=user_id) if user_id else None
+        if not target_user:
+            messages.error(request, 'Data pengguna tidak ditemukan.')
+            return redirect('account_management')
 
         if action == 'approve':
             if new_role and new_role in dict(User.ROLE_CHOICES):
@@ -359,6 +535,16 @@ def account_management_view(request):
                 messages.success(request, f"Role akun {target_user.username} berhasil diubah menjadi '{target_user.get_role_display()}'.")
             else:
                 messages.error(request, 'Pilihan role tidak valid.')
+        elif action == 'update_photo':
+            p_file = request.FILES.get('profile_photo')
+            p_data = request.POST.get('photo_data', '').strip()
+            new_p = _process_profile_photo(p_file, p_data, target_user.username)
+            if new_p:
+                target_user.profile_photo = new_p
+                target_user.save(update_fields=['profile_photo'])
+                messages.success(request, f"Foto profil {target_user.full_name or target_user.username} berhasil diperbarui.")
+            else:
+                messages.error(request, "Gagal mengunggah foto profil. Pastikan berkas foto valid.")
         elif action == 'deactivate':
             target_user.status = User.STATUS_INACTIVE
             target_user.save()

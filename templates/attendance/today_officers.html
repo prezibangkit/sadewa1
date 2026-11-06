@@ -1,0 +1,765 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Petugas Hari Ini - SADEWA{% endblock %}
+{% block header_title %}Petugas Jaga Hari Ini (Data Presensi &amp; ID Card){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- =================================================================== -->
+    <!-- HEADER & STATISTIK RINGKASAN PETUGAS JAGA HARI INI                 -->
+    <!-- =================================================================== -->
+    <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 rounded-3xl p-5 sm:p-7 text-white shadow-xl relative overflow-hidden border border-slate-800">
+        <!-- Background Pattern Watermark -->
+        <div class="absolute -right-8 -bottom-10 opacity-10 text-9xl pointer-events-none">
+            <i class="fa-solid fa-id-card-clip"></i>
+        </div>
+
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-id-badge text-amber-400"></i>
+                    <span>Kartu Identitas (ID Card) Petugas Jaga Asrama</span>
+                </div>
+                <h3 class="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2.5">
+                    <span>Petugas Jaga:</span>
+                    <span class="text-amber-400">{% if is_today %}Hari Ini ({{ today|date:"l, d F Y" }}){% else %}{{ selected_date|date:"l, d F Y" }}{% endif %}</span>
+                </h3>
+                <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                    Daftar seluruh petugas jaga asrama yang diambil otomatis dari data presensi kehadiran, lengkap dengan Kartu Identitas (ID Card), Foto Profil resmi, Shift tugas, dan Kontak WhatsApp aktif.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.attendance %}
+                <a href="{% url 'attendance' %}"
+                    class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-900/40 transition flex items-center gap-2">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>Presensi Masuk / Pulang</span>
+                </a>
+                {% endif %}
+                {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.attendance_recap %}
+                <a href="{% url 'attendance_recap' %}"
+                    class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 transition flex items-center gap-2">
+                    <i class="fa-solid fa-calendar-days"></i>
+                    <span>Rekap Presensi</span>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Kartu Metrik Ringkas -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-slate-800/80 text-xs">
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-slate-400 block font-medium">Total Petugas Jaga</span>
+                <span class="text-xl font-black text-white mt-0.5 block">{{ total_officers }} <span class="text-xs font-normal text-slate-400">orang</span></span>
+            </div>
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-emerald-400 block font-medium flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>Sedang Bertugas</span>
+                </span>
+                <span class="text-xl font-black text-emerald-400 mt-0.5 block">{{ active_officers_count }} <span class="text-xs font-normal text-slate-400">orang</span></span>
+            </div>
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-sky-400 block font-medium">Selesai Bertugas</span>
+                <span class="text-xl font-black text-sky-400 mt-0.5 block">{{ completed_officers_count }} <span class="text-xs font-normal text-slate-400">orang</span></span>
+            </div>
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-amber-400 block font-medium">Distribusi Shift</span>
+                <span class="text-xs font-bold text-slate-200 mt-1 block">
+                    P: {{ shift_counts.Pagi }} | S: {{ shift_counts.Siang }} | M: {{ shift_counts.Malam }} | FT: {{ shift_counts.Full_1|add:shift_counts.Full_2 }}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- BAR PENCARIAN & FILTER                                              -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <form method="GET" class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+            <!-- Tanggal -->
+            <div class="md:col-span-3">
+                <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                    <i class="fa-regular fa-calendar text-blue-600"></i>
+                    <span>Tanggal Jaga</span>
+                </label>
+                <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+            </div>
+
+            <!-- Shift -->
+            <div class="md:col-span-3">
+                <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                    <i class="fa-solid fa-clock text-blue-600"></i>
+                    <span>Shift Jaga</span>
+                </label>
+                <select name="shift" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+                    <option value="">Semua Shift</option>
+                    <option value="Pagi" {% if shift_filter == 'Pagi' %}selected{% endif %}>Pagi (07:00 - 15:00)</option>
+                    <option value="Siang" {% if shift_filter == 'Siang' %}selected{% endif %}>Siang (15:00 - 23:00)</option>
+                    <option value="Malam" {% if shift_filter == 'Malam' %}selected{% endif %}>Malam (23:00 - 07:00)</option>
+                    <option value="Full time 1" {% if shift_filter == 'Full time 1' %}selected{% endif %}>Full time 1 (07:00 - 23:00)</option>
+                    <option value="Full time 2" {% if shift_filter == 'Full time 2' %}selected{% endif %}>Full time 2 (15:00 - 07:00)</option>
+                </select>
+            </div>
+
+            <!-- Status -->
+            <div class="md:col-span-2">
+                <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                    <i class="fa-solid fa-signal text-emerald-600"></i>
+                    <span>Status Tugas</span>
+                </label>
+                <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+                    <option value="">Semua Status</option>
+                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Sedang Bertugas</option>
+                    <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Selesai Tugas</option>
+                </select>
+            </div>
+
+            <!-- Cari Petugas / No WA -->
+            <div class="md:col-span-4 flex items-center gap-2">
+                <div class="flex-1">
+                    <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                        <i class="fa-solid fa-magnifying-glass text-blue-600"></i>
+                        <span>Cari Nama / No. WA</span>
+                    </label>
+                    <input type="text" name="q" value="{{ search_q }}" placeholder="Ketik nama petugas atau No. WA..."
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+                </div>
+                <button type="submit" class="mt-5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-filter"></i>
+                    <span>Filter</span>
+                </button>
+                {% if shift_filter or status_filter or search_q or not is_today %}
+                <a href="{% url 'today_officers' %}" class="mt-5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold rounded-xl transition" title="Reset Filter">
+                    <i class="fa-solid fa-rotate-left"></i>
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAMPILAN ID CARD PETUGAS JAGA HARI INI                             -->
+    <!-- =================================================================== -->
+    <div>
+        <div class="flex items-center justify-between mb-4">
+            <div>
+                <h4 class="font-extrabold text-base text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-id-card text-blue-600"></i>
+                    <span>ID CARD Petugas Jaga ({% if is_today %}Hari Ini{% else %}{{ selected_date|date:"d M Y" }}{% endif %})</span>
+                </h4>
+                <p class="text-xs text-slate-500 mt-0.5">Format kartu identitas resmi dengan foto profil dan kredensial jaga</p>
+            </div>
+            <span class="text-xs font-bold text-slate-600 bg-white px-3 py-1 rounded-xl border border-slate-200 shadow-2xs">
+                {{ today_officers|length }} Petugas Ditampilkan
+            </span>
+        </div>
+
+        {% if today_officers %}
+        <div class="flex flex-wrap justify-center gap-6">
+            {% for att in today_officers %}
+            <!-- ===================== INDIVIDUAL ID CARD ===================== -->
+            <div class="w-full max-w-[310px] sm:w-[290px] md:w-[305px] flex-shrink-0 relative bg-white rounded-3xl border-2 {% if att.is_on_duty %}border-blue-400 ring-4 ring-blue-500/10{% else %}border-slate-200{% endif %} shadow-xl hover:shadow-2xl transition duration-300 overflow-hidden flex flex-col justify-between group">
+                
+                <!-- Notch Lubang Tali Lanyard (Simulasi ID Card Gantung) -->
+                <div class="pt-2 bg-slate-900 text-center relative z-20">
+                    <div class="w-14 h-2.5 bg-slate-950 rounded-full mx-auto border border-slate-700 shadow-inner flex items-center justify-center">
+                        <span class="w-8 h-1 bg-slate-800 rounded-full"></span>
+                    </div>
+                </div>
+
+                <!-- Bagian Kepala ID CARD (Header Institusi) -->
+                <div class="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white px-4 py-3 border-b-2 border-amber-400/80 relative">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <div class="w-7 h-7 rounded-lg overflow-hidden bg-white/10 p-1 flex items-center justify-center flex-shrink-0">
+                                <img src="{% static 'image/logo1.png' %}" alt="Logo SADEWA" class="w-full h-full object-contain">
+                            </div>
+                            <div>
+                                <h5 class="font-black text-xs tracking-wider text-white uppercase">SADEWA</h5>
+                                <p class="text-[9px] text-amber-300/90 font-semibold tracking-tight">ASRAMA BP3 CURUG</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow-xs">
+                                <i class="fa-solid fa-shield-halved text-[8px]"></i>
+                                <span>DUTY BADGE</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Area Foto Profil Resmi Petugas (ID CARD PHOTO) -->
+                <div class="pt-5 pb-3 px-4 text-center bg-gradient-to-b from-slate-50/70 to-white relative">
+                    <!-- Bingkai Foto Portrait ID CARD -->
+                    <div class="relative w-32 h-40 sm:w-36 sm:h-44 mx-auto rounded-2xl overflow-hidden border-2 border-white shadow-lg ring-2 ring-slate-200 group-hover:ring-blue-500/50 transition duration-300 bg-slate-900 flex-shrink-0">
+                        {% if att.officer.profile_photo %}
+                        <img src="{{ att.officer.profile_photo.url }}"
+                            alt="Foto {{ att.officer_name }}"
+                            onclick="openOfficerPhotoModal('{{ att.officer.profile_photo.url }}', '{{ att.officer_name|escapejs }} - Foto Profil Resmi')"
+                            class="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition duration-300">
+                        
+                        <!-- Tombol Perbesar Foto -->
+                        <button type="button"
+                            onclick="openOfficerPhotoModal('{{ att.officer.profile_photo.url }}', '{{ att.officer_name|escapejs }} - Foto Profil Resmi')"
+                            class="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-950/70 hover:bg-slate-950 text-white text-[9px] font-bold backdrop-blur-xs flex items-center gap-1 transition cursor-pointer"
+                            title="Perbesar Foto">
+                            <i class="fa-solid fa-expand text-[9px]"></i>
+                        </button>
+                        {% elif att.photo_url %}
+                        <img src="{{ att.photo_url }}"
+                            alt="Foto {{ att.officer_name }}"
+                            onclick="openOfficerPhotoModal('{{ att.photo_url }}', '{{ att.officer_name|escapejs }} - {% if att.has_profile_photo %}Foto Profil Resmi{% else %}Foto Presensi{% endif %}')"
+                            class="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition duration-300">
+                        
+                        <!-- Tombol Perbesar Foto -->
+                        <button type="button"
+                            onclick="openOfficerPhotoModal('{{ att.photo_url }}', '{{ att.officer_name|escapejs }} - {% if att.has_profile_photo %}Foto Profil Resmi{% else %}Foto Presensi{% endif %}')"
+                            class="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-950/70 hover:bg-slate-950 text-white text-[9px] font-bold backdrop-blur-xs flex items-center gap-1 transition cursor-pointer"
+                            title="Perbesar Foto">
+                            <i class="fa-solid fa-expand text-[9px]"></i>
+                        </button>
+                        {% else %}
+                        <!-- Placeholder jika belum ada foto -->
+                        <div class="w-full h-full flex flex-col items-center justify-center text-slate-400 p-2 space-y-1">
+                            <i class="fa-solid fa-user-tie text-4xl text-slate-600"></i>
+                            <span class="text-[10px] text-slate-400 font-medium">Belum Ada Foto</span>
+                        </div>
+                        {% endif %}
+
+                        <!-- Tombol Ubah / Upload Foto Profil Langsung -->
+                        {% if request.user.is_superuser or request.user.role == 'Admin' or request.user.id == att.officer.id %}
+                        <button type="button"
+                            onclick="openUploadOfficerPhotoModal('{{ att.officer.id }}', '{{ att.officer_name|escapejs }}')"
+                            class="absolute top-2 right-2 w-6 h-6 rounded-full bg-slate-950/80 hover:bg-blue-600 text-white text-[10px] flex items-center justify-center shadow transition cursor-pointer backdrop-blur-xs"
+                            title="Unggah / Perbarui Foto Profil Petugas">
+                            <i class="fa-solid fa-camera"></i>
+                        </button>
+                        {% endif %}
+
+                        <!-- Badge Sumber Foto -->
+                        <div class="absolute bottom-2 left-2">
+                            {% if att.has_profile_photo %}
+                            <span class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-blue-600/90 text-white backdrop-blur-xs shadow-xs">
+                                Foto Profil
+                            </span>
+                            {% elif att.attendance_photo_url %}
+                            <span class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-600/90 text-white backdrop-blur-xs shadow-xs">
+                                Presensi
+                            </span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Badge Status Tugas (Sedang Bertugas / Selesai) -->
+                    <div class="mt-3 flex justify-center">
+                        {% if att.is_on_duty %}
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white shadow-md shadow-emerald-600/30">
+                            <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                            <span>Sedang Bertugas</span>
+                        </span>
+                        {% else %}
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700">
+                            <i class="fa-solid fa-circle-check text-sky-600"></i>
+                            <span>Selesai Tugas</span>
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Bagian Informasi Kredensial ID CARD -->
+                <div class="px-5 pb-3 space-y-2.5 text-center flex-1">
+                    <!-- Nama Petugas -->
+                    <div>
+                        <h4 class="font-black text-slate-900 text-base sm:text-lg leading-tight uppercase tracking-tight" title="{{ att.officer_name }}">
+                            {{ att.officer_name }}
+                        </h4>
+                        <div class="flex items-center justify-center gap-1.5 mt-0.5 text-[11px] text-slate-500 font-medium">
+                            <span class="font-mono text-[10px] text-slate-400">
+                                {% if att.officer.nik %}NIK: {{ att.officer.nik }}{% else %}ID: #{{ att.officer.id }}{% endif %}
+                            </span>
+                            <span>&bull;</span>
+                            <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-extrabold text-[10px] uppercase tracking-wider">
+                                {{ att.officer.get_role_display|default:att.officer.role }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Shift Jaga & Jam Kehadiran -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5 text-xs text-left space-y-1 shadow-2xs">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                                <i class="fa-solid fa-clock text-blue-600"></i> Shift:
+                            </span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold
+                                {% if att.shift == 'Pagi' %}bg-amber-100 text-amber-800
+                                {% elif att.shift == 'Siang' %}bg-orange-100 text-orange-800
+                                {% elif att.shift == 'Malam' %}bg-indigo-100 text-indigo-800
+                                {% else %}bg-blue-100 text-blue-800{% endif %}">
+                                {{ att.get_shift_display }}
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] pt-0.5">
+                            <span class="text-slate-500">Jam Masuk:</span>
+                            <span class="font-mono font-bold text-emerald-700">
+                                {% if att.departure_at %}{{ att.departure_at|date:"H:i" }} WIB{% else %}-{% endif %}
+                            </span>
+                        </div>
+                        {% if att.return_at %}
+                        <div class="flex items-center justify-between text-[11px]">
+                            <span class="text-slate-500">Jam Pulang:</span>
+                            <span class="font-mono font-bold text-rose-700">{{ att.return_at|date:"H:i" }} WIB</span>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Nomor WhatsApp / Telepon -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5 text-left">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                                <i class="fa-brands fa-whatsapp text-emerald-600 text-xs"></i> No. WA / Telepon:
+                            </span>
+                            {% if request.user.is_superuser or request.user.role == 'Admin' or request.user.id == att.officer.id %}
+                            <button type="button"
+                                onclick="openEditPhoneModal('{{ att.officer.id }}', '{{ att.officer_name|escapejs }}', '{{ att.officer_phone|escapejs }}')"
+                                class="text-[10px] font-bold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-0.5 cursor-pointer"
+                                title="Ubah Nomor">
+                                <i class="fa-solid fa-pen text-[9px]"></i> Ubah
+                            </button>
+                            {% endif %}
+                        </div>
+                        <div>
+                            {% if att.officer_phone %}
+                            <span class="font-mono font-black text-sm text-slate-800 tracking-wider block">{{ att.officer_phone }}</span>
+                            {% else %}
+                            <span class="text-[11px] text-amber-700 italic block">Belum dicantumkan</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Bukti Kamera Presensi (Jika ada foto kehadiran terpisah dari profil) -->
+                    {% if att.attendance_photo_url and att.has_profile_photo %}
+                    <div class="text-center">
+                        <button type="button"
+                            onclick="openOfficerPhotoModal('{{ att.attendance_photo_url }}', 'Bukti Presensi Kamera Langsung: {{ att.officer_name|escapejs }} (Shift {{ att.shift }})')"
+                            class="text-[10px] text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1 font-semibold cursor-pointer">
+                            <i class="fa-solid fa-camera-retro"></i>
+                            <span>Lihat Bukti Foto Presensi Kamera</span>
+                        </button>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Bagian Bawah: Tombol Hubungi WhatsApp / Telepon & Barcode ID CARD -->
+                <div class="p-4 bg-slate-50/80 border-t border-slate-100 space-y-3">
+                    <div class="flex items-center gap-2 text-xs">
+                        {% if att.wa_number %}
+                        <a href="https://wa.me/{{ att.wa_number }}" target="_blank" rel="noopener"
+                            class="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm hover:shadow transition flex items-center justify-center gap-1.5">
+                            <i class="fa-brands fa-whatsapp text-sm"></i>
+                            <span>WhatsApp</span>
+                        </a>
+                        <a href="tel:{{ att.officer_phone }}"
+                            class="py-2 px-3 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5"
+                            title="Hubungi via Telepon Langsung">
+                            <i class="fa-solid fa-phone text-xs text-blue-600"></i>
+                            <span>Telpon</span>
+                        </a>
+                        {% else %}
+                        {% if request.user.is_superuser or request.user.role == 'Admin' or request.user.id == att.officer.id %}
+                        <button type="button"
+                            onclick="openEditPhoneModal('{{ att.officer.id }}', '{{ att.officer_name|escapejs }}', '')"
+                            class="w-full py-2 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-plus-circle"></i>
+                            <span>Isi No. WA Petugas</span>
+                        </button>
+                        {% else %}
+                        <span class="w-full py-1.5 px-3 bg-slate-100 text-slate-400 font-semibold rounded-xl text-center block text-[11px]">
+                            No. WA Belum Tersedia
+                        </span>
+                        {% endif %}
+                        {% endif %}
+                    </div>
+
+                    <!-- Simulasi Barcode ID CARD Keamanan -->
+                    <div class="pt-2 border-t border-dashed border-slate-200 text-center space-y-1">
+                        <div class="flex items-center justify-center gap-[2.5px] h-5 px-4 opacity-75">
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                            <span class="w-[4px] h-full bg-slate-800"></span>
+                            <span class="w-[1px] h-full bg-slate-800"></span>
+                            <span class="w-[3px] h-full bg-slate-800"></span>
+                            <span class="w-[1px] h-full bg-slate-800"></span>
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                            <span class="w-[5px] h-full bg-slate-800"></span>
+                            <span class="w-[1px] h-full bg-slate-800"></span>
+                            <span class="w-[3px] h-full bg-slate-800"></span>
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                            <span class="w-[4px] h-full bg-slate-800"></span>
+                            <span class="w-[1px] h-full bg-slate-800"></span>
+                            <span class="w-[3px] h-full bg-slate-800"></span>
+                            <span class="w-[2px] h-full bg-slate-800"></span>
+                        </div>
+                        <p class="font-mono text-[8px] text-slate-400 tracking-widest uppercase">
+                            OFFICIAL VERIFIED BADGE &bull; SADEWA BP3C
+                        </p>
+                    </div>
+                </div>
+
+            </div>
+            <!-- ===================== END INDIVIDUAL ID CARD ===================== -->
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3 shadow-sm">
+            <div class="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-3xl mx-auto shadow-inner">
+                <i class="fa-solid fa-id-card-clip"></i>
+            </div>
+            <div>
+                <h5 class="font-extrabold text-base text-slate-800">Belum Ada Petugas Jaga Terdaftar</h5>
+                <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                    Belum ada petugas yang melakukan presensi pada tanggal <strong>{{ selected_date|date:"d F Y" }}</strong>{% if shift_filter %} untuk shift <strong>{{ shift_filter }}</strong>{% endif %}.
+                </p>
+            </div>
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.attendance %}
+            <div class="pt-2">
+                <a href="{% url 'attendance' %}" class="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-lg shadow-blue-600/30 transition">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>Lakukan Presensi Petugas</span>
+                </a>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TABEL DAFTAR PETUGAS HARI INI                                       -->
+    <!-- =================================================================== -->
+    {% if can_view_table %}
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h4 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-table-list text-blue-600"></i>
+                    <span>Tabel Daftar Petugas Jaga ({{ selected_date|date:"d F Y" }})</span>
+                </h4>
+                <p class="text-xs text-slate-500">Data presensi kehadiran lengkap dengan foto profil &amp; bukti presensi</p>
+            </div>
+            <span class="text-xs font-semibold text-slate-600 bg-white px-3 py-1 rounded-lg border border-slate-200">
+                Total: <strong>{{ today_officers|length }}</strong> Petugas
+            </span>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3.5 px-4 w-12 text-center">No</th>
+                        <th class="py-3.5 px-4 w-24 text-center">Foto ID</th>
+                        <th class="py-3.5 px-4">Nama Petugas</th>
+                        <th class="py-3.5 px-4">Shift</th>
+                        <th class="py-3.5 px-4">No. WA / Telepon</th>
+                        <th class="py-3.5 px-4">Waktu Presensi &amp; Lokasi</th>
+                        <th class="py-3.5 px-4 text-center">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for att in today_officers %}
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="py-3.5 px-4 text-center font-semibold text-slate-400">{{ forloop.counter }}</td>
+
+                        <!-- Foto -->
+                        <td class="py-3.5 px-4 text-center">
+                            {% if att.officer.profile_photo %}
+                            <img src="{{ att.officer.profile_photo.url }}"
+                                alt="Foto {{ att.officer_name }}"
+                                onclick="openOfficerPhotoModal('{{ att.officer.profile_photo.url }}', '{{ att.officer_name|escapejs }} - Foto Profil Resmi')"
+                                class="w-12 h-14 rounded-xl object-cover border border-slate-200 shadow-xs mx-auto cursor-pointer hover:scale-105 transition">
+                            {% elif att.photo_url %}
+                            <img src="{{ att.photo_url }}"
+                                alt="Foto {{ att.officer_name }}"
+                                onclick="openOfficerPhotoModal('{{ att.photo_url }}', '{{ att.officer_name|escapejs }} - Shift {{ att.shift|escapejs }}')"
+                                class="w-12 h-14 rounded-xl object-cover border border-slate-200 shadow-xs mx-auto cursor-pointer hover:scale-105 transition">
+                            {% else %}
+                            <div class="w-12 h-14 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 font-bold text-sm mx-auto">
+                                {{ att.officer_name|make_list|first|upper }}
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Nama Petugas -->
+                        <td class="py-3.5 px-4">
+                            <span class="font-extrabold text-slate-800 text-xs sm:text-sm block">{{ att.officer_name }}</span>
+                            <span class="text-[11px] text-slate-400">@{{ att.officer.username }} &bull; {{ att.officer.get_role_display|default:att.officer.role }}</span>
+                        </td>
+
+                        <!-- Shift -->
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5
+                                {% if att.shift == 'Pagi' %}bg-amber-50 text-amber-800 border border-amber-200
+                                {% elif att.shift == 'Siang' %}bg-orange-50 text-orange-800 border border-orange-200
+                                {% elif att.shift == 'Malam' %}bg-indigo-50 text-indigo-800 border border-indigo-200
+                                {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+                                <i class="fa-solid fa-clock text-[10px]"></i>
+                                <span>{{ att.get_shift_display }}</span>
+                            </span>
+                        </td>
+
+                        <!-- No WA / Telepon -->
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            {% if att.officer_phone %}
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono font-bold text-slate-800 text-xs">{{ att.officer_phone }}</span>
+                                {% if att.wa_number %}
+                                <a href="https://wa.me/{{ att.wa_number }}" target="_blank" rel="noopener"
+                                    class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1 shadow-2xs transition"
+                                    title="Hubungi via WhatsApp">
+                                    <i class="fa-brands fa-whatsapp"></i> WA
+                                </a>
+                                {% endif %}
+                                <a href="tel:{{ att.officer_phone }}"
+                                    class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-[10px] font-bold inline-flex items-center gap-1 transition"
+                                    title="Telepon">
+                                    <i class="fa-solid fa-phone"></i>
+                                </a>
+                                {% if request.user.is_superuser or request.user.role == 'Admin' or request.user.id == att.officer.id %}
+                                <button type="button"
+                                    onclick="openEditPhoneModal('{{ att.officer.id }}', '{{ att.officer_name|escapejs }}', '{{ att.officer_phone|escapejs }}')"
+                                    class="p-1 text-slate-400 hover:text-blue-600 transition cursor-pointer" title="Ubah No. WA / Telepon">
+                                    <i class="fa-solid fa-pen text-[10px]"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                            {% else %}
+                            <div class="flex items-center gap-2">
+                                <span class="text-slate-400 italic text-[11px]">Belum diisi</span>
+                                {% if request.user.is_superuser or request.user.role == 'Admin' or request.user.id == att.officer.id %}
+                                <button type="button"
+                                    onclick="openEditPhoneModal('{{ att.officer.id }}', '{{ att.officer_name|escapejs }}', '')"
+                                    class="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-semibold transition cursor-pointer">
+                                    + Isi No. WA
+                                </button>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Waktu Presensi & Lokasi -->
+                        <td class="py-3.5 px-4">
+                            <div class="space-y-0.5 text-[11px]">
+                                <div>
+                                    <span class="text-slate-400">Masuk:</span>
+                                    <span class="font-bold text-emerald-700">{% if att.departure_at %}{{ att.departure_at|date:"H:i:s" }} WIB{% else %}-{% endif %}</span>
+                                </div>
+                                {% if att.return_at %}
+                                <div>
+                                    <span class="text-slate-400">Pulang:</span>
+                                    <span class="font-bold text-rose-700">{{ att.return_at|date:"H:i:s" }} WIB</span>
+                                </div>
+                                {% endif %}
+                                {% if att.departure_location %}
+                                <div class="text-[10px] text-slate-500 truncate max-w-[220px]" title="{{ att.departure_location }}">
+                                    <i class="fa-solid fa-location-dot text-rose-500 mr-0.5"></i> {{ att.departure_location }}
+                                </div>
+                                {% endif %}
+                            </div>
+                        </td>
+
+                        <!-- Status -->
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            {% if att.is_on_duty %}
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span>Sedang Bertugas</span>
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                <i class="fa-solid fa-check text-slate-500"></i>
+                                <span>Selesai Tugas</span>
+                            </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-10 text-slate-400">
+                            <i class="fa-solid fa-id-badge text-3xl mb-2 text-slate-300 block"></i>
+                            Belum ada data presensi petugas untuk ditampilkan.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<!-- Modal Pratinjau Foto Petugas (Profile / Presensi) -->
+<div id="officerPhotoModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4" onclick="closeOfficerPhotoModal()">
+    <div class="relative bg-white rounded-3xl max-w-sm sm:max-w-md w-full overflow-hidden shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-id-badge text-blue-600"></i>
+                <span>Pratinjau Foto ID Card Petugas</span>
+            </h4>
+            <button type="button" onclick="closeOfficerPhotoModal()" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+        <div class="p-4 bg-slate-900 flex items-center justify-center">
+            <img id="officerModalImg" src="" class="max-h-[65vh] w-auto object-contain rounded-2xl shadow-lg" alt="Foto Petugas">
+        </div>
+        <div class="p-4 bg-white text-xs text-slate-700 flex items-center justify-between">
+            <span id="officerModalCaption" class="font-bold truncate text-xs">-</span>
+            <button type="button" onclick="closeOfficerPhotoModal()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-xs transition cursor-pointer">
+                Tutup
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Ubah / Upload Foto Profil Petugas ID Card -->
+<div id="uploadOfficerPhotoModal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4" onclick="closeUploadOfficerPhotoModal()">
+    <div class="relative bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <h4 class="font-bold text-xs text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-camera text-blue-600"></i>
+                <span>Ganti Foto Profil ID Card</span>
+            </h4>
+            <button type="button" onclick="closeUploadOfficerPhotoModal()" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+        <form method="POST" enctype="multipart/form-data" class="p-4 space-y-3.5 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_profile_photo">
+            <input type="hidden" name="officer_id" id="uploadPhotoOfficerId">
+
+            <p class="text-slate-600 text-[11px]">
+                Petugas: <strong id="uploadPhotoOfficerName" class="text-slate-900"></strong>
+            </p>
+
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-2">
+                <div class="w-24 h-32 rounded-xl bg-slate-200 border border-slate-300 overflow-hidden mx-auto flex items-center justify-center shadow-xs">
+                    <img id="cardPhotoPreview" src="" alt="Pratinjau" class="w-full h-full object-cover hidden">
+                    <i id="cardPhotoIcon" class="fa-solid fa-user-tie text-3xl text-slate-400"></i>
+                </div>
+                <input type="file" name="profile_photo" required accept="image/*"
+                    onchange="previewCardPhoto(this)"
+                    class="block w-full text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[10px] file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
+                <p class="text-[10px] text-slate-400">Pilih foto profil resmi (JPG, PNG maks. 5MB)</p>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+                <button type="button" onclick="closeUploadOfficerPhotoModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <span>Simpan Foto</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Edit Nomor WA / Telepon Petugas -->
+<div id="editPhoneModal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4" onclick="closeEditPhoneModal()">
+    <div class="relative bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <h4 class="font-bold text-xs text-slate-800 flex items-center gap-2">
+                <i class="fa-brands fa-whatsapp text-emerald-600 text-sm"></i>
+                <span>Ubah No. WA / Telepon Petugas</span>
+            </h4>
+            <button type="button" onclick="closeEditPhoneModal()" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+        <form method="POST" class="p-4 space-y-3 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_phone_wa">
+            <input type="hidden" name="officer_id" id="editPhoneOfficerId">
+            <div>
+                <label class="block text-slate-500 font-semibold mb-1">Nama Petugas</label>
+                <input type="text" id="editPhoneOfficerName" disabled class="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700">
+            </div>
+            <div>
+                <label class="block text-slate-700 font-bold mb-1">No. WA / Telepon Aktif <span class="text-rose-500">*</span></label>
+                <input type="text" name="phone_wa" id="editPhoneInput" required placeholder="Contoh: 081234567890"
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeEditPhoneModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs transition cursor-pointer">
+                    Simpan Nomor
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function openOfficerPhotoModal(imgUrl, caption) {
+        const modal = document.getElementById('officerPhotoModal');
+        const img = document.getElementById('officerModalImg');
+        const cap = document.getElementById('officerModalCaption');
+        if (img) img.src = imgUrl;
+        if (cap) cap.textContent = caption || '-';
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeOfficerPhotoModal() {
+        const modal = document.getElementById('officerPhotoModal');
+        const img = document.getElementById('officerModalImg');
+        if (modal) modal.classList.add('hidden');
+        if (img) img.src = '';
+    }
+
+    function openUploadOfficerPhotoModal(officerId, officerName) {
+        document.getElementById('uploadPhotoOfficerId').value = officerId;
+        document.getElementById('uploadPhotoOfficerName').innerText = officerName;
+        document.getElementById('cardPhotoPreview').classList.add('hidden');
+        document.getElementById('cardPhotoIcon').classList.remove('hidden');
+        document.getElementById('uploadOfficerPhotoModal').classList.remove('hidden');
+    }
+
+    function closeUploadOfficerPhotoModal() {
+        document.getElementById('uploadOfficerPhotoModal').classList.add('hidden');
+    }
+
+    function previewCardPhoto(input) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = document.getElementById('cardPhotoPreview');
+                const icon = document.getElementById('cardPhotoIcon');
+                img.src = e.target.result;
+                img.classList.remove('hidden');
+                if (icon) icon.classList.add('hidden');
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    function openEditPhoneModal(officerId, officerName, currentPhone) {
+        document.getElementById('editPhoneOfficerId').value = officerId;
+        document.getElementById('editPhoneOfficerName').value = officerName;
+        document.getElementById('editPhoneInput').value = currentPhone || '';
+        document.getElementById('editPhoneModal').classList.remove('hidden');
+    }
+
+    function closeEditPhoneModal() {
+        document.getElementById('editPhoneModal').classList.add('hidden');
+    }
+</script>
+{% endblock %}

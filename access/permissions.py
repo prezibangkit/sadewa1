@@ -306,6 +306,22 @@ ACCESS_CATALOG = [
         'level': 0,
     },
     {
+        'key': 'today_officers',
+        'label': 'Sub Menu: Petugas Hari Ini',
+        'category': 'submenu',
+        'menubar_key': 'menubar_presensi',
+        'parent_key': 'menubar_presensi',
+        'level': 0,
+    },
+    {
+        'key': 'tbl_today_officers',
+        'label': 'Tabel: Daftar Petugas Jaga Hari Ini',
+        'category': 'table',
+        'menubar_key': 'menubar_presensi',
+        'parent_key': 'today_officers',
+        'level': 0,
+    },
+    {
         'key': 'attendance',
         'label': 'Sub Menu: Presensi Petugas',
         'category': 'submenu',
@@ -772,6 +788,7 @@ PATH_ACCESS_MAP = [
     ('/pemesanan/checkout-aktual/', 'actual_checkout', 'tbl_actual_checkout'),
     ('/keuangan/invoice/', 'invoices', 'tbl_invoices'),
     ('/keuangan/rekap-sewa/', 'rent_recap', 'tbl_rent_recap'),
+    ('/kehadiran/petugas-hari-ini/', 'today_officers', 'tbl_today_officers'),
     ('/kehadiran/presensi/', 'attendance', 'tbl_attendance'),
     ('/kehadiran/rekap/', 'attendance_recap', 'tbl_attendance_recap'),
     ('/kehadiran/rekap/delete/', 'attendance_recap', 'tbl_attendance_recap'),
@@ -875,6 +892,10 @@ def get_default_view_for_role(role, menu_key):
     # Level 0 (Level umum):
     # Petugas, UPU, CS, Teknisi, User, TO, Penjual, Kitchen, Viewer
     if role in ('Admin', 'Petugas', 'UPU', 'CS'):
+        return True
+
+    # Menu informasi Petugas Hari Ini (dan grup menubar_presensi) dapat dilihat oleh seluruh role aktif secara bawaan
+    if menu_key in ('menubar_presensi', 'today_officers', 'tbl_today_officers'):
         return True
 
     if role == 'Teknisi':

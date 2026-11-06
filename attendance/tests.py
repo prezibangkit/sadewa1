@@ -341,4 +341,97 @@ class AttendanceLiveCameraAndGPSTests(TestCase):
         self.assertEqual(res_filter.status_code, 200)
         att_ids = [a.id for a in res_filter.context['attendances']]
         self.assertIn(s1.id, att_ids)
+        self.assertIn(s1.id, att_ids)
         self.assertNotIn(s2.id, att_ids)
+
+    def test_today_officers_menubar_and_view_from_attendance_data(self):
+        """
+        Pengujian menubar & halaman Petugas Hari Ini:
+        Menampilkan Nama Petugas, Shift, No WA/Telpon, dan Foto dari data presensi hari ini.
+        """
+        self.user.phone_wa = '081234567890'
+        self.user.save()
+
+        self.client.login(username='petugas_jaga', password='password123')
+        today = timezone.localdate()
+
+        # Lakukan presensi masuk dengan foto dan nomor WA
+        res_checkin = self.client.post(reverse('attendance'), {
+            'action_type': 'check_in',
+            'shift': 'Pagi',
+            'phone_wa': '081299887766',
+            'gps': '-6.239123,106.561234',
+            'location_area': 'Pos Jaga Utama Asrama',
+            'photo_data': DUMMY_BASE64_IMAGE,
+            'notes': 'Bertugas shift pagi'
+        })
+        self.assertEqual(res_checkin.status_code, 302)
+
+        # Pastikan phone_wa tersimpan pada profil petugas
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.phone_wa, '081299887766')
+
+        # Buka halaman Petugas Hari Ini
+        res_today = self.client.get(reverse('today_officers'))
+        self.assertEqual(res_today.status_code, 200)
+        self.assertContains(res_today, 'Petugas Hari Ini')
+        self.assertContains(res_today, 'Budi Santoso')
+        self.assertContains(res_today, 'Pagi (07:00 - 15:00)')
+        self.assertContains(res_today, '081299887766')
+        self.assertContains(res_today, 'https://wa.me/6281299887766')
+
+        officers = res_today.context['today_officers']
+        self.assertEqual(len(officers), 1)
+        self.assertEqual(officers[0].officer_name, 'Budi Santoso')
+        self.assertEqual(officers[0].shift, 'Pagi')
+        self.assertEqual(officers[0].officer_phone, '081299887766')
+        self.assertTrue(bool(officers[0].photo_url))
+
+        # ID Card sekarang mendukung foto profil petugas
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        tiny_gif = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
+        self.user.profile_photo = SimpleUploadedFile("my_profile.gif", tiny_gif, content_type="image/gif")
+        self.user.save()
+
+        res_today_profile = self.client.get(reverse('today_officers'))
+        self.assertEqual(res_today_profile.status_code, 200)
+        self.assertContains(res_today_profile, 'ID CARD')
+        officers_prof = res_today_profile.context['today_officers']
+        self.assertTrue(officers_prof[0].has_profile_photo)
+        self.assertEqual(officers_prof[0].photo_url, self.user.profile_photo.url)
+
+        # Petugas atau admin dapat memperbarui foto profil langsung dari halaman Petugas Hari Ini
+        new_prof = SimpleUploadedFile("new_profile.gif", tiny_gif, content_type="image/gif")
+        res_post_photo = self.client.post(reverse('today_officers'), {
+            'action': 'update_profile_photo',
+            'officer_id': self.user.id,
+            'profile_photo': new_prof,
+        })
+        self.assertEqual(res_post_photo.status_code, 302)
+        self.user.refresh_from_db()
+        self.assertTrue('new_profile' in self.user.profile_photo.name)
+
+    def test_today_officers_table_hidden_when_access_denied(self):
+        """
+        Jika hak akses tbl_today_officers tidak diizinkan, tabel dan judul tabel disembunyikan.
+        """
+        from access.models import MenuPermission
+        # Default: user can view table
+        res_default = self.client.get(reverse('today_officers'))
+        self.assertEqual(res_default.status_code, 200)
+        self.assertTrue(res_default.context['can_view_table'])
+        self.assertContains(res_default, 'Tabel Daftar Petugas Jaga')
+
+        # Custom denied
+        MenuPermission.objects.update_or_create(
+            role=self.user.role,
+            menu_key='tbl_today_officers',
+            defaults={'custom_allowed': False, 'level': 0}
+        )
+
+        res_denied = self.client.get(reverse('today_officers'))
+        self.assertEqual(res_denied.status_code, 200)
+        self.assertFalse(res_denied.context['can_view_table'])
+        self.assertNotContains(res_denied, 'Tabel Daftar Petugas Jaga')
+        # ID Card still rendered
+        self.assertContains(res_denied, 'ID CARD')

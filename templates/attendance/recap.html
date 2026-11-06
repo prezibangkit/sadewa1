@@ -111,6 +111,10 @@
 
             <!-- Tombol Aksi: Hapus Terpilih (Admin) & Export Dokumen -->
             <div class="flex flex-wrap items-center gap-2">
+                <a href="{% url 'today_officers' %}" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition">
+                    <i class="fa-solid fa-id-badge text-blue-600"></i>
+                    <span>Petugas Hari Ini</span>
+                </a>
                 {% if can_delete or request.user.is_admin %}
                 <button type="button" id="btnDeleteSelectedAttendance" onclick="openAttendanceDeleteModal()"
                     class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
@@ -173,6 +177,9 @@
                                 {{ att.officer.full_name|default:att.officer.username }}
                             </span>
                             <span class="text-[10px] text-slate-400">@{{ att.officer.username }}</span>
+                            {% if att.officer.phone_wa %}
+                            <span class="text-[10px] text-emerald-700 font-mono font-semibold block mt-0.5"><i class="fa-brands fa-whatsapp text-emerald-600"></i> {{ att.officer.phone_wa }}</span>
+                            {% endif %}
                         </td>
                         <td class="py-3 px-3 whitespace-nowrap">
                             <span class="font-semibold text-slate-700 block">{{ att.work_date|date:"d M Y" }}</span>
