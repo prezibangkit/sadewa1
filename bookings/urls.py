@@ -32,5 +32,6 @@ urlpatterns = [
     path('api/bookings/to-requests/<int:pk>/status/', views.TOQuotaStatusUpdateAPIView.as_view(), name='api_to_request_status'),
     path('api/bookings/to-requests/<int:pk>/delete/', views.TOQuotaDeleteAPIView.as_view(), name='api_to_request_delete'),
     path('api/diklat/<str:token>/participants/', views.TOSharedParticipantAPIView.as_view(), name='api_to_shared_participants'),
+    path('api/diklat/<str:token>/participants/bulk/', views.TOSharedParticipantBulkAPIView.as_view(), name='api_to_shared_participants_bulk'),
     path('api/diklat/<str:token>/participants/<int:rsv_id>/manage/', views.TOSharedParticipantManageAPIView.as_view(), name='api_to_shared_participant_manage'),
 ]

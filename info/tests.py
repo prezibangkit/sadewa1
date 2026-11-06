@@ -951,7 +951,7 @@ class ItemLoanTests(TestCase):
             'item_name': 'Proyektor Epson EB-X51',
             'quantity': 2,
             'serial_number': 'SN-EPS-99812',
-            'borrower_name': 'Budi Santoso',
+            'borrower_name': 'Putra Bangkit W',
             'nik': '199001012020121001',
             'work_unit': 'Subbag Umum BP3 Curug',
             'phone_wa': '081298765432',
@@ -970,7 +970,7 @@ class ItemLoanTests(TestCase):
         self.assertIsNotNone(loan)
         self.assertEqual(loan.quantity, 2)
         self.assertEqual(loan.serial_number, 'SN-EPS-99812')
-        self.assertEqual(loan.borrower_name, 'Budi Santoso')
+        self.assertEqual(loan.borrower_name, 'Putra Bangkit W')
         self.assertEqual(loan.head_unit_name, 'ADE SUGANDI')
         self.assertEqual(loan.status, 'Dipinjam')
 

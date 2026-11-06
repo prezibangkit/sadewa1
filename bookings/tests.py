@@ -83,7 +83,7 @@ class BookingCollisionAndStatusTest(TestCase):
         res = client.post(
             '/api/bookings/public/',
             {
-                'requester_name': 'Budi Santoso',
+                'requester_name': 'Putra Bangkit W',
                 'requester_wa': '081299998888',
                 'requester_nik': '3603123456780001',
                 'institution_address': 'Kemenhub',
@@ -127,8 +127,8 @@ class BookingCollisionAndStatusTest(TestCase):
         self.assertTrue(self.bed_r2.is_occupied)
         self.assertEqual(self.room.status, Room.STATUS_TERISI)
         self.assertEqual(self.room2.status, Room.STATUS_TERISI)
-        self.assertEqual(self.room.occupant_summary, 'Budi Santoso')
-        self.assertEqual(self.room2.occupant_summary, 'Budi Santoso')
+        self.assertEqual(self.room.occupant_summary, 'Putra Bangkit W')
+        self.assertEqual(self.room2.occupant_summary, 'Putra Bangkit W')
 
         # Cek status pemesanan via NIK (16 digit) maupun Kode Reservasi
         res_status_nik = client.get('/api/bookings/public/status/?q=3603123456780001')
@@ -1323,6 +1323,119 @@ class BookingCollisionAndStatusTest(TestCase):
         )
         self.assertEqual(res_single_fail.status_code, 400)
         self.assertIn('Kapasitas kamar yang diceklist tidak mencukupi', res_single_fail.data['error'])
+
+    def test_to_bulk_checkin_flow(self):
+        """
+        Pengujian Fitur Input Check In Massal untuk Training Officer (TO):
+        1. Form Daftar Nama Penghuni Asrama / Peserta Diklat memuat opsi Check In Massal (Excel).
+        2. Endpoint /api/diklat/<token>/participants/bulk/ memproses input peserta massal.
+        3. Alokasi kamar & bed otomatis berjalan sesuai aturan 'Sesama Jenis' & 'Sharing Room'.
+        4. Validasi duplikasi nama, kapasitas penuh, dan jenis kelamin tidak valid.
+        5. Halaman kuota TO (/pemesanan/diklat-to/) menyediakan tombol Check In Massal (Excel).
+        """
+        bed_r2_b = Bed.objects.create(room=self.room2, code='B')
+        to_user = User.objects.create_user(
+            username='to_bulk_user',
+            password='password123',
+            full_name='Bapak TO Massal',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+
+        today = date.today()
+        check_out = today + timedelta(days=4)
+        to_req = TOAssignment.objects.create(
+            to_user=to_user,
+            training_name='Diklat Aviasi Massal Angkatan I',
+            fill_mode='Sharing Room',
+            gender_split='Sesama Jenis',
+            rooms_requested=2,
+            check_in=today,
+            check_out=check_out,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        to_req.rooms.set([self.room, self.room2])
+
+        # 1. Pastikan publik/peserta tidak dapat melihat tombol/section Check In Massal (Excel)
+        res_pub = self.client.get(f'/diklat/{to_req.share_token}/')
+        self.assertEqual(res_pub.status_code, 200)
+        html_pub = res_pub.content.decode('utf-8')
+        self.assertNotIn('Input Check In Massal (Excel)', html_pub)
+        self.assertNotIn('id="participantBulkSection"', html_pub)
+
+        # Publik juga ditolak jika mencoba memanggil API Check In Massal langsung (403 Forbidden)
+        api_client_pub = APIClient()
+        res_pub_bulk = api_client_pub.post(
+            f'/api/diklat/{to_req.share_token}/participants/bulk/',
+            {'participants': [{'name': 'Peserta Liar', 'gender': 'Laki-laki'}]},
+            format='json'
+        )
+        self.assertEqual(res_pub_bulk.status_code, 403)
+        self.assertIn('Akses ditolak', res_pub_bulk.data['error'])
+
+        # 2. Form Daftar Nama Penghuni Asrama (/diklat/<token>/) tidak lagi memuat fitur Check In Massal (dipindahkan ke tabel Kuota TO)
+        self.client.force_login(to_user)
+        res_to_shared = self.client.get(f'/diklat/{to_req.share_token}/')
+        self.assertEqual(res_to_shared.status_code, 200)
+        html_to_shared = res_to_shared.content.decode('utf-8')
+        self.assertNotIn('Input Check In Massal (Excel)', html_to_shared)
+        self.assertNotIn('id="participantBulkSection"', html_to_shared)
+
+        # 3. Tabel Daftar Request Kuota Kamar Diklat TO (/pemesanan/diklat-to/) kini memuat tombol Check In Massal (Excel) langsung pada baris tabel & panel form
+        res_to_page = self.client.get('/pemesanan/diklat-to/')
+        self.assertEqual(res_to_page.status_code, 200)
+        html_to = res_to_page.content.decode('utf-8')
+        self.assertIn(f'btnDirectBulk-{to_req.id}', html_to)
+        self.assertIn(f'btnInlineBulkToggle-{to_req.id}', html_to)
+        self.assertIn(f'inlineBulkForm-{to_req.id}', html_to)
+        self.assertIn('Check In Massal (Excel)', html_to)
+
+        # 3. Input Check In Massal 4 peserta (2 Laki-laki, 2 Perempuan)
+        bulk_participants = [
+            {'name': 'Peserta Pria 1', 'gender': 'Laki-laki', 'institution': 'Instansi Alpha', 'wa': '081111111'},
+            {'name': 'Peserta Pria 2', 'gender': 'L', 'institution': 'Instansi Alpha', 'wa': '081111112'},
+            {'name': 'Peserta Wanita 1', 'gender': 'Perempuan', 'institution': 'Instansi Beta', 'wa': '082222221'},
+            {'name': 'Peserta Wanita 2', 'gender': 'P', 'institution': 'Instansi Beta', 'wa': '082222222'},
+        ]
+
+        api_client = APIClient()
+        api_client.force_authenticate(user=to_user)
+        res_bulk = api_client.post(
+            f'/api/diklat/{to_req.share_token}/participants/bulk/',
+            {'participants': bulk_participants},
+            format='json',
+        )
+        self.assertEqual(res_bulk.status_code, 201)
+        self.assertEqual(res_bulk.data['count'], 4)
+
+        # Verifikasi reservasi di database
+        rsv_qs = Reservation.objects.filter(to_assignment=to_req, status='Sudah Dikonfirmasi')
+        self.assertEqual(rsv_qs.count(), 4)
+
+        # Pastikan pria dan wanita tidak dicampur dalam satu kamar (aturan Sesama Jenis)
+        pria_rooms = {r.room_id for r in rsv_qs if r.gender == 'Laki-laki'}
+        wanita_rooms = {r.room_id for r in rsv_qs if r.gender == 'Perempuan'}
+        self.assertEqual(len(pria_rooms), 1)
+        self.assertEqual(len(wanita_rooms), 1)
+        self.assertNotEqual(pria_rooms, wanita_rooms)
+
+        # 4. Uji validasi: kuota penuh jika mencoba memasukkan peserta tambahan
+        res_extra = api_client.post(
+            f'/api/diklat/{to_req.share_token}/participants/bulk/',
+            {'participants': [{'name': 'Peserta Kelebihan', 'gender': 'Laki-laki'}]},
+            format='json',
+        )
+        self.assertEqual(res_extra.status_code, 400)
+        self.assertIn('melebihi sisa kapasitas kamar', res_extra.data['error'])
+
+        # 5. Uji validasi duplikasi nama
+        res_dup = api_client.post(
+            f'/api/diklat/{to_req.share_token}/participants/bulk/',
+            {'participants': [{'name': 'Peserta Pria 1', 'gender': 'Laki-laki'}]},
+            format='json',
+        )
+        self.assertEqual(res_dup.status_code, 400)
+        self.assertIn('sudah terdaftar', res_dup.data['error'])
 
 
 

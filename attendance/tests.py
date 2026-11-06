@@ -20,7 +20,7 @@ class AttendanceLiveCameraAndGPSTests(TestCase):
             password='password123',
             role='Petugas',
             status='active',
-            full_name='Budi Santoso'
+            full_name='Putra Bangkit W'
         )
         self.admin = User.objects.create_user(
             username='admin_asrama',
@@ -375,14 +375,14 @@ class AttendanceLiveCameraAndGPSTests(TestCase):
         res_today = self.client.get(reverse('today_officers'))
         self.assertEqual(res_today.status_code, 200)
         self.assertContains(res_today, 'Petugas Hari Ini')
-        self.assertContains(res_today, 'Budi Santoso')
+        self.assertContains(res_today, 'Putra Bangkit W')
         self.assertContains(res_today, 'Pagi (07:00 - 15:00)')
         self.assertContains(res_today, '081299887766')
         self.assertContains(res_today, 'https://wa.me/6281299887766')
 
         officers = res_today.context['today_officers']
         self.assertEqual(len(officers), 1)
-        self.assertEqual(officers[0].officer_name, 'Budi Santoso')
+        self.assertEqual(officers[0].officer_name, 'Putra Bangkit W')
         self.assertEqual(officers[0].shift, 'Pagi')
         self.assertEqual(officers[0].officer_phone, '081299887766')
         self.assertTrue(bool(officers[0].photo_url))

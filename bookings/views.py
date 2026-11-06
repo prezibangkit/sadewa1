@@ -1821,6 +1821,353 @@ class TOSharedParticipantAPIView(APIView):
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
 
+
+class TOSharedParticipantBulkAPIView(APIView):
+    """
+    API Input Check In Massal pada Link / Form Khusus TO (/api/diklat/<token>/participants/bulk/):
+    Memproses daftar peserta massal (misal hasil copy-paste Excel atau tabel input multi-baris),
+    mengalokasikan kamar & bed sesuai ketentuan Diklat (Sharing/Single Room & Sesama/Beda Jenis Kelamin),
+    serta membuat reservasi secara atomik.
+    """
+    authentication_classes = [CsrfExemptSessionAuthentication]
+    permission_classes = [AllowAny]
+
+    def _get_session_user(self, request):
+        user = getattr(request, 'user', None)
+        if user and getattr(user, 'is_authenticated', False):
+            return user
+        raw_req = getattr(request, '_request', None)
+        raw_user = getattr(raw_req, 'user', None) if raw_req else None
+        if raw_user and getattr(raw_user, 'is_authenticated', False):
+            return raw_user
+        return None
+
+    def _is_authorized_to(self, request, to_req):
+        user = self._get_session_user(request)
+        if not user:
+            return False
+        if user.is_superuser or str(getattr(user, 'role', '')).lower() in ('to', 'admin', 'petugas', 'upu', 'cs') or can_do(user, 'tbl_to_quota', 'edit'):
+            return True
+        if to_req.to_user_id == user.id:
+            return True
+        return False
+
+    def post(self, request, token):
+        to_req = get_object_or_404(TOAssignment.objects.select_related('to_user', 'confirmed_by'), share_token=token)
+
+        if not self._is_authorized_to(request, to_req):
+            return Response(
+                {'error': 'Akses ditolak. Fitur Input Check In Massal hanya dapat diakses dan diubah oleh Training Officer (TO) atau Petugas/Admin.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        if to_req.status != TOAssignment.STATUS_KONFIRMASI:
+            return Response(
+                {'error': 'Formulir ini belum aktif karena kuota kamar belum dikonfirmasi atau telah ditutup.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if timezone.localdate() > to_req.check_out:
+            return Response(
+                {'error': f"Masa berlaku formulir untuk periode {to_req.check_in.strftime('%d/%m/%Y')} s.d {to_req.check_out.strftime('%d/%m/%Y')} telah berakhir."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        raw_participants = request.data.get('participants') or []
+        if not isinstance(raw_participants, list) or len(raw_participants) == 0:
+            return Response(
+                {'error': 'Silakan masukkan minimal 1 nama calon penghuni / peserta diklat.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        parsed_participants = []
+        seen_names = set()
+        for idx, row in enumerate(raw_participants, start=1):
+            if not isinstance(row, dict):
+                continue
+            p_name = str(row.get('name', '') or row.get('guest_name', '') or '').strip()
+            if not p_name:
+                return Response(
+                    {'error': f"Baris ke-{idx}: Nama lengkap penghuni / peserta wajib diisi."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if p_name.lower() in seen_names:
+                return Response(
+                    {'error': f"Baris ke-{idx}: Terdapat duplikasi nama '{p_name}' dalam daftar input massal."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            seen_names.add(p_name.lower())
+
+            p_gender = _normalize_gender_input(row.get('gender', ''))
+            if p_gender not in ('Laki-laki', 'Perempuan'):
+                return Response(
+                    {
+                        'error': (
+                            f"Baris ke-{idx} ({p_name}): Jenis Kelamin tidak valid atau belum diisi. "
+                            f"Gunakan 'Laki-laki' (L) atau 'Perempuan' (P)."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            p_inst = str(row.get('institution', '') or '').strip() or to_req.training_name
+            p_wa = str(row.get('wa', '') or row.get('guest_wa', '') or '').strip() or '-'
+            p_bed_id = row.get('bed_id')
+            p_room_id = row.get('room_id')
+
+            parsed_participants.append({
+                'index': idx,
+                'name': p_name,
+                'gender': p_gender,
+                'institution': p_inst,
+                'wa': p_wa,
+                'bed_id': int(p_bed_id) if str(p_bed_id or '').isdigit() else None,
+                'room_id': int(p_room_id) if str(p_room_id or '').isdigit() else None,
+            })
+
+        if not parsed_participants:
+            return Response(
+                {'error': 'Data penghuni masih kosong. Pastikan kolom Nama dan Jenis Kelamin terisi.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        existing_active_rsvs = list(
+            Reservation.objects.filter(
+                to_assignment=to_req,
+                status=BookingRequest.STATUS_KONFIRMASI
+            ).values_list('guest_name', flat=True)
+        )
+        existing_names_lower = {en.strip().lower() for en in existing_active_rsvs if en}
+        for p in parsed_participants:
+            if p['name'].strip().lower() in existing_names_lower:
+                return Response(
+                    {
+                        'error': (
+                            f"Peserta atas nama '{p['name']}' sudah terdaftar dalam Diklat ini. "
+                            f"Peserta yang sudah terdaftar tidak dapat didaftarkan ulang."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        try:
+            with transaction.atomic():
+                allocated_rooms = list(
+                    to_req.rooms.filter(building__visible=True)
+                    .select_related('building')
+                    .prefetch_related('beds')
+                    .order_by('building__order', 'building__name', 'number')
+                )
+                if not allocated_rooms:
+                    return Response(
+                        {'error': 'Belum ada alokasi kamar yang dikonfirmasi untuk Diklat ini.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                is_single_mode = (to_req.fill_mode == 'Single Room')
+
+                room_states = []
+                room_state_by_id = {}
+                total_free_slots = 0
+
+                for room in allocated_rooms:
+                    locked_beds = list(Bed.objects.select_for_update().filter(room=room).order_by('code'))
+                    existing_rsvs = list(
+                        Reservation.objects.filter(
+                            room=room,
+                            status=BookingRequest.STATUS_KONFIRMASI,
+                            check_in__lt=to_req.check_out,
+                            check_out__gt=to_req.check_in,
+                        )
+                    )
+                    occupied_bed_ids = {r.bed_id for r in existing_rsvs}
+                    occupant_genders = [r.gender for r in existing_rsvs if r.gender]
+
+                    room_single = is_single_mode or bool(room.single_bed_only)
+                    max_occupants = 1 if room_single else 2
+                    remaining_slots = max(0, max_occupants - len(existing_rsvs))
+
+                    free_beds = []
+                    for b in locked_beds:
+                        if room.single_bed_only and b.code.upper() == 'B':
+                            continue
+                        if b.id in occupied_bed_ids:
+                            continue
+                        if len(free_beds) < remaining_slots:
+                            free_beds.append(b)
+
+                    total_free_slots += len(free_beds)
+
+                    st = {
+                        'room': room,
+                        'free_beds': free_beds,
+                        'occupant_genders': occupant_genders,
+                        'max_occupants': max_occupants,
+                    }
+                    room_states.append(st)
+                    room_state_by_id[room.id] = st
+
+                if len(parsed_participants) > total_free_slots:
+                    return Response(
+                        {
+                            'error': (
+                                f"Jumlah peserta yang dimasukkan ({len(parsed_participants)} orang) "
+                                f"melebihi sisa kapasitas kamar yang tersedia ({total_free_slots} slot tersisa)."
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                def _can_assign(st, gender_val):
+                    if not st['free_beds']:
+                        return False
+                    if to_req.gender_split == 'Sesama Jenis' and st['occupant_genders']:
+                        if any(g != gender_val for g in st['occupant_genders']):
+                            return False
+                    return True
+
+                allocations = [None] * len(parsed_participants)
+
+                # Pass 1: Peserta yang memilih bed spesifik
+                for i, p in enumerate(parsed_participants):
+                    if p['bed_id']:
+                        target_st = None
+                        target_bed_obj = None
+                        for st in room_states:
+                            for idx_b, b in enumerate(st['free_beds']):
+                                if b.id == p['bed_id']:
+                                    target_st = st
+                                    if not _can_assign(st, p['gender']):
+                                        return Response(
+                                            {
+                                                'error': (
+                                                    f"Kamar {st['room'].key} (Bed {b.code}) tidak dapat diisi oleh {p['name']} ({p['gender']}) "
+                                                    f"karena tidak sesuai ketentuan '{to_req.gender_split}'."
+                                                )
+                                            },
+                                            status=status.HTTP_400_BAD_REQUEST
+                                        )
+                                    target_bed_obj = st['free_beds'].pop(idx_b)
+                                    break
+                            if target_bed_obj:
+                                break
+                        if target_bed_obj:
+                            target_st['occupant_genders'].append(p['gender'])
+                            allocations[i] = (target_st['room'], target_bed_obj)
+
+                # Pass 2: Peserta yang memilih room spesifik (belum bed)
+                for i, p in enumerate(parsed_participants):
+                    if allocations[i] is None and p['room_id'] and p['room_id'] in room_state_by_id:
+                        st = room_state_by_id[p['room_id']]
+                        if not _can_assign(st, p['gender']):
+                            return Response(
+                                {
+                                    'error': (
+                                        f"Kamar {st['room'].key} tidak dapat diisi oleh {p['name']} ({p['gender']}) "
+                                        f"karena tidak sesuai ketentuan '{to_req.gender_split}' atau kamar sudah penuh."
+                                    )
+                                },
+                                status=status.HTTP_400_BAD_REQUEST
+                            )
+                        chosen_bed = st['free_beds'].pop(0)
+                        st['occupant_genders'].append(p['gender'])
+                        allocations[i] = (st['room'], chosen_bed)
+
+                # Pass 3: Alokasi otomatis untuk sisa peserta
+                for i, p in enumerate(parsed_participants):
+                    if allocations[i] is not None:
+                        continue
+
+                    chosen_state = None
+                    if to_req.gender_split == 'Sesama Jenis' and not is_single_mode:
+                        # Prioritaskan kamar yang sudah ada 1 orang bergender sama
+                        for st in room_states:
+                            if _can_assign(st, p['gender']) and len(st['occupant_genders']) > 0:
+                                chosen_state = st
+                                break
+
+                    if chosen_state is None:
+                        for st in room_states:
+                            if _can_assign(st, p['gender']):
+                                chosen_state = st
+                                break
+
+                    if chosen_state is None:
+                        return Response(
+                            {
+                                'error': (
+                                    f"Tidak dapat menemukan kamar kosong yang sesuai untuk peserta ke-{p['index']} "
+                                    f"({p['name']} - {p['gender']}) dengan aturan '{to_req.fill_mode}' & '{to_req.gender_split}'. "
+                                    f"Silakan periksa komposisi jenis kelamin peserta."
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+
+                    chosen_bed = chosen_state['free_beds'].pop(0)
+                    chosen_state['occupant_genders'].append(p['gender'])
+                    allocations[i] = (chosen_state['room'], chosen_bed)
+
+                acting_user = self._get_session_user(request) or to_req.to_user
+                created_rsvs = []
+
+                for i, p in enumerate(parsed_participants):
+                    target_room, target_bed = allocations[i]
+                    rsv = create_reservation_atomic(
+                        guest_name=p['name'],
+                        room=target_room,
+                        bed=target_bed,
+                        check_in=to_req.check_in,
+                        check_out=to_req.check_out,
+                        to_assignment=to_req,
+                        guest_wa=p['wa'],
+                        gender=p['gender'],
+                        institution=p['institution'],
+                        training_name=to_req.training_name,
+                        source='Peserta Diklat (TO - Massal)',
+                        by_user=acting_user,
+                    )
+                    try:
+                        _create_invoice_for_reservation(rsv, target_bed, to_req.check_in, to_req.check_out, extra_bed=False)
+                    except Exception:
+                        pass
+
+                    created_rsvs.append({
+                        'rsv_id': rsv.id,
+                        'rsv_code': rsv.code,
+                        'guest_name': rsv.guest_name,
+                        'gender': rsv.gender,
+                        'institution': rsv.institution,
+                        'room_key': target_room.key,
+                        'bed_code': target_bed.code,
+                        'building_name': target_room.building.name,
+                    })
+
+            ChangeStamp.bump('sync')
+            ChangeStamp.bump('analytics')
+
+            if to_req.to_user:
+                try:
+                    InAppNotification.objects.create(
+                        title=f"Check In Massal: {to_req.training_name}",
+                        message=f"Berhasil melakukan check in massal untuk {len(created_rsvs)} peserta pada Diklat '{to_req.training_name}'.",
+                        category=InAppNotification.CATEGORY_BOOKING,
+                        link_url="/pemesanan/diklat-to/",
+                        recipient=to_req.to_user,
+                        target_role='TO'
+                    )
+                except Exception:
+                    pass
+
+            return Response({
+                'message': f"Check In Massal berhasil! {len(created_rsvs)} peserta telah didaftarkan ke kamar masing-masing.",
+                'count': len(created_rsvs),
+                'created_participants': created_rsvs,
+                'state': _build_to_shared_state(to_req, request=request),
+            }, status=status.HTTP_201_CREATED)
+        except Exception as e:
+            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+
 class TOSharedParticipantManageAPIView(APIView):
     """
     API pada Link Khusus TO (/api/diklat/<token>/participants/<rsv_id>/manage/)

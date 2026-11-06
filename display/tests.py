@@ -366,7 +366,7 @@ class DisplaySettingsAndControlsTest(TestCase):
         from rooms.models import Building, Room, Bed
         b_gatot = Building.objects.create(name='Gatotkaca', room_type=Building.TYPE_STANDARD, visible=True)
         r_101 = Room.objects.create(building=b_gatot, number='101', key='Gatotkaca-101')
-        Bed.objects.create(room=r_101, code='A', is_occupied=True, current_occupant='Budi Santoso')
+        Bed.objects.create(room=r_101, code='A', is_occupied=True, current_occupant='Putra Bangkit W')
         Bed.objects.create(room=r_101, code='B', is_occupied=False)
 
         url = reverse('display_fullscreen')
@@ -386,7 +386,7 @@ class DisplaySettingsAndControlsTest(TestCase):
         self.assertIn('Lantai 1', content)
         self.assertIn('Sayap Kanan', content)
         self.assertIn('Gatotkaca-101', content)
-        self.assertIn('Budi Santoso', content)
+        self.assertIn('Putra Bangkit W', content)
         self.assertIn('Bed A', content)
         self.assertIn('Bed B', content)
         self.assertIn('fa-solid fa-bed', content)

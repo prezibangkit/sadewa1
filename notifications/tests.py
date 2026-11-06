@@ -72,7 +72,7 @@ class NotificationTriggerAndBellTest(TestCase):
         check_out = timezone.localdate() + timezone.timedelta(days=3)
 
         booking = BookingRequest.objects.create(
-            requester_name='Budi Santoso',
+            requester_name='Putra Bangkit W',
             requester_wa='081299998888',
             requester_nik='3201012345670001',
             institution_address='PT Aviasi Mandiri',
@@ -86,7 +86,7 @@ class NotificationTriggerAndBellTest(TestCase):
         # 1. Cek notifikasi lonceng terbuat
         notif = InAppNotification.objects.filter(category=InAppNotification.CATEGORY_BOOKING).first()
         self.assertIsNotNone(notif)
-        self.assertIn('Budi Santoso', notif.title)
+        self.assertIn('Putra Bangkit W', notif.title)
         self.assertIn(booking.code, notif.message)
         self.assertFalse(notif.is_read)
 
@@ -611,7 +611,7 @@ class NotificationTriggerAndBellTest(TestCase):
         """
         User = get_user_model()
         to_user1 = User.objects.create_user(
-            username='to_budi', password='password123', role='to', full_name='Budi Santoso'
+            username='to_budi', password='password123', role='to', full_name='Putra Bangkit W'
         )
         to_user2 = User.objects.create_user(
             username='to_siti', password='password123', role='to', full_name='Siti Rahma'

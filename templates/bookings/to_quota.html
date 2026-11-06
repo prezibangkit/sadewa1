@@ -5,7 +5,8 @@
 
 {% block content %}
 <!-- Toast Notification Salin Link / Status -->
-<div id="copyToast" class="hidden fixed top-4 right-4 z-50 max-w-sm bg-emerald-700 text-white px-4 py-3 rounded-xl shadow-xl border border-emerald-500 text-xs font-bold flex items-center space-x-2.5">
+<div id="copyToast"
+    class="hidden fixed top-4 right-4 z-50 max-w-sm bg-emerald-700 text-white px-4 py-3 rounded-xl shadow-xl border border-emerald-500 text-xs font-bold flex items-center space-x-2.5">
     <i class="fa-solid fa-circle-check text-base text-emerald-200"></i>
     <span id="copyToastText">Tautan berhasil disalin!</span>
 </div>
@@ -14,19 +15,24 @@
 
     <!-- Bagian 1: Form Pengajuan Request Kuota Kamar oleh Training Officer (TO) -->
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="p-5 bg-gradient-to-r from-indigo-900 to-blue-800 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div
+            class="p-5 bg-gradient-to-r from-indigo-900 to-blue-800 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-                <div class="inline-flex items-center space-x-2 bg-white/15 px-3 py-1 rounded-full text-[11px] font-semibold mb-1.5">
+                <div
+                    class="inline-flex items-center space-x-2 bg-white/15 px-3 py-1 rounded-full text-[11px] font-semibold mb-1.5">
                     <i class="fa-solid fa-user-tie"></i>
                     <span>Training Officer (TO)</span>
                 </div>
                 <h3 class="text-base font-bold">Form Request Kuota Kamar Diklat / Rombongan</h3>
                 <p class="text-xs text-blue-100 mt-0.5">
-                    Ajukan jumlah kuota kamar sesuai ketersediaan kamar pada periode Check-In & Check-Out. Setelah dikonfirmasi Admin/Petugas, Anda akan mendapatkan Link & QR Code khusus Form Daftar Nama Penghuni Asrama / Peserta Diklat.
+                    Ajukan jumlah kuota kamar sesuai ketersediaan kamar pada periode Check-In & Check-Out. Setelah
+                    dikonfirmasi Admin/Petugas, Anda akan mendapatkan Link & QR Code khusus Form Daftar Nama Penghuni
+                    Asrama / Peserta Diklat.
                 </p>
             </div>
             <div class="flex items-center gap-2">
-                <a href="{% url 'mapping_room' %}" class="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
+                <a href="{% url 'mapping_room' %}"
+                    class="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
                     <i class="fa-solid fa-bed"></i>
                     <span>Lihat Mapping Kamar</span>
                 </a>
@@ -38,19 +44,23 @@
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="md:col-span-1">
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Nama Diklat <span class="text-red-500">*</span></label>
-                    <input type="text" id="toTrainingName" required placeholder="Contoh: Diklat Teknis Penerbangan Angkatan IV"
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nama Diklat <span
+                            class="text-red-500">*</span></label>
+                    <input type="text" id="toTrainingName" required
+                        placeholder="Contoh: Diklat Teknis Penerbangan Angkatan IV"
                         class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Periode Waktu Check-In <span class="text-red-500">*</span></label>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Periode Waktu Check-In <span
+                            class="text-red-500">*</span></label>
                     <input type="date" id="toCheckIn" required
                         class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Periode Waktu Check-Out <span class="text-red-500">*</span></label>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Periode Waktu Check-Out <span
+                            class="text-red-500">*</span></label>
                     <input type="date" id="toCheckOut" required
                         class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
                 </div>
@@ -58,8 +68,10 @@
 
             <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Type Kamar <span class="text-red-500">*</span></label>
-                    <select id="toRoomType" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold text-slate-700">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Type Kamar <span
+                            class="text-red-500">*</span></label>
+                    <select id="toRoomType"
+                        class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold text-slate-700">
                         <option value="Executive">Executive</option>
                         <option value="Standard">Standar</option>
                         <option value="Semua Type" selected>Semua Type</option>
@@ -67,23 +79,29 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Jumlah Kuota Kamar <span class="text-red-500">*</span></label>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Jumlah Kuota Kamar <span
+                            class="text-red-500">*</span></label>
                     <input type="number" id="toRoomsRequested" min="1" value="1" required
                         class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none font-bold text-slate-800">
-                    <p id="toQuotaHint" class="text-[11px] text-slate-500 mt-1">Pilih tanggal untuk melihat batas kuota kamar tersedia.</p>
+                    <p id="toQuotaHint" class="text-[11px] text-slate-500 mt-1">Pilih tanggal untuk melihat batas kuota
+                        kamar tersedia.</p>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Kapasitas per Kamar <span class="text-red-500">*</span></label>
-                    <select id="toFillMode" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold text-slate-700">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Kapasitas per Kamar <span
+                            class="text-red-500">*</span></label>
+                    <select id="toFillMode"
+                        class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold text-slate-700">
                         <option value="Sharing Room" selected>Sharing Room (2 Bed / Kamar)</option>
                         <option value="Single Room">Single Room (1 Bed / Kamar)</option>
                     </select>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Penghuni dalam 1 Kamar <span class="text-red-500">*</span></label>
-                    <select id="toGenderSplit" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold text-slate-700">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Penghuni dalam 1 Kamar <span
+                            class="text-red-500">*</span></label>
+                    <select id="toGenderSplit"
+                        class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold text-slate-700">
                         <option value="Sesama Jenis" selected>Sesama Jenis</option>
                         <option value="Beda Jenis Kelamin">Beda Jenis Kelamin</option>
                     </select>
@@ -91,14 +109,17 @@
             </div>
 
             <!-- Info Ketersediaan Kamar Real-Time -->
-            <div id="toAvailabilityBox" class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div id="toAvailabilityBox"
+                class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-center space-x-3">
-                    <div id="toAvailIcon" class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">
+                    <div id="toAvailIcon"
+                        class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">
                         <i class="fa-solid fa-door-open"></i>
                     </div>
                     <div>
                         <p id="toAvailTitle" class="text-xs font-bold text-slate-800">Cek Ketersediaan Kuota Kamar</p>
-                        <p id="toAvailSub" class="text-[11px] text-slate-500">Tentukan periode waktu Check-In, Check-Out, dan Type Kamar.</p>
+                        <p id="toAvailSub" class="text-[11px] text-slate-500">Tentukan periode waktu Check-In,
+                            Check-Out, dan Type Kamar.</p>
                     </div>
                 </div>
                 <div id="toAvailBadge" class="hidden"></div>
@@ -107,10 +128,12 @@
             <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div class="flex-1">
                     <label class="block text-xs font-bold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
-                    <input type="text" id="toNote" placeholder="Catatan khusus untuk Admin/Petugas (misal: preferensi gedung atau keterangan rombongan)..."
+                    <input type="text" id="toNote"
+                        placeholder="Catatan khusus untuk Admin/Petugas (misal: preferensi gedung atau keterangan rombongan)..."
                         class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
                 </div>
-                <button type="submit" id="toSubmitBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-2.5 rounded-xl text-xs shadow-sm transition flex items-center justify-center space-x-2 flex-shrink-0">
+                <button type="submit" id="toSubmitBtn"
+                    class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-2.5 rounded-xl text-xs shadow-sm transition flex items-center justify-center space-x-2 flex-shrink-0">
                     <i class="fa-solid fa-paper-plane"></i>
                     <span>Ajukan Request Kuota Kamar</span>
                 </button>
@@ -125,9 +148,11 @@
                 <h3 class="text-sm font-bold text-slate-800">Daftar Request Kuota Kamar Diklat (Training Officer)</h3>
                 <p class="text-xs text-slate-500">
                     {% if is_admin_or_petugas %}
-                    Admin/Petugas dapat mengonfirmasi alokasi kamar, menghapus request kuota, atau menambah kuota diklat.
+                    Admin/Petugas dapat mengonfirmasi alokasi kamar, menghapus request kuota, atau menambah kuota
+                    diklat.
                     {% else %}
-                    Kelola request kuota kamar, salin link & QR Code form daftar nama penghuni diklat, atau ajukan penambahan kuota kamar jika kekurangan kuota.
+                    Kelola request kuota kamar, salin link & QR Code form daftar nama penghuni diklat, atau ajukan
+                    penambahan kuota kamar jika kekurangan kuota.
                     {% endif %}
                 </p>
             </div>
@@ -161,7 +186,8 @@
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                    <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                    <tr
+                        class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
                         <th class="py-3 px-4">Kode & TO</th>
                         <th class="py-3 px-4">Nama Diklat & Periode</th>
                         <th class="py-3 px-4">Spesifikasi Kuota Kamar</th>
@@ -172,10 +198,13 @@
                 </thead>
                 <tbody class="divide-y divide-slate-200">
                     {% for item in to_requests %}
-                    <tr class="to-diklat-row hover:bg-slate-50 transition {% if item.is_expired %}to-expired-row bg-slate-50/50{% endif %}" data-expired="{% if item.is_expired %}1{% else %}0{% endif %}">
+                    <tr class="to-diklat-row hover:bg-slate-50 transition {% if item.is_expired %}to-expired-row bg-slate-50/50{% endif %}"
+                        data-expired="{% if item.is_expired %}1{% else %}0{% endif %}">
                         <td class="py-3.5 px-4">
-                            <span class="font-mono font-bold text-indigo-700 block">{{ item.code|default:"TO-REQ" }}</span>
-                            <span class="text-[11px] font-semibold text-slate-700">{{ item.to_user.full_name|default:item.to_user.username }}</span>
+                            <span class="font-mono font-bold text-indigo-700 block">{{ item.code|default:"TO-REQ"
+                                }}</span>
+                            <span class="text-[11px] font-semibold text-slate-700">{{
+                                item.to_user.full_name|default:item.to_user.username }}</span>
                             <span class="block text-[10px] text-slate-400">{{ item.created_at|date:"d/m/Y H:i" }}</span>
                         </td>
                         <td class="py-3.5 px-4">
@@ -185,7 +214,8 @@
                                 {{ item.check_in|date:"d/m/Y" }} &rarr; {{ item.check_out|date:"d/m/Y" }}
                             </p>
                             {% if item.is_expired %}
-                            <span class="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700 border border-slate-300 mt-1">
+                            <span
+                                class="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700 border border-slate-300 mt-1">
                                 <i class="fa-solid fa-clock-rotate-left text-[9px] text-slate-500"></i>
                                 <span>Periode Berakhir (Kedaluwarsa)</span>
                             </span>
@@ -196,13 +226,17 @@
                         </td>
                         <td class="py-3.5 px-4">
                             <div class="flex flex-wrap gap-1">
-                                <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
-                                    {{ item.rooms_requested }} Kamar ({{ item.get_room_type_preference_display|default:item.room_type_preference }})
+                                <span
+                                    class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
+                                    {{ item.rooms_requested }} Kamar ({{
+                                    item.get_room_type_preference_display|default:item.room_type_preference }})
                                 </span>
-                                <span class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-semibold text-[10px]">
+                                <span
+                                    class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-semibold text-[10px]">
                                     {{ item.fill_mode }}
                                 </span>
-                                <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 font-semibold text-[10px]">
+                                <span
+                                    class="px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 font-semibold text-[10px]">
                                     {{ item.gender_split }}
                                 </span>
                             </div>
@@ -211,13 +245,15 @@
                             {% if item.rooms.all %}
                             <div class="flex flex-wrap gap-1">
                                 {% for r in item.rooms.all %}
-                                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">
+                                <span
+                                    class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">
                                     {{ r.key }}
                                 </span>
                                 {% endfor %}
                             </div>
                             {% else %}
-                            <span class="text-[11px] text-slate-400 italic">Menunggu penentuan Gedung & Kamar oleh Admin/Petugas</span>
+                            <span class="text-[11px] text-slate-400 italic">Menunggu penentuan Gedung & Kamar oleh
+                                Admin/Petugas</span>
                             {% endif %}
                         </td>
                         <td class="py-3.5 px-4">
@@ -229,7 +265,8 @@
                                 {{ item.status }}
                             </span>
                             {% if item.is_expired and item.status != 'Batal' and item.status != 'Selesai' %}
-                            <span class="block mt-1 px-2 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 text-center">
+                            <span
+                                class="block mt-1 px-2 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 text-center">
                                 Expired
                             </span>
                             {% endif %}
@@ -255,35 +292,47 @@
                                 </button>
 
                                 {% if item.status == 'Sudah Dikonfirmasi' %}
+                                {% if not item.is_expired %}
+                                <!-- Tombol Check In Massal (Excel) langsung pada tabel kuota Diklat TO -->
+                                <button type="button" id="btnDirectBulk-{{ item.id }}"
+                                    onclick="openDirectBulkCheckIn({{ item.id }}, '{{ item.share_token|escapejs }}')"
+                                    class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition shadow-sm inline-flex items-center space-x-1"
+                                    title="Input Check In Massal Peserta Diklat (Excel) langsung pada tabel kuota ini">
+                                    <i class="fa-solid fa-file-excel"></i>
+                                    <span>Check In Massal (Excel)</span>
+                                </button>
+                                {% endif %}
+
                                 <!-- Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat untuk Role TO (Auto-hide jika masa sewa berakhir, dapat di-unhide) -->
-                                <button type="button"
-                                    id="btnToggleRowForm-{{ item.id }}"
+                                <button type="button" id="btnToggleRowForm-{{ item.id }}"
                                     onclick="toggleInlineTOForm({{ item.id }}, '{{ item.share_token|escapejs }}')"
                                     class="{% if item.is_expired %}bg-slate-700 hover:bg-slate-800 text-white{% else %}bg-indigo-600 hover:bg-indigo-700 text-white{% endif %} px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition shadow-sm inline-flex items-center space-x-1"
                                     title="{% if item.is_expired %}Unhide / Buka Form Daftar Penghuni Kedaluwarsa{% else %}Buka / Tutup Form Daftar Penghuni{% endif %}">
-                                    <i id="iconStateRowForm-{{ item.id }}" class="fa-solid {% if item.is_expired %}fa-eye{% else %}fa-user-plus{% endif %}"></i>
+                                    <i id="iconStateRowForm-{{ item.id }}"
+                                        class="fa-solid {% if item.is_expired %}fa-eye{% else %}fa-user-plus{% endif %}"></i>
                                     <span id="lblToggleRowForm-{{ item.id }}">
-                                        {% if item.is_expired %}Unhide Form (Selesai){% else %}Form Daftar Penghuni{% endif %}
+                                        {% if item.is_expired %}Unhide Form (Selesai){% else %}Form Daftar Penghuni{%
+                                        endif %}
                                     </span>
-                                    <i id="iconToggleRowForm-{{ item.id }}" class="fa-solid fa-chevron-down text-[9px] ml-0.5 transition-transform duration-200"></i>
+                                    <i id="iconToggleRowForm-{{ item.id }}"
+                                        class="fa-solid fa-chevron-down text-[9px] ml-0.5 transition-transform duration-200"></i>
                                 </button>
 
                                 <a href="{% url 'to_shared_form' item.share_token %}" target="_blank"
-                                    class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition shadow-sm inline-flex items-center space-x-1">
+                                    class="bg-slate-600 hover:bg-slate-700 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition shadow-sm inline-flex items-center space-x-1"
+                                    title="Buka form pendaftaran publik di tab baru">
                                     <i class="fa-solid fa-up-right-from-square"></i>
                                     <span>Buka Link</span>
                                 </a>
 
-                                <button type="button"
-                                    data-share-url="{% url 'to_shared_form' item.share_token %}"
+                                <button type="button" data-share-url="{% url 'to_shared_form' item.share_token %}"
                                     onclick="copyShareLinkFromBtn(this)"
                                     class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition inline-flex items-center space-x-1">
                                     <i class="fa-regular fa-copy"></i>
                                     <span>Salin Link</span>
                                 </button>
 
-                                <button type="button"
-                                    data-training="{{ item.training_name }}"
+                                <button type="button" data-training="{{ item.training_name }}"
                                     data-code="{{ item.code }}"
                                     data-period="{{ item.check_in|date:'d/m/Y' }} s.d {{ item.check_out|date:'d/m/Y' }}"
                                     data-share-url="{% url 'to_shared_form' item.share_token %}"
@@ -296,8 +345,7 @@
                                 {% endif %}
 
                                 {% if item.status != 'Batal' and is_admin_or_petugas %}
-                                <button type="button"
-                                    onclick="updateTOStatus({{ item.id }}, 'Batal')"
+                                <button type="button" onclick="updateTOStatus({{ item.id }}, 'Batal')"
                                     class="bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition"
                                     title="Tandai status request Batal">
                                     Batal
@@ -320,25 +368,29 @@
 
                     {% if item.status == 'Sudah Dikonfirmasi' %}
                     <!-- Baris Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat & Tabel Peserta Masuk khusus pada Role TO (Otomatis Hide jika masa sewa berakhir, dapat di-Unhide) -->
-                    <tr id="toInlineFormRow-{{ item.id }}"
-                        data-item-id="{{ item.id }}"
-                        data-token="{{ item.share_token }}"
-                        {% if not item.is_expired %}data-auto-item-id="{{ item.id }}" data-auto-token="{{ item.share_token }}"{% endif %}
+                    <tr id="toInlineFormRow-{{ item.id }}" data-item-id="{{ item.id }}"
+                        data-token="{{ item.share_token }}" {% if not item.is_expired
+                        %}data-auto-item-id="{{ item.id }}" data-auto-token="{{ item.share_token }}" {% endif %}
                         data-parent-expired="{% if item.is_expired %}1{% else %}0{% endif %}"
                         class="to-inline-form-row {% if item.is_expired %}hidden is-expired-form-row bg-slate-50/70 border-b border-slate-200{% else %}bg-indigo-50/40 border-b border-indigo-100{% endif %}">
                         <td colspan="6" class="p-4 sm:p-5">
-                            <div class="max-w-5xl mx-auto bg-white rounded-2xl shadow-sm border {% if item.is_expired %}border-slate-300{% else %}border-indigo-200{% endif %} overflow-hidden">
+                            <div
+                                class="max-w-5xl mx-auto bg-white rounded-2xl shadow-sm border {% if item.is_expired %}border-slate-300{% else %}border-indigo-200{% endif %} overflow-hidden">
                                 {% if item.is_expired %}
                                 <!-- Banner Informasi Periode Sewa Telah Berakhir (Arsip) -->
-                                <div class="p-3.5 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div
+                                    class="p-3.5 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                     <div class="flex items-center space-x-2">
                                         <i class="fa-solid fa-clock-rotate-left text-amber-600 text-base"></i>
                                         <span>
-                                            Periode sewa Diklat ini telah berakhir pada <strong>{{ item.check_out|date:'d/m/Y' }}</strong> (Kedaluwarsa / Selesai).
-                                            Pendaftaran peserta baru ditutup. Data peserta tersimpan rapi sebagai arsip dan dapat dilihat serta diexport ke PDF/Excel.
+                                            Periode sewa Diklat ini telah berakhir pada <strong>{{
+                                                item.check_out|date:'d/m/Y' }}</strong> (Kedaluwarsa / Selesai).
+                                            Pendaftaran peserta baru ditutup. Data peserta tersimpan rapi sebagai arsip
+                                            dan dapat dilihat serta diexport ke PDF/Excel.
                                         </span>
                                     </div>
-                                    <button type="button" onclick="toggleInlineTOForm({{ item.id }}, '{{ item.share_token|escapejs }}')"
+                                    <button type="button"
+                                        onclick="toggleInlineTOForm({{ item.id }}, '{{ item.share_token|escapejs }}')"
                                         class="px-2.5 py-1 rounded-lg bg-amber-200/80 hover:bg-amber-300 text-amber-900 text-[11px] font-bold transition flex items-center space-x-1 flex-shrink-0">
                                         <i class="fa-solid fa-eye-slash text-[10px]"></i>
                                         <span>Hide / Sembunyikan Form</span>
@@ -347,16 +399,22 @@
                                 {% endif %}
 
                                 <!-- Header Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat pada Role TO -->
-                                <div class="p-4 {% if item.is_expired %}bg-slate-800{% else %}bg-slate-900{% endif %} text-white flex flex-wrap items-center justify-between gap-2">
+                                <div
+                                    class="p-4 {% if item.is_expired %}bg-slate-800{% else %}bg-slate-900{% endif %} text-white flex flex-wrap items-center justify-between gap-2">
                                     <div class="flex items-center space-x-2.5">
-                                        <div class="w-8 h-8 rounded-lg {% if item.is_expired %}bg-slate-600{% else %}bg-indigo-600{% endif %} flex items-center justify-center text-white text-xs">
-                                            <i class="fa-solid {% if item.is_expired %}fa-clipboard-user{% else %}fa-user-plus{% endif %}"></i>
+                                        <div
+                                            class="w-8 h-8 rounded-lg {% if item.is_expired %}bg-slate-600{% else %}bg-indigo-600{% endif %} flex items-center justify-center text-white text-xs">
+                                            <i
+                                                class="fa-solid {% if item.is_expired %}fa-clipboard-user{% else %}fa-user-plus{% endif %}"></i>
                                         </div>
                                         <div>
-                                            <span class="text-[10px] font-bold uppercase tracking-wider {% if item.is_expired %}text-slate-300{% else %}text-amber-400{% endif %} block">
-                                                Khusus Training Officer (TO) &bull; {% if item.is_expired %}Arsip Form Penghuni (Kedaluwarsa){% else %}Toggle Form{% endif %}
+                                            <span
+                                                class="text-[10px] font-bold uppercase tracking-wider {% if item.is_expired %}text-slate-300{% else %}text-amber-400{% endif %} block">
+                                                Khusus Training Officer (TO) &bull; {% if item.is_expired %}Arsip Form
+                                                Penghuni (Kedaluwarsa){% else %}Toggle Form{% endif %}
                                             </span>
-                                            <h4 class="text-xs sm:text-sm font-bold">Form Daftar Nama Penghuni Asrama / Peserta Diklat ({{ item.training_name }})</h4>
+                                            <h4 class="text-xs sm:text-sm font-bold">Form Daftar Nama Penghuni Asrama /
+                                                Peserta Diklat ({{ item.training_name }})</h4>
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-2">
@@ -367,13 +425,21 @@
                                             <i class="fa-solid fa-toggle-on text-xs"></i>
                                             <span id="lblSubFormToggle-{{ item.id }}">Buka Form Input Peserta</span>
                                         </button>
+                                        <button type="button" onclick="toggleInlineBulkFormFields({{ item.id }})"
+                                            id="btnInlineBulkToggle-{{ item.id }}"
+                                            class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition flex items-center space-x-1.5 shadow">
+                                            <i class="fa-solid fa-users-gear text-xs"></i>
+                                            <span id="lblInlineBulkToggle-{{ item.id }}">Check In Massal (Excel)</span>
+                                        </button>
                                         {% else %}
-                                        <span class="px-3 py-1 rounded-lg bg-slate-700 text-slate-300 text-[11px] font-semibold flex items-center space-x-1">
+                                        <span
+                                            class="px-3 py-1 rounded-lg bg-slate-700 text-slate-300 text-[11px] font-semibold flex items-center space-x-1">
                                             <i class="fa-solid fa-lock text-[10px]"></i>
                                             <span>Pendaftaran Ditutup</span>
                                         </span>
                                         {% endif %}
-                                        <button type="button" onclick="toggleInlineTOForm({{ item.id }}, '{{ item.share_token|escapejs }}')"
+                                        <button type="button"
+                                            onclick="toggleInlineTOForm({{ item.id }}, '{{ item.share_token|escapejs }}')"
                                             class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold transition"
                                             title="Sembunyikan form">
                                             <i class="fa-solid fa-chevron-up text-[10px]"></i>
@@ -382,18 +448,25 @@
                                     </div>
                                 </div>
 
-                                <div id="inlineAlert-{{ item.id }}" class="hidden m-4 p-3 rounded-xl text-xs font-bold"></div>
+                                <div id="inlineAlert-{{ item.id }}" class="hidden m-4 p-3 rounded-xl text-xs font-bold">
+                                </div>
 
-                                <form id="inlineSubForm-{{ item.id }}" onsubmit="submitInlineTOParticipant(event, {{ item.id }}, '{{ item.share_token|escapejs }}')" class="hidden p-5 space-y-4 border-b border-slate-200 bg-indigo-50/20">
+                                <form id="inlineSubForm-{{ item.id }}"
+                                    onsubmit="submitInlineTOParticipant(event, {{ item.id }}, '{{ item.share_token|escapejs }}')"
+                                    class="hidden p-5 space-y-4 border-b border-slate-200 bg-indigo-50/20">
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div>
-                                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap <span class="text-red-500">*</span></label>
-                                            <input type="text" id="inlineName-{{ item.id }}" required placeholder="Masukkan nama lengkap penghuni / peserta diklat"
+                                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap
+                                                <span class="text-red-500">*</span></label>
+                                            <input type="text" id="inlineName-{{ item.id }}" required
+                                                placeholder="Masukkan nama lengkap penghuni / peserta diklat"
                                                 class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
                                         </div>
                                         <div>
-                                            <label class="block text-xs font-bold text-slate-700 mb-1">Jenis Kelamin <span class="text-red-500">*</span></label>
-                                            <select id="inlineGender-{{ item.id }}" required onchange="populateInlineBedSelect({{ item.id }})"
+                                            <label class="block text-xs font-bold text-slate-700 mb-1">Jenis Kelamin
+                                                <span class="text-red-500">*</span></label>
+                                            <select id="inlineGender-{{ item.id }}" required
+                                                onchange="populateInlineBedSelect({{ item.id }})"
                                                 class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold">
                                                 <option value="">-- Pilih Jenis Kelamin --</option>
                                                 <option value="Laki-laki">Laki-laki</option>
@@ -401,19 +474,24 @@
                                             </select>
                                         </div>
                                         <div>
-                                            <label class="block text-xs font-bold text-slate-700 mb-1">Unit Kerja / Alamat <span class="text-red-500">*</span></label>
-                                            <input type="text" id="inlineInst-{{ item.id }}" required placeholder="Nama unit kerja / instansi atau alamat"
+                                            <label class="block text-xs font-bold text-slate-700 mb-1">Unit Kerja /
+                                                Alamat <span class="text-red-500">*</span></label>
+                                            <input type="text" id="inlineInst-{{ item.id }}" required
+                                                placeholder="Nama unit kerja / instansi atau alamat"
                                                 class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
                                         </div>
                                         <div>
-                                            <label class="block text-xs font-bold text-slate-700 mb-1">No HP / WA <span class="text-red-500">*</span></label>
-                                            <input type="text" id="inlineWa-{{ item.id }}" required placeholder="Contoh: 081234567890"
+                                            <label class="block text-xs font-bold text-slate-700 mb-1">No HP / WA <span
+                                                    class="text-red-500">*</span></label>
+                                            <input type="text" id="inlineWa-{{ item.id }}" required
+                                                placeholder="Contoh: 081234567890"
                                                 class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none">
                                         </div>
                                     </div>
 
                                     <div>
-                                        <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Daftar Kamar &amp; Nomor Kamar Tersedia <span class="text-red-500">*</span></label>
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Daftar Kamar
+                                            &amp; Nomor Kamar Tersedia <span class="text-red-500">*</span></label>
                                         <select id="inlineBed-{{ item.id }}" required
                                             class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-bold text-indigo-900">
                                             <option value="">-- Memuat nomor kamar tersedia... --</option>
@@ -430,17 +508,160 @@
                                         <button type="button" onclick="toggleInlineParticipantsList({{ item.id }})"
                                             class="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-bold px-4 py-2.5 rounded-xl text-xs transition flex items-center space-x-1.5">
                                             <i class="fa-solid fa-users text-indigo-600"></i>
-                                            <span>Lihat Daftar Penghuni (<span id="inlineCount-{{ item.id }}">0</span>)</span>
+                                            <span>Lihat Daftar Penghuni (<span
+                                                    id="inlineCount-{{ item.id }}">0</span>)</span>
                                         </button>
                                     </div>
                                 </form>
 
+                                <!-- Form Check In Massal Peserta Diklat (Role TO) -->
+                                <div id="inlineBulkForm-{{ item.id }}"
+                                    class="hidden p-5 space-y-4 border-b border-slate-200 bg-emerald-50/20">
+                                    <div
+                                        class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div class="flex items-start space-x-2.5">
+                                            <i class="fa-solid fa-file-excel text-emerald-600 text-base mt-0.5"></i>
+                                            <div>
+                                                <p class="font-bold text-xs text-emerald-900">Input Check In Massal
+                                                    Peserta Diklat (Copy-Paste dari Excel)</p>
+                                                <p class="text-[11px] text-emerald-800 mt-0.5">
+                                                    Format kolom: <strong>Nama Lengkap</strong> &bull; <strong>Jenis
+                                                        Kelamin (L/P)</strong> &bull; <strong>Unit Kerja /
+                                                        Alamat</strong> &bull; <strong>No. HP/WA (Opsional)</strong>.
+                                                    Kamar &amp; bed akan dialokasikan otomatis sesuai ketentuan
+                                                    (<strong>{{ item.fill_mode }} &bull; {{ item.gender_split
+                                                        }}</strong>).
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <button type="button" onclick="fillSampleInlineBulkData({{ item.id }})"
+                                                class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold transition flex items-center space-x-1 shadow-sm">
+                                                <i class="fa-solid fa-flask text-emerald-600"></i>
+                                                <span>Contoh Data Excel</span>
+                                            </button>
+                                            <button type="button" onclick="addManualInlineBulkRow({{ item.id }})"
+                                                class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition flex items-center space-x-1 shadow-sm">
+                                                <i class="fa-solid fa-plus"></i>
+                                                <span>+ Tambah Baris</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center justify-between">
+                                            <label class="block text-xs font-bold text-slate-700">
+                                                Area Copy-Paste dari Excel (Ctrl+V):
+                                            </label>
+                                            <div class="flex items-center space-x-2 text-[11px]">
+                                                <button type="button"
+                                                    onclick="parseInlineExcelText({{ item.id }}, false)"
+                                                    class="text-indigo-600 hover:text-indigo-800 font-bold underline">Muat
+                                                    Ulang Tabel</button>
+                                                <span class="text-slate-300">|</span>
+                                                <button type="button"
+                                                    onclick="parseInlineExcelText({{ item.id }}, true)"
+                                                    class="text-emerald-700 hover:text-emerald-900 font-bold underline">Tambahkan
+                                                    ke Tabel</button>
+                                                <span class="text-slate-300">|</span>
+                                                <button type="button" onclick="clearInlineBulkList({{ item.id }})"
+                                                    class="text-slate-500 hover:text-slate-700 font-semibold underline">Kosongkan</button>
+                                            </div>
+                                        </div>
+                                        <textarea id="inlineBulkPaste-{{ item.id }}" rows="3"
+                                            onpaste="setTimeout(() => parseInlineExcelText({{ item.id }}, false), 100)"
+                                            placeholder="Paste (Ctrl+V) baris dari Excel di sini (contoh: Nama [Tab] Jenis Kelamin [Tab] Unit Kerja [Tab] No WA)..."
+                                            class="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl border border-emerald-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white"></textarea>
+                                    </div>
+
+                                    <div class="space-y-2">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <div class="flex items-center space-x-2">
+                                                <span
+                                                    class="text-xs font-bold text-slate-800 uppercase tracking-wide">Daftar
+                                                    Peserta Siap Check In</span>
+                                                <span id="inlineBulkCountBadge-{{ item.id }}"
+                                                    class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-100 text-indigo-800">
+                                                    0 Peserta
+                                                </span>
+                                            </div>
+                                            <div class="flex items-center gap-3">
+                                                <span
+                                                    class="text-[11px] text-indigo-700 font-medium hidden sm:inline-flex items-center space-x-1 bg-indigo-50/80 px-2.5 py-0.5 rounded-lg border border-indigo-200/60"
+                                                    title="Tahan dan geser (drag & drop) nomor atau baris untuk mengubah urutan peserta">
+                                                    <i
+                                                        class="fa-solid fa-arrows-up-down text-indigo-600 text-[10px]"></i>
+                                                    <span>Drag &amp; drop baris untuk mengatur urutan kamar
+                                                        penghuni</span>
+                                                </span>
+                                                <div class="text-[11px] font-bold text-slate-500">
+                                                    Sisa Slot Kuota: <span id="inlineBulkRemainingSlots-{{ item.id }}"
+                                                        class="text-emerald-700 font-extrabold">0</span> Bed
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            class="overflow-x-auto rounded-xl border border-slate-200 max-h-64 overflow-y-auto">
+                                            <table class="w-full text-left border-collapse text-xs">
+                                                <thead
+                                                    class="sticky top-0 bg-slate-100 text-slate-600 uppercase text-[10px] font-bold border-b border-slate-200 z-10">
+                                                    <tr>
+                                                        <th class="py-2.5 px-2 w-14 text-center"
+                                                            title="Urutan / Drag &amp; Drop"><i
+                                                                class="fa-solid fa-grip-vertical text-slate-400 mr-0.5"></i>
+                                                            No</th>
+                                                        <th class="py-2.5 px-3 min-w-[150px]">Nama Lengkap</th>
+                                                        <th class="py-2.5 px-2.5 w-28 text-center">Jenis Kelamin</th>
+                                                        <th class="py-2.5 px-3 min-w-[140px]">Unit Kerja / Alamat</th>
+                                                        <th class="py-2.5 px-3 w-32">No HP / WA</th>
+                                                        <th class="py-2.5 px-3 min-w-[180px]">Alokasi Kamar &amp; Bed
+                                                        </th>
+                                                        <th class="py-2.5 px-2 w-10 text-center">Aksi</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="inlineBulkTableBody-{{ item.id }}"
+                                                    class="divide-y divide-slate-200 bg-white">
+                                                    <tr>
+                                                        <td colspan="7" class="py-8 text-center text-slate-400">
+                                                            Silakan Copy-Paste baris dari Excel atau klik <strong>+
+                                                                Tambah Baris</strong>.
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    <div id="inlineBulkAlert-{{ item.id }}"
+                                        class="hidden p-3.5 rounded-xl text-xs font-bold"></div>
+
+                                    <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
+                                        <button type="button" id="btnInlineBulkSubmit-{{ item.id }}"
+                                            onclick="submitInlineBulkTOParticipants({{ item.id }}, '{{ item.share_token|escapejs }}')"
+                                            class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl text-xs shadow-md transition flex items-center space-x-2">
+                                            <i class="fa-solid fa-users-check"></i>
+                                            <span>Proses Check In Massal (<span
+                                                    id="inlineBulkSubmitCount-{{ item.id }}">0</span> Peserta)</span>
+                                        </button>
+                                        <button type="button" onclick="toggleInlineParticipantsList({{ item.id }})"
+                                            class="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-bold px-4 py-2.5 rounded-xl text-xs transition flex items-center space-x-1.5">
+                                            <i class="fa-solid fa-users text-indigo-600"></i>
+                                            <span>Lihat Daftar Penghuni (<span
+                                                    id="inlineBulkCountRef-{{ item.id }}">0</span>)</span>
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <!-- Tabel Daftar Peserta Diklat yang Masuk (Rapi + Aksi Pindah Kamar & Hapus oleh TO) -->
-                                <div id="inlineParticipantsBox-{{ item.id }}" class="bg-slate-50/70 p-4 sm:p-5 space-y-3">
+                                <div id="inlineParticipantsBox-{{ item.id }}"
+                                    class="bg-slate-50/70 p-4 sm:p-5 space-y-3">
                                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                         <div>
-                                            <h5 class="text-xs sm:text-sm font-extrabold text-slate-800">Tabel Daftar Peserta Diklat yang Masuk</h5>
-                                            <p class="text-[11px] text-slate-500">Hanya Training Officer (TO) yang dapat memindahkan kamar atau menghapus peserta.</p>
+                                            <h5 class="text-xs sm:text-sm font-extrabold text-slate-800">Tabel Daftar
+                                                Peserta Diklat yang Masuk</h5>
+                                            <p class="text-[11px] text-slate-500">Hanya Training Officer (TO) yang dapat
+                                                memindahkan kamar atau menghapus peserta.</p>
                                         </div>
                                         <div class="flex flex-wrap items-center gap-2">
                                             <!-- Tombol Export PDF & Excel -->
@@ -455,7 +676,8 @@
                                                 <span>Export Excel</span>
                                             </button>
 
-                                            <input type="text" id="inlineSearch-{{ item.id }}" oninput="renderInlineParticipantsTable({{ item.id }})"
+                                            <input type="text" id="inlineSearch-{{ item.id }}"
+                                                oninput="renderInlineParticipantsTable({{ item.id }})"
                                                 placeholder="Cari nama / unit / kamar..."
                                                 class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-600 focus:outline-none w-44">
                                             <a href="{% url 'to_shared_form' item.share_token %}" target="_blank"
@@ -467,20 +689,25 @@
                                     <div class="overflow-x-auto bg-white rounded-xl border border-slate-200 shadow-sm">
                                         <table class="w-full text-left border-collapse text-xs">
                                             <thead>
-                                                <tr class="bg-slate-100 text-slate-600 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider">
+                                                <tr
+                                                    class="bg-slate-100 text-slate-600 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider">
                                                     <th class="py-3 px-3 w-10 text-center">
-                                                        <input type="checkbox" id="chkAllRows-{{ item.id }}" onchange="toggleSelectAllExportRows({{ item.id }})" checked title="Pilih / Batal Pilih Semua Baris">
+                                                        <input type="checkbox" id="chkAllRows-{{ item.id }}"
+                                                            onchange="toggleSelectAllExportRows({{ item.id }})" checked
+                                                            title="Pilih / Batal Pilih Semua Baris">
                                                     </th>
                                                     <th class="py-3 px-2 w-10 text-center">No</th>
                                                     <th class="py-3 px-3.5">Nama Peserta / Penghuni</th>
                                                     <th class="py-3 px-3.5 w-28 text-center">Jenis Kelamin</th>
                                                     <th class="py-3 px-3.5 text-center">Unit Kerja / Alamat</th>
                                                     <th class="py-3 px-3.5 w-32 text-center">No. HP / WA</th>
-                                                    <th class="py-3 px-3.5 w-44 text-center">Gedung &amp; Nomor Kamar</th>
+                                                    <th class="py-3 px-3.5 w-44 text-center">Gedung &amp; Nomor Kamar
+                                                    </th>
                                                     <th class="py-3 px-3.5 w-44 text-center">Aksi TO</th>
                                                 </tr>
                                             </thead>
-                                            <tbody id="inlineParticipantsBody-{{ item.id }}" class="divide-y divide-slate-200"></tbody>
+                                            <tbody id="inlineParticipantsBody-{{ item.id }}"
+                                                class="divide-y divide-slate-200"></tbody>
                                         </table>
                                     </div>
                                 </div>
@@ -502,22 +729,29 @@
 </div>
 
 <!-- Modal Konfirmasi Alokasi Lokasi Gedung & Nomor Kamar oleh Admin/Petugas -->
-<div id="toConfirmModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] flex flex-col">
+<div id="toConfirmModal"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div
+        class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] flex flex-col">
         <div class="flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
                 <h3 class="text-base font-bold text-slate-800">Konfirmasi Request Kuota Kamar Diklat (TO)</h3>
-                <p class="text-[11px] text-slate-500">Tentukan Lokasi Gedung dan ceklist Nomor Kamar yang tersedia sesuai kuota.</p>
+                <p class="text-[11px] text-slate-500">Tentukan Lokasi Gedung dan ceklist Nomor Kamar yang tersedia
+                    sesuai kuota.</p>
             </div>
-            <button onclick="closeTOConfirmModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+            <button onclick="closeTOConfirmModal()"
+                class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
         </div>
 
         <div class="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-100 text-xs space-y-1">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <p><span class="text-slate-500">Kode Request:</span> <span id="modTOCode" class="font-bold text-indigo-700 font-mono"></span></p>
-                <p><span class="text-slate-500">Training Officer:</span> <span id="modTOUser" class="font-bold text-slate-800"></span></p>
+                <p><span class="text-slate-500">Kode Request:</span> <span id="modTOCode"
+                        class="font-bold text-indigo-700 font-mono"></span></p>
+                <p><span class="text-slate-500">Training Officer:</span> <span id="modTOUser"
+                        class="font-bold text-slate-800"></span></p>
             </div>
-            <p><span class="text-slate-500">Nama Diklat:</span> <span id="modTOTraining" class="font-bold text-slate-900"></span></p>
+            <p><span class="text-slate-500">Nama Diklat:</span> <span id="modTOTraining"
+                    class="font-bold text-slate-900"></span></p>
             <div class="flex flex-wrap items-center gap-3 pt-1">
                 <span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-semibold">
                     Periode: <strong id="modTODates"></strong>
@@ -541,9 +775,11 @@
             <div>
                 <div class="flex items-center justify-between mb-1.5">
                     <label class="block text-xs font-bold text-slate-700">1. Ceklist Lokasi Gedung</label>
-                    <button type="button" onclick="toggleAllTOBuildings(true)" class="text-[11px] text-indigo-600 hover:underline font-semibold">Pilih Semua Gedung</button>
+                    <button type="button" onclick="toggleAllTOBuildings(true)"
+                        class="text-[11px] text-indigo-600 hover:underline font-semibold">Pilih Semua Gedung</button>
                 </div>
-                <div id="modTOBuildingCheckboxes" class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div id="modTOBuildingCheckboxes"
+                    class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
                     <p class="text-xs text-slate-400 col-span-full">Memuat daftar gedung...</p>
                 </div>
             </div>
@@ -553,14 +789,19 @@
                 <div class="flex items-center justify-between mb-1.5">
                     <label class="block text-xs font-bold text-slate-700">
                         2. Ceklist Nomor Kamar yang Tersedia
-                        <span id="modSelectedRoomsCounter" class="ml-1 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px]">0 / 1 dipilih</span>
+                        <span id="modSelectedRoomsCounter"
+                            class="ml-1 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px]">0 / 1
+                            dipilih</span>
                     </label>
-                    <button type="button" onclick="autoSelectTORooms()" class="text-[11px] text-emerald-600 hover:underline font-semibold">
+                    <button type="button" onclick="autoSelectTORooms()"
+                        class="text-[11px] text-emerald-600 hover:underline font-semibold">
                         Pilih Otomatis Sesuai Kuota
                     </button>
                 </div>
-                <div id="modTORoomCheckboxes" class="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 max-h-60 overflow-y-auto">
-                    <p class="text-xs text-slate-400 col-span-full">Ceklist gedung terlebih dahulu untuk menampilkan nomor kamar yang tersedia.</p>
+                <div id="modTORoomCheckboxes"
+                    class="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 max-h-60 overflow-y-auto">
+                    <p class="text-xs text-slate-400 col-span-full">Ceklist gedung terlebih dahulu untuk menampilkan
+                        nomor kamar yang tersedia.</p>
                 </div>
             </div>
         </div>
@@ -568,8 +809,10 @@
         <div id="modTOError" class="hidden p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs"></div>
 
         <div class="flex justify-end space-x-2 pt-2 border-t border-slate-200">
-            <button type="button" onclick="closeTOConfirmModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-100">Batal</button>
-            <button type="button" id="btnConfirmTOSubmit" onclick="submitTOConfirm()" class="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow">
+            <button type="button" onclick="closeTOConfirmModal()"
+                class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-100">Batal</button>
+            <button type="button" id="btnConfirmTOSubmit" onclick="submitTOConfirm()"
+                class="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow">
                 <i class="fa-solid fa-check-circle mr-1"></i> Konfirmasi & Buat Link/QR
             </button>
         </div>
@@ -577,7 +820,8 @@
 </div>
 
 <!-- Modal Tampilkan Link & QR Code Khusus Form Daftar Nama Penghuni Asrama / Peserta Diklat -->
-<div id="qrCodeModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+<div id="qrCodeModal"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 text-center space-y-4">
         <div class="flex items-center justify-between border-b border-slate-200 pb-3 text-left">
             <div>
@@ -585,23 +829,29 @@
                 <h3 id="qrModTitle" class="text-sm font-bold text-slate-800">QR Code Form Peserta Diklat</h3>
                 <p id="qrModPeriod" class="text-[11px] text-slate-500"></p>
             </div>
-            <button type="button" onclick="closeQRModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+            <button type="button" onclick="closeQRModal()"
+                class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
         </div>
 
-        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col items-center justify-center space-y-3">
+        <div
+            class="bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col items-center justify-center space-y-3">
             <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 inline-block">
-                <img id="qrModalImg" src="" alt="QR Code Form Peserta Diklat" class="w-52 h-52 mx-auto block rounded-lg">
+                <img id="qrModalImg" src="" alt="QR Code Form Peserta Diklat"
+                    class="w-52 h-52 mx-auto block rounded-lg">
             </div>
             <p class="text-[11px] text-slate-500 max-w-xs">
-                Pindai QR Code atau buka tautan di bawah ini untuk mengisi <strong>Form Daftar Nama Penghuni Asrama / Peserta Diklat</strong>.
+                Pindai QR Code atau buka tautan di bawah ini untuk mengisi <strong>Form Daftar Nama Penghuni Asrama /
+                    Peserta Diklat</strong>.
             </p>
         </div>
 
         <div class="text-left">
             <label class="block text-[11px] font-bold text-slate-600 mb-1">Tautan Khusus Peserta Diklat:</label>
             <div class="flex items-center gap-2">
-                <input type="text" id="qrModUrlInput" readonly class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-slate-50 font-mono text-slate-700">
-                <button type="button" onclick="copyQRModalUrl(this)" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold flex-shrink-0 flex items-center space-x-1">
+                <input type="text" id="qrModUrlInput" readonly
+                    class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-slate-50 font-mono text-slate-700">
+                <button type="button" onclick="copyQRModalUrl(this)"
+                    class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold flex-shrink-0 flex items-center space-x-1">
                     <i class="fa-regular fa-copy"></i>
                     <span>Salin</span>
                 </button>
@@ -609,11 +859,13 @@
         </div>
 
         <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
-            <a id="qrModDownloadBtn" href="#" download class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5">
+            <a id="qrModDownloadBtn" href="#" download
+                class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5">
                 <i class="fa-solid fa-download"></i>
                 <span>Unduh QR Code</span>
             </a>
-            <a id="qrModOpenBtn" href="#" target="_blank" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5">
+            <a id="qrModOpenBtn" href="#" target="_blank"
+                class="flex-1 bg-slate-800 hover:bg-slate-900 text-white py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5">
                 <i class="fa-solid fa-up-right-from-square"></i>
                 <span>Buka Form</span>
             </a>
@@ -622,20 +874,26 @@
 </div>
 
 <!-- Modal Pindahkan / Tukar Kamar Peserta oleh TO (Dari Tabel Daftar Peserta Masuk) -->
-<div id="inlineMoveParticipantModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+<div id="inlineMoveParticipantModal"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
         <div class="flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
                 <h3 class="text-sm font-bold text-slate-800">Pindahkan / Tukar Kamar Peserta (Oleh TO)</h3>
-                <p class="text-[11px] text-slate-500">Pilih kamar kosong untuk memindahkan, atau kamar terisi untuk menukar posisi.</p>
+                <p class="text-[11px] text-slate-500">Pilih kamar kosong untuk memindahkan, atau kamar terisi untuk
+                    menukar posisi.</p>
             </div>
-            <button type="button" onclick="closeInlineMoveModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+            <button type="button" onclick="closeInlineMoveModal()"
+                class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
         </div>
 
         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
-            <p><span class="text-slate-500">Nama Peserta:</span> <strong id="inlineMoveGuestName" class="text-slate-900"></strong></p>
-            <p><span class="text-slate-500">Jenis Kelamin:</span> <strong id="inlineMoveGender" class="text-slate-700"></strong></p>
-            <p><span class="text-slate-500">Kamar Saat Ini:</span> <strong id="inlineMoveCurrentRoom" class="text-indigo-700"></strong></p>
+            <p><span class="text-slate-500">Nama Peserta:</span> <strong id="inlineMoveGuestName"
+                    class="text-slate-900"></strong></p>
+            <p><span class="text-slate-500">Jenis Kelamin:</span> <strong id="inlineMoveGender"
+                    class="text-slate-700"></strong></p>
+            <p><span class="text-slate-500">Kamar Saat Ini:</span> <strong id="inlineMoveCurrentRoom"
+                    class="text-indigo-700"></strong></p>
         </div>
 
         <input type="hidden" id="inlineMoveItemId">
@@ -643,16 +901,21 @@
         <input type="hidden" id="inlineMoveRsvId">
 
         <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Kamar / Bed Tujuan <span class="text-red-500">*</span></label>
-            <select id="inlineMoveTargetBed" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Pilih Kamar / Bed Tujuan <span
+                    class="text-red-500">*</span></label>
+            <select id="inlineMoveTargetBed"
+                class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-semibold">
             </select>
         </div>
 
-        <div id="inlineMoveError" class="hidden p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-medium"></div>
+        <div id="inlineMoveError"
+            class="hidden p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-medium"></div>
 
         <div class="flex justify-end space-x-2 pt-2 border-t border-slate-200">
-            <button type="button" onclick="closeInlineMoveModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-100">Batal</button>
-            <button type="button" onclick="submitInlineMoveParticipant()" class="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow">
+            <button type="button" onclick="closeInlineMoveModal()"
+                class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-100">Batal</button>
+            <button type="button" onclick="submitInlineMoveParticipant()"
+                class="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow">
                 <i class="fa-solid fa-arrows-left-right mr-1"></i> Simpan Pemindahan
             </button>
         </div>
@@ -662,12 +925,14 @@
 <!-- ========================================================================= -->
 <!-- MODAL EXPORT DAFTAR PESERTA DIKLAT (EXCEL & PDF FULL COLOUR DENGAN TTD)   -->
 <!-- ========================================================================= -->
-<div id="toExportModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+<div id="toExportModal"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-4">
         <!-- Header Modal -->
         <div class="flex items-start justify-between border-b border-slate-200 pb-3">
             <div class="flex items-center space-x-3">
-                <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-base shadow">
+                <div
+                    class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-base shadow">
                     <i class="fa-solid fa-file-export"></i>
                 </div>
                 <div>
@@ -675,7 +940,8 @@
                     <p id="exportModalSub" class="text-xs text-indigo-700 font-semibold mt-0.5">Memuat...</p>
                 </div>
             </div>
-            <button type="button" onclick="closeTOExportModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center text-lg leading-none">&times;</button>
+            <button type="button" onclick="closeTOExportModal()"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center text-lg leading-none">&times;</button>
         </div>
 
         <!-- Section 1: Checklist Kolom -->
@@ -689,15 +955,18 @@
                     <span>No (Nomor Urut)</span>
                 </label>
                 <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
-                    <input type="checkbox" id="expCol_name" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <input type="checkbox" id="expCol_name" checked
+                        class="rounded text-indigo-600 focus:ring-indigo-500">
                     <span>Nama Peserta / Penghuni</span>
                 </label>
                 <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
-                    <input type="checkbox" id="expCol_gender" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <input type="checkbox" id="expCol_gender" checked
+                        class="rounded text-indigo-600 focus:ring-indigo-500">
                     <span>Jenis Kelamin</span>
                 </label>
                 <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
-                    <input type="checkbox" id="expCol_institution" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <input type="checkbox" id="expCol_institution" checked
+                        class="rounded text-indigo-600 focus:ring-indigo-500">
                     <span>Unit Kerja / Alamat</span>
                 </label>
                 <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
@@ -705,7 +974,8 @@
                     <span>No. HP / WA</span>
                 </label>
                 <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
-                    <input type="checkbox" id="expCol_room" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <input type="checkbox" id="expCol_room" checked
+                        class="rounded text-indigo-600 focus:ring-indigo-500">
                     <span>Gedung &amp; Nomor Kamar</span>
                 </label>
             </div>
@@ -713,14 +983,17 @@
             <!-- Opsi Tambahan: Kolom TTD pada Akhir Kolom -->
             <div class="p-3 bg-amber-50 rounded-xl border border-amber-200">
                 <label class="flex items-center space-x-2.5 font-bold text-xs text-amber-900 cursor-pointer">
-                    <input type="checkbox" id="expCol_ttd" checked class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
+                    <input type="checkbox" id="expCol_ttd" checked
+                        class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
                     <div class="flex-1">
                         <span class="flex items-center gap-1.5">
                             <i class="fa-solid fa-signature text-amber-600"></i>
                             <span>Tambahkan Kolom Tanda Tangan (TTD) pada Akhir Kolom</span>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-200 text-amber-800 font-extrabold uppercase">Rekomendasi</span>
+                            <span
+                                class="px-2 py-0.5 rounded-full text-[10px] bg-amber-200 text-amber-800 font-extrabold uppercase">Rekomendasi</span>
                         </span>
-                        <p class="text-[11px] font-normal text-amber-700 mt-0.5">Membuat kolom tanda tangan bernomor rapi untuk lembar presensi / absensi resmi diklat.</p>
+                        <p class="text-[11px] font-normal text-amber-700 mt-0.5">Membuat kolom tanda tangan bernomor
+                            rapi untuk lembar presensi / absensi resmi diklat.</p>
                     </div>
                 </label>
             </div>
@@ -733,16 +1006,20 @@
                     2. Baris Peserta Terpilih:
                 </label>
                 <div class="space-x-2 text-[11px]">
-                    <button type="button" onclick="selectAllExportRowsInModal(true)" class="text-indigo-600 hover:text-indigo-800 font-bold underline">Pilih Semua</button>
+                    <button type="button" onclick="selectAllExportRowsInModal(true)"
+                        class="text-indigo-600 hover:text-indigo-800 font-bold underline">Pilih Semua</button>
                     <span class="text-slate-300">|</span>
-                    <button type="button" onclick="selectAllExportRowsInModal(false)" class="text-slate-500 hover:text-slate-700 font-bold underline">Hapus Pilihan</button>
+                    <button type="button" onclick="selectAllExportRowsInModal(false)"
+                        class="text-slate-500 hover:text-slate-700 font-bold underline">Hapus Pilihan</button>
                 </div>
             </div>
-            <div class="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 flex items-center justify-between text-xs">
+            <div
+                class="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 flex items-center justify-between text-xs">
                 <span class="text-slate-700 font-medium">
                     Jumlah peserta yang akan diexport:
                 </span>
-                <span id="exportModalCountBadge" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-extrabold text-xs">
+                <span id="exportModalCountBadge"
+                    class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-extrabold text-xs">
                     0 Peserta Terpilih
                 </span>
             </div>
@@ -764,15 +1041,18 @@
 
         <!-- Footer Tombol Aksi -->
         <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
-            <button type="button" onclick="closeTOExportModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+            <button type="button" onclick="closeTOExportModal()"
+                class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
                 Batal
             </button>
             <div class="flex items-center gap-2">
-                <button type="button" onclick="triggerTOExport('excel')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                <button type="button" onclick="triggerTOExport('excel')"
+                    class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
                     <i class="fa-solid fa-file-excel"></i>
                     <span>Export Excel (.xlsx)</span>
                 </button>
-                <button type="button" onclick="triggerTOExport('pdf')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                <button type="button" onclick="triggerTOExport('pdf')"
+                    class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
                     <i class="fa-solid fa-file-pdf"></i>
                     <span>Export PDF</span>
                 </button>
@@ -1319,6 +1599,50 @@
     // 4. Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat pada Role TO
     const inlineTOStates = {};
 
+    async function openDirectBulkCheckIn(itemId, shareToken) {
+        const row = document.getElementById(`toInlineFormRow-${itemId}`);
+        const icon = document.getElementById(`iconToggleRowForm-${itemId}`);
+        const lbl = document.getElementById(`lblToggleRowForm-${itemId}`);
+        const isParentExpired = row && (row.getAttribute('data-parent-expired') === '1');
+        if (!row) return;
+
+        // Buka baris form inline jika sedang tersembunyi
+        if (row.classList.contains('hidden')) {
+            row.classList.remove('hidden');
+            if (icon) icon.classList.add('rotate-180');
+            if (lbl) {
+                lbl.innerText = isParentExpired ? 'Hide Form (Selesai)' : 'Tutup Form Penghuni';
+            }
+            await loadInlineTOState(itemId, shareToken);
+        } else if (!inlineTOStates[itemId]) {
+            await loadInlineTOState(itemId, shareToken);
+        }
+
+        // Tampilkan panel Check In Massal dan sembunyikan form perorangan
+        const bulkForm = document.getElementById(`inlineBulkForm-${itemId}`);
+        const subForm = document.getElementById(`inlineSubForm-${itemId}`);
+        const lblBulk = document.getElementById(`lblInlineBulkToggle-${itemId}`);
+        const lblSingle = document.getElementById(`lblSubFormToggle-${itemId}`);
+
+        if (bulkForm) {
+            bulkForm.classList.remove('hidden');
+            if (lblBulk) lblBulk.innerText = 'Tutup Check In Massal';
+        }
+        if (subForm) {
+            subForm.classList.add('hidden');
+            if (lblSingle) lblSingle.innerText = 'Buka Form Input Peserta';
+        }
+
+        recomputeInlineBulkPreview(itemId);
+
+        // Scroll ke baris form dan fokuskan kursor ke area copy-paste Excel
+        row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const ta = document.getElementById(`inlineBulkPaste-${itemId}`);
+        if (ta) {
+            setTimeout(() => ta.focus(), 250);
+        }
+    }
+
     async function toggleInlineTOForm(itemId, shareToken) {
         const row = document.getElementById(`toInlineFormRow-${itemId}`);
         const icon = document.getElementById(`iconToggleRowForm-${itemId}`);
@@ -1393,6 +1717,630 @@
         }
     }
 
+    const inlineBulkLists = {};
+
+    function toggleInlineBulkFormFields(itemId) {
+        const bulkForm = document.getElementById(`inlineBulkForm-${itemId}`);
+        const subForm = document.getElementById(`inlineSubForm-${itemId}`);
+        const lblBulk = document.getElementById(`lblInlineBulkToggle-${itemId}`);
+        const lblSingle = document.getElementById(`lblSubFormToggle-${itemId}`);
+        if (!bulkForm) return;
+
+        const isHidden = bulkForm.classList.contains('hidden');
+        if (isHidden) {
+            bulkForm.classList.remove('hidden');
+            if (lblBulk) lblBulk.innerText = 'Tutup Check In Massal';
+            if (subForm) {
+                subForm.classList.add('hidden');
+                if (lblSingle) lblSingle.innerText = 'Buka Form Input Peserta';
+            }
+            recomputeInlineBulkPreview(itemId);
+        } else {
+            bulkForm.classList.add('hidden');
+            if (lblBulk) lblBulk.innerText = 'Check In Massal (Excel)';
+        }
+    }
+
+    function toggleSubFormFields(itemId) {
+        const subForm = document.getElementById(`inlineSubForm-${itemId}`);
+        const bulkForm = document.getElementById(`inlineBulkForm-${itemId}`);
+        const lbl = document.getElementById(`lblSubFormToggle-${itemId}`);
+        const lblBulk = document.getElementById(`lblInlineBulkToggle-${itemId}`);
+        if (!subForm) return;
+        const isHidden = subForm.classList.contains('hidden');
+        if (isHidden) {
+            subForm.classList.remove('hidden');
+            if (lbl) lbl.innerText = 'Tutup Form Input Peserta';
+            if (bulkForm) {
+                bulkForm.classList.add('hidden');
+                if (lblBulk) lblBulk.innerText = 'Check In Massal (Excel)';
+            }
+        } else {
+            subForm.classList.add('hidden');
+            if (lbl) lbl.innerText = 'Buka Form Input Peserta';
+        }
+    }
+
+    function normalizeGenderJS(raw) {
+        const val = String(raw || '').trim().toLowerCase();
+        if (!val) return '';
+        if (['l', 'lk', 'laki', 'laki-laki', 'laki - laki', 'laki2', 'pria', 'cowok', 'm', 'male', 'bapak', 'tn', 'tuan'].includes(val) || val.startsWith('l') || val.includes('laki') || val.includes('pria')) {
+            return 'Laki-laki';
+        }
+        if (['p', 'pr', 'perempuan', 'wanita', 'cewek', 'f', 'female', 'w', 'ibu', 'ny', 'nona', 'nn'].includes(val) || val.startsWith('p') || val.includes('perempuan') || val.includes('wanita')) {
+            return 'Perempuan';
+        }
+        return '';
+    }
+
+    function parseExcelTextToRows(rawText, defaultInst) {
+        const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const parsed = [];
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            let cols = [];
+            if (line.includes('\t')) {
+                cols = line.split('\t').map(c => c.trim());
+            } else if (line.includes(';')) {
+                cols = line.split(';').map(c => c.trim());
+            } else if (line.includes(',')) {
+                cols = line.split(',').map(c => c.trim());
+            } else {
+                cols = [line.trim()];
+            }
+            if (cols.length >= 4 && /^\d+\.?$/.test(cols[0]) && normalizeGenderJS(cols[2]) !== '') {
+                cols = cols.slice(1);
+            }
+            const firstLower = (cols[0] || '').toLowerCase();
+            const secondLower = (cols[1] || '').toLowerCase();
+            if (
+                (firstLower === 'nama' || firstLower === 'nama lengkap' || firstLower === 'nama peserta') &&
+                (secondLower.includes('jenis') || secondLower.includes('kelamin') || secondLower === 'jk' || secondLower === 'l/p')
+            ) {
+                continue;
+            }
+            const name = cols[0] || '';
+            const gender = normalizeGenderJS(cols[1] || '') || 'Laki-laki';
+            const institution = cols[2] || defaultInst || '';
+            const wa = cols[3] || '';
+            if (name) {
+                parsed.push({ name, gender, institution, wa, bed_id: null });
+            }
+        }
+        return parsed;
+    }
+
+    function fillSampleInlineBulkData(itemId) {
+        const sample = [
+            "Putra Bangkit W\tLaki-laki\tBP3 Curug\t081234567801",
+            "Andi Wijaya\tLaki-laki\tOtoritas Bandara Wil. I\t081234567802",
+            "Siti Rahmawati\tPerempuan\tPPSDM Perhubungan Udara\t081234567803",
+            "Dewi Lestari\tPerempuan\tAirNav Indonesia\t081234567804"
+        ].join("\n");
+        const ta = document.getElementById(`inlineBulkPaste-${itemId}`);
+        if (ta) ta.value = sample;
+        parseInlineExcelText(itemId, false);
+    }
+
+    function addManualInlineBulkRow(itemId) {
+        if (!inlineBulkLists[itemId]) inlineBulkLists[itemId] = [];
+        const state = inlineTOStates[itemId];
+        inlineBulkLists[itemId].push({
+            name: '',
+            gender: 'Laki-laki',
+            institution: state ? (state.training_name || '') : '',
+            wa: '',
+            bed_id: null,
+        });
+        recomputeInlineBulkPreview(itemId);
+    }
+
+    function removeInlineBulkRow(itemId, idx) {
+        if (!inlineBulkLists[itemId]) return;
+        inlineBulkLists[itemId].splice(idx, 1);
+        recomputeInlineBulkPreview(itemId);
+    }
+
+    function clearInlineBulkList(itemId) {
+        inlineBulkLists[itemId] = [];
+        const ta = document.getElementById(`inlineBulkPaste-${itemId}`);
+        if (ta) ta.value = '';
+        recomputeInlineBulkPreview(itemId);
+    }
+
+    function onInlineBulkRowChange(itemId, idx, field, val) {
+        if (inlineBulkLists[itemId] && inlineBulkLists[itemId][idx]) {
+            inlineBulkLists[itemId][idx][field] = val;
+            recomputeInlineBulkPreview(itemId);
+        }
+    }
+
+    // =========================================================================
+    // DRAG & DROP & REORDER PESERTA PADA DAFTAR PESERTA SIAP CHECK IN (ROLE TO)
+    // =========================================================================
+    let currentDragSource = { itemId: null, index: null };
+
+    function handleInlineBulkDragStart(e, itemId, idx) {
+        currentDragSource = { itemId, index: idx };
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(idx));
+        const tr = document.getElementById(`bulkRow-${itemId}-${idx}`);
+        if (tr) {
+            tr.classList.add('opacity-40', 'bg-indigo-50');
+        }
+    }
+
+    function handleInlineBulkDragOver(e, itemId, idx) {
+        if (currentDragSource.itemId === itemId) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const tr = document.getElementById(`bulkRow-${itemId}-${idx}`);
+            if (tr && currentDragSource.index !== idx) {
+                const rect = tr.getBoundingClientRect();
+                const midY = rect.top + rect.height / 2;
+                if (e.clientY < midY) {
+                    tr.classList.add('border-t-2', 'border-indigo-600');
+                    tr.classList.remove('border-b-2');
+                } else {
+                    tr.classList.add('border-b-2', 'border-indigo-600');
+                    tr.classList.remove('border-t-2');
+                }
+            }
+        }
+    }
+
+    function handleInlineBulkDragEnter(e, itemId, idx) {
+        if (currentDragSource.itemId === itemId && currentDragSource.index !== idx) {
+            const tr = document.getElementById(`bulkRow-${itemId}-${idx}`);
+            if (tr) {
+                tr.classList.add('bg-indigo-50/60');
+            }
+        }
+    }
+
+    function handleInlineBulkDragLeave(e, itemId, idx) {
+        const tr = document.getElementById(`bulkRow-${itemId}-${idx}`);
+        if (tr) {
+            tr.classList.remove('border-t-2', 'border-b-2', 'border-indigo-600', 'bg-indigo-50/60');
+        }
+    }
+
+    function handleInlineBulkDrop(e, itemId, targetIdx) {
+        e.preventDefault();
+        const tr = document.getElementById(`bulkRow-${itemId}-${targetIdx}`);
+        let insertAfter = false;
+        if (tr) {
+            const rect = tr.getBoundingClientRect();
+            insertAfter = (e.clientY >= rect.top + rect.height / 2);
+            tr.classList.remove('border-t-2', 'border-b-2', 'border-indigo-600', 'bg-indigo-50/60');
+        }
+
+        const sourceIdx = currentDragSource.index;
+        if (currentDragSource.itemId === itemId && sourceIdx !== null && sourceIdx !== undefined && sourceIdx !== targetIdx) {
+            const list = inlineBulkLists[itemId];
+            if (list && list[sourceIdx] !== undefined) {
+                const [movedItem] = list.splice(sourceIdx, 1);
+                let destIdx = targetIdx;
+                if (sourceIdx < targetIdx) {
+                    destIdx = insertAfter ? targetIdx : targetIdx - 1;
+                } else {
+                    destIdx = insertAfter ? targetIdx + 1 : targetIdx;
+                }
+                if (destIdx < 0) destIdx = 0;
+                if (destIdx > list.length) destIdx = list.length;
+                list.splice(destIdx, 0, movedItem);
+                recomputeInlineBulkPreview(itemId);
+            }
+        }
+    }
+
+    function handleInlineBulkDragEnd(e, itemId) {
+        currentDragSource = { itemId: null, index: null };
+        const tbody = document.getElementById(`inlineBulkTableBody-${itemId}`);
+        if (tbody) {
+            const rows = tbody.querySelectorAll('tr');
+            rows.forEach(r => {
+                r.classList.remove('opacity-40', 'bg-indigo-50', 'border-t-2', 'border-b-2', 'border-indigo-600', 'bg-indigo-50/60');
+            });
+        }
+    }
+
+    function moveInlineBulkRow(itemId, idx, direction) {
+        const list = inlineBulkLists[itemId];
+        if (!list) return;
+        const targetIdx = idx + direction;
+        if (targetIdx < 0 || targetIdx >= list.length) return;
+        const [movedItem] = list.splice(idx, 1);
+        list.splice(targetIdx, 0, movedItem);
+        recomputeInlineBulkPreview(itemId);
+    }
+
+    function parseInlineExcelText(itemId, appendMode = false) {
+        const ta = document.getElementById(`inlineBulkPaste-${itemId}`);
+        if (!ta) return;
+        const state = inlineTOStates[itemId];
+        const rows = parseExcelTextToRows(ta.value, state ? (state.training_name || '') : '');
+        if (!rows.length) {
+            const alertEl = document.getElementById(`inlineAlert-${itemId}`);
+            if (alertEl) {
+                alertEl.className = 'm-4 p-3 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300';
+                alertEl.innerText = 'Teks kosong atau format kolom Excel tidak terbaca.';
+                alertEl.classList.remove('hidden');
+            }
+            return;
+        }
+        if (!inlineBulkLists[itemId]) inlineBulkLists[itemId] = [];
+        if (appendMode) {
+            inlineBulkLists[itemId] = inlineBulkLists[itemId].concat(rows);
+        } else {
+            inlineBulkLists[itemId] = rows;
+        }
+        recomputeInlineBulkPreview(itemId);
+    }
+
+    function simulateInlineBedAllocations(participants, roomsData, fillMode, genderSplit) {
+        const isSingle = (fillMode === 'Single Room');
+        const simRooms = (roomsData || []).map(r => {
+            const maxCap = (isSingle || r.single_bed_only) ? 1 : 2;
+            const existingOccupants = [];
+            const freeBeds = [];
+            (r.beds || []).forEach(b => {
+                if (b.is_occupied && b.occupant) {
+                    existingOccupants.push(b.occupant.gender || 'Laki-laki');
+                } else if (!b.is_occupied && !b.is_locked_by_mode && !b.locked_single) {
+                    freeBeds.push({
+                        bed_id: b.bed_id,
+                        bed_code: b.bed_code,
+                        room_id: r.room_id,
+                        room_key: r.room_key,
+                        building_name: r.building_name,
+                    });
+                }
+            });
+            return {
+                room_id: r.room_id,
+                room_key: r.room_key,
+                building_name: r.building_name,
+                max_capacity: maxCap,
+                occupant_genders: existingOccupants,
+                free_beds: freeBeds,
+            };
+        });
+
+        function canAssign(rObj, genderVal) {
+            if (!rObj.free_beds.length) return false;
+            if (genderSplit === 'Sesama Jenis' && rObj.occupant_genders.length > 0) {
+                if (rObj.occupant_genders.some(g => g !== genderVal)) return false;
+            }
+            return true;
+        }
+
+        const allocations = new Array(participants.length).fill(null);
+
+        // Pass 1: explicit bed_id
+        participants.forEach((p, idx) => {
+            if (p.bed_id) {
+                for (const rObj of simRooms) {
+                    const bIdx = rObj.free_beds.findIndex(b => String(b.bed_id) === String(p.bed_id));
+                    if (bIdx !== -1) {
+                        if (canAssign(rObj, p.gender)) {
+                            const chosenBed = rObj.free_beds.splice(bIdx, 1)[0];
+                            rObj.occupant_genders.push(p.gender);
+                            allocations[idx] = { room: rObj, bed: chosenBed, status: 'ok' };
+                        } else {
+                            allocations[idx] = { room: rObj, bed: null, status: 'conflict', error: 'Aturan Sesama Jenis Tidak Sesuai' };
+                        }
+                        break;
+                    }
+                }
+            }
+        });
+
+        // Pass 2: auto-assign remaining
+        participants.forEach((p, idx) => {
+            if (allocations[idx]) return;
+
+            let chosenRoom = null;
+            if (genderSplit === 'Sesama Jenis' && !isSingle) {
+                for (const rObj of simRooms) {
+                    if (canAssign(rObj, p.gender) && rObj.occupant_genders.length > 0) {
+                        chosenRoom = rObj;
+                        break;
+                    }
+                }
+            }
+
+            if (!chosenRoom) {
+                for (const rObj of simRooms) {
+                    if (canAssign(rObj, p.gender)) {
+                        chosenRoom = rObj;
+                        break;
+                    }
+                }
+            }
+
+            if (chosenRoom && chosenRoom.free_beds.length > 0) {
+                const chosenBed = chosenRoom.free_beds.shift();
+                chosenRoom.occupant_genders.push(p.gender);
+                allocations[idx] = { room: chosenRoom, bed: chosenBed, status: 'ok' };
+            } else {
+                allocations[idx] = { room: null, bed: null, status: 'no_slot', error: 'Kapasitas Penuh / Tidak Muat' };
+            }
+        });
+
+        return allocations;
+    }
+
+    function recomputeInlineBulkPreview(itemId) {
+        const state = inlineTOStates[itemId];
+        const tbody = document.getElementById(`inlineBulkTableBody-${itemId}`);
+        const countBadge = document.getElementById(`inlineBulkCountBadge-${itemId}`);
+        const remainingSpan = document.getElementById(`inlineBulkRemainingSlots-${itemId}`);
+        const submitCountSpan = document.getElementById(`inlineBulkSubmitCount-${itemId}`);
+        const countRefSpan = document.getElementById(`inlineBulkCountRef-${itemId}`);
+        const alertBox = document.getElementById(`inlineBulkAlert-${itemId}`);
+        const submitBtn = document.getElementById(`btnInlineBulkSubmit-${itemId}`);
+        if (!tbody) return;
+
+        const list = inlineBulkLists[itemId] || [];
+        const total = list.length;
+        const remaining = state ? Number(state.remaining_slots || 0) : 0;
+        const currentCount = state ? (state.participants || []).length : 0;
+
+        if (countBadge) countBadge.innerText = `${total} Peserta`;
+        if (remainingSpan) remainingSpan.innerText = remaining;
+        if (submitCountSpan) submitCountSpan.innerText = total;
+        if (countRefSpan) countRefSpan.innerText = currentCount;
+
+        if (!total) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="7" class="py-8 text-center text-slate-400">
+                        Silakan Copy-Paste baris dari Excel atau klik <strong>+ Tambah Baris</strong>.
+                    </td>
+                </tr>
+            `;
+            if (alertBox) alertBox.classList.add('hidden');
+            if (submitBtn) submitBtn.disabled = (remaining <= 0);
+            return;
+        }
+
+        const allocations = simulateInlineBedAllocations(
+            list,
+            state ? state.rooms : [],
+            state ? state.fill_mode : 'Sharing Room',
+            state ? state.gender_split : 'Sesama Jenis'
+        );
+
+        let hasErrors = false;
+        let errorMsg = '';
+
+        if (total > remaining) {
+            hasErrors = true;
+            errorMsg = `Jumlah peserta (${total} orang) melebihi sisa kapasitas kamar yang tersedia (${remaining} bed tersisa).`;
+        }
+
+        const availableBedOptions = [];
+        if (state && state.rooms) {
+            state.rooms.forEach(r => {
+                (r.beds || []).forEach(b => {
+                    if (!b.is_occupied && !b.is_locked_by_mode && !b.locked_single) {
+                        availableBedOptions.push({
+                            bed_id: b.bed_id,
+                            label: `Kamar ${r.room_key} (Bed ${b.bed_code}) - Gedung ${r.building_name}`,
+                        });
+                    }
+                });
+            });
+        }
+
+        tbody.innerHTML = list.map((p, idx) => {
+            const alloc = allocations[idx];
+            const isFemale = p.gender === 'Perempuan';
+
+            let allocBadge = '';
+            if (alloc && alloc.status === 'ok' && alloc.bed) {
+                const bedObj = alloc.bed;
+                const bldg = (bedObj.building_name || '').trim();
+                const rm = (bedObj.room_key || '').trim();
+                const fullRoom = bldg ? `${bldg}-${rm}` : rm;
+                allocBadge = `
+                    <div class="flex items-center space-x-1.5">
+                        <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-300 font-extrabold text-[11px] inline-flex items-center space-x-1">
+                            <i class="fa-solid fa-bed text-emerald-600 text-[10px]"></i>
+                            <span>${escHtml(fullRoom)} Bed ${escHtml(bedObj.bed_code)}</span>
+                        </span>
+                    </div>
+                `;
+            } else {
+                hasErrors = true;
+                const errText = (alloc && alloc.error) ? alloc.error : 'Kapasitas Penuh';
+                if (!errorMsg) errorMsg = `Terdapat peserta yang tidak mendapatkan kamar: ${errText}.`;
+                allocBadge = `
+                    <span class="px-2 py-0.5 rounded-lg bg-red-100 text-red-700 font-bold text-[10px] inline-flex items-center space-x-1">
+                        <i class="fa-solid fa-circle-exclamation text-[9px]"></i>
+                        <span>${escHtml(errText)}</span>
+                    </span>
+                `;
+            }
+
+            let bedSelectHtml = `<select onchange="onInlineBulkRowChange(${itemId}, ${idx}, 'bed_id', this.value)" class="text-[10px] font-semibold border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-700 mt-1 w-full max-w-[200px]">`;
+            bedSelectHtml += `<option value="">-- Alokasi Otomatis --</option>`;
+            availableBedOptions.forEach(opt => {
+                const sel = (String(p.bed_id) === String(opt.bed_id)) ? 'selected' : '';
+                bedSelectHtml += `<option value="${opt.bed_id}" ${sel}>${escHtml(opt.label)}</option>`;
+            });
+            bedSelectHtml += `</select>`;
+
+            return `
+                <tr id="bulkRow-${itemId}-${idx}"
+                    draggable="true"
+                    onmousedown="if (event.target.closest('input, select, button')) { this.draggable = false; } else { this.draggable = true; }"
+                    onmouseup="this.draggable = true;"
+                    ondragstart="handleInlineBulkDragStart(event, ${itemId}, ${idx})"
+                    ondragover="handleInlineBulkDragOver(event, ${itemId}, ${idx})"
+                    ondragenter="handleInlineBulkDragEnter(event, ${itemId}, ${idx})"
+                    ondragleave="handleInlineBulkDragLeave(event, ${itemId}, ${idx})"
+                    ondrop="handleInlineBulkDrop(event, ${itemId}, ${idx})"
+                    ondragend="handleInlineBulkDragEnd(event, ${itemId})"
+                    class="hover:bg-indigo-50/30 transition align-top group cursor-default">
+                    <td class="py-2.5 px-2 text-center pt-3 select-none">
+                        <div class="inline-flex items-center space-x-1">
+                            <span class="cursor-grab active:cursor-grabbing text-slate-400 group-hover:text-indigo-600 transition"
+                                  title="Tahan dan geser (drag & drop) untuk mengatur urutan peserta">
+                                <i class="fa-solid fa-grip-vertical text-xs"></i>
+                            </span>
+                            <span class="font-bold text-slate-600 text-xs">${idx + 1}</span>
+                        </div>
+                        <div class="flex items-center justify-center space-x-0.5 mt-0.5 opacity-60 group-hover:opacity-100 transition">
+                            <button type="button" onclick="moveInlineBulkRow(${itemId}, ${idx}, -1)" ${idx === 0 ? 'disabled class="opacity-20 cursor-not-allowed"' : 'class="hover:text-indigo-600 text-slate-400"'} title="Pindah ke atas">
+                                <i class="fa-solid fa-caret-up text-[10px]"></i>
+                            </button>
+                            <button type="button" onclick="moveInlineBulkRow(${itemId}, ${idx}, 1)" ${idx === total - 1 ? 'disabled class="opacity-20 cursor-not-allowed"' : 'class="hover:text-indigo-600 text-slate-400"'} title="Pindah ke bawah">
+                                <i class="fa-solid fa-caret-down text-[10px]"></i>
+                            </button>
+                        </div>
+                    </td>
+                    <td class="py-2 px-2.5">
+                        <input type="text" value="${escHtml(p.name)}" placeholder="Nama Lengkap *"
+                            oninput="onInlineBulkRowChange(${itemId}, ${idx}, 'name', this.value)"
+                            class="w-full px-2.5 py-1.5 text-xs rounded-lg border ${p.name ? 'border-slate-300' : 'border-red-400 bg-red-50'} focus:ring-1 focus:ring-emerald-500 font-bold text-slate-800">
+                    </td>
+                    <td class="py-2 px-2 text-center">
+                        <select onchange="onInlineBulkRowChange(${itemId}, ${idx}, 'gender', this.value)"
+                            class="px-2 py-1.5 text-xs rounded-lg border border-slate-300 font-bold ${isFemale ? 'bg-pink-50 text-pink-700 border-pink-200' : 'bg-blue-50 text-blue-700 border-blue-200'}">
+                            <option value="Laki-laki" ${!isFemale ? 'selected' : ''}>Laki-laki</option>
+                            <option value="Perempuan" ${isFemale ? 'selected' : ''}>Perempuan</option>
+                        </select>
+                    </td>
+                    <td class="py-2 px-2.5">
+                        <input type="text" value="${escHtml(p.institution || '')}" placeholder="Unit Kerja / Alamat"
+                            oninput="onInlineBulkRowChange(${itemId}, ${idx}, 'institution', this.value)"
+                            class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-1 focus:ring-emerald-500 text-slate-700">
+                    </td>
+                    <td class="py-2 px-2.5">
+                        <input type="text" value="${escHtml(p.wa || '')}" placeholder="No HP / WA"
+                            oninput="onInlineBulkRowChange(${itemId}, ${idx}, 'wa', this.value)"
+                            class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-1 focus:ring-emerald-500 text-slate-700 font-mono">
+                    </td>
+                    <td class="py-2 px-2.5">
+                        ${allocBadge}
+                        ${bedSelectHtml}
+                    </td>
+                    <td class="py-2.5 px-2 text-center pt-3">
+                        <button type="button" onclick="removeInlineBulkRow(${itemId}, ${idx})"
+                            class="w-6 h-6 rounded-md bg-red-50 hover:bg-red-100 text-red-600 transition flex items-center justify-center text-xs"
+                            title="Hapus baris ini">
+                            <i class="fa-solid fa-trash-can text-[11px]"></i>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        if (alertBox) {
+            if (hasErrors && errorMsg) {
+                alertBox.className = 'p-3.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-900 border border-amber-300 flex items-center space-x-2';
+                alertBox.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-amber-600 text-sm"></i> <span>${escHtml(errorMsg)}</span>`;
+                alertBox.classList.remove('hidden');
+            } else {
+                alertBox.classList.add('hidden');
+            }
+        }
+
+        if (submitBtn) {
+            submitBtn.disabled = hasErrors;
+        }
+    }
+
+    async function submitInlineBulkTOParticipants(itemId, shareToken) {
+        const btn = document.getElementById(`btnInlineBulkSubmit-${itemId}`);
+        const alertBox = document.getElementById(`inlineBulkAlert-${itemId}`);
+        const globalAlert = document.getElementById(`inlineAlert-${itemId}`);
+        const list = inlineBulkLists[itemId] || [];
+        const state = inlineTOStates[itemId];
+
+        if (!list.length) {
+            alert('Belum ada data peserta yang dimasukkan. Silakan Copy-Paste dari Excel atau tambah baris.');
+            return;
+        }
+
+        for (let i = 0; i < list.length; i++) {
+            if (!list[i].name || !list[i].name.trim()) {
+                alert(`Nama peserta pada baris ke-${i + 1} belum diisi.`);
+                return;
+            }
+        }
+
+        const allocations = simulateInlineBedAllocations(
+            list,
+            state ? state.rooms : [],
+            state ? state.fill_mode : 'Sharing Room',
+            state ? state.gender_split : 'Sesama Jenis'
+        );
+
+        const payloadParticipants = list.map((p, idx) => {
+            const alloc = allocations[idx];
+            return {
+                name: p.name.trim(),
+                gender: p.gender,
+                institution: (p.institution || '').trim() || (state ? state.training_name : ''),
+                wa: (p.wa || '').trim() || '-',
+                bed_id: p.bed_id || (alloc && alloc.bed ? alloc.bed.bed_id : null),
+            };
+        });
+
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Memproses Check In Massal...</span>';
+        }
+
+        try {
+            const res = await fetch(`/api/diklat/${shareToken}/participants/bulk/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                },
+                body: JSON.stringify({ participants: payloadParticipants }),
+            });
+            const data = await res.json();
+            if (res.ok) {
+                inlineTOStates[itemId] = data.state;
+                inlineBulkLists[itemId] = [];
+                const ta = document.getElementById(`inlineBulkPaste-${itemId}`);
+                if (ta) ta.value = '';
+                populateInlineBedSelect(itemId);
+                renderInlineParticipantsTable(itemId);
+                recomputeInlineBulkPreview(itemId);
+
+                if (globalAlert) {
+                    globalAlert.className = 'm-4 p-3 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300';
+                    globalAlert.innerText = data.message || `Berhasil melakukan Check In Massal untuk ${data.count} peserta!`;
+                    globalAlert.classList.remove('hidden');
+                }
+                const bulkForm = document.getElementById(`inlineBulkForm-${itemId}`);
+                const lblBulk = document.getElementById(`lblInlineBulkToggle-${itemId}`);
+                if (bulkForm) bulkForm.classList.add('hidden');
+                if (lblBulk) lblBulk.innerText = 'Check In Massal (Excel)';
+            } else {
+                if (alertBox) {
+                    alertBox.className = 'p-3.5 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-300';
+                    alertBox.innerText = data.error || 'Gagal memproses Check In Massal.';
+                    alertBox.classList.remove('hidden');
+                }
+                alert(data.error || 'Gagal memproses Check In Massal.');
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan koneksi saat memproses Check In Massal.');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-users-check"></i> <span>Proses Check In Massal (${list.length} Peserta)</span>`;
+            }
+        }
+    }
+
     function toggleSubFormFields(itemId) {
         const subForm = document.getElementById(`inlineSubForm-${itemId}`);
         const lbl = document.getElementById(`lblSubFormToggle-${itemId}`);
@@ -1413,6 +2361,10 @@
         const rawParticipants = state.participants || [];
         const countEl = document.getElementById(`inlineCount-${itemId}`);
         if (countEl) countEl.innerText = rawParticipants.length;
+        const remainingSpan = document.getElementById(`inlineBulkRemainingSlots-${itemId}`);
+        if (remainingSpan) remainingSpan.innerText = state.remaining_slots || 0;
+        const countRefSpan = document.getElementById(`inlineBulkCountRef-${itemId}`);
+        if (countRefSpan) countRefSpan.innerText = rawParticipants.length;
 
         const searchEl = document.getElementById(`inlineSearch-${itemId}`);
         const q = searchEl ? searchEl.value.trim().toLowerCase() : '';

@@ -8,23 +8,28 @@
 
     <!-- Header & Petunjuk Singkat -->
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="p-5 bg-gradient-to-r from-emerald-900 via-teal-800 to-slate-900 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div
+            class="p-5 bg-gradient-to-r from-emerald-900 via-teal-800 to-slate-900 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-                <div class="inline-flex items-center space-x-2 bg-white/15 px-3 py-1 rounded-full text-[11px] font-semibold mb-1.5">
+                <div
+                    class="inline-flex items-center space-x-2 bg-white/15 px-3 py-1 rounded-full text-[11px] font-semibold mb-1.5">
                     <i class="fa-solid fa-users-gear"></i>
                     <span>Menu Operasional Petugas &amp; Admin</span>
                 </div>
                 <h3 class="text-base font-bold">Form Check In Massal &amp; Pemesanan Kamar Terpadu</h3>
                 <p class="text-xs text-emerald-100 mt-0.5">
-                    Pilih periode menginap, jumlah kamar, tipe kamar, checklist gedung &amp; nomor kamar, atur ketentuan penghuni, serta lakukan input massal penghuni dengan Copy-Paste langsung dari Excel.
+                    Pilih periode menginap, jumlah kamar, tipe kamar, checklist gedung &amp; nomor kamar, atur ketentuan
+                    penghuni, serta lakukan input massal penghuni dengan Copy-Paste langsung dari Excel.
                 </p>
             </div>
             <div class="flex items-center gap-2 flex-shrink-0">
-                <a href="{% url 'mapping_room' %}" class="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
+                <a href="{% url 'mapping_room' %}"
+                    class="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
                     <i class="fa-solid fa-bed"></i>
                     <span>Mapping Kamar</span>
                 </a>
-                <a href="{% url 'booking_list' %}" class="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
+                <a href="{% url 'booking_list' %}"
+                    class="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
                     <i class="fa-solid fa-calendar-check"></i>
                     <span>Daftar Pemesanan</span>
                 </a>
@@ -37,33 +42,41 @@
             <!-- LANGKAH 1: PERIODE TANGGAL, JUMLAH KAMAR, TYPE KAMAR, DAN KETENTUAN HUNIAN -->
             <div class="space-y-4">
                 <div class="flex items-center space-x-2 border-b border-slate-200 pb-2">
-                    <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">1</span>
-                    <h4 class="text-sm font-bold text-slate-800">Periode Menginap, Spesifikasi Kamar &amp; Ketentuan Penghuni</h4>
+                    <span
+                        class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+                    <h4 class="text-sm font-bold text-slate-800">Periode Menginap, Spesifikasi Kamar &amp; Ketentuan
+                        Penghuni</h4>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Check-In <span class="text-red-500">*</span></label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Check-In <span
+                                class="text-red-500">*</span></label>
                         <input type="date" id="bulkCheckIn" required
                             class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none font-semibold text-slate-800">
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Check-Out <span class="text-red-500">*</span></label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Check-Out <span
+                                class="text-red-500">*</span></label>
                         <input type="date" id="bulkCheckOut" required
                             class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none font-semibold text-slate-800">
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Jumlah Kamar Dipesan <span class="text-red-500">*</span></label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Jumlah Kamar Dipesan <span
+                                class="text-red-500">*</span></label>
                         <input type="number" id="bulkRoomsRequested" min="1" value="2" required
                             class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none font-bold text-slate-800">
-                        <p id="bulkRoomsHint" class="text-[11px] text-slate-500 mt-1">Jumlah kamar yang akan dialokasikan.</p>
+                        <p id="bulkRoomsHint" class="text-[11px] text-slate-500 mt-1">Jumlah kamar yang akan
+                            dialokasikan.</p>
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Type Kamar <span class="text-red-500">*</span></label>
-                        <select id="bulkRoomType" class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white font-bold text-slate-800">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Type Kamar <span
+                                class="text-red-500">*</span></label>
+                        <select id="bulkRoomType"
+                            class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white font-bold text-slate-800">
                             <option value="Executive">Executive</option>
                             <option value="Standar">Standar</option>
                             <option value="Semua Type" selected>Semua Type (Executive &amp; Standar)</option>
@@ -73,7 +86,8 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Penghuni dalam 1 Kamar <span class="text-red-500">*</span></label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Penghuni dalam 1 Kamar <span
+                                class="text-red-500">*</span></label>
                         <select id="bulkGenderRule" onchange="recomputeRoomAllocationPreview()"
                             class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white font-semibold text-slate-700">
                             <option value="Sesama Jenis" selected>Sesama Jenis</option>
@@ -82,7 +96,8 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Kapasitas Per Kamar <span class="text-red-500">*</span></label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Kapasitas Per Kamar <span
+                                class="text-red-500">*</span></label>
                         <select id="bulkCapacityMode"
                             class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none bg-white font-semibold text-slate-700">
                             <option value="Sharing Room" selected>Sharing Room (2 Bed / Kamar)</option>
@@ -91,36 +106,44 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Diklat <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Diklat <span
+                                class="text-slate-400 font-normal">(Opsional)</span></label>
                         <input type="text" id="bulkTrainingName" placeholder="Contoh: Diklat Teknis Angkatan V"
                             class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none">
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama PIC <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama PIC <span
+                                class="text-slate-400 font-normal">(Opsional)</span></label>
                         <input type="text" id="bulkPicName" placeholder="Contoh: Bpk. Hendra / Panitia"
                             class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-600 focus:outline-none">
                     </div>
                 </div>
 
                 <!-- Box Status Ketersediaan Kamar Real-Time -->
-                <div id="bulkAvailStatusBox" class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div id="bulkAvailStatusBox"
+                    class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex items-center space-x-3">
-                        <div id="bulkAvailIcon" class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm flex-shrink-0">
+                        <div id="bulkAvailIcon"
+                            class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm flex-shrink-0">
                             <i class="fa-solid fa-door-open"></i>
                         </div>
                         <div>
-                            <p id="bulkAvailTitle" class="text-xs font-bold text-slate-800">Memeriksa Ketersediaan Kamar...</p>
-                            <p id="bulkAvailSub" class="text-[11px] text-slate-500">Pilih tanggal Check-In, Check-Out, dan Type Kamar.</p>
+                            <p id="bulkAvailTitle" class="text-xs font-bold text-slate-800">Memeriksa Ketersediaan
+                                Kamar...</p>
+                            <p id="bulkAvailSub" class="text-[11px] text-slate-500">Pilih tanggal Check-In, Check-Out,
+                                dan Type Kamar.</p>
                         </div>
                     </div>
-                    <div id="bulkAvailBadge" class="px-3.5 py-1.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold">
+                    <div id="bulkAvailBadge"
+                        class="px-3.5 py-1.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold">
                         Memuat...
                     </div>
                 </div>
 
                 <!-- Box 5 Rekomendasi Periode Tanggal yang Tersedia (Muncul jika kamar penuh / kurang dari jumlah pesanan) -->
-                <div id="recommendedPeriodsBox" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-3">
+                <div id="recommendedPeriodsBox"
+                    class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-3">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div class="flex items-start space-x-2.5">
                             <i class="fa-solid fa-calendar-days text-amber-600 text-base mt-0.5"></i>
@@ -129,12 +152,14 @@
                                     Rekomendasi 5 Periode Tanggal yang Tersedia
                                 </h5>
                                 <p id="recommendedPeriodsDesc" class="text-[11px] text-amber-800">
-                                    Kamar pada periode yang dipilih tidak mencukupi atau penuh. Klik salah satu dari 5 rekomendasi periode tanggal berikut untuk memilihnya secara otomatis:
+                                    Kamar pada periode yang dipilih tidak mencukupi atau penuh. Klik salah satu dari 5
+                                    rekomendasi periode tanggal berikut untuk memilihnya secara otomatis:
                                 </p>
                             </div>
                         </div>
                     </div>
-                    <div id="recommendedPeriodsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"></div>
+                    <div id="recommendedPeriodsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                    </div>
                 </div>
             </div>
 
@@ -142,8 +167,10 @@
             <div class="space-y-4 pt-2">
                 <div class="flex items-center justify-between border-b border-slate-200 pb-2">
                     <div class="flex items-center space-x-2">
-                        <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">2</span>
-                        <h4 class="text-sm font-bold text-slate-800">Pilih Gedung (Checklist Gedung) &amp; Nomor Kamar (Checklist Nomor Kamar)</h4>
+                        <span
+                            class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+                        <h4 class="text-sm font-bold text-slate-800">Pilih Gedung (Checklist Gedung) &amp; Nomor Kamar
+                            (Checklist Nomor Kamar)</h4>
                     </div>
                 </div>
 
@@ -152,19 +179,23 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <label class="block text-xs font-bold text-slate-700">
                             A. Checklist Gedung
-                            <span class="text-[11px] font-normal text-slate-500 ml-1">(Centang gedung yang ingin digunakan)</span>
+                            <span class="text-[11px] font-normal text-slate-500 ml-1">(Centang gedung yang ingin
+                                digunakan)</span>
                         </label>
                         <div class="flex items-center space-x-3 text-[11px]">
-                            <button type="button" onclick="toggleAllBulkBuildings(true)" class="text-emerald-700 hover:underline font-bold">
+                            <button type="button" onclick="toggleAllBulkBuildings(true)"
+                                class="text-emerald-700 hover:underline font-bold">
                                 <i class="fa-solid fa-check-double mr-0.5"></i>Checklist Semua Gedung
                             </button>
                             <span class="text-slate-300">|</span>
-                            <button type="button" onclick="toggleAllBulkBuildings(false)" class="text-slate-500 hover:underline font-semibold">
+                            <button type="button" onclick="toggleAllBulkBuildings(false)"
+                                class="text-slate-500 hover:underline font-semibold">
                                 Reset Gedung
                             </button>
                         </div>
                     </div>
-                    <div id="buildingChecklistContainer" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                    <div id="buildingChecklistContainer"
+                        class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
                         <p class="text-xs text-slate-400 col-span-full">Memuat daftar gedung...</p>
                     </div>
                 </div>
@@ -174,24 +205,29 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <label class="block text-xs font-bold text-slate-700">
                             B. Checklist Nomor Kamar yang Tersedia
-                            <span id="selectedRoomsCounterBadge" class="ml-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                            <span id="selectedRoomsCounterBadge"
+                                class="ml-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
                                 0 / 2 Kamar Dipilih
                             </span>
-                            <span id="selectedBedsCapacityBadge" class="ml-1 px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                            <span id="selectedBedsCapacityBadge"
+                                class="ml-1 px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
                                 Kapasitas: 0 Penghuni
                             </span>
                         </label>
                         <div class="flex items-center space-x-3 text-[11px]">
-                            <button type="button" onclick="autoSelectBulkRooms()" class="text-emerald-700 hover:underline font-bold">
+                            <button type="button" onclick="autoSelectBulkRooms()"
+                                class="text-emerald-700 hover:underline font-bold">
                                 <i class="fa-solid fa-wand-magic-sparkles mr-0.5"></i>Pilih Otomatis Sesuai Jumlah Kamar
                             </button>
                             <span class="text-slate-300">|</span>
-                            <button type="button" onclick="clearSelectedBulkRooms()" class="text-slate-500 hover:underline font-semibold">
+                            <button type="button" onclick="clearSelectedBulkRooms()"
+                                class="text-slate-500 hover:underline font-semibold">
                                 Kosongkan Pilihan Kamar
                             </button>
                         </div>
                     </div>
-                    <div id="roomChecklistContainer" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200 max-h-80 overflow-y-auto">
+                    <div id="roomChecklistContainer"
+                        class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200 max-h-80 overflow-y-auto">
                         <p class="text-xs text-slate-400 col-span-full">Memuat daftar nomor kamar tersedia...</p>
                     </div>
                 </div>
@@ -199,13 +235,17 @@
 
             <!-- LANGKAH 3: INPUT MASSAL DARI EXCEL (COPY-PASTE) & TABEL DAFTAR PENGHUNI -->
             <div class="space-y-4 pt-2">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                <div
+                    class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-2">
                     <div class="flex items-center space-x-2">
-                        <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">3</span>
+                        <span
+                            class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">3</span>
                         <div>
-                            <h4 class="text-sm font-bold text-slate-800">Input Massal Penghuni (Copy-Paste dari Excel)</h4>
+                            <h4 class="text-sm font-bold text-slate-800">Input Massal Penghuni (Copy-Paste dari Excel)
+                            </h4>
                             <p class="text-[11px] text-slate-500">
-                                Format kolom Excel: <strong>Nama</strong> &bull; <strong>Jenis Kelamin (L/P)</strong> &bull; <strong>Alamat/Instansi</strong> &bull; <strong>No.HP/WA (Opsional)</strong>
+                                Format kolom Excel: <strong>Nama</strong> &bull; <strong>Jenis Kelamin (L/P)</strong>
+                                &bull; <strong>Alamat/Instansi</strong> &bull; <strong>No.HP/WA (Opsional)</strong>
                             </p>
                         </div>
                     </div>
@@ -245,12 +285,14 @@
                     </div>
 
                     <textarea id="excelPasteInput" rows="4"
-                        placeholder="Paste (Ctrl+V) baris dari Excel di sini...&#10;Contoh:&#10;Budi Santoso&#9;Laki-laki&#9;Kemenhub Jakarta&#9;081234567890&#10;Siti Aminah&#9;Perempuan&#9;Otoritas Bandara Wil. I&#9;081298765432"
+                        placeholder="Paste (Ctrl+V) baris dari Excel di sini...&#10;Contoh:&#10;Putra Bangkit W&#9;Laki-laki&#9;Kemenhub Jakarta&#9;081234567890&#10;Siti Aminah&#9;Perempuan&#9;Otoritas Bandara Wil. I&#9;081298765432"
                         class="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl border border-emerald-300 bg-white focus:ring-2 focus:ring-emerald-600 focus:outline-none"></textarea>
 
                     <p class="text-[11px] text-emerald-800">
                         <i class="fa-solid fa-circle-info mr-1"></i>
-                        <strong>Tips:</strong> Saat Anda melakukan <em>Paste (Ctrl+V)</em> dari Excel pada kotak di atas, data otomatis langsung diproses ke tabel daftar penghuni di bawah beserta simulasi penempatan kamarnya.
+                        <strong>Tips:</strong> Saat Anda melakukan <em>Paste (Ctrl+V)</em> dari Excel pada kotak di
+                        atas, data otomatis langsung diproses ke tabel daftar penghuni di bawah beserta simulasi
+                        penempatan kamarnya.
                     </p>
                 </div>
 
@@ -259,54 +301,71 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex flex-wrap items-center gap-2">
                             <h5 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                                Daftar Penghuni &amp; Pratinjau Alokasi Kamar (<span id="participantsCountLabel">0</span> Orang)
+                                Daftar Penghuni &amp; Pratinjau Alokasi Kamar (<span
+                                    id="participantsCountLabel">0</span> Orang)
                             </h5>
-                            <span id="allocationStatusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                            <span id="allocationStatusBadge"
+                                class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
                                 Belum ada peserta
                             </span>
-                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            <span
+                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 <i class="fa-solid fa-up-down-left-right mr-1"></i>Drag &amp; Drop Nama Penghuni Aktif
                             </span>
                         </div>
                         <div class="flex items-center space-x-3">
-                            <button type="button" onclick="resetManualBedAssignments()" class="text-[11px] text-indigo-600 hover:underline font-bold" title="Kembalikan penempatan kamar ke urutan otomatis">
+                            <button type="button" onclick="resetManualBedAssignments()"
+                                class="text-[11px] text-indigo-600 hover:underline font-bold"
+                                title="Kembalikan penempatan kamar ke urutan otomatis">
                                 <i class="fa-solid fa-arrows-rotate mr-0.5"></i>Reset Alokasi Otomatis
                             </button>
                             <span class="text-slate-300">|</span>
-                            <button type="button" onclick="clearAllParticipants()" class="text-[11px] text-rose-600 hover:underline font-semibold">
+                            <button type="button" onclick="clearAllParticipants()"
+                                class="text-[11px] text-rose-600 hover:underline font-semibold">
                                 <i class="fa-solid fa-trash-can mr-0.5"></i>Kosongkan Tabel Penghuni
                             </button>
                         </div>
                     </div>
 
                     <!-- Notifikasi Feedback Drag & Drop -->
-                    <div id="dragDropFeedbackBanner" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between"></div>
+                    <div id="dragDropFeedbackBanner"
+                        class="hidden px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between"></div>
 
                     <!-- Papan Visual Pratinjau Alokasi Kamar & Bed (Drag & Drop Antar Kamar / Bed) -->
-                    <div id="visualRoomAllocationWrapper" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div id="visualRoomAllocationWrapper"
+                        class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                             <div class="flex items-center space-x-2">
                                 <i class="fa-solid fa-bed text-emerald-600 text-xs"></i>
-                                <span class="text-xs font-bold text-slate-800">Pratinjau Alokasi Kamar &amp; Bed (Drag &amp; Drop Nama Penghuni Antar Kamar / Bed)</span>
+                                <span class="text-xs font-bold text-slate-800">Pratinjau Alokasi Kamar &amp; Bed (Drag
+                                    &amp; Drop Nama Penghuni Antar Kamar / Bed)</span>
                             </div>
                             <span class="text-[11px] text-slate-500">
-                                Tarik (<em>drag</em>) kartu nama penghuni ke Bed kosong untuk memindahkan, atau ke Bed terisi untuk menukar kamar.
+                                Tarik (<em>drag</em>) kartu nama penghuni ke Bed kosong untuk memindahkan, atau ke Bed
+                                terisi untuk menukar kamar.
                             </span>
                         </div>
-                        <div id="visualRoomAllocationBoard" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                            <p class="text-xs text-slate-400 col-span-full">Checklist nomor kamar dan masukkan daftar penghuni untuk menampilkan kartu alokasi kamar.</p>
+                        <div id="visualRoomAllocationBoard"
+                            class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                            <p class="text-xs text-slate-400 col-span-full">Checklist nomor kamar dan masukkan daftar
+                                penghuni untuk menampilkan kartu alokasi kamar.</p>
                         </div>
                     </div>
 
                     <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                         <table class="w-full text-left border-collapse text-xs">
                             <thead>
-                                <tr class="bg-slate-100 text-slate-600 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider">
-                                    <th class="py-2.5 px-2.5 w-16 text-center" title="Tarik ikon grip untuk memindahkan / menukar urutan nama penghuni">Drag / No</th>
-                                    <th class="py-2.5 px-3">Nama Penghuni / Peserta <span class="text-red-500">*</span></th>
+                                <tr
+                                    class="bg-slate-100 text-slate-600 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider">
+                                    <th class="py-2.5 px-2.5 w-16 text-center"
+                                        title="Tarik ikon grip untuk memindahkan / menukar urutan nama penghuni">Drag /
+                                        No</th>
+                                    <th class="py-2.5 px-3">Nama Penghuni / Peserta <span class="text-red-500">*</span>
+                                    </th>
                                     <th class="py-2.5 px-3 w-36">Jenis Kelamin <span class="text-red-500">*</span></th>
                                     <th class="py-2.5 px-3">Alamat / Instansi</th>
-                                    <th class="py-2.5 px-3 w-40">No. HP / WA <span class="text-slate-400 font-normal">(Opsional)</span></th>
+                                    <th class="py-2.5 px-3 w-40">No. HP / WA <span
+                                            class="text-slate-400 font-normal">(Opsional)</span></th>
                                     <th class="py-2.5 px-3 w-60">Alokasi Kamar &amp; Bed</th>
                                     <th class="py-2.5 px-3 w-12 text-center">Hapus</th>
                                 </tr>
@@ -314,7 +373,8 @@
                             <tbody id="participantsTableBody" class="divide-y divide-slate-200">
                                 <tr>
                                     <td colspan="7" class="py-8 text-center text-slate-400 text-xs">
-                                        Silakan Copy-Paste data dari Excel pada kotak di atas atau klik <strong>+ Tambah Baris Manual</strong>.
+                                        Silakan Copy-Paste data dari Excel pada kotak di atas atau klik <strong>+ Tambah
+                                            Baris Manual</strong>.
                                     </td>
                                 </tr>
                             </tbody>
@@ -326,7 +386,8 @@
             <!-- TOMBOL SUBMIT CHECK IN MASSAL -->
             <div class="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div class="text-xs text-slate-500">
-                    Pastikan nomor kamar sudah di-checklist dan seluruh baris penghuni memiliki alokasi kamar yang sesuai sebelum menyimpan.
+                    Pastikan nomor kamar sudah di-checklist dan seluruh baris penghuni memiliki alokasi kamar yang
+                    sesuai sebelum menyimpan.
                 </div>
                 <button type="submit" id="btnSubmitBulkCheckIn"
                     class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3 rounded-xl text-xs shadow-md transition flex items-center justify-center space-x-2 flex-shrink-0">
@@ -342,9 +403,11 @@
         <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
                 <h3 class="text-sm font-bold text-slate-800">Riwayat Check In Massal Terbaru</h3>
-                <p class="text-xs text-slate-500">Daftar rombongan / peserta yang telah diproses melalui menu Check In Massal.</p>
+                <p class="text-xs text-slate-500">Daftar rombongan / peserta yang telah diproses melalui menu Check In
+                    Massal.</p>
             </div>
-            <a href="{% url 'invoices' %}" class="text-xs font-bold text-emerald-700 hover:underline flex items-center space-x-1">
+            <a href="{% url 'invoices' %}"
+                class="text-xs font-bold text-emerald-700 hover:underline flex items-center space-x-1">
                 <i class="fa-solid fa-file-invoice-dollar"></i>
                 <span>Lihat Daftar Tagihan &amp; Invoice Kamar &rarr;</span>
             </a>
@@ -353,7 +416,8 @@
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                    <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                    <tr
+                        class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
                         <th class="py-3 px-4">Kode Booking</th>
                         <th class="py-3 px-4">Nama Diklat / PIC</th>
                         <th class="py-3 px-4">Periode Menginap</th>
@@ -383,7 +447,8 @@
                         <td class="py-3.5 px-4">
                             <div class="flex flex-wrap gap-1 max-w-md">
                                 {% for rsv in bk.reservations.all %}
-                                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                                <span
+                                    class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
                                     {{ rsv.guest_name }} ({{ rsv.room.key }}-{{ rsv.bed.code }})
                                 </span>
                                 {% endfor %}
@@ -393,7 +458,8 @@
                             {{ bk.note|default:"-" }}
                         </td>
                         <td class="py-3.5 px-4 text-right">
-                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            <span
+                                class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                                 {{ bk.status }}
                             </span>
                         </td>
@@ -847,7 +913,7 @@
 
     function fillSampleExcelData() {
         const sample = [
-            "Budi Santoso\tLaki-laki\tUPBU Budiarto Curug\t081234567801",
+            "Putra Bangkit W\tLaki-laki\tBP3 Curug\t081234567801",
             "Andi Wijaya\tLaki-laki\tOtoritas Bandara Wil. I\t081234567802",
             "Siti Rahmawati\tPerempuan\tPPSDM Perhubungan Udara\t081234567803",
             "Dewi Lestari\tPerempuan\tAirNav Indonesia\t081234567804"
@@ -1211,7 +1277,7 @@
         const targetIdx = idx + delta;
         if (targetIdx < 0 || targetIdx >= participantsList.length) return;
         const fakeEvent = {
-            preventDefault: () => {},
+            preventDefault: () => { },
             currentTarget: document.createElement('div'),
             dataTransfer: null,
         };
@@ -1236,7 +1302,7 @@
         const occupantIdx = curAllocs.findIndex((a, i) => i !== idx && a && a.room_id === targetRoomId && a.bed_id === targetBedId);
 
         const fakeEvent = {
-            preventDefault: () => {},
+            preventDefault: () => { },
             currentTarget: document.createElement('div'),
             dataTransfer: null,
         };
