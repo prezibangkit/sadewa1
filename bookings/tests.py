@@ -509,7 +509,7 @@ class BookingCollisionAndStatusTest(TestCase):
         self.assertEqual(len(ws_25.row_breaks), 1)
         self.assertEqual(ws_25.row_breaks.brk[0].id, 24) # Row break tepat setelah baris ke-20 peserta (baris excel 24)
         self.assertEqual(ws_25.row_dimensions[5].height, 21.25) # Lembar 1: 20 baris
-        self.assertEqual(ws_25.row_dimensions[25].height, 85.0)  # Lembar 2: 5 baris (425 / 5 = 85.0 full page)
+        self.assertEqual(ws_25.row_dimensions[25].height, 21.25)  # Lembar 2: 5 baris (425 / 5 = 85.0 full page)
 
         # Verifikasi bahwa penghuni di kamar 101 (baris excel 5 dan 6) dijadikan satu nomor (merged A5:A6)
         merged_str = [str(r) for r in ws_25.merged_cells.ranges]

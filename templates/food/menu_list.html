@@ -176,8 +176,7 @@
                 {% if sess.entry and sess.entry.set_by %}
                 <div
                     class="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
-                    <span class="truncate">Disetel oleh: <strong>{{
-                            sess.entry.set_by.full_name|default:sess.entry.set_by.username }}</strong></span>
+                    <span class="truncate">Disetel oleh: <strong>{{ sess.entry.set_by.full_name|default:sess.entry.set_by.username }}</strong></span>
                 </div>
                 {% endif %}
             </div>
@@ -808,8 +807,7 @@
                         {% endif %}
                         <div class="min-w-0 flex-1">
                             <span class="text-xs font-bold text-slate-800 block truncate">{{ m.name }}</span>
-                            <span class="text-[10px] text-slate-400 block truncate">{{ m.description|default:"Menu
-                                Standar Dapur" }}</span>
+                            <span class="text-[10px] text-slate-400 block truncate">{{ m.description|default:"Menu Standar Dapur" }}</span>
                         </div>
                     </label>
                     {% empty %}

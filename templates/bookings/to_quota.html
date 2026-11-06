@@ -201,10 +201,8 @@
                     <tr class="to-diklat-row hover:bg-slate-50 transition {% if item.is_expired %}to-expired-row bg-slate-50/50{% endif %}"
                         data-expired="{% if item.is_expired %}1{% else %}0{% endif %}">
                         <td class="py-3.5 px-4">
-                            <span class="font-mono font-bold text-indigo-700 block">{{ item.code|default:"TO-REQ"
-                                }}</span>
-                            <span class="text-[11px] font-semibold text-slate-700">{{
-                                item.to_user.full_name|default:item.to_user.username }}</span>
+                            <span class="font-mono font-bold text-indigo-700 block">{{ item.code|default:"TO-REQ" }}</span>
+                            <span class="text-[11px] font-semibold text-slate-700">{{ item.to_user.full_name|default:item.to_user.username }}</span>
                             <span class="block text-[10px] text-slate-400">{{ item.created_at|date:"d/m/Y H:i" }}</span>
                         </td>
                         <td class="py-3.5 px-4">
@@ -228,8 +226,7 @@
                             <div class="flex flex-wrap gap-1">
                                 <span
                                     class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
-                                    {{ item.rooms_requested }} Kamar ({{
-                                    item.get_room_type_preference_display|default:item.room_type_preference }})
+                                    {{ item.rooms_requested }} Kamar ({{ item.get_room_type_preference_display|default:item.room_type_preference }})
                                 </span>
                                 <span
                                     class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-semibold text-[10px]">
@@ -311,8 +308,7 @@
                                     <i id="iconStateRowForm-{{ item.id }}"
                                         class="fa-solid {% if item.is_expired %}fa-eye{% else %}fa-user-plus{% endif %}"></i>
                                     <span id="lblToggleRowForm-{{ item.id }}">
-                                        {% if item.is_expired %}Unhide Form (Selesai){% else %}Form Daftar Penghuni{%
-                                        endif %}
+                                        {% if item.is_expired %}Unhide Form (Selesai){% else %}Form Daftar Penghuni{% endif %}
                                     </span>
                                     <i id="iconToggleRowForm-{{ item.id }}"
                                         class="fa-solid fa-chevron-down text-[9px] ml-0.5 transition-transform duration-200"></i>
@@ -369,8 +365,7 @@
                     {% if item.status == 'Sudah Dikonfirmasi' %}
                     <!-- Baris Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat & Tabel Peserta Masuk khusus pada Role TO (Otomatis Hide jika masa sewa berakhir, dapat di-Unhide) -->
                     <tr id="toInlineFormRow-{{ item.id }}" data-item-id="{{ item.id }}"
-                        data-token="{{ item.share_token }}" {% if not item.is_expired
-                        %}data-auto-item-id="{{ item.id }}" data-auto-token="{{ item.share_token }}" {% endif %}
+                        data-token="{{ item.share_token }}" {% if not item.is_expired %}data-auto-item-id="{{ item.id }}" data-auto-token="{{ item.share_token }}" {% endif %}
                         data-parent-expired="{% if item.is_expired %}1{% else %}0{% endif %}"
                         class="to-inline-form-row {% if item.is_expired %}hidden is-expired-form-row bg-slate-50/70 border-b border-slate-200{% else %}bg-indigo-50/40 border-b border-indigo-100{% endif %}">
                         <td colspan="6" class="p-4 sm:p-5">
@@ -383,8 +378,7 @@
                                     <div class="flex items-center space-x-2">
                                         <i class="fa-solid fa-clock-rotate-left text-amber-600 text-base"></i>
                                         <span>
-                                            Periode sewa Diklat ini telah berakhir pada <strong>{{
-                                                item.check_out|date:'d/m/Y' }}</strong> (Kedaluwarsa / Selesai).
+                                            Periode sewa Diklat ini telah berakhir pada <strong>{{ item.check_out|date:'d/m/Y' }}</strong> (Kedaluwarsa / Selesai).
                                             Pendaftaran peserta baru ditutup. Data peserta tersimpan rapi sebagai arsip
                                             dan dapat dilihat serta diexport ke PDF/Excel.
                                         </span>
@@ -529,8 +523,7 @@
                                                         Kelamin (L/P)</strong> &bull; <strong>Unit Kerja /
                                                         Alamat</strong> &bull; <strong>No. HP/WA (Opsional)</strong>.
                                                     Kamar &amp; bed akan dialokasikan otomatis sesuai ketentuan
-                                                    (<strong>{{ item.fill_mode }} &bull; {{ item.gender_split
-                                                        }}</strong>).
+                                                    (<strong>{{ item.fill_mode }} &bull; {{ item.gender_split }}</strong>).
                                                 </p>
                                             </div>
                                         </div>

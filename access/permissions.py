@@ -817,6 +817,7 @@ PATH_ACCESS_MAP = [
     ('/display/pengaturan/', 'display_fullscreen', 'display_settings'),
     ('/display/', 'display_fullscreen', 'display_settings'),
     ('/notifications/pengaturan/', 'notification_history', 'notification_settings'),
+    ('/notifications/delete/', 'notification_history', 'tbl_notification_history'),
     ('/notifications/', 'notification_history', 'tbl_notification_history'),
 ]
 
