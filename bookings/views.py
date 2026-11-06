@@ -1574,13 +1574,14 @@ class TOQuotaStatusUpdateAPIView(APIView):
 
 class TOQuotaDeleteAPIView(APIView):
     """
-    API bagi Admin / Petugas untuk menghapus Request Kuota Kamar Diklat (Training Officer) yang masuk.
+    API bagi Admin / Petugas untuk menghapus satu atau beberapa Request Kuota Kamar Diklat (Training Officer) yang masuk.
+    Mendukung penghapusan massal (bulk) berdasarkan checklist ID yang dipilih.
     Membersihkan BedNight, melepaskan keterisian kamar/bed, membersihkan reservasi peserta terkait,
-    dan menghapus TOAssignment dari sistem.
+    dan menghapus TOAssignment dari sistem secara atomik.
     """
     permission_classes = [IsAuthenticated]
 
-    def delete(self, request, pk):
+    def delete(self, request, pk=None):
         is_staff_allowed = bool(
             request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'delete'))
         )
@@ -1590,43 +1591,84 @@ class TOQuotaDeleteAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        to_req = get_object_or_404(TOAssignment, pk=pk)
-        code = to_req.code or f"ID-{to_req.id}"
-        training_name = to_req.training_name
+        ids = request.data.get('ids') if isinstance(request.data, dict) else None
+        if not ids and pk:
+            ids = [pk]
+        if not ids and isinstance(request.data, dict) and request.data.get('id'):
+            ids = [request.data.get('id')]
+
+        if not ids or not isinstance(ids, list):
+            return Response(
+                {'error': 'Silakan pilih atau checklist minimal satu request kuota kamar Diklat yang ingin dihapus.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        clean_ids = []
+        for i in ids:
+            try:
+                clean_ids.append(int(i))
+            except (ValueError, TypeError):
+                continue
+
+        if not clean_ids:
+            return Response(
+                {'error': 'Daftar ID request kuota kamar Diklat tidak valid.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        to_reqs = list(TOAssignment.objects.filter(pk__in=clean_ids))
+        if not to_reqs:
+            return Response(
+                {'error': 'Data request kuota kamar Diklat tidak ditemukan.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        deleted_count = 0
+        first_code = to_reqs[0].code or f"ID-{to_reqs[0].id}"
+        first_training_name = to_reqs[0].training_name
 
         with transaction.atomic():
-            # 1. Bersihkan semua reservasi peserta yang terkait dengan TOAssignment ini
-            linked_rsvs = list(to_req.reservations.select_related('room', 'bed').all())
-            affected_rooms = set(to_req.rooms.all())
-            for rsv in linked_rsvs:
-                BedNight.objects.filter(reservation=rsv).delete()
-                bed = rsv.bed
-                if bed:
-                    bed.is_occupied = False
-                    bed.current_occupant = ''
-                    bed.save()
-                if rsv.room:
-                    affected_rooms.add(rsv.room)
-                rsv.delete()
+            for to_req in to_reqs:
+                # 1. Bersihkan semua reservasi peserta yang terkait dengan TOAssignment ini
+                linked_rsvs = list(to_req.reservations.select_related('room', 'bed').all())
+                affected_rooms = set(to_req.rooms.all())
+                for rsv in linked_rsvs:
+                    BedNight.objects.filter(reservation=rsv).delete()
+                    bed = rsv.bed
+                    if bed:
+                        bed.is_occupied = False
+                        bed.current_occupant = ''
+                        bed.save()
+                    if rsv.room:
+                        affected_rooms.add(rsv.room)
+                    rsv.delete()
 
-            # 2. Lepaskan alokasi kamar ManyToMany
-            to_req.rooms.clear()
+                # 2. Lepaskan alokasi kamar ManyToMany
+                to_req.rooms.clear()
 
-            # 3. Refresh occupancy kamar-kamar yang terpengaruh
-            for r in affected_rooms:
-                refresh_room_occupancy(r)
+                # 3. Refresh occupancy kamar-kamar yang terpengaruh
+                for r in affected_rooms:
+                    refresh_room_occupancy(r)
 
-            # 4. Hapus TOAssignment
-            to_req.delete()
+                # 4. Hapus TOAssignment
+                to_req.delete()
+                deleted_count += 1
 
         ChangeStamp.bump('sync')
         ChangeStamp.bump('analytics')
+
+        if deleted_count == 1:
+            message = f"Request Kuota Kamar Diklat '{first_training_name}' ({first_code}) berhasil dihapus."
+        else:
+            message = f"{deleted_count} Request Kuota Kamar Diklat berhasil dihapus."
+
         return Response({
-            'message': f"Request Kuota Kamar Diklat '{training_name}' ({code}) berhasil dihapus."
+            'message': message,
+            'count': deleted_count,
         }, status=status.HTTP_200_OK)
 
-    def post(self, request, pk):
-        return self.delete(request, pk)
+    def post(self, request, pk=None):
+        return self.delete(request, pk=pk)
 
 
 class TOSharedParticipantAPIView(APIView):

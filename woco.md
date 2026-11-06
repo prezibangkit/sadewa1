@@ -97,7 +97,7 @@ Jalankan migrasi skema tabel dan isi data awal:
 
 *(Catatan: Jika MariaDB belum aktif atau belum memasukkan password, Anda dapat menjalankan aplikasi menggunakan basis data lokal dengan menambahkan parameter `$env:USE_SQLITE="True"`).*
 
-### 4. Menjalankan Server Pengembangan
+### 4. Menjalankan Server Pengembangan (AutoRun & Manual)
 ```powershell
 .\venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000
 ```
@@ -106,6 +106,15 @@ Buka browser dan akses:
 - **Layar Display Monitor**: [http://localhost:8000/display/](http://localhost:8000/display/)
 - **Formulir Publik Pemesanan**: [http://localhost:8000/pesan-kamar/](http://localhost:8000/pesan-kamar/)
 - **Django Admin Panel**: [http://localhost:8000/admin/](http://localhost:8000/admin/)
+
+#### AutoRun & File Pengendali Server
+Semua skrip otomasi telah disediakan di root direktori project:
+- **`Pasang_AutoRun_Server.bat`**: Mengaktifkan server otomatis jalan saat komputer dinyalakan/direstart.
+- **`Hapus_AutoRun_Server.bat`**: Menonaktifkan autorun di Windows Startup.
+- **`Jalankan_Server.bat`**: Menjalankan server manual (dengan jendela CMD).
+- **`Status_Server.bat`**: Mengecek apakah server SADEWA aktif di port 8000.
+- **`Hentikan_Server.bat`**: Mematikan proses server SADEWA.
+- **`server_autorun.log`**: File catatan aktivitas server saat berjalan otomatis.
 
 ---
 

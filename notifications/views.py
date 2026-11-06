@@ -21,6 +21,23 @@ from .services import (
 )
 
 
+def _can_delete_notifications(user):
+    """
+    Menentukan apakah pengguna berwenang menghapus riwayat notifikasi:
+    - Superuser / Role Admin: Selalu diizinkan
+    - Role lainnya: Harus memiliki izin aksi 'delete' pada modul notification_history / tbl_notification_history
+    """
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin':
+        return True
+    from access.permissions import can_do
+    return bool(
+        can_do(user, 'tbl_notification_history', 'delete')
+        or can_do(user, 'notification_history', 'delete')
+    )
+
+
 def get_user_notifications_queryset(user):
     """
     Mengambil notifikasi yang relevan dengan pengguna login:
@@ -122,10 +139,75 @@ def mark_notification_read_api(request):
 
 
 @login_required
+def delete_notification_api(request):
+    """
+    Endpoint JSON untuk menghapus riwayat notifikasi:
+    - POST { "id": 123 } -> hapus satu notifikasi
+    - POST { "ids": [1, 2, 3] } -> hapus beberapa notifikasi terpilih
+    - POST { "all": true, "category": "booking" } -> hapus semua notifikasi (opsional filter kategori)
+    Hanya dapat diakses oleh Admin atau Petugas berwenang.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Metode tidak diizinkan.'}, status=405)
+
+    if not _can_delete_notifications(request.user):
+        return JsonResponse({
+            'error': 'Akses ditolak: Hanya Admin atau Petugas berwenang yang dapat menghapus riwayat notifikasi.'
+        }, status=403)
+
+    try:
+        data = json.loads(request.body.decode('utf-8')) if request.body else request.POST
+    except Exception:
+        data = request.POST
+
+    notif_id = data.get('id')
+    ids = data.get('ids')
+    delete_all = data.get('all') in [True, 'true', '1']
+    category = data.get('category')
+
+    if delete_all:
+        qs = InAppNotification.objects.all()
+        if category:
+            qs = qs.filter(category=category)
+        deleted_cnt, _ = qs.delete()
+        return JsonResponse({
+            'success': True,
+            'message': f'Seluruh riwayat notifikasi ({deleted_cnt} notifikasi) berhasil dihapus.',
+            'count': deleted_cnt
+        })
+
+    if ids and isinstance(ids, list):
+        clean_ids = [int(i) for i in ids if str(i).isdigit()]
+        if not clean_ids:
+            return JsonResponse({'error': 'Daftar ID notifikasi tidak valid.'}, status=400)
+        deleted_cnt, _ = InAppNotification.objects.filter(id__in=clean_ids).delete()
+        return JsonResponse({
+            'success': True,
+            'message': f'{deleted_cnt} notifikasi terpilih berhasil dihapus.',
+            'count': deleted_cnt
+        })
+
+    if notif_id:
+        try:
+            notif = InAppNotification.objects.get(id=notif_id)
+            notif.delete()
+            return JsonResponse({
+                'success': True,
+                'message': 'Notifikasi berhasil dihapus.',
+                'count': 1
+            })
+        except InAppNotification.DoesNotExist:
+            return JsonResponse({'error': 'Notifikasi tidak ditemukan.'}, status=404)
+
+    return JsonResponse({'error': 'Parameter tidak valid. Tentukan id, ids, atau all=true.'}, status=400)
+
+
+@login_required
 def notification_history_view(request):
     """
     Halaman riwayat seluruh notifikasi sistem SADEWA.
     Mendukung filter berdasarkan kategori (Semua, Kamar, Makanan, Kerusakan), pencarian, dan pagination.
+    Mendukung penandaan dibaca, serta penghapusan riwayat notifikasi (tunggal, checklist terpilih, atau semua) bagi Admin.
     Hak akses dikontrol oleh Super Admin melalui modul Administrasi Hak Akses.
     """
     from access.permissions import can_view, can_do
@@ -133,6 +215,7 @@ def notification_history_view(request):
         messages.error(request, 'Akses ditolak: Role Anda tidak memiliki izin "Lihat" untuk mengakses Riwayat Notifikasi.')
         return redirect('dashboard')
 
+    can_delete = _can_delete_notifications(request.user)
     qs = get_user_notifications_queryset(request.user)
 
     category = request.GET.get('category', '').strip()
@@ -143,13 +226,52 @@ def notification_history_view(request):
     if search:
         qs = qs.filter(Q(title__icontains=search) | Q(message__icontains=search))
 
-    if request.method == 'POST' and request.POST.get('action') == 'mark_all_read':
-        if not can_do(request.user, 'notification_history', 'edit'):
-            messages.error(request, 'Akses ditolak: Role Anda tidak memiliki izin "Ubah" pada Riwayat Notifikasi.')
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'mark_all_read':
+            if not can_do(request.user, 'notification_history', 'edit'):
+                messages.error(request, 'Akses ditolak: Role Anda tidak memiliki izin "Ubah" pada Riwayat Notifikasi.')
+                return redirect('notification_history')
+            qs.filter(is_read=False).update(is_read=True)
+            messages.success(request, 'Seluruh notifikasi berhasil ditandai sebagai sudah dibaca.')
             return redirect('notification_history')
-        qs.filter(is_read=False).update(is_read=True)
-        messages.success(request, 'Seluruh notifikasi berhasil ditandai sebagai sudah dibaca.')
-        return redirect('notification_history')
+
+        elif action == 'delete_single':
+            if not can_delete:
+                messages.error(request, 'Akses ditolak: Hanya Admin atau Petugas berwenang yang dapat menghapus notifikasi.')
+                return redirect('notification_history')
+            notif_id = request.POST.get('id')
+            if notif_id:
+                InAppNotification.objects.filter(id=notif_id).delete()
+                messages.success(request, 'Notifikasi berhasil dihapus.')
+            return redirect('notification_history')
+
+        elif action == 'delete_selected':
+            if not can_delete:
+                messages.error(request, 'Akses ditolak: Hanya Admin atau Petugas berwenang yang dapat menghapus notifikasi.')
+                return redirect('notification_history')
+            ids = request.POST.getlist('selected_ids')
+            if not ids and request.POST.get('selected_ids'):
+                ids = [i.strip() for i in request.POST.get('selected_ids').split(',') if i.strip()]
+            clean_ids = [int(i) for i in ids if str(i).isdigit()]
+            if clean_ids:
+                deleted_cnt, _ = InAppNotification.objects.filter(id__in=clean_ids).delete()
+                messages.success(request, f'{deleted_cnt} notifikasi berhasil dihapus.')
+            else:
+                messages.warning(request, 'Tidak ada notifikasi yang dipilih untuk dihapus.')
+            return redirect('notification_history')
+
+        elif action == 'delete_all':
+            if not can_delete:
+                messages.error(request, 'Akses ditolak: Hanya Admin atau Petugas berwenang yang dapat menghapus notifikasi.')
+                return redirect('notification_history')
+            del_qs = InAppNotification.objects.all()
+            if category:
+                del_qs = del_qs.filter(category=category)
+            deleted_cnt, _ = del_qs.delete()
+            messages.success(request, f'Seluruh riwayat notifikasi ({deleted_cnt} notifikasi) berhasil dibersihkan.')
+            return redirect('notification_history')
 
     paginator = Paginator(qs, 15)
     page_number = request.GET.get('page')
@@ -162,6 +284,7 @@ def notification_history_view(request):
         'category': category,
         'search': search,
         'unread_total': unread_total,
+        'can_delete': can_delete,
     })
 
 

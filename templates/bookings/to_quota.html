@@ -157,6 +157,18 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+                {% if is_admin_or_petugas %}
+                <!-- Tombol Hapus Baris Terpilih (Bulk Delete) -->
+                <button type="button" id="btnDeleteSelectedTORequests" onclick="deleteSelectedTORequests()"
+                    class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Ceklist baris request kuota di bawah lalu klik tombol ini untuk menghapus">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Hapus Terpilih</span>
+                    <span id="selectedTORequestsCountBadge"
+                        class="hidden px-1.5 py-0.5 rounded-full bg-white text-rose-700 text-[10px] font-extrabold">0</span>
+                </button>
+                {% endif %}
+
                 <!-- Filter Tab: Semua, Aktif, Kedaluwarsa -->
                 <div class="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 text-xs font-semibold">
                     <button type="button" onclick="filterTORequestsTable('all')" id="tabFilterAll"
@@ -188,6 +200,13 @@
                 <thead>
                     <tr
                         class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                        {% if is_admin_or_petugas %}
+                        <th class="py-3 px-3 w-10 text-center">
+                            <input type="checkbox" id="checkAllTORequests" onchange="toggleSelectAllTORequests(this)"
+                                class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                title="Pilih / Batal Pilih Semua Baris Request Kuota">
+                        </th>
+                        {% endif %}
                         <th class="py-3 px-4">Kode & TO</th>
                         <th class="py-3 px-4">Nama Diklat & Periode</th>
                         <th class="py-3 px-4">Spesifikasi Kuota Kamar</th>
@@ -198,13 +217,18 @@
                 </thead>
                 <tbody class="divide-y divide-slate-200">
                     {% for item in to_requests %}
-                    <tr class="to-diklat-row hover:bg-slate-50 transition {% if item.is_expired %}to-expired-row bg-slate-50/50{% endif %}"
+                    <tr id="toRow-{{ item.id }}" class="to-diklat-row hover:bg-slate-50 transition {% if item.is_expired %}to-expired-row bg-slate-50/50{% endif %}"
                         data-expired="{% if item.is_expired %}1{% else %}0{% endif %}">
+                        {% if is_admin_or_petugas %}
+                        <td class="py-3.5 px-3 text-center">
+                            <input type="checkbox" class="to-request-row-chk rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                value="{{ item.id }}" data-code="{{ item.code|default:'TO-REQ' }}" data-name="{{ item.training_name|escapejs }}"
+                                onchange="updateSelectedTORequestsCounter()">
+                        </td>
+                        {% endif %}
                         <td class="py-3.5 px-4">
-                            <span class="font-mono font-bold text-indigo-700 block">{{ item.code|default:"TO-REQ"
-                                }}</span>
-                            <span class="text-[11px] font-semibold text-slate-700">{{
-                                item.to_user.full_name|default:item.to_user.username }}</span>
+                            <span class="font-mono font-bold text-indigo-700 block">{{ item.code|default:"TO-REQ" }}</span>
+                            <span class="text-[11px] font-semibold text-slate-700 block">{{ item.to_user.full_name|default:item.to_user.username|default:"-" }}</span>
                             <span class="block text-[10px] text-slate-400">{{ item.created_at|date:"d/m/Y H:i" }}</span>
                         </td>
                         <td class="py-3.5 px-4">
@@ -228,8 +252,7 @@
                             <div class="flex flex-wrap gap-1">
                                 <span
                                     class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
-                                    {{ item.rooms_requested }} Kamar ({{
-                                    item.get_room_type_preference_display|default:item.room_type_preference }})
+                                    {{ item.rooms_requested }} Kamar ({{ item.get_room_type_preference_display|default:item.room_type_preference }})
                                 </span>
                                 <span
                                     class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-semibold text-[10px]">
@@ -311,8 +334,7 @@
                                     <i id="iconStateRowForm-{{ item.id }}"
                                         class="fa-solid {% if item.is_expired %}fa-eye{% else %}fa-user-plus{% endif %}"></i>
                                     <span id="lblToggleRowForm-{{ item.id }}">
-                                        {% if item.is_expired %}Unhide Form (Selesai){% else %}Form Daftar Penghuni{%
-                                        endif %}
+                                        {% if item.is_expired %}Unhide Form (Selesai){% else %}Form Daftar Penghuni{% endif %}
                                     </span>
                                     <i id="iconToggleRowForm-{{ item.id }}"
                                         class="fa-solid fa-chevron-down text-[9px] ml-0.5 transition-transform duration-200"></i>
@@ -369,11 +391,10 @@
                     {% if item.status == 'Sudah Dikonfirmasi' %}
                     <!-- Baris Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat & Tabel Peserta Masuk khusus pada Role TO (Otomatis Hide jika masa sewa berakhir, dapat di-Unhide) -->
                     <tr id="toInlineFormRow-{{ item.id }}" data-item-id="{{ item.id }}"
-                        data-token="{{ item.share_token }}" {% if not item.is_expired
-                        %}data-auto-item-id="{{ item.id }}" data-auto-token="{{ item.share_token }}" {% endif %}
+                        data-token="{{ item.share_token }}" {% if not item.is_expired %}data-auto-item-id="{{ item.id }}" data-auto-token="{{ item.share_token }}" {% endif %}
                         data-parent-expired="{% if item.is_expired %}1{% else %}0{% endif %}"
                         class="to-inline-form-row {% if item.is_expired %}hidden is-expired-form-row bg-slate-50/70 border-b border-slate-200{% else %}bg-indigo-50/40 border-b border-indigo-100{% endif %}">
-                        <td colspan="6" class="p-4 sm:p-5">
+                        <td colspan="{% if is_admin_or_petugas %}7{% else %}6{% endif %}" class="p-4 sm:p-5">
                             <div
                                 class="max-w-5xl mx-auto bg-white rounded-2xl shadow-sm border {% if item.is_expired %}border-slate-300{% else %}border-indigo-200{% endif %} overflow-hidden">
                                 {% if item.is_expired %}
@@ -383,8 +404,7 @@
                                     <div class="flex items-center space-x-2">
                                         <i class="fa-solid fa-clock-rotate-left text-amber-600 text-base"></i>
                                         <span>
-                                            Periode sewa Diklat ini telah berakhir pada <strong>{{
-                                                item.check_out|date:'d/m/Y' }}</strong> (Kedaluwarsa / Selesai).
+                                            Periode sewa Diklat ini telah berakhir pada <strong>{{ item.check_out|date:'d/m/Y' }}</strong> (Kedaluwarsa / Selesai).
                                             Pendaftaran peserta baru ditutup. Data peserta tersimpan rapi sebagai arsip
                                             dan dapat dilihat serta diexport ke PDF/Excel.
                                         </span>
@@ -529,8 +549,7 @@
                                                         Kelamin (L/P)</strong> &bull; <strong>Unit Kerja /
                                                         Alamat</strong> &bull; <strong>No. HP/WA (Opsional)</strong>.
                                                     Kamar &amp; bed akan dialokasikan otomatis sesuai ketentuan
-                                                    (<strong>{{ item.fill_mode }} &bull; {{ item.gender_split
-                                                        }}</strong>).
+                                                    (<strong>{{ item.fill_mode }} &bull; {{ item.gender_split }}</strong>).
                                                 </p>
                                             </div>
                                         </div>
@@ -717,7 +736,7 @@
                     {% endif %}
                     {% empty %}
                     <tr>
-                        <td colspan="6" class="py-10 text-center text-slate-400">
+                        <td colspan="{% if is_admin_or_petugas %}7{% else %}6{% endif %}" class="py-10 text-center text-slate-400">
                             Belum ada pengajuan Request Kuota Kamar Diklat (TO).
                         </td>
                     </tr>
@@ -1490,6 +1509,112 @@
         }
     }
 
+    // =========================================================================
+    // FITUR CHECKLIST & HAPUS REQUEST KUOTA KAMAR DIKLAT (ADMIN/PETUGAS)
+    // =========================================================================
+    function toggleSelectAllTORequests(masterChk) {
+        const checkboxes = document.querySelectorAll('.to-request-row-chk');
+        checkboxes.forEach(cb => {
+            const row = cb.closest('tr');
+            if (!row || !row.classList.contains('hidden')) {
+                cb.checked = masterChk.checked;
+            } else if (!masterChk.checked) {
+                cb.checked = false;
+            }
+        });
+        updateSelectedTORequestsCounter();
+    }
+
+    function updateSelectedTORequestsCounter() {
+        const allCheckboxes = Array.from(document.querySelectorAll('.to-request-row-chk'));
+        const checkedBoxes = allCheckboxes.filter(cb => cb.checked);
+        const checkedCount = checkedBoxes.length;
+
+        const badge = document.getElementById('selectedTORequestsCountBadge');
+        if (badge) {
+            badge.innerText = checkedCount;
+            if (checkedCount > 0) {
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        allCheckboxes.forEach(cb => {
+            const row = document.getElementById(`toRow-${cb.value}`) || cb.closest('tr');
+            if (row) {
+                if (cb.checked) {
+                    row.classList.add('bg-rose-50/50');
+                } else {
+                    row.classList.remove('bg-rose-50/50');
+                }
+            }
+        });
+
+        const masterChk = document.getElementById('checkAllTORequests');
+        if (masterChk) {
+            const visibleCheckboxes = allCheckboxes.filter(cb => {
+                const row = cb.closest('tr');
+                return row && !row.classList.contains('hidden');
+            });
+            const visibleChecked = visibleCheckboxes.filter(cb => cb.checked).length;
+            if (visibleCheckboxes.length > 0 && visibleChecked === visibleCheckboxes.length) {
+                masterChk.checked = true;
+                masterChk.indeterminate = false;
+            } else if (visibleChecked > 0) {
+                masterChk.checked = false;
+                masterChk.indeterminate = true;
+            } else {
+                masterChk.checked = false;
+                masterChk.indeterminate = false;
+            }
+        }
+    }
+
+    async function deleteSelectedTORequests() {
+        const selectedCheckboxes = Array.from(document.querySelectorAll('.to-request-row-chk:checked'));
+        if (selectedCheckboxes.length === 0) {
+            alert('Silakan checklist minimal satu baris request kuota kamar yang ingin dihapus.');
+            return;
+        }
+
+        const ids = selectedCheckboxes.map(cb => parseInt(cb.value, 10));
+        const codes = selectedCheckboxes.map(cb => {
+            const c = cb.getAttribute('data-code');
+            const n = cb.getAttribute('data-name');
+            return c ? `${c} (${n})` : n;
+        }).filter(Boolean);
+        const codesStr = codes.slice(0, 3).join(', ') + (codes.length > 3 ? ` dan ${codes.length - 3} lainnya` : '');
+
+        const confirmMsg = `HAPUS ${ids.length} REQUEST KUOTA KAMAR DIKLAT TERPILIH?\n\nItem: ${codesStr}\n\nPeringatan: Seluruh data alokasi kamar dan reservasi peserta yang terkait pada request terpilih akan dibersihkan dari database sistem. Apakah Anda yakin ingin menghapus?`;
+        if (!confirm(confirmMsg)) return;
+
+        const btn = document.getElementById('btnDeleteSelectedTORequests');
+        if (btn) btn.disabled = true;
+
+        try {
+            const res = await fetch('/api/bookings/to-requests/delete/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                },
+                body: JSON.stringify({ ids: ids })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                showCopyToast(data.message || 'Request kuota kamar terpilih berhasil dihapus.');
+                setTimeout(() => window.location.reload(), 800);
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus request kuota.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat menghapus request kuota.');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
     // Fungsi Penambahan Kuota Diklat untuk Periode & Diklat yang Sama
     function prefillAdditionalQuotaForm(trainingName, checkIn, checkOut, roomType, fillMode, genderSplit) {
         const formEl = document.getElementById('toRequestForm');
@@ -1571,6 +1696,9 @@
                 if (inlineRow) inlineRow.classList.add('hidden');
             }
         });
+        if (typeof updateSelectedTORequestsCounter === 'function') {
+            updateSelectedTORequestsCounter();
+        }
     }
 
     // Tombol Toggle Cepat Sembunyikan / Tampilkan Seluruh Baris Diklat Kedaluwarsa
@@ -1594,6 +1722,9 @@
                 if (inlineRow) inlineRow.classList.add('hidden');
             }
         });
+        if (typeof updateSelectedTORequestsCounter === 'function') {
+            updateSelectedTORequestsCounter();
+        }
     }
 
     // 4. Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat pada Role TO

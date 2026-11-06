@@ -21,6 +21,26 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                {% if can_delete %}
+                <!-- Tombol Hapus Terpilih (Bulk Delete) -->
+                <button type="button" id="btnDeleteSelectedNotifs" onclick="deleteSelectedNotifs()"
+                    class="hidden px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Hapus Terpilih</span>
+                    <span id="selectedNotifsBadge" class="px-1.5 py-0.5 rounded-full bg-white text-rose-700 text-[10px] font-extrabold">0</span>
+                </button>
+
+                <!-- Tombol Bersihkan Semua Notifikasi -->
+                {% if page_obj.paginator.count > 0 %}
+                <button type="button" id="btnDeleteAllNotifs" onclick="deleteAllNotifs('{{ category }}')"
+                    class="px-3.5 py-2.5 bg-rose-950/60 hover:bg-rose-900 text-rose-200 border border-rose-500/30 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                    title="Bersihkan riwayat notifikasi{% if category %} kategori {{ category }}{% endif %}">
+                    <i class="fa-solid fa-broom"></i>
+                    <span>Bersihkan Riwayat</span>
+                </button>
+                {% endif %}
+                {% endif %}
+
                 {% if unread_total > 0 %}
                 <form method="POST" action="{% url 'notification_history' %}">
                     {% csrf_token %}
@@ -67,18 +87,32 @@
         </div>
     </div>
 
-    <!-- Search Toolbar -->
+    <!-- Search & Selection Toolbar -->
     <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <form method="GET" action="{% url 'notification_history' %}" class="relative w-full sm:w-80">
-            {% if category %}
-            <input type="hidden" name="category" value="{{ category }}">
+        <div class="flex items-center gap-3 w-full sm:w-auto">
+            {% if can_delete and page_obj.paginator.count > 0 %}
+            <!-- Checkbox Master Pilih Semua -->
+            <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-bold select-none p-1.5 rounded-lg hover:bg-slate-50 transition border border-transparent hover:border-slate-200">
+                <input type="checkbox" id="checkAllNotifs" onchange="toggleSelectAllNotifs(this)"
+                    class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer w-4 h-4">
+                <span>Pilih Semua</span>
+            </label>
+            <span id="selectedCountIndicator" class="hidden text-xs font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200">
+                0 dipilih
+            </span>
             {% endif %}
-            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-            <input type="text" name="q" value="{{ search }}" placeholder="Cari judul atau isi notifikasi..."
-                class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
-        </form>
 
-        <div class="flex items-center gap-2 text-xs text-slate-500">
+            <form method="GET" action="{% url 'notification_history' %}" class="relative flex-1 sm:w-80">
+                {% if category %}
+                <input type="hidden" name="category" value="{{ category }}">
+                {% endif %}
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input type="text" name="q" value="{{ search }}" placeholder="Cari judul atau isi notifikasi..."
+                    class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+            </form>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs text-slate-500 shrink-0">
             <span>Belum dibaca: <strong class="text-rose-600 font-bold">{{ unread_total }}</strong> notifikasi</span>
         </div>
     </div>
@@ -86,7 +120,16 @@
     <!-- Notifications List -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden divide-y divide-slate-100">
         {% for n in page_obj %}
-        <div class="p-4 sm:p-5 flex items-start gap-3.5 hover:bg-slate-50/80 transition {% if not n.is_read %}bg-blue-50/20{% endif %}">
+        <div id="notifItem-{{ n.id }}" class="notif-row p-4 sm:p-5 flex items-start gap-3.5 hover:bg-slate-50/80 transition {% if not n.is_read %}bg-blue-50/20{% endif %}">
+            {% if can_delete %}
+            <!-- Checkbox Pemilihan Baris -->
+            <div class="pt-2 flex-shrink-0">
+                <input type="checkbox" class="notif-row-chk rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer w-4 h-4"
+                    value="{{ n.id }}" data-title="{{ n.title|escapejs }}"
+                    onchange="updateSelectedNotifsCounter()">
+            </div>
+            {% endif %}
+
             <!-- Icon Kategori -->
             <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm flex-shrink-0 mt-0.5
                 {% if n.category == 'booking' %}bg-blue-100 text-blue-600
@@ -122,10 +165,20 @@
                         <span class="w-2 h-2 rounded-full bg-rose-500 flex-shrink-0" title="Belum dibaca"></span>
                         {% endif %}
                     </div>
-                    <span class="text-[11px] text-slate-400 font-mono flex items-center gap-1">
-                        <i class="fa-regular fa-clock text-[10px]"></i>
-                        {{ n.created_at|date:"d M Y H:i" }} WIB
-                    </span>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] text-slate-400 font-mono flex items-center gap-1">
+                            <i class="fa-regular fa-clock text-[10px]"></i>
+                            {{ n.created_at|date:"d M Y H:i" }} WIB
+                        </span>
+                        {% if can_delete %}
+                        <!-- Tombol Hapus Satuan -->
+                        <button type="button" onclick="deleteSingleNotif({{ n.id }}, '{{ n.title|escapejs }}')"
+                            class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                            title="Hapus notifikasi ini">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                        {% endif %}
+                    </div>
                 </div>
 
                 <p class="text-xs text-slate-600 leading-relaxed">{{ n.message }}</p>
@@ -181,15 +234,177 @@
 </div>
 
 <script>
+    const csrfToken = '{{ csrf_token }}';
+
     function markSingleRead(notifId) {
         fetch('{% url "api_notifications_mark_read" %}', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRFToken': '{{ csrf_token }}'
+                'X-CSRFToken': csrfToken
             },
             body: JSON.stringify({ id: notifId })
         }).catch(e => {});
+    }
+
+    function toggleSelectAllNotifs(masterChk) {
+        const checkboxes = document.querySelectorAll('.notif-row-chk');
+        checkboxes.forEach(cb => {
+            cb.checked = masterChk.checked;
+        });
+        updateSelectedNotifsCounter();
+    }
+
+    function updateSelectedNotifsCounter() {
+        const allCheckboxes = Array.from(document.querySelectorAll('.notif-row-chk'));
+        const checkedBoxes = allCheckboxes.filter(cb => cb.checked);
+        const checkedCount = checkedBoxes.length;
+
+        const delBtn = document.getElementById('btnDeleteSelectedNotifs');
+        const badge = document.getElementById('selectedNotifsBadge');
+        const indicator = document.getElementById('selectedCountIndicator');
+
+        if (delBtn && badge) {
+            badge.innerText = checkedCount;
+            if (checkedCount > 0) {
+                delBtn.classList.remove('hidden');
+            } else {
+                delBtn.classList.add('hidden');
+            }
+        }
+
+        if (indicator) {
+            indicator.innerText = `${checkedCount} dipilih`;
+            if (checkedCount > 0) {
+                indicator.classList.remove('hidden');
+            } else {
+                indicator.classList.add('hidden');
+            }
+        }
+
+        allCheckboxes.forEach(cb => {
+            const row = document.getElementById(`notifItem-${cb.value}`) || cb.closest('.notif-row');
+            if (row) {
+                if (cb.checked) {
+                    row.classList.add('bg-rose-50/50');
+                } else {
+                    row.classList.remove('bg-rose-50/50');
+                }
+            }
+        });
+
+        const masterChk = document.getElementById('checkAllNotifs');
+        if (masterChk) {
+            if (allCheckboxes.length > 0 && checkedCount === allCheckboxes.length) {
+                masterChk.checked = true;
+                masterChk.indeterminate = false;
+            } else if (checkedCount > 0) {
+                masterChk.checked = false;
+                masterChk.indeterminate = true;
+            } else {
+                masterChk.checked = false;
+                masterChk.indeterminate = false;
+            }
+        }
+    }
+
+    async function deleteSingleNotif(id, title) {
+        const confirmMsg = `HAPUS NOTIFIKASI?\n\n"${title}"\n\nApakah Anda yakin ingin menghapus notifikasi ini?`;
+        if (!confirm(confirmMsg)) return;
+
+        try {
+            const res = await fetch('{% url "api_notifications_delete" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                },
+                body: JSON.stringify({ id: id })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                const row = document.getElementById(`notifItem-${id}`);
+                if (row) {
+                    row.style.transition = 'all 0.3s ease';
+                    row.style.opacity = '0';
+                    row.style.transform = 'translateY(-10px)';
+                    setTimeout(() => {
+                        row.remove();
+                        updateSelectedNotifsCounter();
+                        if (!document.querySelector('.notif-row')) {
+                            window.location.reload();
+                        }
+                    }, 300);
+                } else {
+                    window.location.reload();
+                }
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus notifikasi.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat menghapus notifikasi.');
+        }
+    }
+
+    async function deleteSelectedNotifs() {
+        const selectedCheckboxes = Array.from(document.querySelectorAll('.notif-row-chk:checked'));
+        if (selectedCheckboxes.length === 0) {
+            alert('Silakan checklist minimal satu notifikasi yang ingin dihapus.');
+            return;
+        }
+
+        const ids = selectedCheckboxes.map(cb => parseInt(cb.value, 10));
+        const confirmMsg = `HAPUS ${ids.length} NOTIFIKASI TERPILIH?\n\nApakah Anda yakin ingin menghapus seluruh notifikasi yang diceklist?`;
+        if (!confirm(confirmMsg)) return;
+
+        const delBtn = document.getElementById('btnDeleteSelectedNotifs');
+        if (delBtn) delBtn.disabled = true;
+
+        try {
+            const res = await fetch('{% url "api_notifications_delete" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                },
+                body: JSON.stringify({ ids: ids })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus notifikasi.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat menghapus notifikasi.');
+        } finally {
+            if (delBtn) delBtn.disabled = false;
+        }
+    }
+
+    async function deleteAllNotifs(category) {
+        const categoryLabel = category ? `kategori "${category}"` : 'seluruh sistem';
+        const confirmMsg = `BERSIHKAN SELURUH RIWAYAT NOTIFIKASI?\n\nSemua riwayat notifikasi ${categoryLabel} akan dihapus secara permanen. Apakah Anda yakin?`;
+        if (!confirm(confirmMsg)) return;
+
+        try {
+            const res = await fetch('{% url "api_notifications_delete" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                },
+                body: JSON.stringify({ all: true, category: category || null })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat membersihkan riwayat notifikasi.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat membersihkan riwayat notifikasi.');
+        }
     }
 </script>
 {% endblock %}

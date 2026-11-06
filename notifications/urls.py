@@ -5,6 +5,7 @@ urlpatterns = [
     # API Polling & Aksi Lonceng Real-time
     path('api/notifications/unread/', views.unread_notifications_api, name='api_notifications_unread'),
     path('api/notifications/mark-read/', views.mark_notification_read_api, name='api_notifications_mark_read'),
+    path('api/notifications/delete/', views.delete_notification_api, name='api_notifications_delete'),
     path('api/notifications/fonnte-groups/', views.fetch_fonnte_groups_api, name='api_notifications_fonnte_groups'),
 
     # Halaman Riwayat, Pengalihan & Pengaturan
