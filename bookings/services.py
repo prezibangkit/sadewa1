@@ -9,7 +9,7 @@ from .models import Reservation, BedNight, BookingRequest, ActualCheckout, TOAss
 from notifications.services import send_whatsapp_notification
 
 
-def get_available_beds(check_in, check_out, room_type=None, building_id=None, exclude_to_assignment_id=None):
+def get_available_beds(check_in, check_out, room_type=None, building_id=None, exclude_to_assignment_id=None, exclude_reservation_id=None):
     """
     Mengambil daftar bed yang tersedia pada rentang tanggal check_in s.d check_out.
     """
@@ -21,12 +21,13 @@ def get_available_beds(check_in, check_out, room_type=None, building_id=None, ex
         current_date += timedelta(days=1)
 
     # Bed yang sudah terisi di rentang tanggal tersebut (kecuali reservasi yang sudah batal/selesai)
-    occupied_bed_ids = (
+    occupied_bed_qs = (
         BedNight.objects.filter(date__in=nights)
         .exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
-        .values_list('bed_id', flat=True)
-        .distinct()
     )
+    if exclude_reservation_id:
+        occupied_bed_qs = occupied_bed_qs.exclude(reservation_id=exclude_reservation_id)
+    occupied_bed_ids = occupied_bed_qs.values_list('bed_id', flat=True).distinct()
 
     # Kamar yang sudah dialokasikan ke TOAssignment berstatus Sudah Dikonfirmasi pada rentang tanggal bersinggungan
     to_qs = TOAssignment.objects.filter(
@@ -39,11 +40,12 @@ def get_available_beds(check_in, check_out, room_type=None, building_id=None, ex
     allocated_to_room_ids = to_qs.values_list('rooms__id', flat=True).distinct()
 
     # Bed yang sedang terisi manual tanpa reservasi aktif (misal dari Mapping Kamar langsung)
-    beds_with_active_rsv = (
+    beds_with_active_rsv_qs = (
         BedNight.objects.exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
-        .values_list('bed_id', flat=True)
-        .distinct()
     )
+    if exclude_reservation_id:
+        beds_with_active_rsv_qs = beds_with_active_rsv_qs.exclude(reservation_id=exclude_reservation_id)
+    beds_with_active_rsv = beds_with_active_rsv_qs.values_list('bed_id', flat=True).distinct()
     manually_occupied_bed_ids = (
         Bed.objects.filter(is_occupied=True)
         .exclude(id__in=beds_with_active_rsv)

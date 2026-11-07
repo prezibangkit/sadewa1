@@ -157,18 +157,6 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                {% if is_admin_or_petugas %}
-                <!-- Tombol Hapus Baris Terpilih (Bulk Delete) -->
-                <button type="button" id="btnDeleteSelectedTORequests" onclick="deleteSelectedTORequests()"
-                    class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
-                    title="Ceklist baris request kuota di bawah lalu klik tombol ini untuk menghapus">
-                    <i class="fa-solid fa-trash-can"></i>
-                    <span>Hapus Terpilih</span>
-                    <span id="selectedTORequestsCountBadge"
-                        class="hidden px-1.5 py-0.5 rounded-full bg-white text-rose-700 text-[10px] font-extrabold">0</span>
-                </button>
-                {% endif %}
-
                 <!-- Filter Tab: Semua, Aktif, Kedaluwarsa -->
                 <div class="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 text-xs font-semibold">
                     <button type="button" onclick="filterTORequestsTable('all')" id="tabFilterAll"
@@ -200,13 +188,6 @@
                 <thead>
                     <tr
                         class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[10px] tracking-wider">
-                        {% if is_admin_or_petugas %}
-                        <th class="py-3 px-3 w-10 text-center">
-                            <input type="checkbox" id="checkAllTORequests" onchange="toggleSelectAllTORequests(this)"
-                                class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                                title="Pilih / Batal Pilih Semua Baris Request Kuota">
-                        </th>
-                        {% endif %}
                         <th class="py-3 px-4">Kode & TO</th>
                         <th class="py-3 px-4">Nama Diklat & Periode</th>
                         <th class="py-3 px-4">Spesifikasi Kuota Kamar</th>
@@ -217,22 +198,25 @@
                 </thead>
                 <tbody class="divide-y divide-slate-200">
                     {% for item in to_requests %}
-                    <tr id="toRow-{{ item.id }}" class="to-diklat-row hover:bg-slate-50 transition {% if item.is_expired %}to-expired-row bg-slate-50/50{% endif %}"
+                    <tr class="to-diklat-row hover:bg-slate-50 transition {% if item.is_expired %}to-expired-row bg-slate-50/50{% endif %}"
                         data-expired="{% if item.is_expired %}1{% else %}0{% endif %}">
-                        {% if is_admin_or_petugas %}
-                        <td class="py-3.5 px-3 text-center">
-                            <input type="checkbox" class="to-request-row-chk rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                                value="{{ item.id }}" data-code="{{ item.code|default:'TO-REQ' }}" data-name="{{ item.training_name|escapejs }}"
-                                onchange="updateSelectedTORequestsCounter()">
-                        </td>
-                        {% endif %}
                         <td class="py-3.5 px-4">
                             <span class="font-mono font-bold text-indigo-700 block">{{ item.code|default:"TO-REQ" }}</span>
-                            <span class="text-[11px] font-semibold text-slate-700 block">{{ item.to_user.full_name|default:item.to_user.username|default:"-" }}</span>
+                            <span class="text-[11px] font-semibold text-slate-700">{{ item.to_user.full_name|default:item.to_user.username }}</span>
                             <span class="block text-[10px] text-slate-400">{{ item.created_at|date:"d/m/Y H:i" }}</span>
                         </td>
                         <td class="py-3.5 px-4">
-                            <p class="font-bold text-slate-800">{{ item.training_name }}</p>
+                            <div class="flex items-center space-x-1.5">
+                                <p id="toTrainingNameDisplay-{{ item.id }}" class="font-bold text-slate-800">{{ item.training_name }}</p>
+                                {% if is_admin_or_petugas %}
+                                <button type="button"
+                                    onclick="openEditTOTrainingNameModal({{ item.id }}, '{{ item.code|escapejs }}', '{{ item.training_name|escapejs }}', '{{ item.to_user.full_name|default:item.to_user.username|escapejs }}', '{{ item.check_in|date:'d/m/Y' }}', '{{ item.check_out|date:'d/m/Y' }}')"
+                                    class="text-indigo-600 hover:text-indigo-800 p-1 rounded hover:bg-indigo-50 transition cursor-pointer"
+                                    title="Ubah Nama Diklat / Rombongan">
+                                    <i class="fa-solid fa-pen-to-square text-[11px]"></i>
+                                </button>
+                                {% endif %}
+                            </div>
                             <p class="text-[11px] text-slate-600 font-medium mt-0.5">
                                 <i class="fa-regular fa-calendar text-indigo-500 mr-1"></i>
                                 {{ item.check_in|date:"d/m/Y" }} &rarr; {{ item.check_out|date:"d/m/Y" }}
@@ -375,6 +359,15 @@
                                 {% endif %}
 
                                 {% if is_admin_or_petugas %}
+                                <!-- Tombol Ubah Nama Diklat oleh Admin/Petugas -->
+                                <button type="button"
+                                    onclick="openEditTOTrainingNameModal({{ item.id }}, '{{ item.code|escapejs }}', '{{ item.training_name|escapejs }}', '{{ item.to_user.full_name|default:item.to_user.username|escapejs }}', '{{ item.check_in|date:'d/m/Y' }}', '{{ item.check_out|date:'d/m/Y' }}')"
+                                    class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition inline-flex items-center space-x-1 shadow-sm cursor-pointer"
+                                    title="Ubah Nama Diklat / Rombongan">
+                                    <i class="fa-solid fa-pen-to-square text-indigo-600"></i>
+                                    <span>Ubah Nama</span>
+                                </button>
+
                                 <!-- Tombol Hapus Request Kuota oleh Admin/Petugas -->
                                 <button type="button"
                                     onclick="deleteTORequest({{ item.id }}, '{{ item.code|escapejs }}', '{{ item.training_name|escapejs }}')"
@@ -394,7 +387,7 @@
                         data-token="{{ item.share_token }}" {% if not item.is_expired %}data-auto-item-id="{{ item.id }}" data-auto-token="{{ item.share_token }}" {% endif %}
                         data-parent-expired="{% if item.is_expired %}1{% else %}0{% endif %}"
                         class="to-inline-form-row {% if item.is_expired %}hidden is-expired-form-row bg-slate-50/70 border-b border-slate-200{% else %}bg-indigo-50/40 border-b border-indigo-100{% endif %}">
-                        <td colspan="{% if is_admin_or_petugas %}7{% else %}6{% endif %}" class="p-4 sm:p-5">
+                        <td colspan="6" class="p-4 sm:p-5">
                             <div
                                 class="max-w-5xl mx-auto bg-white rounded-2xl shadow-sm border {% if item.is_expired %}border-slate-300{% else %}border-indigo-200{% endif %} overflow-hidden">
                                 {% if item.is_expired %}
@@ -736,7 +729,7 @@
                     {% endif %}
                     {% empty %}
                     <tr>
-                        <td colspan="{% if is_admin_or_petugas %}7{% else %}6{% endif %}" class="py-10 text-center text-slate-400">
+                        <td colspan="6" class="py-10 text-center text-slate-400">
                             Belum ada pengajuan Request Kuota Kamar Diklat (TO).
                         </td>
                     </tr>
@@ -744,6 +737,74 @@
                 </tbody>
             </table>
         </div>
+    </div>
+</div>
+
+<!-- Modal Ubah Nama Diklat / Rombongan oleh Admin/Petugas -->
+<div id="editTOTrainingNameModal"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-lg shadow-sm">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-slate-800">Ubah Nama Diklat / Rombongan</h3>
+                    <p class="text-[11px] text-slate-500">Perbarui nama kegiatan untuk request kuota ini</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeEditTOTrainingNameModal()"
+                class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer leading-none">&times;</button>
+        </div>
+
+        <form id="formEditTOTrainingName" onsubmit="submitEditTOTrainingName(event)" class="space-y-4 text-xs">
+            <input type="hidden" id="editTOId">
+
+            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between border-b border-slate-200/80 pb-2">
+                    <span class="text-[10px] uppercase font-bold text-slate-400">Kode Request</span>
+                    <span id="editTOCode" class="font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded text-[11px]"></span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-[11px]">
+                    <div>
+                        <span class="text-[10px] uppercase font-bold text-slate-400 block">Training Officer</span>
+                        <span id="editTOUser" class="font-bold text-slate-800"></span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] uppercase font-bold text-slate-400 block">Periode Inap</span>
+                        <span id="editTOPeriod" class="font-semibold text-slate-700"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <label for="inputEditTOTrainingName" class="block font-bold text-slate-700 mb-1">
+                    Nama Diklat / Rombongan Baru <span class="text-rose-500">*</span>:
+                </label>
+                <input type="text" id="inputEditTOTrainingName" required maxlength="150"
+                    placeholder="Contoh: Diklat Aviation Security Angkatan II"
+                    class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-slate-800 font-bold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs shadow-sm">
+                <p class="text-[10px] text-slate-500 mt-1.5 flex items-start space-x-1">
+                    <i class="fa-solid fa-circle-info text-indigo-500 mt-0.5"></i>
+                    <span>Nama diklat pada seluruh daftar nama peserta / alokasi kamar yang terhubung juga akan disinkronkan otomatis.</span>
+                </p>
+            </div>
+
+            <div id="editTOTrainingNameAlert" class="hidden p-3 rounded-lg text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200"></div>
+
+            <div class="flex justify-end space-x-2 pt-2 border-t border-slate-200">
+                <button type="button" onclick="closeEditTOTrainingNameModal()"
+                    class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 font-semibold hover:bg-slate-100 transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" id="btnSaveEditTOTrainingName"
+                    class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -1510,108 +1571,83 @@
     }
 
     // =========================================================================
-    // FITUR CHECKLIST & HAPUS REQUEST KUOTA KAMAR DIKLAT (ADMIN/PETUGAS)
+    // FITUR UBAH NAMA DIKLAT OLEH ADMIN / PETUGAS
     // =========================================================================
-    function toggleSelectAllTORequests(masterChk) {
-        const checkboxes = document.querySelectorAll('.to-request-row-chk');
-        checkboxes.forEach(cb => {
-            const row = cb.closest('tr');
-            if (!row || !row.classList.contains('hidden')) {
-                cb.checked = masterChk.checked;
-            } else if (!masterChk.checked) {
-                cb.checked = false;
-            }
-        });
-        updateSelectedTORequestsCounter();
+    function openEditTOTrainingNameModal(id, code, trainingName, toUser, checkIn, checkOut) {
+        document.getElementById('editTOId').value = id;
+        document.getElementById('editTOCode').innerText = code;
+        document.getElementById('editTOUser').innerText = toUser || '-';
+        document.getElementById('editTOPeriod').innerText = `${checkIn} s.d ${checkOut}`;
+        const inputEl = document.getElementById('inputEditTOTrainingName');
+        inputEl.value = trainingName || '';
+        const alertBox = document.getElementById('editTOTrainingNameAlert');
+        alertBox.className = 'hidden';
+        alertBox.innerText = '';
+
+        const modal = document.getElementById('editTOTrainingNameModal');
+        modal.classList.remove('hidden');
+        setTimeout(() => inputEl.focus(), 100);
     }
 
-    function updateSelectedTORequestsCounter() {
-        const allCheckboxes = Array.from(document.querySelectorAll('.to-request-row-chk'));
-        const checkedBoxes = allCheckboxes.filter(cb => cb.checked);
-        const checkedCount = checkedBoxes.length;
-
-        const badge = document.getElementById('selectedTORequestsCountBadge');
-        if (badge) {
-            badge.innerText = checkedCount;
-            if (checkedCount > 0) {
-                badge.classList.remove('hidden');
-            } else {
-                badge.classList.add('hidden');
-            }
-        }
-
-        allCheckboxes.forEach(cb => {
-            const row = document.getElementById(`toRow-${cb.value}`) || cb.closest('tr');
-            if (row) {
-                if (cb.checked) {
-                    row.classList.add('bg-rose-50/50');
-                } else {
-                    row.classList.remove('bg-rose-50/50');
-                }
-            }
-        });
-
-        const masterChk = document.getElementById('checkAllTORequests');
-        if (masterChk) {
-            const visibleCheckboxes = allCheckboxes.filter(cb => {
-                const row = cb.closest('tr');
-                return row && !row.classList.contains('hidden');
-            });
-            const visibleChecked = visibleCheckboxes.filter(cb => cb.checked).length;
-            if (visibleCheckboxes.length > 0 && visibleChecked === visibleCheckboxes.length) {
-                masterChk.checked = true;
-                masterChk.indeterminate = false;
-            } else if (visibleChecked > 0) {
-                masterChk.checked = false;
-                masterChk.indeterminate = true;
-            } else {
-                masterChk.checked = false;
-                masterChk.indeterminate = false;
-            }
-        }
+    function closeEditTOTrainingNameModal() {
+        const modal = document.getElementById('editTOTrainingNameModal');
+        modal.classList.add('hidden');
     }
 
-    async function deleteSelectedTORequests() {
-        const selectedCheckboxes = Array.from(document.querySelectorAll('.to-request-row-chk:checked'));
-        if (selectedCheckboxes.length === 0) {
-            alert('Silakan checklist minimal satu baris request kuota kamar yang ingin dihapus.');
+    async function submitEditTOTrainingName(event) {
+        event.preventDefault();
+        const id = document.getElementById('editTOId').value;
+        const inputEl = document.getElementById('inputEditTOTrainingName');
+        const newName = inputEl.value.trim();
+        const alertBox = document.getElementById('editTOTrainingNameAlert');
+        const btn = document.getElementById('btnSaveEditTOTrainingName');
+
+        if (!newName) {
+            alertBox.className = 'p-3 rounded-lg text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 block';
+            alertBox.innerText = 'Nama diklat / rombongan tidak boleh kosong.';
             return;
         }
 
-        const ids = selectedCheckboxes.map(cb => parseInt(cb.value, 10));
-        const codes = selectedCheckboxes.map(cb => {
-            const c = cb.getAttribute('data-code');
-            const n = cb.getAttribute('data-name');
-            return c ? `${c} (${n})` : n;
-        }).filter(Boolean);
-        const codesStr = codes.slice(0, 3).join(', ') + (codes.length > 3 ? ` dan ${codes.length - 3} lainnya` : '');
-
-        const confirmMsg = `HAPUS ${ids.length} REQUEST KUOTA KAMAR DIKLAT TERPILIH?\n\nItem: ${codesStr}\n\nPeringatan: Seluruh data alokasi kamar dan reservasi peserta yang terkait pada request terpilih akan dibersihkan dari database sistem. Apakah Anda yakin ingin menghapus?`;
-        if (!confirm(confirmMsg)) return;
-
-        const btn = document.getElementById('btnDeleteSelectedTORequests');
-        if (btn) btn.disabled = true;
+        alertBox.className = 'hidden';
+        btn.disabled = true;
+        const origHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
 
         try {
-            const res = await fetch('/api/bookings/to-requests/delete/', {
+            const res = await fetch(`/api/bookings/to-requests/${id}/update-name/`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': csrfToken,
                 },
-                body: JSON.stringify({ ids: ids })
+                body: JSON.stringify({ training_name: newName }),
             });
-            const data = await res.json();
+            const rawText = await res.text();
+            let data = {};
+            try {
+                data = JSON.parse(rawText);
+            } catch (_) {}
+
             if (res.ok) {
-                showCopyToast(data.message || 'Request kuota kamar terpilih berhasil dihapus.');
-                setTimeout(() => window.location.reload(), 800);
+                closeEditTOTrainingNameModal();
+                if (typeof showCopyToast === 'function') {
+                    showCopyToast(data.message || 'Nama diklat berhasil diperbarui.');
+                } else {
+                    alert(data.message || 'Nama diklat berhasil diperbarui.');
+                }
+                const txtEl = document.getElementById(`toTrainingNameDisplay-${id}`);
+                if (txtEl) txtEl.innerText = newName;
+                setTimeout(() => window.location.reload(), 700);
             } else {
-                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat menghapus request kuota.'));
+                alertBox.className = 'p-3 rounded-lg text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 block';
+                alertBox.innerText = data.error || data.detail || `Gagal mengubah nama diklat (HTTP ${res.status}).`;
             }
         } catch (err) {
-            alert('Terjadi kesalahan jaringan saat menghapus request kuota.');
+            alertBox.className = 'p-3 rounded-lg text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 block';
+            alertBox.innerText = 'Terjadi kesalahan jaringan saat menyimpan perubahan nama diklat.';
         } finally {
-            if (btn) btn.disabled = false;
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
         }
     }
 
@@ -1696,9 +1732,6 @@
                 if (inlineRow) inlineRow.classList.add('hidden');
             }
         });
-        if (typeof updateSelectedTORequestsCounter === 'function') {
-            updateSelectedTORequestsCounter();
-        }
     }
 
     // Tombol Toggle Cepat Sembunyikan / Tampilkan Seluruh Baris Diklat Kedaluwarsa
@@ -1722,9 +1755,6 @@
                 if (inlineRow) inlineRow.classList.add('hidden');
             }
         });
-        if (typeof updateSelectedTORequestsCounter === 'function') {
-            updateSelectedTORequestsCounter();
-        }
     }
 
     // 4. Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat pada Role TO
@@ -2950,5 +2980,10 @@
             loadInlineTOState(itemId, token);
         }
     });
+
+    // Daftarkan fungsi modal ubah nama diklat secara global di window
+    window.openEditTOTrainingNameModal = openEditTOTrainingNameModal;
+    window.closeEditTOTrainingNameModal = closeEditTOTrainingNameModal;
+    window.submitEditTOTrainingName = submitEditTOTrainingName;
 </script>
 {% endblock %}

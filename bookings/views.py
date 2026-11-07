@@ -18,7 +18,7 @@ from django.db.models import Q, Case, When, IntegerField
 from django.utils import timezone
 from datetime import datetime, timedelta
 import json
-from .models import BookingRequest, Reservation, BedNight, ActualCheckout, TOAssignment, BookingSetting
+from .models import BookingRequest, Reservation, BedNight, ActualCheckout, TOAssignment, BookingSetting, InternalOrder, BookingFormPhoto
 from .services import get_available_beds, create_reservation_atomic, process_auto_checkin_checkout
 from .qr_generator import generate_qr_png_bytes
 from rooms.models import Room, Bed, Building, RoomHistory
@@ -146,6 +146,7 @@ class CheckAvailabilityAPIView(APIView):
         room_type = request.query_params.get('room_type')
         building_id = request.query_params.get('building_id')
         exclude_to_id = request.query_params.get('exclude_to_id')
+        exclude_rsv_id = request.query_params.get('exclude_reservation_id')
 
         if not from_str or not to_str:
             return Response({'error': 'Parameter from dan to (YYYY-MM-DD) wajib diisi.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -166,7 +167,8 @@ class CheckAvailabilityAPIView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         beds = get_available_beds(
-            check_in, check_out, room_type=room_type, building_id=building_id, exclude_to_assignment_id=exclude_to_id
+            check_in, check_out, room_type=room_type, building_id=building_id,
+            exclude_to_assignment_id=exclude_to_id, exclude_reservation_id=exclude_rsv_id
         )
         result = []
         buildings_map = {}
@@ -436,6 +438,18 @@ class ConfirmBookingWithRoomAPIView(APIView):
 
         try:
             with transaction.atomic():
+                # Bersihkan alokasi reservasi lama jika pemesanan ini sebelumnya sudah memiliki reservasi
+                old_rsvs = list(booking.reservations.select_related('room', 'bed').all())
+                for old_rsv in old_rsvs:
+                    if old_rsv.bed and old_rsv.bed.current_occupant == old_rsv.guest_name:
+                        old_rsv.bed.is_occupied = False
+                        old_rsv.bed.current_occupant = ''
+                        old_rsv.bed.save()
+                        refresh_room_occupancy(old_rsv.room)
+                    BedNight.objects.filter(reservation=old_rsv).delete()
+                if old_rsvs:
+                    booking.reservations.all().delete()
+
                 for idx, bed in enumerate(selected_beds):
                     rsv = create_reservation_atomic(
                         guest_name=booking.requester_name,
@@ -758,6 +772,591 @@ class ReservationBulkCheckoutAPIView(APIView):
         }, status=status.HTTP_200_OK)
 
 
+class ReservationChangeRoomAPIView(APIView):
+    """
+    API bagi Admin / Petugas untuk melihat ketersediaan kamar/bed (GET)
+    dan melakukan perubahan nomor kamar serta bed pada Reservasi Aktif (POST).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def _has_permission(self, user):
+        return bool(
+            user.is_superuser or
+            str(getattr(user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or
+            can_do(user, 'tbl_booking_list', 'edit')
+        )
+
+    def get(self, request, pk):
+        if not self._has_permission(request.user):
+            return Response(
+                {'error': 'Akses ditolak. Hanya Admin atau Petugas yang dapat melihat dan mengubah kamar reservasi.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        rsv = get_object_or_404(
+            Reservation.objects.select_related('room', 'bed', 'room__building', 'to_assignment'),
+            pk=pk
+        )
+
+        avail_beds = list(get_available_beds(
+            check_in=rsv.check_in,
+            check_out=rsv.check_out,
+            exclude_to_assignment_id=rsv.to_assignment_id,
+            exclude_reservation_id=rsv.id
+        ))
+
+        buildings_map = {}
+        total_available_beds = 0
+        total_swappable_beds = 0
+
+        def _ensure_room_entry(b_obj, r_obj):
+            if b_obj.id not in buildings_map:
+                buildings_map[b_obj.id] = {
+                    'building_id': b_obj.id,
+                    'building_name': b_obj.name,
+                    'room_type': b_obj.room_type,
+                    'rooms': {}
+                }
+            if r_obj.id not in buildings_map[b_obj.id]['rooms']:
+                buildings_map[b_obj.id]['rooms'][r_obj.id] = {
+                    'room_id': r_obj.id,
+                    'room_number': r_obj.number,
+                    'room_key': r_obj.key,
+                    'single_bed_only': r_obj.single_bed_only,
+                    'beds': []
+                }
+            return buildings_map[b_obj.id]['rooms'][r_obj.id]['beds']
+
+        for b in avail_beds:
+            bldg = b.room.building
+            beds_list = _ensure_room_entry(bldg, b.room)
+            is_cur = (b.id == rsv.bed_id)
+            beds_list.append({
+                'bed_id': b.id,
+                'bed_code': b.code,
+                'is_current': is_cur,
+                'is_occupied_by_other': False,
+                'occupant_name': '',
+                'occupant_code': '',
+                'occupant_rsv_id': None,
+            })
+            if not is_cur:
+                total_available_beds += 1
+
+        # Sertakan juga bed yang sedang ditempati reservasi aktif lain pada periode yang bersinggungan
+        # agar Admin/Petugas dapat melakukan Tukar Kamar/Bed (Swap) antar tamu/peserta.
+        overlapping_rsvs = (
+            Reservation.objects.filter(
+                status=BookingRequest.STATUS_KONFIRMASI,
+                check_in__lt=rsv.check_out,
+                check_out__gt=rsv.check_in,
+                room__building__visible=True,
+            )
+            .exclude(pk=rsv.pk)
+            .exclude(room__status__in=[Room.STATUS_RUSAK, Room.STATUS_HOLD])
+            .select_related('bed', 'room', 'room__building')
+        )
+        for oth in overlapping_rsvs:
+            if not oth.bed or not oth.room or not oth.room.building:
+                continue
+            if oth.room.single_bed_only and oth.bed.code.upper() == 'B':
+                continue
+            beds_list = _ensure_room_entry(oth.room.building, oth.room)
+            if not any(x['bed_id'] == oth.bed_id for x in beds_list):
+                beds_list.append({
+                    'bed_id': oth.bed_id,
+                    'bed_code': oth.bed.code,
+                    'is_current': False,
+                    'is_occupied_by_other': True,
+                    'occupant_name': oth.guest_name,
+                    'occupant_code': oth.code,
+                    'occupant_rsv_id': oth.id,
+                })
+                total_swappable_beds += 1
+
+        # Pastikan posisi kamar & bed saat ini selalu tercantum di data
+        if rsv.room and rsv.room.building and rsv.bed:
+            cur_beds = _ensure_room_entry(rsv.room.building, rsv.room)
+            if not any(x['bed_id'] == rsv.bed.id for x in cur_beds):
+                cur_beds.insert(0, {
+                    'bed_id': rsv.bed.id,
+                    'bed_code': rsv.bed.code,
+                    'is_current': True,
+                    'is_occupied_by_other': False,
+                    'occupant_name': '',
+                    'occupant_code': '',
+                    'occupant_rsv_id': None,
+                })
+
+        buildings_list = []
+        for b_data in buildings_map.values():
+            rooms_list = list(b_data['rooms'].values())
+            for rm in rooms_list:
+                rm['beds'].sort(key=lambda bd: bd['bed_code'])
+            rooms_list.sort(key=lambda r: (len(r['room_number']), r['room_number']))
+            buildings_list.append({
+                'building_id': b_data['building_id'],
+                'building_name': b_data['building_name'],
+                'room_type': b_data['room_type'],
+                'rooms': rooms_list
+            })
+
+        return Response({
+            'reservation_id': rsv.id,
+            'code': rsv.code,
+            'guest_name': rsv.guest_name,
+            'guest_wa': rsv.guest_wa,
+            'gender': rsv.gender,
+            'check_in': rsv.check_in.strftime('%Y-%m-%d'),
+            'check_out': rsv.check_out.strftime('%Y-%m-%d'),
+            'check_in_formatted': rsv.check_in.strftime('%d/%m/%Y'),
+            'check_out_formatted': rsv.check_out.strftime('%d/%m/%Y'),
+            'current_room_id': rsv.room_id,
+            'current_room_key': rsv.room.key if rsv.room else '',
+            'current_room_number': rsv.room.number if rsv.room else '',
+            'current_bed_id': rsv.bed_id,
+            'current_bed_code': rsv.bed.code if rsv.bed else '',
+            'current_building_id': rsv.room.building_id if rsv.room else None,
+            'current_building_name': rsv.room.building.name if (rsv.room and rsv.room.building) else '',
+            'current_room_type': rsv.room_type,
+            'status': rsv.status,
+            'total_available_beds': total_available_beds,
+            'total_swappable_beds': total_swappable_beds,
+            'buildings': buildings_list,
+        })
+
+    def post(self, request, pk):
+        if not self._has_permission(request.user):
+            return Response(
+                {'error': 'Akses ditolak. Hanya Admin atau Petugas yang dapat mengubah kamar reservasi.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        target_bed_id = request.data.get('target_bed_id')
+        allow_swap = bool(request.data.get('allow_swap', False))
+        notify_wa = bool(request.data.get('notify_wa', False))
+        note = str(request.data.get('note', '')).strip()
+
+        if not target_bed_id:
+            return Response({'error': 'Pilih nomor kamar dan bed tujuan terlebih dahulu.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            target_bed_id = int(target_bed_id)
+        except (ValueError, TypeError):
+            return Response({'error': 'ID bed tujuan tidak valid.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        def _build_nights(c_in, c_out):
+            d = c_in
+            res = []
+            while d < c_out:
+                res.append(d)
+                d += timedelta(days=1)
+            return res
+
+        def _is_rsv_active_now(r_obj, setting_obj, today_dt, cur_time):
+            if setting_obj.auto_checkin_enabled:
+                checkin_due = (r_obj.check_in < today_dt) or (r_obj.check_in == today_dt and cur_time >= setting_obj.check_in_time)
+                not_expired = (r_obj.check_out > today_dt) or (r_obj.check_out == today_dt and cur_time < setting_obj.check_out_time)
+                return checkin_due and not_expired
+            return (r_obj.check_in <= today_dt < r_obj.check_out)
+
+        with transaction.atomic():
+            rsv = get_object_or_404(
+                Reservation.objects.select_for_update().select_related('room', 'bed', 'room__building', 'to_assignment'),
+                pk=pk
+            )
+
+            if rsv.status in ['Selesai', 'Batal', 'Check Out Dipercepat']:
+                return Response(
+                    {'error': f"Tidak dapat mengubah kamar karena reservasi sudah berstatus '{rsv.status}'."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            old_bed = Bed.objects.select_for_update().select_related('room', 'room__building').get(pk=rsv.bed_id)
+            old_room = old_bed.room
+
+            target_bed = get_object_or_404(
+                Bed.objects.select_for_update().select_related('room', 'room__building'),
+                pk=target_bed_id
+            )
+            target_room = target_bed.room
+
+            # Jika memilih bed yang sama persis
+            if old_bed.id == target_bed.id:
+                return Response({
+                    'status': 'success',
+                    'message': f"Posisi kamar {rsv.guest_name} tidak berubah (tetap di {old_room.key} Bed {old_bed.code}).",
+                    'room_key': old_room.key,
+                    'bed_code': old_bed.code,
+                })
+
+            # Validasi aturan Single Bed Only (B2)
+            if target_room.single_bed_only and target_bed.code.upper() == 'B':
+                return Response(
+                    {'error': f"Kamar {target_room.key} hanya mendukung Single Bed (Bed A). Bed B tidak diizinkan."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Validasi status kamar target
+            if target_room.status in [Room.STATUS_RUSAK, Room.STATUS_HOLD]:
+                return Response(
+                    {'error': f"Kamar tujuan ({target_room.key}) sedang berstatus {target_room.get_status_display()} dan tidak dapat dipilih."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            nights = _build_nights(rsv.check_in, rsv.check_out)
+
+            # Cek apakah bed tujuan memiliki konflik jadwal BedNight
+            conflicting_bns = list(
+                BedNight.objects.filter(
+                    bed=target_bed,
+                    date__in=nights
+                ).exclude(
+                    reservation=rsv
+                ).exclude(
+                    reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat']
+                ).select_related('reservation')
+            )
+
+            target_rsv = None
+            if conflicting_bns:
+                conflicting_rsv_ids = list({bn.reservation_id for bn in conflicting_bns if bn.reservation_id})
+                if not allow_swap or len(conflicting_rsv_ids) != 1:
+                    return Response(
+                        {'error': f"Bed tujuan ({target_room.key} Bed {target_bed.code}) sudah dipesan pada rentang tanggal tersebut (Konflik Jadwal)."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                target_rsv = Reservation.objects.select_for_update().select_related(
+                    'room', 'bed', 'room__building', 'to_assignment'
+                ).filter(pk=conflicting_rsv_ids[0]).first()
+                if not target_rsv:
+                    return Response(
+                        {'error': f"Bed tujuan ({target_room.key} Bed {target_bed.code}) sudah dipesan pada rentang tanggal tersebut (Konflik Jadwal)."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+            elif allow_swap:
+                # Cek jika ada reservasi aktif di target_bed pada periode yang bersinggungan walaupun belum ada BedNight
+                target_rsv = (
+                    Reservation.objects.select_for_update()
+                    .select_related('room', 'bed', 'room__building', 'to_assignment')
+                    .filter(
+                        bed=target_bed,
+                        status=BookingRequest.STATUS_KONFIRMASI,
+                        check_in__lt=rsv.check_out,
+                        check_out__gt=rsv.check_in,
+                    )
+                    .exclude(pk=rsv.pk)
+                    .first()
+                )
+
+            setting = BookingSetting.get_settings()
+            now = timezone.localtime()
+            today = now.date()
+            current_time = now.time()
+            is_active_now = _is_rsv_active_now(rsv, setting, today, current_time)
+            actor_name = request.user.get_full_name() or request.user.username
+            note_suffix = f" (Alasan: {note})" if note else ""
+
+            if target_rsv is not None:
+                # =============================================================
+                # MODE TUKAR KAMAR & BED (SWAP) ANTARA rsv DAN target_rsv
+                # =============================================================
+                if old_room.single_bed_only and old_bed.code.upper() == 'B':
+                    return Response(
+                        {'error': f"Kamar {old_room.key} hanya mendukung Single Bed (Bed A)."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                nights_2 = _build_nights(target_rsv.check_in, target_rsv.check_out)
+                # Pastikan old_bed tidak bentrok dengan reservasi ketiga saat ditempati target_rsv
+                other_old_conflicts = BedNight.objects.filter(
+                    bed=old_bed,
+                    date__in=nights_2
+                ).exclude(
+                    reservation__in=[rsv, target_rsv]
+                ).exclude(
+                    reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat']
+                ).exists()
+                if other_old_conflicts:
+                    return Response(
+                        {'error': f"Tidak dapat menukar kamar karena {old_room.key} (Bed {old_bed.code}) memiliki jadwal bentrok lain pada periode tamu {target_rsv.guest_name}."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                # Validasi Sesama Jenis jika bagian dari TOAssignment
+                if rsv.to_assignment and rsv.to_assignment.gender_split == 'Sesama Jenis' and old_room.id != target_room.id:
+                    rem_target = Reservation.objects.filter(
+                        room=target_room,
+                        status=BookingRequest.STATUS_KONFIRMASI,
+                        check_in__lt=rsv.check_out,
+                        check_out__gt=rsv.check_in,
+                    ).exclude(pk__in=[rsv.pk, target_rsv.pk])
+                    for oth in rem_target:
+                        if oth.gender and rsv.gender and oth.gender != rsv.gender:
+                            return Response(
+                                {'error': f"Tidak dapat menukar kamar karena kamar {target_room.key} memiliki penghuni {oth.gender} (ketentuan Sesama Jenis)."},
+                                status=status.HTTP_400_BAD_REQUEST
+                            )
+                if target_rsv.to_assignment and target_rsv.to_assignment.gender_split == 'Sesama Jenis' and old_room.id != target_room.id:
+                    rem_old = Reservation.objects.filter(
+                        room=old_room,
+                        status=BookingRequest.STATUS_KONFIRMASI,
+                        check_in__lt=target_rsv.check_out,
+                        check_out__gt=target_rsv.check_in,
+                    ).exclude(pk__in=[rsv.pk, target_rsv.pk])
+                    for oth in rem_old:
+                        if oth.gender and target_rsv.gender and oth.gender != target_rsv.gender:
+                            return Response(
+                                {'error': f"Tidak dapat menukar kamar karena kamar {old_room.key} memiliki penghuni {oth.gender} (ketentuan Sesama Jenis)."},
+                                status=status.HTTP_400_BAD_REQUEST
+                            )
+
+                if rsv.to_assignment and not rsv.to_assignment.rooms.filter(id=target_room.id).exists():
+                    rsv.to_assignment.rooms.add(target_room)
+                if target_rsv.to_assignment and not target_rsv.to_assignment.rooms.filter(id=old_room.id).exists():
+                    target_rsv.to_assignment.rooms.add(old_room)
+
+                # Hapus BedNight keduanya terlebih dahulu agar tidak melanggar unique_together (bed, date)
+                BedNight.objects.filter(reservation__in=[rsv, target_rsv]).delete()
+                BedNight.objects.filter(
+                    bed__in=[old_bed, target_bed],
+                    date__in=list(set(nights + nights_2)),
+                    reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat']
+                ).delete()
+
+                BedNight.objects.bulk_create([
+                    BedNight(bed=target_bed, date=dt, reservation=rsv)
+                    for dt in nights
+                ] + [
+                    BedNight(bed=old_bed, date=dt, reservation=target_rsv)
+                    for dt in nights_2
+                ])
+
+                is_target_active_now = _is_rsv_active_now(target_rsv, setting, today, current_time)
+                if is_target_active_now:
+                    old_bed.current_occupant = target_rsv.guest_name
+                    old_bed.is_occupied = True
+                elif old_bed.current_occupant == rsv.guest_name:
+                    old_bed.current_occupant = ''
+                    old_bed.is_occupied = False
+                old_bed.save()
+
+                if is_active_now:
+                    target_bed.current_occupant = rsv.guest_name
+                    target_bed.is_occupied = True
+                elif target_bed.current_occupant == target_rsv.guest_name:
+                    target_bed.current_occupant = ''
+                    target_bed.is_occupied = False
+                target_bed.save()
+
+                rsv.bed = target_bed
+                rsv.room = target_room
+                rsv.room_type = target_room.building.room_type
+                rsv.save()
+
+                target_rsv.bed = old_bed
+                target_rsv.room = old_room
+                target_rsv.room_type = old_room.building.room_type
+                target_rsv.save()
+
+                InternalOrder.objects.filter(reservation=rsv).update(bed=target_bed, room=target_room)
+                InternalOrder.objects.filter(reservation=target_rsv).update(bed=old_bed, room=old_room)
+
+                tariff = _get_or_create_active_tariff()
+                for cur_r, cur_rm in [(rsv, target_room), (target_rsv, old_room)]:
+                    inv = InvoiceMeta.objects.filter(reservation=cur_r).first()
+                    if inv:
+                        inv.room_rate = tariff.executive if cur_rm.building.room_type == 'Executive' else tariff.standard
+                        inv.save()
+
+                refresh_room_occupancy(old_room)
+                if old_room.id != target_room.id:
+                    refresh_room_occupancy(target_room)
+
+                RoomHistory.objects.create(
+                    room=target_room,
+                    bed=target_bed,
+                    occupant_name=rsv.guest_name,
+                    action=f"Tukar Kamar: {rsv.guest_name} ({old_room.key} Bed {old_bed.code}) <-> {target_rsv.guest_name} ({target_room.key} Bed {target_bed.code}) oleh {actor_name}{note_suffix}",
+                    by_user=request.user,
+                )
+                RoomHistory.objects.create(
+                    room=old_room,
+                    bed=old_bed,
+                    occupant_name=target_rsv.guest_name,
+                    action=f"Tukar Kamar: {target_rsv.guest_name} ({target_room.key} Bed {target_bed.code}) <-> {rsv.guest_name} ({old_room.key} Bed {old_bed.code}) oleh {actor_name}{note_suffix}",
+                    by_user=request.user,
+                )
+
+                ChangeStamp.bump('sync')
+                ChangeStamp.bump('analytics')
+
+                if notify_wa and rsv.guest_wa:
+                    msg = (
+                        f"Halo {rsv.guest_name}, terdapat perubahan penempatan kamar/bed reservasi Anda di Asrama BP3 Curug.\n"
+                        f"Kode Reservasi: {rsv.code}\n"
+                        f"Kamar Baru: {target_room.key} (Bed {target_bed.code})\n"
+                        f"Gedung: {target_room.building.name} ({target_room.building.room_type})\n"
+                        f"Periode: {rsv.check_in.strftime('%d/%m/%Y')} s.d {rsv.check_out.strftime('%d/%m/%Y')}."
+                    )
+                    try:
+                        send_whatsapp_notification(rsv.guest_wa, msg, booking_code=rsv.code)
+                    except Exception:
+                        pass
+
+                return Response({
+                    'status': 'success',
+                    'is_swap': True,
+                    'message': (
+                        f"Berhasil menukar kamar & bed: {rsv.guest_name} kini di {target_room.key} (Bed {target_bed.code}) "
+                        f"dan {target_rsv.guest_name} kini di {old_room.key} (Bed {old_bed.code})."
+                    ),
+                    'reservation_id': rsv.id,
+                    'room_key': target_room.key,
+                    'bed_code': target_bed.code,
+                    'building_name': target_room.building.name,
+                    'room_type': target_room.building.room_type,
+                })
+
+            # =================================================================
+            # MODE PINDAH KE KAMAR & BED KOSONG (MOVE)
+            # =================================================================
+            # Validasi kamar dialokasikan untuk Diklat lain yang bersinggungan
+            conflicting_to = TOAssignment.objects.filter(
+                status=TOAssignment.STATUS_KONFIRMASI,
+                check_in__lt=rsv.check_out,
+                check_out__gt=rsv.check_in,
+                rooms=target_room
+            )
+            if rsv.to_assignment_id:
+                conflicting_to = conflicting_to.exclude(id=rsv.to_assignment_id)
+            if conflicting_to.exists():
+                to_title = conflicting_to.first().training_name
+                return Response(
+                    {'error': f"Kamar {target_room.key} telah dialokasikan khusus untuk kegiatan Diklat '{to_title}'."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Validasi aturan Sesama Jenis jika bagian dari TOAssignment
+            if rsv.to_assignment:
+                to_req = rsv.to_assignment
+                if to_req.gender_split == 'Sesama Jenis':
+                    other_target_rsvs = Reservation.objects.filter(
+                        room=target_room,
+                        status=BookingRequest.STATUS_KONFIRMASI,
+                        check_in__lt=rsv.check_out,
+                        check_out__gt=rsv.check_in,
+                    ).exclude(pk=rsv.pk)
+                    for oth in other_target_rsvs:
+                        if oth.gender and rsv.gender and oth.gender != rsv.gender:
+                            return Response(
+                                {'error': f"Kamar tujuan {target_room.key} dihuni peserta {oth.gender}. Tidak dapat menempatkan peserta {rsv.gender} karena ketentuan Sesama Jenis."},
+                                status=status.HTTP_400_BAD_REQUEST
+                            )
+                if not to_req.rooms.filter(id=target_room.id).exists():
+                    to_req.rooms.add(target_room)
+
+            # Jika saat ini aktif, pastikan target_bed tidak ditempati orang lain
+            if is_active_now and target_bed.is_occupied and target_bed.current_occupant and target_bed.current_occupant != rsv.guest_name:
+                return Response(
+                    {'error': f"Bed tujuan ({target_room.key} Bed {target_bed.code}) saat ini sedang terisi oleh penghuni '{target_bed.current_occupant}'."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Update BedNight
+            BedNight.objects.filter(reservation=rsv).delete()
+            BedNight.objects.filter(
+                bed=target_bed,
+                date__in=nights,
+                reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat']
+            ).delete()
+            BedNight.objects.bulk_create([
+                BedNight(bed=target_bed, date=dt, reservation=rsv)
+                for dt in nights
+            ])
+
+            # Kosongkan bed lama jika ditempati oleh tamu ini
+            if old_bed.current_occupant == rsv.guest_name:
+                old_bed.current_occupant = ''
+                old_bed.is_occupied = False
+                old_bed.save()
+
+            # Isi bed target jika saat ini sedang aktif
+            if is_active_now:
+                target_bed.current_occupant = rsv.guest_name
+                target_bed.is_occupied = True
+                target_bed.save()
+
+            # Update data Reservation
+            rsv.bed = target_bed
+            rsv.room = target_room
+            rsv.room_type = target_room.building.room_type
+            rsv.save()
+
+            # Update InternalOrder jika ada
+            InternalOrder.objects.filter(bed=old_bed, reservation=rsv).update(
+                bed=target_bed, room=target_room
+            )
+
+            # Update InvoiceMeta jika jenis kamar / tarif berubah
+            inv = InvoiceMeta.objects.filter(reservation=rsv).first()
+            if inv:
+                tariff = _get_or_create_active_tariff()
+                new_rate = tariff.executive if target_room.building.room_type == 'Executive' else tariff.standard
+                inv.room_rate = new_rate
+                inv.save()
+
+            # Refresh okupansi kedua kamar
+            refresh_room_occupancy(old_room)
+            if old_room.id != target_room.id:
+                refresh_room_occupancy(target_room)
+
+            # Catat RoomHistory pada kedua kamar
+            RoomHistory.objects.create(
+                room=old_room,
+                bed=old_bed,
+                occupant_name=rsv.guest_name,
+                action=f"Pindah Kamar: Dipindahkan ke {target_room.key} (Bed {target_bed.code}) oleh {actor_name}{note_suffix}",
+                by_user=request.user,
+            )
+            RoomHistory.objects.create(
+                room=target_room,
+                bed=target_bed,
+                occupant_name=rsv.guest_name,
+                action=f"Pindah Kamar: Dipindahkan dari {old_room.key} (Bed {old_bed.code}) oleh {actor_name}{note_suffix}",
+                by_user=request.user,
+            )
+
+            # Bump display / sync stamp
+            ChangeStamp.bump('sync')
+            ChangeStamp.bump('analytics')
+
+            # Kirim notifikasi WhatsApp jika diminta dan ada nomor WA
+            if notify_wa and rsv.guest_wa:
+                msg = (
+                    f"Halo {rsv.guest_name}, terdapat perubahan penempatan kamar/bed reservasi Anda di Asrama BP3 Curug.\n"
+                    f"Kode Reservasi: {rsv.code}\n"
+                    f"Kamar Baru: {target_room.key} (Bed {target_bed.code})\n"
+                    f"Gedung: {target_room.building.name} ({target_room.building.room_type})\n"
+                    f"Periode: {rsv.check_in.strftime('%d/%m/%Y')} s.d {rsv.check_out.strftime('%d/%m/%Y')}."
+                )
+                try:
+                    send_whatsapp_notification(rsv.guest_wa, msg, booking_code=rsv.code)
+                except Exception:
+                    pass
+
+            return Response({
+                'status': 'success',
+                'is_swap': False,
+                'message': f"Kamar & bed untuk tamu {rsv.guest_name} ({rsv.code}) berhasil diubah ke {target_room.key} (Bed {target_bed.code}).",
+                'reservation_id': rsv.id,
+                'room_key': target_room.key,
+                'bed_code': target_bed.code,
+                'building_name': target_room.building.name,
+                'room_type': target_room.building.room_type,
+            })
+
+
 class ReservationDeleteAPIView(APIView):
     """
     API bagi Admin / Petugas untuk menghapus satu atau beberapa Reservasi Kamar Aktif / Terkonfirmasi.
@@ -872,12 +1471,123 @@ class ReservationDeleteAPIView(APIView):
         }, status=status.HTTP_200_OK)
 
 
+def _serialize_showcase_photo(item):
+    photo_url = ''
+    try:
+        if item.photo and hasattr(item.photo, 'url'):
+            photo_url = item.photo.url
+    except Exception:
+        photo_url = ''
+    return {
+        'id': item.id,
+        'title': item.title,
+        'description': item.description or '',
+        'photo_url': photo_url,
+        'position': item.position,
+        'position_label': 'Sisi Kiri' if item.position == BookingFormPhoto.POSITION_LEFT else 'Sisi Kanan',
+        'badge_text': item.badge_text or '',
+        'order': item.order,
+        'is_active': bool(item.is_active),
+        'updated_at': timezone.localtime(item.updated_at).strftime('%d/%m/%Y %H:%M') if item.updated_at else '-',
+    }
+
+
+def _can_manage_showcase_photos(user):
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    return bool(
+        user.is_superuser
+        or str(getattr(user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+        or can_do(user, 'booking_list', 'edit')
+        or can_do(user, 'tbl_booking_list', 'edit')
+    )
+
+
+def _ensure_default_showcase_photos():
+    """
+    Menyiapkan foto awal di samping Kiri & Kanan Form Pemesanan Kamar Asrama
+    apabila tabel BookingFormPhoto masih kosong dan file media tersedia,
+    sehingga Admin dapat langsung mengganti foto, mengubah judul/keterangan, atau menambah foto baru.
+    """
+    if BookingFormPhoto.objects.exists():
+        return
+    import os
+    from django.conf import settings
+
+    defaults = [
+        {
+            'position': BookingFormPhoto.POSITION_LEFT,
+            'order': 1,
+            'badge_text': 'Executive Room',
+            'title': 'Kamar Executive Asrama',
+            'description': 'Kamar tipe Executive yang nyaman dilengkapi AC, Smart TV, kamar mandi dalam dengan water heater, dan tempat tidur berkualitas.',
+            'rel_path': 'documentation/EXECUTIVE.webp',
+        },
+        {
+            'position': BookingFormPhoto.POSITION_LEFT,
+            'order': 2,
+            'badge_text': 'Fasilitas Kamar',
+            'title': 'Interior Kamar Twin Bed Nyaman',
+            'description': 'Tata ruang kamar asrama yang bersih, terang, dan dilengkapi 2 tempat tidur (Twin Bed) beserta meja kerja.',
+            'rel_path': 'facilities/Asrama-Dalem-2-bed-2-1620x1080.jpg',
+        },
+        {
+            'position': BookingFormPhoto.POSITION_RIGHT,
+            'order': 1,
+            'badge_text': 'Standard Room',
+            'title': 'Kamar Standard Asrama',
+            'description': 'Pilihan kamar Standard yang rapi dan terjaga kebersihannya untuk peserta diklat maupun tamu umum.',
+            'rel_path': 'facilities/Standar-Dalem-300x200.jpg',
+        },
+        {
+            'position': BookingFormPhoto.POSITION_RIGHT,
+            'order': 2,
+            'badge_text': 'Gedung Asrama',
+            'title': 'Lingkungan Gedung Asrama BP3 Curug',
+            'description': 'Suasana lingkungan gedung asrama yang asri, aman, dan strategis di kawasan kampus BP3 Curug.',
+            'rel_path': 'documentation/gedung-kanan-2-1536x864.jpg',
+        },
+    ]
+
+    for item in defaults:
+        full_path = os.path.join(settings.MEDIA_ROOT, item['rel_path'].replace('/', os.sep))
+        if os.path.exists(full_path):
+            obj = BookingFormPhoto(
+                title=item['title'],
+                description=item['description'],
+                position=item['position'],
+                badge_text=item['badge_text'],
+                order=item['order'],
+                is_active=True,
+            )
+            obj.photo.name = item['rel_path']
+            obj.save()
+
+
 # Web Views
 def public_booking_page(request):
     """
-    Halaman publik untuk pemesanan sewa asrama BP3 Curug (F-PK-3).
+    Halaman publik untuk pemesanan sewa asrama BP3 Curug (F-PK-3),
+    dilengkapi galeri showcase foto di samping kiri dan kanan form pemesanan.
     """
-    return render(request, 'bookings/public_form.html')
+    _ensure_default_showcase_photos()
+    is_admin_or_petugas = _can_manage_showcase_photos(request.user)
+    active_qs = BookingFormPhoto.objects.filter(is_active=True).order_by('order', 'id')
+    left_photos = [p for p in active_qs if p.position == BookingFormPhoto.POSITION_LEFT]
+    right_photos = [p for p in active_qs if p.position == BookingFormPhoto.POSITION_RIGHT]
+
+    all_photos_qs = BookingFormPhoto.objects.all().order_by('position', 'order', 'id')
+    all_serialized = [_serialize_showcase_photo(p) for p in all_photos_qs]
+    active_serialized = [p for p in all_serialized if p['is_active']]
+
+    return render(request, 'bookings/public_form.html', {
+        'left_photos': left_photos,
+        'right_photos': right_photos,
+        'all_showcase_photos': list(all_photos_qs),
+        'showcase_photos_json': json.dumps(all_serialized if is_admin_or_petugas else active_serialized),
+        'active_photos_json': json.dumps(active_serialized),
+        'is_admin_or_petugas': is_admin_or_petugas,
+    })
 
 
 def public_booking_invoice_view(request, code):
@@ -972,9 +1682,11 @@ def booking_list_view(request):
     process_auto_checkin_checkout()
     booking_setting = BookingSetting.get_settings()
 
-    requests_list = BookingRequest.objects.all()[:100]
+    requests_list = BookingRequest.objects.prefetch_related(
+        'reservations', 'reservations__room', 'reservations__bed', 'reservations__room__building'
+    ).all()[:100]
     reservations = list(
-        Reservation.objects.select_related('room', 'bed', 'room__building').filter(
+        Reservation.objects.select_related('room', 'bed', 'room__building', 'to_assignment').filter(
             Q(room__isnull=True) | Q(room__building__visible=True)
         ).order_by(
             models.Case(
@@ -994,12 +1706,17 @@ def booking_list_view(request):
     if not is_admin_or_petugas and str(getattr(request.user, 'role', '')).lower() == 'to':
         to_qs = to_qs.filter(to_user=request.user)
     to_requests = list(to_qs[:50])
+    _ensure_default_showcase_photos()
+    showcase_photos_qs = list(BookingFormPhoto.objects.all().order_by('position', 'order', 'id'))
+    showcase_photos_serialized = [_serialize_showcase_photo(p) for p in showcase_photos_qs]
     return render(request, 'bookings/list.html', {
         'requests': requests_list,
         'reservations': reservations,
         'to_requests': to_requests,
         'is_admin_or_petugas': is_admin_or_petugas,
         'booking_setting': booking_setting,
+        'showcase_photos': showcase_photos_qs,
+        'showcase_photos_json': json.dumps(showcase_photos_serialized),
     })
 
 
@@ -1572,16 +2289,69 @@ class TOQuotaStatusUpdateAPIView(APIView):
         return Response({'message': f"Status Request Kuota Kamar {to_req.code} diubah menjadi {new_status}."})
 
 
-class TOQuotaDeleteAPIView(APIView):
+class TOQuotaUpdateNameAPIView(APIView):
     """
-    API bagi Admin / Petugas untuk menghapus satu atau beberapa Request Kuota Kamar Diklat (Training Officer) yang masuk.
-    Mendukung penghapusan massal (bulk) berdasarkan checklist ID yang dipilih.
-    Membersihkan BedNight, melepaskan keterisian kamar/bed, membersihkan reservasi peserta terkait,
-    dan menghapus TOAssignment dari sistem secara atomik.
+    API bagi Admin / Petugas untuk merubah nama diklat / rombongan pada Request Kuota Kamar Diklat (TO).
+    Memperbarui field training_name pada TOAssignment dan menyinkronkan nama diklat pada
+    seluruh data reservasi peserta yang terhubung pada request kuota ini.
     """
     permission_classes = [IsAuthenticated]
 
-    def delete(self, request, pk=None):
+    def post(self, request, pk):
+        is_staff_allowed = bool(
+            request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'edit'))
+        )
+        if not is_staff_allowed:
+            return Response(
+                {'error': 'Hanya Admin atau Petugas yang berwenang merubah nama diklat.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        to_req = get_object_or_404(TOAssignment, pk=pk)
+        training_name = str(request.data.get('training_name', '')).strip()
+
+        if not training_name:
+            return Response(
+                {'error': 'Nama diklat / rombongan tidak boleh kosong.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        old_name = to_req.training_name
+        with transaction.atomic():
+            to_req.training_name = training_name
+            to_req.save(update_fields=['training_name'])
+
+            # Sinkronkan nama diklat pada seluruh data reservasi peserta yang terhubung
+            updated_rsv_count = to_req.reservations.all().update(training_name=training_name)
+
+            # Sinkronkan pada internal order jika ada yang terhubung
+            InternalOrder.objects.filter(reservation__to_assignment=to_req).update(training_name=training_name)
+
+        ChangeStamp.bump('sync')
+        ChangeStamp.bump('analytics')
+
+        return Response({
+            'message': f"Nama Diklat ({to_req.code}) berhasil diperbarui menjadi '{training_name}'.",
+            'id': to_req.id,
+            'code': to_req.code,
+            'old_training_name': old_name,
+            'training_name': training_name,
+            'updated_reservations': updated_rsv_count,
+        }, status=status.HTTP_200_OK)
+
+    def patch(self, request, pk):
+        return self.post(request, pk)
+
+
+class TOQuotaDeleteAPIView(APIView):
+    """
+    API bagi Admin / Petugas untuk menghapus Request Kuota Kamar Diklat (Training Officer) yang masuk.
+    Membersihkan BedNight, melepaskan keterisian kamar/bed, membersihkan reservasi peserta terkait,
+    dan menghapus TOAssignment dari sistem.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
         is_staff_allowed = bool(
             request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'delete'))
         )
@@ -1591,84 +2361,43 @@ class TOQuotaDeleteAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        ids = request.data.get('ids') if isinstance(request.data, dict) else None
-        if not ids and pk:
-            ids = [pk]
-        if not ids and isinstance(request.data, dict) and request.data.get('id'):
-            ids = [request.data.get('id')]
-
-        if not ids or not isinstance(ids, list):
-            return Response(
-                {'error': 'Silakan pilih atau checklist minimal satu request kuota kamar Diklat yang ingin dihapus.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        clean_ids = []
-        for i in ids:
-            try:
-                clean_ids.append(int(i))
-            except (ValueError, TypeError):
-                continue
-
-        if not clean_ids:
-            return Response(
-                {'error': 'Daftar ID request kuota kamar Diklat tidak valid.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        to_reqs = list(TOAssignment.objects.filter(pk__in=clean_ids))
-        if not to_reqs:
-            return Response(
-                {'error': 'Data request kuota kamar Diklat tidak ditemukan.'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-        deleted_count = 0
-        first_code = to_reqs[0].code or f"ID-{to_reqs[0].id}"
-        first_training_name = to_reqs[0].training_name
+        to_req = get_object_or_404(TOAssignment, pk=pk)
+        code = to_req.code or f"ID-{to_req.id}"
+        training_name = to_req.training_name
 
         with transaction.atomic():
-            for to_req in to_reqs:
-                # 1. Bersihkan semua reservasi peserta yang terkait dengan TOAssignment ini
-                linked_rsvs = list(to_req.reservations.select_related('room', 'bed').all())
-                affected_rooms = set(to_req.rooms.all())
-                for rsv in linked_rsvs:
-                    BedNight.objects.filter(reservation=rsv).delete()
-                    bed = rsv.bed
-                    if bed:
-                        bed.is_occupied = False
-                        bed.current_occupant = ''
-                        bed.save()
-                    if rsv.room:
-                        affected_rooms.add(rsv.room)
-                    rsv.delete()
+            # 1. Bersihkan semua reservasi peserta yang terkait dengan TOAssignment ini
+            linked_rsvs = list(to_req.reservations.select_related('room', 'bed').all())
+            affected_rooms = set(to_req.rooms.all())
+            for rsv in linked_rsvs:
+                BedNight.objects.filter(reservation=rsv).delete()
+                bed = rsv.bed
+                if bed:
+                    bed.is_occupied = False
+                    bed.current_occupant = ''
+                    bed.save()
+                if rsv.room:
+                    affected_rooms.add(rsv.room)
+                rsv.delete()
 
-                # 2. Lepaskan alokasi kamar ManyToMany
-                to_req.rooms.clear()
+            # 2. Lepaskan alokasi kamar ManyToMany
+            to_req.rooms.clear()
 
-                # 3. Refresh occupancy kamar-kamar yang terpengaruh
-                for r in affected_rooms:
-                    refresh_room_occupancy(r)
+            # 3. Refresh occupancy kamar-kamar yang terpengaruh
+            for r in affected_rooms:
+                refresh_room_occupancy(r)
 
-                # 4. Hapus TOAssignment
-                to_req.delete()
-                deleted_count += 1
+            # 4. Hapus TOAssignment
+            to_req.delete()
 
         ChangeStamp.bump('sync')
         ChangeStamp.bump('analytics')
-
-        if deleted_count == 1:
-            message = f"Request Kuota Kamar Diklat '{first_training_name}' ({first_code}) berhasil dihapus."
-        else:
-            message = f"{deleted_count} Request Kuota Kamar Diklat berhasil dihapus."
-
         return Response({
-            'message': message,
-            'count': deleted_count,
+            'message': f"Request Kuota Kamar Diklat '{training_name}' ({code}) berhasil dihapus."
         }, status=status.HTTP_200_OK)
 
-    def post(self, request, pk=None):
-        return self.delete(request, pk=pk)
+    def post(self, request, pk):
+        return self.delete(request, pk)
 
 
 class TOSharedParticipantAPIView(APIView):
@@ -3444,3 +4173,182 @@ class BulkCheckInSubmitAPIView(APIView):
         except Exception as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
+
+
+
+class BookingFormPhotoListCreateAPIView(APIView):
+    """
+    API untuk mengambil daftar foto samping kiri & kanan Form Pemesanan Kamar Asrama (GET)
+    dan menambahkan foto baru beserta judul & keterangan oleh Admin (POST).
+    """
+    authentication_classes = [CsrfExemptSessionAuthentication]
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        is_staff = _can_manage_showcase_photos(request.user)
+        qs = BookingFormPhoto.objects.all().order_by('position', 'order', 'id')
+        if not is_staff:
+            qs = qs.filter(is_active=True)
+
+        items = [_serialize_showcase_photo(p) for p in qs]
+        return Response({
+            'results': items,
+            'left_photos': [i for i in items if i['position'] == BookingFormPhoto.POSITION_LEFT],
+            'right_photos': [i for i in items if i['position'] == BookingFormPhoto.POSITION_RIGHT],
+        })
+
+    def post(self, request):
+        if not _can_manage_showcase_photos(request.user):
+            return Response(
+                {'error': 'Hanya Admin atau Petugas yang berwenang mengelola foto Form Pemesanan Kamar.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        title = str(request.data.get('title', '') or '').strip()
+        description = str(request.data.get('description', '') or '').strip()
+        position = str(request.data.get('position', BookingFormPhoto.POSITION_LEFT) or '').strip().lower()
+        if position not in (BookingFormPhoto.POSITION_LEFT, BookingFormPhoto.POSITION_RIGHT):
+            position = BookingFormPhoto.POSITION_LEFT
+
+        badge_text = str(request.data.get('badge_text', '') or '').strip()[:60]
+        try:
+            order = int(request.data.get('order', 0) or 0)
+        except (ValueError, TypeError):
+            order = 0
+
+        raw_active = request.data.get('is_active', True)
+        if isinstance(raw_active, str):
+            is_active = raw_active.lower() in ('true', '1', 'yes', 'on')
+        else:
+            is_active = bool(raw_active)
+
+        photo_file = request.FILES.get('photo')
+        if not title:
+            return Response({'error': 'Judul foto wajib diisi.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not photo_file:
+            return Response({'error': 'Silakan pilih file foto yang akan diunggah.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        ext = photo_file.name.split('.')[-1].lower() if '.' in photo_file.name else ''
+        if ext not in ('jpg', 'jpeg', 'png', 'webp', 'gif'):
+            return Response(
+                {'error': 'Format file tidak didukung. Gunakan JPG, PNG, atau WEBP.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if photo_file.size > 25 * 1024 * 1024:
+            return Response(
+                {'error': 'Ukuran file foto maksimal 25 MB.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        item = BookingFormPhoto.objects.create(
+            title=title,
+            description=description,
+            photo=photo_file,
+            position=position,
+            badge_text=badge_text,
+            order=order,
+            is_active=is_active,
+            created_by=request.user,
+        )
+
+        all_items = [_serialize_showcase_photo(p) for p in BookingFormPhoto.objects.all().order_by('position', 'order', 'id')]
+        pos_label = 'Sisi Kiri' if position == BookingFormPhoto.POSITION_LEFT else 'Sisi Kanan'
+        return Response({
+            'message': f"Foto '{item.title}' berhasil ditambahkan pada {pos_label} Form Pemesanan Kamar.",
+            'item': _serialize_showcase_photo(item),
+            'results': all_items,
+        }, status=status.HTTP_201_CREATED)
+
+
+class BookingFormPhotoDetailAPIView(APIView):
+    """
+    API bagi Admin untuk mengubah (judul, keterangan, posisi kiri/kanan, foto, urutan, status tampil)
+    atau menghapus foto pada Form Pemesanan Kamar Asrama.
+    """
+    authentication_classes = [CsrfExemptSessionAuthentication]
+    permission_classes = [AllowAny]
+
+    def post(self, request, pk):
+        action = str(request.data.get('action', '') or '').strip().lower()
+        if action == 'delete':
+            return self.delete(request, pk)
+        return self.patch(request, pk)
+
+    def patch(self, request, pk):
+        if not _can_manage_showcase_photos(request.user):
+            return Response(
+                {'error': 'Hanya Admin atau Petugas yang berwenang mengubah foto Form Pemesanan Kamar.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        item = get_object_or_404(BookingFormPhoto, pk=pk)
+
+        if 'title' in request.data:
+            title = str(request.data.get('title', '') or '').strip()
+            if not title:
+                return Response({'error': 'Judul foto tidak boleh kosong.'}, status=status.HTTP_400_BAD_REQUEST)
+            item.title = title
+
+        if 'description' in request.data:
+            item.description = str(request.data.get('description', '') or '').strip()
+
+        if 'position' in request.data:
+            pos = str(request.data.get('position', '') or '').strip().lower()
+            if pos in (BookingFormPhoto.POSITION_LEFT, BookingFormPhoto.POSITION_RIGHT):
+                item.position = pos
+
+        if 'badge_text' in request.data:
+            item.badge_text = str(request.data.get('badge_text', '') or '').strip()[:60]
+
+        if 'order' in request.data:
+            try:
+                item.order = int(request.data.get('order', 0) or 0)
+            except (ValueError, TypeError):
+                pass
+
+        if 'is_active' in request.data:
+            raw_active = request.data.get('is_active')
+            if isinstance(raw_active, str):
+                item.is_active = raw_active.lower() in ('true', '1', 'yes', 'on')
+            else:
+                item.is_active = bool(raw_active)
+
+        photo_file = request.FILES.get('photo')
+        if photo_file:
+            ext = photo_file.name.split('.')[-1].lower() if '.' in photo_file.name else ''
+            if ext not in ('jpg', 'jpeg', 'png', 'webp', 'gif'):
+                return Response(
+                    {'error': 'Format file tidak didukung. Gunakan JPG, PNG, atau WEBP.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if photo_file.size > 25 * 1024 * 1024:
+                return Response(
+                    {'error': 'Ukuran file foto maksimal 25 MB.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            item.photo = photo_file
+
+        item.save()
+        all_items = [_serialize_showcase_photo(p) for p in BookingFormPhoto.objects.all().order_by('position', 'order', 'id')]
+        return Response({
+            'message': f"Data foto '{item.title}' berhasil diperbarui.",
+            'item': _serialize_showcase_photo(item),
+            'results': all_items,
+        })
+
+    def delete(self, request, pk):
+        if not _can_manage_showcase_photos(request.user):
+            return Response(
+                {'error': 'Hanya Admin atau Petugas yang berwenang menghapus foto Form Pemesanan Kamar.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        item = get_object_or_404(BookingFormPhoto, pk=pk)
+        title = item.title
+        item.delete()
+
+        all_items = [_serialize_showcase_photo(p) for p in BookingFormPhoto.objects.all().order_by('position', 'order', 'id')]
+        return Response({
+            'message': f"Foto '{title}' berhasil dihapus.",
+            'results': all_items,
+        })

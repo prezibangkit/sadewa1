@@ -26,6 +26,15 @@
                 <a href="{% url 'to_quota_list' %}" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
                     <i class="fa-solid fa-users-rectangle mr-1"></i> Kuota Kamar Diklat (TO)
                 </a>
+                {% if is_admin_or_petugas %}
+                <button type="button" onclick="openPublicFormPhotosModal()"
+                    class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Tambahkan dan kelola foto di samping kiri & kanan Form Pemesanan Kamar Asrama">
+                    <i class="fa-solid fa-images"></i>
+                    <span>Kelola Foto Form Pemesanan</span>
+                    <span class="px-1.5 py-0.5 rounded-full bg-white text-blue-700 text-[10px] font-extrabold">{{ showcase_photos|length }}</span>
+                </button>
+                {% endif %}
                 <a href="{% url 'public_booking' %}" target="_blank" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-sm transition">
                     <i class="fa-solid fa-up-right-from-square mr-1"></i> Buka Form Tautan Publik
                 </a>
@@ -80,6 +89,23 @@
                             <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-xs">
                                 {{ req.rooms_requested }} Kamar
                             </span>
+                            {% if req.status == 'Sudah Dikonfirmasi' and req.reservations.all %}
+                            <div class="mt-1.5 flex flex-wrap gap-1 justify-center">
+                                {% for r in req.reservations.all %}
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-semibold" title="Kamar & Bed Terpilih">
+                                    <span>{{ r.room.key }} (Bed {{ r.bed.code }})</span>
+                                    {% if is_admin_or_petugas and r.status == 'Sudah Dikonfirmasi' %}
+                                    <button type="button"
+                                        onclick="openChangeRoomModal({{ r.id }}, '{{ r.code|escapejs }}', '{{ r.guest_name|escapejs }}', '{{ r.room.key|escapejs }}', '{{ r.bed.code|escapejs }}', '{{ r.bed.id }}', '{{ r.check_in|date:'d/m/Y' }}', '{{ r.check_out|date:'d/m/Y' }}')"
+                                        class="text-indigo-600 hover:text-indigo-900 ml-0.5 cursor-pointer"
+                                        title="Ubah kamar & bed">
+                                        <i class="fa-solid fa-pen text-[9px]"></i>
+                                    </button>
+                                    {% endif %}
+                                </span>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
                         </td>
                         <td class="py-3 px-4">
                             <span class="px-2 py-0.5 rounded text-[10px] {% if req.room_type_preference == 'Executive' %}bg-purple-100 text-purple-700 font-semibold{% else %}bg-slate-100 text-slate-700 font-semibold{% endif %}">
@@ -202,7 +228,18 @@
                         <td class="py-3 px-4 font-mono font-bold text-slate-800">{{ rsv.code }}</td>
                         <td class="py-3 px-4 font-semibold text-slate-800">{{ rsv.guest_name }}</td>
                         <td class="py-3 px-4">
-                            <span class="font-bold text-blue-600">{{ rsv.room.key }}</span> (Bed {{ rsv.bed.code }})
+                            <div class="flex items-center space-x-1.5">
+                                <span class="font-bold text-blue-600">{{ rsv.room.key }}</span>
+                                <span class="text-slate-600 font-medium">(Bed {{ rsv.bed.code }})</span>
+                                {% if rsv.status == 'Sudah Dikonfirmasi' and is_admin_or_petugas %}
+                                <button type="button"
+                                    onclick="openChangeRoomModal({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|escapejs }}', '{{ rsv.bed.code|escapejs }}', '{{ rsv.bed.id }}', '{{ rsv.check_in|date:'d/m/Y' }}', '{{ rsv.check_out|date:'d/m/Y' }}')"
+                                    class="text-indigo-600 hover:text-indigo-800 p-1 rounded hover:bg-indigo-50 transition cursor-pointer"
+                                    title="Klik untuk ubah kamar & bed">
+                                    <i class="fa-solid fa-pen-to-square text-[11px]"></i>
+                                </button>
+                                {% endif %}
+                            </div>
                         </td>
                         <td class="py-3 px-4">{{ rsv.room.building.name }} ({{ rsv.room_type }})</td>
                         <td class="py-3 px-4">{{ rsv.check_in|date:"d/m/Y" }}</td>
@@ -220,8 +257,15 @@
                         <td class="py-3 px-4 text-center">
                             <div class="flex items-center justify-center space-x-1.5">
                                 {% if rsv.status == 'Sudah Dikonfirmasi' and is_admin_or_petugas %}
+                                <button type="button"
+                                    onclick="openChangeRoomModal({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|escapejs }}', '{{ rsv.bed.code|escapejs }}', '{{ rsv.bed.id }}', '{{ rsv.check_in|date:'d/m/Y' }}', '{{ rsv.check_out|date:'d/m/Y' }}')"
+                                    class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-lg text-[11px] border border-indigo-200 transition inline-flex items-center space-x-1 cursor-pointer"
+                                    title="Ubah Nomor Kamar & Bed">
+                                    <i class="fa-solid fa-bed text-[10px]"></i>
+                                    <span>Ubah Kamar/Bed</span>
+                                </button>
                                 <button type="button" onclick="singleCheckoutReservation({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|default:'-' }} (Bed {{ rsv.bed.code|default:'-' }})')"
-                                    class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg text-[11px] border border-amber-200 transition inline-flex items-center space-x-1"
+                                    class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg text-[11px] border border-amber-200 transition inline-flex items-center space-x-1 cursor-pointer"
                                     title="Check Out Tamu Ini">
                                     <i class="fa-solid fa-right-from-bracket text-[10px]"></i>
                                     <span>Check Out</span>
@@ -327,6 +371,358 @@
                 </button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- Modal Ubah Nomor Kamar & Bed -->
+<div id="changeRoomModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col border border-slate-100">
+        <!-- Header Modal -->
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-lg shadow-sm">
+                    <i class="fa-solid fa-bed"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-sm text-slate-800">Ubah Nomor Kamar & Bed</h3>
+                    <p class="text-[11px] text-slate-500">Pindahkan tamu ke nomor kamar atau bed lain yang tersedia</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeChangeRoomModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer leading-none">&times;</button>
+        </div>
+
+        <form id="changeRoomForm" onsubmit="submitChangeRoom(event)" class="space-y-4 text-xs overflow-y-auto pr-1 flex-1">
+            <input type="hidden" id="changeRoomRsvId">
+
+            <!-- Card Info Tamu & Posisi Saat Ini -->
+            <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
+                    <div>
+                        <span class="text-slate-400 text-[10px] block font-semibold uppercase">Nama Tamu / Penghuni</span>
+                        <strong id="changeRoomGuestName" class="text-sm font-bold text-slate-800"></strong>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-slate-400 text-[10px] block font-semibold uppercase">ID Reservasi</span>
+                        <span id="changeRoomRsvCode" class="font-mono font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded text-[11px]"></span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                    <div>
+                        <span class="text-slate-400 block text-[10px] uppercase font-semibold">Periode Inap</span>
+                        <div id="changeRoomPeriod" class="font-bold text-slate-700"></div>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block text-[10px] uppercase font-semibold">Kamar & Bed Saat Ini</span>
+                        <div id="changeRoomCurrentRoom" class="font-bold text-blue-700 flex items-center space-x-1">
+                            <i class="fa-solid fa-door-closed text-[11px]"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bagian Pemilihan Kamar & Bed Baru -->
+            <div class="p-3.5 bg-indigo-50/50 border border-indigo-200 rounded-xl space-y-3">
+                <div class="flex items-center justify-between">
+                    <label class="block font-bold text-indigo-950 text-xs">
+                        <i class="fa-solid fa-arrow-right-arrow-left text-indigo-600 mr-1"></i> Pilih Nomor Kamar & Bed Tujuan:
+                    </label>
+                    <span id="changeRoomAvailCount" class="text-[10px] text-indigo-700 font-bold bg-indigo-100 border border-indigo-300 px-2 py-0.5 rounded-full">
+                        Memuat...
+                    </span>
+                </div>
+
+                <!-- Filter Gedung & Nomor Kamar -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">1. Filter Gedung:</label>
+                        <select id="changeRoomBuildingSelect" onchange="onChangeRoomBuildingFilter()"
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-500">
+                            <option value="">-- Semua Gedung --</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">2. Filter Nomor Kamar:</label>
+                        <select id="changeRoomRoomSelect" onchange="onChangeRoomNumberFilter()"
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-500">
+                            <option value="">-- Semua Nomor Kamar --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Dropdown Pilih Kamar & Bed Tujuan -->
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">
+                        3. Pilih Nomor Kamar & Bed Tujuan <span class="text-rose-500">*</span>:
+                    </label>
+                    <select id="changeRoomTargetBedSelect" required onchange="onTargetBedSelectChange()"
+                        class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs font-bold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+                        <option value="">Memuat daftar kamar & bed...</option>
+                    </select>
+                    <p class="text-[10px] text-slate-500 mt-1">
+                        <i class="fa-solid fa-circle-info mr-1 text-indigo-500"></i> Pilih bed berlabel <strong>[Kosong / Tersedia]</strong> untuk pindah kamar/bed, atau <strong>[Terisi — Tukar Kamar/Bed]</strong> untuk menukar posisi dengan penghuni lain.
+                    </p>
+                </div>
+
+                <!-- Preview Pilihan Kamar Baru -->
+                <div id="changeRoomPreviewCard" class="hidden p-3 bg-white border border-indigo-300 rounded-lg text-xs space-y-1">
+                    <span class="text-[10px] text-indigo-600 block uppercase font-bold">Kamar & Bed Baru yang Dipilih:</span>
+                    <div class="flex items-center justify-between">
+                        <div id="changeRoomPreviewText" class="font-extrabold text-indigo-800 text-sm"></div>
+                        <span id="changeRoomPreviewType" class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Opsi Tambahan (WhatsApp & Catatan) -->
+            <div class="space-y-3 px-1">
+                <div id="changeRoomNotifyWAContainer" class="flex items-center space-x-2">
+                    <input type="checkbox" id="changeRoomNotifyWA" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                    <label for="changeRoomNotifyWA" class="font-medium text-slate-700 cursor-pointer text-xs flex items-center space-x-1.5 select-none">
+                        <i class="fa-brands fa-whatsapp text-emerald-600 text-sm"></i>
+                        <span>Kirim notifikasi perubahan kamar via WhatsApp ke tamu</span>
+                        <span id="changeRoomGuestWANumber" class="text-slate-400 font-mono text-[10px]"></span>
+                    </label>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">Alasan / Catatan Perubahan (Opsional):</label>
+                    <input type="text" id="changeRoomNote" placeholder="Contoh: AC kamar sedang diperbaiki / permintaan tamu"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs focus:outline-none focus:border-indigo-500">
+                </div>
+            </div>
+
+            <!-- Alert Error -->
+            <div id="changeRoomErrorAlert" class="hidden p-3 rounded-lg text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200"></div>
+
+            <!-- Footer Tombol -->
+            <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeChangeRoomModal()"
+                    class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" id="btnSubmitChangeRoom"
+                    class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Simpan Perubahan Kamar & Bed</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Pengaturan Jam Mulai Check-In dan Check-Out -->
+<div id="bookingSettingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm hidden">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-100 relative max-h-[90vh] overflow-y-auto">
+        <button type="button" onclick="closeBookingSettingsModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
+            <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+        <div class="flex items-center space-x-3 mb-4">
+            <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-lg shadow-sm">
+                <i class="fa-solid fa-clock"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-base text-slate-800">Pengaturan Jam Check-In & Check-Out</h3>
+                <p class="text-xs text-slate-500">Konfigurasi waktu operasional & otomasi status kamar asrama</p>
+            </div>
+        </div>
+
+        <form id="formBookingSettings" onsubmit="saveBookingSettings(event)" class="space-y-4 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <label class="block font-bold text-slate-700 mb-1">
+                        <i class="fa-solid fa-right-to-bracket text-emerald-600 mr-1"></i> Jam Mulai Check-In
+                    </label>
+                    <input type="time" id="settingCheckInTime" name="check_in_time" required
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        Tamu terkonfirmasi akan otomatis tercheck-in pada tanggal masuk mulai jam ini.
+                    </p>
+                </div>
+
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <label class="block font-bold text-slate-700 mb-1">
+                        <i class="fa-solid fa-right-from-bracket text-rose-600 mr-1"></i> Jam Batas Check-Out
+                    </label>
+                    <input type="time" id="settingCheckOutTime" name="check_out_time" required
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
+                    <p class="text-[11px] text-slate-500 mt-1">
+                        Penghuni akan otomatis tercheck-out saat jam ini tiba pada tanggal terakhir sewa.
+                    </p>
+                </div>
+            </div>
+
+            <div class="p-3 bg-blue-50/60 rounded-xl border border-blue-100 space-y-2">
+                <label class="flex items-center space-x-2 cursor-pointer font-medium text-slate-700">
+                    <input type="checkbox" id="settingAutoCheckIn" name="auto_checkin_enabled" class="rounded text-blue-600 focus:ring-blue-500">
+                    <span>Aktifkan <strong>Auto Check-In</strong> otomatis sesuai tanggal masuk</span>
+                </label>
+                <label class="flex items-center space-x-2 cursor-pointer font-medium text-slate-700">
+                    <input type="checkbox" id="settingAutoCheckOut" name="auto_checkout_enabled" class="rounded text-blue-600 focus:ring-blue-500">
+                    <span>Aktifkan <strong>Auto Check-Out</strong> otomatis saat masa sewa berakhir</span>
+                </label>
+            </div>
+
+            <div id="bookingSettingsAlert" class="hidden p-3 rounded-lg text-xs font-medium"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <button type="button" id="btnTriggerAutoSync" onclick="triggerAutoSyncNow()"
+                    class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Jalankan evaluasi dan sinkronisasi auto check-in & check-out sekarang">
+                    <i class="fa-solid fa-rotate"></i>
+                    <span>Jalankan Otomasi Sekarang</span>
+                </button>
+
+                <div class="flex items-center space-x-2">
+                    <button type="button" onclick="closeBookingSettingsModal()" class="px-3 py-2 border border-slate-300 rounded-lg font-semibold text-slate-600 hover:bg-slate-50">
+                        Tutup
+                    </button>
+                    <button type="submit" id="btnSaveBookingSettings" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm transition">
+                        <i class="fa-solid fa-check mr-1"></i> Simpan Pengaturan
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Kelola Foto Samping Kiri & Kanan Form Pemesanan Kamar Asrama -->
+<div id="publicFormPhotosModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm hidden p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full p-6 border border-slate-100 relative max-h-[92vh] flex flex-col space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-lg shadow-sm">
+                    <i class="fa-solid fa-images"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-base text-slate-800">Kelola Foto Kiri &amp; Kanan Form Pemesanan Kamar</h3>
+                    <p class="text-xs text-slate-500">Tambahkan foto menarik beserta judul &amp; keterangan di samping kiri dan kanan halaman pemesanan kamar</p>
+                </div>
+            </div>
+            <button type="button" onclick="closePublicFormPhotosModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer">&times;</button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 overflow-y-auto pr-1 flex-1 text-xs">
+            <!-- Form Tambah / Edit Foto -->
+            <div class="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 h-fit">
+                <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+                    <h4 id="pfFormHeading" class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                        <i class="fa-solid fa-plus-circle text-blue-600"></i>
+                        <span>Tambah Foto Baru</span>
+                    </h4>
+                    <button type="button" id="pfBtnResetEdit" onclick="resetPfPhotoForm()" class="hidden text-[11px] text-blue-600 hover:underline font-semibold cursor-pointer">
+                        + Mode Tambah Baru
+                    </button>
+                </div>
+
+                <div id="pfFormAlert" class="hidden p-2.5 rounded-lg text-xs font-medium"></div>
+
+                <form id="pfPhotoForm" onsubmit="submitPfPhotoForm(event)" class="space-y-3">
+                    <input type="hidden" id="pfPhotoId" value="">
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">1. Posisi Samping Form *</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="pf_position" value="left" id="pfPosLeft" checked class="peer sr-only">
+                                <div class="p-2 rounded-lg border border-slate-300 bg-white peer-checked:border-blue-600 peer-checked:bg-blue-50 peer-checked:text-blue-700 text-slate-600 font-bold text-center transition">
+                                    <i class="fa-solid fa-align-left mr-1"></i> Sisi Kiri
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="pf_position" value="right" id="pfPosRight" class="peer sr-only">
+                                <div class="p-2 rounded-lg border border-slate-300 bg-white peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 text-slate-600 font-bold text-center transition">
+                                    Sisi Kanan <i class="fa-solid fa-align-right ml-1"></i>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">2. Pilih / Ganti File Foto <span id="pfFileStar" class="text-rose-500">*</span></label>
+                        <div id="pfPreviewBox" class="hidden mb-2 rounded-lg overflow-hidden aspect-[4/3] max-h-36 bg-slate-900 border border-slate-200">
+                            <img id="pfPreviewImg" src="" alt="Preview" class="w-full h-full object-cover">
+                        </div>
+                        <div class="mb-1.5">
+                            <button type="button" onclick="document.getElementById('pfPhotoFile').click()"
+                                class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-camera-rotate"></i>
+                                <span>Pilih / Ganti Foto</span>
+                            </button>
+                        </div>
+                        <input type="file" id="pfPhotoFile" accept="image/jpeg,image/png,image/webp,image/gif" required
+                            onchange="previewPfPhotoFile(this)"
+                            class="block w-full text-xs text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer bg-white border border-slate-300 rounded-lg p-1">
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">3. Judul Foto *</label>
+                        <input type="text" id="pfTitle" required maxlength="150" placeholder="Contoh: Kamar Executive Gedung A"
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">4. Keterangan Foto</label>
+                        <textarea id="pfDescription" rows="3" placeholder="Tuliskan keterangan fasilitas, spesifikasi kamar, atau deskripsi foto..."
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500"></textarea>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Label Badge (Opsional)</label>
+                            <input type="text" id="pfBadgeText" maxlength="60" placeholder="Misal: Executive Room"
+                                class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Urutan &amp; Status</label>
+                            <div class="flex items-center gap-2">
+                                <input type="number" id="pfOrder" value="1" min="0" max="999"
+                                    class="w-16 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800">
+                                <label class="flex items-center gap-1.5 cursor-pointer text-slate-700 font-semibold">
+                                    <input type="checkbox" id="pfIsActive" checked class="rounded text-blue-600">
+                                    <span>Aktif</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="pfBtnSubmit"
+                        class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm transition cursor-pointer">
+                        <i class="fa-solid fa-check mr-1"></i> Simpan Foto
+                    </button>
+                </form>
+            </div>
+
+            <!-- Daftar Foto Sisi Kiri & Sisi Kanan -->
+            <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Kolom Sisi Kiri -->
+                <div class="space-y-2.5">
+                    <div class="p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between">
+                        <span class="font-bold text-blue-900"><i class="fa-solid fa-align-left mr-1 text-blue-600"></i> Sisi Kiri Form</span>
+                        <span id="pfLeftCountBadge" class="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">0 Foto</span>
+                    </div>
+                    <div id="pfLeftPhotosList" class="space-y-2.5"></div>
+                </div>
+
+                <!-- Kolom Sisi Kanan -->
+                <div class="space-y-2.5">
+                    <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-between">
+                        <span class="font-bold text-indigo-900"><i class="fa-solid fa-align-right mr-1 text-indigo-600"></i> Sisi Kanan Form</span>
+                        <span id="pfRightCountBadge" class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold">0 Foto</span>
+                    </div>
+                    <div id="pfRightPhotosList" class="space-y-2.5"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-3 border-t border-slate-100 text-xs">
+            <a href="{% url 'public_booking' %}" target="_blank" class="text-blue-600 hover:text-blue-800 font-bold inline-flex items-center gap-1">
+                <i class="fa-solid fa-up-right-from-square"></i> Lihat Tampilan di Form Pemesanan Kamar
+            </a>
+            <button type="button" onclick="closePublicFormPhotosModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg cursor-pointer">
+                Tutup
+            </button>
+        </div>
     </div>
 </div>
 {% endblock %}
@@ -970,6 +1366,334 @@
         }
     }
 
+    // =========================================================================
+    // FITUR UBAH NOMOR KAMAR & BED RESERVASI AKTIF
+    // =========================================================================
+    let currentChangeRoomData = {
+        reservationId: null,
+        currentBedId: null,
+        buildings: [],
+        guestWA: '',
+    };
+
+    async function openChangeRoomModal(rsvId, code, guestName, roomKey, bedCode, bedId, checkIn, checkOut) {
+        currentChangeRoomData = {
+            reservationId: rsvId,
+            currentBedId: bedId ? parseInt(bedId, 10) : null,
+            buildings: [],
+            guestWA: '',
+        };
+
+        document.getElementById('changeRoomRsvId').value = rsvId;
+        document.getElementById('changeRoomGuestName').innerText = guestName;
+        document.getElementById('changeRoomRsvCode').innerText = code;
+        document.getElementById('changeRoomPeriod').innerText = `${checkIn} s.d ${checkOut}`;
+        document.getElementById('changeRoomCurrentRoom').querySelector('span').innerText = `${roomKey} (Bed ${bedCode})`;
+
+        const errBox = document.getElementById('changeRoomErrorAlert');
+        errBox.classList.add('hidden');
+        errBox.innerText = '';
+
+        const previewCard = document.getElementById('changeRoomPreviewCard');
+        previewCard.classList.add('hidden');
+
+        const availBadge = document.getElementById('changeRoomAvailCount');
+        availBadge.innerText = 'Memuat ketersediaan...';
+        availBadge.className = 'text-[10px] text-indigo-700 font-bold bg-indigo-100 border border-indigo-300 px-2 py-0.5 rounded-full';
+
+        const bldgSelect = document.getElementById('changeRoomBuildingSelect');
+        bldgSelect.innerHTML = '<option value="">-- Tampilkan Semua Gedung --</option>';
+
+        const roomSelect = document.getElementById('changeRoomRoomSelect');
+        if (roomSelect) {
+            roomSelect.innerHTML = '<option value="">-- Semua Nomor Kamar --</option>';
+            roomSelect.disabled = true;
+        }
+
+        const targetBedSelect = document.getElementById('changeRoomTargetBedSelect');
+        targetBedSelect.innerHTML = '<option value="">Memuat daftar kamar & bed yang tersedia...</option>';
+        targetBedSelect.disabled = true;
+
+        document.getElementById('changeRoomNotifyWA').checked = false;
+        document.getElementById('changeRoomNote').value = '';
+
+        document.getElementById('changeRoomModal').classList.remove('hidden');
+
+        try {
+            const res = await fetch(`/api/reservations/${rsvId}/change-room/`);
+            const rawText = await res.text();
+            let data = {};
+            try {
+                data = JSON.parse(rawText);
+            } catch (_) {}
+            if (!res.ok) {
+                throw new Error(data.error || data.detail || `Gagal memuat ketersediaan kamar (HTTP ${res.status}).`);
+            }
+            currentChangeRoomData.buildings = data.buildings || [];
+            currentChangeRoomData.guestWA = data.guest_wa || '';
+
+            if (data.check_in_formatted && data.check_out_formatted) {
+                document.getElementById('changeRoomPeriod').innerText = `${data.check_in_formatted} s.d ${data.check_out_formatted}`;
+            }
+
+            const waNumEl = document.getElementById('changeRoomGuestWANumber');
+            if (data.guest_wa) {
+                waNumEl.innerText = `(${data.guest_wa})`;
+                document.getElementById('changeRoomNotifyWA').checked = true;
+            } else {
+                waNumEl.innerText = '(Nomor WA tamu tidak tersedia)';
+                document.getElementById('changeRoomNotifyWA').checked = false;
+            }
+
+            const availCount = data.total_available_beds || 0;
+            const swapCount = data.total_swappable_beds || 0;
+            availBadge.innerText = swapCount > 0
+                ? `${availCount} Kosong · ${swapCount} Tukar Posisi`
+                : `${availCount} Bed Tersedia`;
+
+            bldgSelect.innerHTML = '<option value="">-- Tampilkan Semua Gedung --</option>';
+            currentChangeRoomData.buildings.forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = b.building_id;
+                opt.innerText = `Gedung ${b.building_name} (${b.room_type})`;
+                bldgSelect.appendChild(opt);
+            });
+
+            renderChangeRoomRoomOptions('');
+            renderChangeRoomBedOptions('', '');
+            if (roomSelect) roomSelect.disabled = false;
+            targetBedSelect.disabled = false;
+        } catch (err) {
+            availBadge.innerText = 'Gagal memuat';
+            availBadge.className = 'text-[10px] text-rose-700 font-bold bg-rose-100 border border-rose-300 px-2 py-0.5 rounded-full';
+            errBox.innerText = err.message || 'Terjadi kesalahan saat memuat data kamar.';
+            errBox.classList.remove('hidden');
+            targetBedSelect.innerHTML = '<option value="">Gagal memuat kamar.</option>';
+        }
+    }
+
+    function renderChangeRoomRoomOptions(filterBuildingId) {
+        const roomSelect = document.getElementById('changeRoomRoomSelect');
+        if (!roomSelect) return;
+        roomSelect.innerHTML = '<option value="">-- Tampilkan Semua Nomor Kamar --</option>';
+
+        const buildings = currentChangeRoomData.buildings || [];
+        buildings.forEach(bldg => {
+            if (filterBuildingId && String(bldg.building_id) !== String(filterBuildingId)) {
+                return;
+            }
+            const optGroup = document.createElement('optgroup');
+            optGroup.label = `Gedung ${bldg.building_name} (${bldg.room_type})`;
+
+            bldg.rooms.forEach(room => {
+                const opt = document.createElement('option');
+                opt.value = room.room_id;
+                const freeCount = room.beds.filter(bd => !bd.is_occupied_by_other && !bd.is_current).length;
+                const hasCurrent = room.beds.some(bd => bd.is_current);
+                let statusInfo = `${freeCount} Bed Kosong`;
+                if (hasCurrent) {
+                    statusInfo = `Kamar Saat Ini · ${freeCount} Bed Lain Kosong`;
+                } else if (freeCount === 0) {
+                    statusInfo = `Terisi (Bisa Tukar Kamar/Bed)`;
+                }
+                opt.innerText = `No. ${room.room_number} (${room.room_key}) — ${statusInfo}`;
+                optGroup.appendChild(opt);
+            });
+
+            if (optGroup.children.length > 0) {
+                roomSelect.appendChild(optGroup);
+            }
+        });
+    }
+
+    function renderChangeRoomBedOptions(filterBuildingId, filterRoomId) {
+        const targetBedSelect = document.getElementById('changeRoomTargetBedSelect');
+        targetBedSelect.innerHTML = '<option value="">-- Pilih Nomor Kamar & Bed Tujuan --</option>';
+
+        const buildings = currentChangeRoomData.buildings || [];
+        let bedCount = 0;
+
+        buildings.forEach(bldg => {
+            if (filterBuildingId && String(bldg.building_id) !== String(filterBuildingId)) {
+                return;
+            }
+
+            const optGroup = document.createElement('optgroup');
+            optGroup.label = `Gedung ${bldg.building_name} (${bldg.room_type})`;
+
+            bldg.rooms.forEach(room => {
+                if (filterRoomId && String(room.room_id) !== String(filterRoomId)) {
+                    return;
+                }
+                room.beds.forEach(bed => {
+                    bedCount++;
+                    const opt = document.createElement('option');
+                    opt.value = bed.bed_id;
+                    opt.setAttribute('data-room-id', room.room_id);
+                    opt.setAttribute('data-room-key', room.room_key);
+                    opt.setAttribute('data-room-number', room.room_number);
+                    opt.setAttribute('data-bed-code', bed.bed_code);
+                    opt.setAttribute('data-building-name', bldg.building_name);
+                    opt.setAttribute('data-room-type', bldg.room_type);
+                    opt.setAttribute('data-is-current', bed.is_current ? '1' : '0');
+                    opt.setAttribute('data-is-occupied', bed.is_occupied_by_other ? '1' : '0');
+                    opt.setAttribute('data-occupant-name', bed.occupant_name || '');
+
+                    if (bed.is_current) {
+                        opt.innerText = `• Kamar ${room.room_number} (${room.room_key}) - Bed ${bed.bed_code} [POSISI SAAT INI]`;
+                        if (!filterRoomId) {
+                            opt.selected = true;
+                        }
+                    } else if (bed.is_occupied_by_other) {
+                        opt.innerText = `⇄ Kamar ${room.room_number} (${room.room_key}) - Bed ${bed.bed_code} [Terisi: ${bed.occupant_name} — Tukar Kamar/Bed]`;
+                    } else {
+                        opt.innerText = `✓ Kamar ${room.room_number} (${room.room_key}) - Bed ${bed.bed_code} [Kosong / Tersedia]`;
+                    }
+                    optGroup.appendChild(opt);
+                });
+            });
+
+            if (optGroup.children.length > 0) {
+                targetBedSelect.appendChild(optGroup);
+            }
+        });
+
+        if (filterRoomId && targetBedSelect.options.length > 1) {
+            // Otomatis pilih bed pertama pada kamar yang dipilih (utamakan bed kosong)
+            let preferredIdx = 1;
+            for (let i = 1; i < targetBedSelect.options.length; i++) {
+                if (targetBedSelect.options[i].getAttribute('data-is-occupied') === '0' &&
+                    targetBedSelect.options[i].getAttribute('data-is-current') === '0') {
+                    preferredIdx = i;
+                    break;
+                }
+            }
+            targetBedSelect.selectedIndex = preferredIdx;
+        }
+
+        if (bedCount === 0) {
+            targetBedSelect.innerHTML = '<option value="">Tidak ada bed yang tersedia pada pilihan ini.</option>';
+        }
+
+        onTargetBedSelectChange();
+    }
+
+    function onChangeRoomBuildingFilter() {
+        const bldgId = document.getElementById('changeRoomBuildingSelect').value;
+        renderChangeRoomRoomOptions(bldgId);
+        renderChangeRoomBedOptions(bldgId, '');
+    }
+
+    function onChangeRoomNumberFilter() {
+        const bldgId = document.getElementById('changeRoomBuildingSelect').value;
+        const roomSelect = document.getElementById('changeRoomRoomSelect');
+        const roomId = roomSelect ? roomSelect.value : '';
+        renderChangeRoomBedOptions(bldgId, roomId);
+    }
+
+    function onTargetBedSelectChange() {
+        const select = document.getElementById('changeRoomTargetBedSelect');
+        const previewCard = document.getElementById('changeRoomPreviewCard');
+        const selectedOpt = select.options[select.selectedIndex];
+
+        if (!selectedOpt || !selectedOpt.value) {
+            previewCard.classList.add('hidden');
+            return;
+        }
+
+        const roomKey = selectedOpt.getAttribute('data-room-key');
+        const bedCode = selectedOpt.getAttribute('data-bed-code');
+        const bldgName = selectedOpt.getAttribute('data-building-name');
+        const roomType = selectedOpt.getAttribute('data-room-type');
+        const isCurrent = selectedOpt.getAttribute('data-is-current') === '1';
+        const isOccupied = selectedOpt.getAttribute('data-is-occupied') === '1';
+        const occupantName = selectedOpt.getAttribute('data-occupant-name') || '';
+
+        previewCard.classList.remove('hidden');
+        const previewText = document.getElementById('changeRoomPreviewText');
+        const previewType = document.getElementById('changeRoomPreviewType');
+
+        if (isCurrent) {
+            previewText.innerHTML = `<span class="text-slate-600">${roomKey} (Bed ${bedCode})</span> <span class="text-xs font-bold text-amber-600 ml-1">(Posisi Saat Ini)</span>`;
+        } else if (isOccupied) {
+            previewText.innerHTML = `<span class="text-indigo-700">${roomKey} (Bed ${bedCode})</span> <span class="text-[11px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded ml-1"><i class="fa-solid fa-right-left mr-0.5"></i> Tukar Posisi dgn ${occupantName}</span>`;
+        } else {
+            previewText.innerHTML = `<span class="text-emerald-700">${roomKey} (Bed ${bedCode})</span> <span class="text-xs font-semibold text-slate-500 ml-1">· Gedung ${bldgName} (Kosong)</span>`;
+        }
+        previewType.innerText = roomType;
+    }
+
+    function closeChangeRoomModal() {
+        document.getElementById('changeRoomModal').classList.add('hidden');
+    }
+
+    async function submitChangeRoom(event) {
+        event.preventDefault();
+        const rsvId = document.getElementById('changeRoomRsvId').value;
+        const select = document.getElementById('changeRoomTargetBedSelect');
+        const targetBedId = select.value;
+        const selectedOpt = select.options[select.selectedIndex];
+        const isOccupied = selectedOpt && selectedOpt.getAttribute('data-is-occupied') === '1';
+        const occupantName = selectedOpt ? (selectedOpt.getAttribute('data-occupant-name') || '') : '';
+        const notifyWA = document.getElementById('changeRoomNotifyWA').checked;
+        const note = document.getElementById('changeRoomNote').value.trim();
+        const btn = document.getElementById('btnSubmitChangeRoom');
+        const errBox = document.getElementById('changeRoomErrorAlert');
+
+        if (!targetBedId) {
+            errBox.innerText = 'Silakan pilih kamar dan bed tujuan.';
+            errBox.classList.remove('hidden');
+            return;
+        }
+
+        if (isOccupied) {
+            const targetLabel = `${selectedOpt.getAttribute('data-room-key')} (Bed ${selectedOpt.getAttribute('data-bed-code')})`;
+            if (!confirm(`Bed tujuan ${targetLabel} saat ini ditempati oleh ${occupantName}.\n\nApakah Anda ingin menukar posisi kamar & bed (Swap) antara kedua tamu ini?`)) {
+                return;
+            }
+        }
+
+        errBox.classList.add('hidden');
+        btn.disabled = true;
+        const originalBtnHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
+
+        try {
+            const res = await fetch(`/api/reservations/${rsvId}/change-room/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({
+                    target_bed_id: parseInt(targetBedId, 10),
+                    allow_swap: isOccupied,
+                    notify_wa: notifyWA,
+                    note: note,
+                })
+            });
+
+            const rawText = await res.text();
+            let data = {};
+            try {
+                data = JSON.parse(rawText);
+            } catch (_) {}
+            if (res.ok) {
+                alert(data.message || 'Nomor kamar dan bed berhasil diubah.');
+                window.location.reload();
+            } else {
+                errBox.innerText = data.error || data.detail || `Gagal mengubah nomor kamar & bed (HTTP ${res.status}).`;
+                errBox.classList.remove('hidden');
+            }
+        } catch (err) {
+            errBox.innerText = 'Terjadi kesalahan jaringan saat menghubungi server.';
+            errBox.classList.remove('hidden');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalBtnHtml;
+        }
+    }
+
     async function singleDeleteReservation(id, code, name, room) {
         const confirmMsg = `HAPUS DATA RESERVASI?\n\nNama Tamu: ${name}\nKamar/Bed: ${room}\nKode: ${code}\n\nPeringatan: Data reservasi, alokasi bed, dan jadwal malam inap akan dihapus permanen dari sistem. Tindakan ini tidak dapat dibatalkan.\n\nApakah Anda yakin ingin menghapus reservasi ini?`;
         if (!confirm(confirmMsg)) return;
@@ -1119,80 +1843,239 @@
             btn.innerHTML = '<i class="fa-solid fa-rotate"></i> <span>Jalankan Otomasi Sekarang</span>';
         }
     }
+
+    // Pastikan seluruh fungsi modal terdaftar secara global di window
+    window.openChangeRoomModal = openChangeRoomModal;
+    window.closeChangeRoomModal = closeChangeRoomModal;
+    window.submitChangeRoom = submitChangeRoom;
+    window.onChangeRoomBuildingFilter = onChangeRoomBuildingFilter;
+    window.onChangeRoomNumberFilter = onChangeRoomNumberFilter;
+    window.onTargetBedSelectChange = onTargetBedSelectChange;
+    window.singleDeleteReservation = singleDeleteReservation;
+    window.openBookingSettingsModal = openBookingSettingsModal;
+    window.closeBookingSettingsModal = closeBookingSettingsModal;
+    window.saveBookingSettings = saveBookingSettings;
+    window.triggerAutoSyncNow = triggerAutoSyncNow;
+
+    // ==================== KELOLA FOTO SAMPING FORM PEMESANAN (KIRI & KANAN) ====================
+    let pfPhotosState = {{ showcase_photos_json|default:"[]"|safe }};
+
+    function renderPfPhotosLists() {
+        const leftBox = document.getElementById('pfLeftPhotosList');
+        const rightBox = document.getElementById('pfRightPhotosList');
+        if (!leftBox || !rightBox) return;
+
+        const leftItems = pfPhotosState.filter(i => i.position === 'left');
+        const rightItems = pfPhotosState.filter(i => i.position === 'right');
+
+        document.getElementById('pfLeftCountBadge').innerText = `${leftItems.length} Foto`;
+        document.getElementById('pfRightCountBadge').innerText = `${rightItems.length} Foto`;
+
+        const renderCard = (item) => `
+            <div class="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2">
+                <div class="relative aspect-[4/3] rounded-lg overflow-hidden bg-slate-900">
+                    <img src="${item.photo_url}" alt="${item.title}" class="w-full h-full object-cover">
+                    ${item.badge_text ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[9px] font-bold bg-blue-600 text-white">${item.badge_text}</span>` : ''}
+                    ${!item.is_active ? `<span class="absolute top-2 right-2 px-2 py-0.5 rounded bg-slate-900/80 text-slate-200 text-[9px] font-bold">Nonaktif</span>` : ''}
+                </div>
+                <div>
+                    <div class="font-bold text-slate-800 text-xs">${item.title}</div>
+                    <p class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">${item.description || '<span class="italic text-slate-400">Tanpa keterangan</span>'}</p>
+                </div>
+                <div class="flex items-center justify-between pt-1.5 border-t border-slate-100">
+                    <span class="text-[10px] text-slate-400 font-mono">Urutan: #${item.order}</span>
+                    <div class="flex items-center gap-1">
+                        <button type="button" onclick="editPfPhotoItem(${item.id}, true)"
+                            class="px-2 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[10px] cursor-pointer"
+                            title="Ganti File Foto">
+                            <i class="fa-solid fa-camera-rotate mr-0.5"></i> Ganti Foto
+                        </button>
+                        <button type="button" onclick="editPfPhotoItem(${item.id}, false)"
+                            class="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px] cursor-pointer">
+                            <i class="fa-solid fa-pen mr-0.5"></i> Edit
+                        </button>
+                        <button type="button" onclick="deletePfPhotoItem(${item.id})"
+                            class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px] cursor-pointer">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        leftBox.innerHTML = leftItems.length
+            ? leftItems.map(renderCard).join('')
+            : '<div class="p-4 rounded-xl border border-dashed border-slate-300 text-center text-slate-400 text-[11px]">Belum ada foto di Sisi Kiri.</div>';
+
+        rightBox.innerHTML = rightItems.length
+            ? rightItems.map(renderCard).join('')
+            : '<div class="p-4 rounded-xl border border-dashed border-slate-300 text-center text-slate-400 text-[11px]">Belum ada foto di Sisi Kanan.</div>';
+    }
+
+    function openPublicFormPhotosModal() {
+        resetPfPhotoForm();
+        renderPfPhotosLists();
+        document.getElementById('publicFormPhotosModal').classList.remove('hidden');
+    }
+
+    function closePublicFormPhotosModal() {
+        document.getElementById('publicFormPhotosModal').classList.add('hidden');
+    }
+
+    function resetPfPhotoForm() {
+        document.getElementById('pfPhotoId').value = '';
+        document.getElementById('pfFormHeading').innerHTML = '<i class="fa-solid fa-plus-circle text-blue-600"></i><span>Tambah Foto Baru</span>';
+        document.getElementById('pfBtnResetEdit').classList.add('hidden');
+        document.getElementById('pfPosLeft').checked = true;
+        document.getElementById('pfPhotoFile').value = '';
+        document.getElementById('pfPhotoFile').required = true;
+        document.getElementById('pfFileStar').classList.remove('hidden');
+        document.getElementById('pfPreviewBox').classList.add('hidden');
+        document.getElementById('pfTitle').value = '';
+        document.getElementById('pfDescription').value = '';
+        document.getElementById('pfBadgeText').value = '';
+        document.getElementById('pfOrder').value = pfPhotosState.length + 1;
+        document.getElementById('pfIsActive').checked = true;
+        document.getElementById('pfFormAlert').classList.add('hidden');
+    }
+
+    function editPfPhotoItem(photoId, triggerFilePicker = false) {
+        const item = pfPhotosState.find(p => p.id === photoId);
+        if (!item) return;
+        document.getElementById('pfPhotoId').value = item.id;
+        document.getElementById('pfFormHeading').innerHTML = triggerFilePicker
+            ? '<i class="fa-solid fa-camera-rotate text-amber-600"></i><span>Ganti Foto: ' + item.title + '</span>'
+            : '<i class="fa-solid fa-pen-to-square text-amber-600"></i><span>Edit Foto: ' + item.title + '</span>';
+        document.getElementById('pfBtnResetEdit').classList.remove('hidden');
+        if (item.position === 'right') {
+            document.getElementById('pfPosRight').checked = true;
+        } else {
+            document.getElementById('pfPosLeft').checked = true;
+        }
+        document.getElementById('pfPhotoFile').value = '';
+        document.getElementById('pfPhotoFile').required = false;
+        document.getElementById('pfFileStar').classList.add('hidden');
+        if (item.photo_url) {
+            document.getElementById('pfPreviewImg').src = item.photo_url;
+            document.getElementById('pfPreviewBox').classList.remove('hidden');
+        }
+        document.getElementById('pfTitle').value = item.title || '';
+        document.getElementById('pfDescription').value = item.description || '';
+        document.getElementById('pfBadgeText').value = item.badge_text || '';
+        document.getElementById('pfOrder').value = item.order || 0;
+        document.getElementById('pfIsActive').checked = Boolean(item.is_active);
+        document.getElementById('pfFormAlert').classList.add('hidden');
+
+        if (triggerFilePicker) {
+            setTimeout(() => {
+                const fileInput = document.getElementById('pfPhotoFile');
+                if (fileInput) fileInput.click();
+            }, 150);
+        }
+    }
+
+    function previewPfPhotoFile(input) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById('pfPreviewImg').src = e.target.result;
+                document.getElementById('pfPreviewBox').classList.remove('hidden');
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    async function submitPfPhotoForm(e) {
+        e.preventDefault();
+        const photoId = document.getElementById('pfPhotoId').value.trim();
+        const posEl = document.querySelector('input[name="pf_position"]:checked');
+        const position = posEl ? posEl.value : 'left';
+        const title = document.getElementById('pfTitle').value.trim();
+        const description = document.getElementById('pfDescription').value.trim();
+        const badgeText = document.getElementById('pfBadgeText').value.trim();
+        const order = document.getElementById('pfOrder').value || '0';
+        const isActive = document.getElementById('pfIsActive').checked;
+        const fileInput = document.getElementById('pfPhotoFile');
+        const alertEl = document.getElementById('pfFormAlert');
+        const btn = document.getElementById('pfBtnSubmit');
+
+        const fd = new FormData();
+        fd.append('title', title);
+        fd.append('description', description);
+        fd.append('position', position);
+        fd.append('badge_text', badgeText);
+        fd.append('order', order);
+        fd.append('is_active', isActive ? 'true' : 'false');
+        if (fileInput.files && fileInput.files[0]) {
+            fd.append('photo', fileInput.files[0]);
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
+
+        const url = photoId ? `/api/bookings/showcase-photos/${photoId}/` : '/api/bookings/showcase-photos/';
+
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': getCookie('csrftoken') },
+                body: fd
+            });
+            const data = await res.json();
+            if (res.ok) {
+                pfPhotosState = data.results || pfPhotosState;
+                resetPfPhotoForm();
+                renderPfPhotosLists();
+                alertEl.className = 'p-2.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 block';
+                alertEl.innerText = data.message || 'Foto berhasil disimpan.';
+                alertEl.classList.remove('hidden');
+            } else {
+                alertEl.className = 'p-2.5 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200 block';
+                alertEl.innerText = data.error || 'Gagal menyimpan foto.';
+                alertEl.classList.remove('hidden');
+            }
+        } catch (err) {
+            alertEl.className = 'p-2.5 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200 block';
+            alertEl.innerText = 'Gagal menghubungi server.';
+            alertEl.classList.remove('hidden');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Simpan Foto';
+        }
+    }
+
+    async function deletePfPhotoItem(photoId) {
+        const item = pfPhotosState.find(p => p.id === photoId);
+        const label = item ? item.title : 'ini';
+        if (!confirm(`Hapus foto "${label}"?`)) return;
+
+        try {
+            const res = await fetch(`/api/bookings/showcase-photos/${photoId}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({ action: 'delete' })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                pfPhotosState = data.results || pfPhotosState.filter(p => p.id !== photoId);
+                renderPfPhotosLists();
+            } else {
+                alert(data.error || 'Gagal menghapus foto.');
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server.');
+        }
+    }
+
+    window.openPublicFormPhotosModal = openPublicFormPhotosModal;
+    window.closePublicFormPhotosModal = closePublicFormPhotosModal;
+    window.resetPfPhotoForm = resetPfPhotoForm;
+    window.editPfPhotoItem = editPfPhotoItem;
+    window.previewPfPhotoFile = previewPfPhotoFile;
+    window.submitPfPhotoForm = submitPfPhotoForm;
+    window.deletePfPhotoItem = deletePfPhotoItem;
 </script>
-
-<!-- Modal Pengaturan Jam Mulai Check-In dan Check-Out -->
-<div id="bookingSettingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm hidden">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-100 relative max-h-[90vh] overflow-y-auto">
-        <button type="button" onclick="closeBookingSettingsModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
-            <i class="fa-solid fa-xmark text-lg"></i>
-        </button>
-        <div class="flex items-center space-x-3 mb-4">
-            <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-lg shadow-sm">
-                <i class="fa-solid fa-clock"></i>
-            </div>
-            <div>
-                <h3 class="font-bold text-base text-slate-800">Pengaturan Jam Check-In & Check-Out</h3>
-                <p class="text-xs text-slate-500">Konfigurasi waktu operasional & otomasi status kamar asrama</p>
-            </div>
-        </div>
-
-        <form id="formBookingSettings" onsubmit="saveBookingSettings(event)" class="space-y-4 text-xs">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <label class="block font-bold text-slate-700 mb-1">
-                        <i class="fa-solid fa-right-to-bracket text-emerald-600 mr-1"></i> Jam Mulai Check-In
-                    </label>
-                    <input type="time" id="settingCheckInTime" name="check_in_time" required
-                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
-                    <p class="text-[11px] text-slate-500 mt-1">
-                        Tamu terkonfirmasi akan otomatis tercheck-in pada tanggal masuk mulai jam ini.
-                    </p>
-                </div>
-
-                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <label class="block font-bold text-slate-700 mb-1">
-                        <i class="fa-solid fa-right-from-bracket text-rose-600 mr-1"></i> Jam Batas Check-Out
-                    </label>
-                    <input type="time" id="settingCheckOutTime" name="check_out_time" required
-                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
-                    <p class="text-[11px] text-slate-500 mt-1">
-                        Penghuni akan otomatis tercheck-out saat jam ini tiba pada tanggal terakhir sewa.
-                    </p>
-                </div>
-            </div>
-
-            <div class="p-3 bg-blue-50/60 rounded-xl border border-blue-100 space-y-2">
-                <label class="flex items-center space-x-2 cursor-pointer font-medium text-slate-700">
-                    <input type="checkbox" id="settingAutoCheckIn" name="auto_checkin_enabled" class="rounded text-blue-600 focus:ring-blue-500">
-                    <span>Aktifkan <strong>Auto Check-In</strong> otomatis sesuai tanggal masuk</span>
-                </label>
-                <label class="flex items-center space-x-2 cursor-pointer font-medium text-slate-700">
-                    <input type="checkbox" id="settingAutoCheckOut" name="auto_checkout_enabled" class="rounded text-blue-600 focus:ring-blue-500">
-                    <span>Aktifkan <strong>Auto Check-Out</strong> otomatis saat masa sewa berakhir</span>
-                </label>
-            </div>
-
-            <div id="bookingSettingsAlert" class="hidden p-3 rounded-lg text-xs font-medium"></div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                <button type="button" id="btnTriggerAutoSync" onclick="triggerAutoSyncNow()"
-                    class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold transition inline-flex items-center space-x-1.5 cursor-pointer"
-                    title="Jalankan evaluasi dan sinkronisasi auto check-in & check-out sekarang">
-                    <i class="fa-solid fa-rotate"></i>
-                    <span>Jalankan Otomasi Sekarang</span>
-                </button>
-
-                <div class="flex items-center space-x-2">
-                    <button type="button" onclick="closeBookingSettingsModal()" class="px-3 py-2 border border-slate-300 rounded-lg font-semibold text-slate-600 hover:bg-slate-50">
-                        Tutup
-                    </button>
-                    <button type="submit" id="btnSaveBookingSettings" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm transition">
-                        <i class="fa-solid fa-check mr-1"></i> Simpan Pengaturan
-                    </button>
-                </div>
-            </div>
-        </form>
-    </div>
-</div>
 {% endblock %}

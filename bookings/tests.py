@@ -1654,11 +1654,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-            check_in=datetime.date(2026, 11, 1),
+            check_in=date(2026, 11, 1),
 
 
 
-            check_out=datetime.date(2026, 11, 5),
+            check_out=date(2026, 11, 5),
 
 
 
@@ -2210,11 +2210,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-            check_in=datetime.date(2026, 12, 1),
+            check_in=date(2026, 12, 1),
 
 
 
-            check_out=datetime.date(2026, 12, 5),
+            check_out=date(2026, 12, 5),
 
 
 
@@ -2364,11 +2364,80 @@ class BookingCollisionAndStatusTest(TestCase):
 
         self.assertFalse(self.bed.is_occupied)
 
+    def test_to_quota_update_training_name_by_admin(self):
+        """
+        Pengujian API Ubah Nama Diklat oleh Admin/Petugas:
+        1. Pengguna non-staff (user biasa) ditolak (403 Forbidden).
+        2. Admin berhasil mengubah nama diklat (200 OK).
+        3. Seluruh reservasi peserta yang terhubung otomatis tersinkronisasi nama diklat barunya.
+        4. Validasi nama diklat kosong ditolak (400 Bad Request).
+        """
+        to_user = User.objects.create_user(
+            username='to_edit_name_user',
+            password='password123',
+            full_name='TO Name Editor',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+        regular_user = User.objects.create_user(
+            username='regular_guest_edit_name',
+            password='password123',
+            role='user',
+            status=User.STATUS_ACTIVE,
+        )
 
+        to_req = TOAssignment.objects.create(
+            to_user=to_user,
+            code='TO-EDIT-001',
+            training_name='Diklat Awal Lama',
+            check_in=date(2026, 12, 10),
+            check_out=date(2026, 12, 15),
+            rooms_requested=1,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        to_req.rooms.add(self.room)
 
+        rsv1 = Reservation.objects.create(
+            code='RSV-EDIT-001',
+            to_assignment=to_req,
+            room=self.room,
+            bed=self.bed,
+            guest_name='Peserta Satu',
+            gender='Laki-laki',
+            training_name=to_req.training_name,
+            check_in=to_req.check_in,
+            check_out=to_req.check_out,
+            status='Sudah Dikonfirmasi'
+        )
 
+        # 1. User biasa mencoba merubah nama diklat -> 403 Forbidden
+        self.client.login(username='regular_guest_edit_name', password='password123')
+        res_fail = self.client.post(f'/api/bookings/to-requests/{to_req.id}/update-name/', {
+            'training_name': 'Nama Diklat Ilegal'
+        }, content_type='application/json')
+        self.assertEqual(res_fail.status_code, 403)
+        to_req.refresh_from_db()
+        self.assertEqual(to_req.training_name, 'Diklat Awal Lama')
 
+        # 2. Admin mencoba mengirim nama kosong -> 400 Bad Request
+        self.client.login(username='admin_booking', password='password123')
+        res_empty = self.client.post(f'/api/bookings/to-requests/{to_req.id}/update-name/', {
+            'training_name': '   '
+        }, content_type='application/json')
+        self.assertEqual(res_empty.status_code, 400)
 
+        # 3. Admin mengubah nama diklat -> 200 OK
+        new_name = 'Diklat Keamanan Penerbangan Tingkat Lanjut'
+        res_ok = self.client.post(f'/api/bookings/to-requests/{to_req.id}/update-name/', {
+            'training_name': new_name
+        }, content_type='application/json')
+        self.assertEqual(res_ok.status_code, 200)
+
+        to_req.refresh_from_db()
+        self.assertEqual(to_req.training_name, new_name)
+
+        rsv1.refresh_from_db()
+        self.assertEqual(rsv1.training_name, new_name)
 
     def test_to_quota_add_additional_request_same_training_same_period(self):
 
@@ -2430,11 +2499,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-        check_in = (datetime.date.today() + datetime.timedelta(days=20)).strftime('%Y-%m-%d')
+        check_in = (datetime.date.today() + timedelta(days=20)).strftime('%Y-%m-%d')
 
 
 
-        check_out = (datetime.date.today() + datetime.timedelta(days=25)).strftime('%Y-%m-%d')
+        check_out = (datetime.date.today() + timedelta(days=25)).strftime('%Y-%m-%d')
 
 
 
@@ -2702,11 +2771,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-        past_check_in = datetime.date.today() - datetime.timedelta(days=10)
+        past_check_in = datetime.date.today() - timedelta(days=10)
 
 
 
-        past_check_out = datetime.date.today() - datetime.timedelta(days=5)
+        past_check_out = datetime.date.today() - timedelta(days=5)
 
 
 
@@ -2870,11 +2939,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-            check_in=datetime.date(2026, 12, 10),
+            check_in=date(2026, 12, 10),
 
 
 
-            check_out=datetime.date(2026, 12, 12),
+            check_out=date(2026, 12, 12),
 
 
 
@@ -2962,11 +3031,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-            check_in=datetime.date(2026, 12, 15),
+            check_in=date(2026, 12, 15),
 
 
 
-            check_out=datetime.date(2026, 12, 17),
+            check_out=date(2026, 12, 17),
 
 
 
@@ -3082,11 +3151,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-            check_in=datetime.date(2026, 12, 20),
+            check_in=date(2026, 12, 20),
 
 
 
-            check_out=datetime.date(2026, 12, 22),
+            check_out=date(2026, 12, 22),
 
 
 
@@ -3226,11 +3295,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-            check_in=datetime.date(2026, 11, 1),
+            check_in=date(2026, 11, 1),
 
 
 
-            check_out=datetime.date(2026, 11, 5),
+            check_out=date(2026, 11, 5),
 
 
 
@@ -3282,11 +3351,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-            check_in=datetime.date(2026, 11, 1),
+            check_in=date(2026, 11, 1),
 
 
 
-            check_out=datetime.date(2026, 11, 5),
+            check_out=date(2026, 11, 5),
 
 
 
@@ -3494,11 +3563,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
 
-            check_in=datetime.date(2026, 11, 2),
+            check_in=date(2026, 11, 2),
 
 
 
-            check_out=datetime.date(2026, 11, 4),
+            check_out=date(2026, 11, 4),
 
 
 
@@ -5770,8 +5839,8 @@ class BookingCollisionAndStatusTest(TestCase):
             guest_name=raw_name,
             gender='Laki-laki',
             institution='BP3 Curug',
-            check_in=datetime.date(2026, 11, 1),
-            check_out=datetime.date(2026, 11, 5),
+            check_in=date(2026, 11, 1),
+            check_out=date(2026, 11, 5),
             status=BookingRequest.STATUS_KONFIRMASI,
         )
         self.assertEqual(rsv.guest_name, 'MOHAMMAD WIBOWO')
@@ -5788,8 +5857,8 @@ class BookingCollisionAndStatusTest(TestCase):
             to_user=to_user,
             code='TO-HOMO-001',
             training_name='Diklat Uji Unicode',
-            check_in=datetime.date(2026, 11, 1),
-            check_out=datetime.date(2026, 11, 5),
+            check_in=date(2026, 11, 1),
+            check_out=date(2026, 11, 5),
             rooms_requested=1,
             status=TOAssignment.STATUS_KONFIRMASI,
         )
@@ -5808,3 +5877,308 @@ class BookingCollisionAndStatusTest(TestCase):
 
         excel_bytes = generate_to_participants_excel(to_req, participants)
         self.assertTrue(len(excel_bytes) > 1000)
+
+    # =========================================================================
+
+    # =========================================================================
+    # TESTS FITUR UBAH NOMOR KAMAR & BED PADA TABEL MANAJEMEN PEMESANAN
+    # =========================================================================
+    def test_unauthorized_user_cannot_change_room(self):
+        """User tanpa role admin/petugas ditolak saat mencoba ubah kamar."""
+        normal_user = User.objects.create_user(
+            username='user_biasa',
+            password='password123',
+            role='tamu',
+        )
+        rsv = Reservation.objects.create(
+            guest_name='Tamu Test',
+            room=self.room,
+            bed=self.bed,
+            check_in=date(2026, 12, 1),
+            check_out=date(2026, 12, 3),
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+        self.client.login(username='user_biasa', password='password123')
+        res_get = self.client.get(f'/api/reservations/{rsv.id}/change-room/')
+        self.assertEqual(res_get.status_code, 403)
+
+        res_post = self.client.post(
+            f'/api/reservations/{rsv.id}/change-room/',
+            data={'target_bed_id': self.bed_b.id},
+            content_type='application/json'
+        )
+        self.assertEqual(res_post.status_code, 403)
+
+    def test_admin_can_get_change_room_availability(self):
+        """Admin/Petugas dapat melihat kamar & bed yang tersedia untuk reservasi."""
+        rsv = Reservation.objects.create(
+            guest_name='Tamu Test',
+            room=self.room,
+            bed=self.bed,
+            check_in=date(2026, 12, 1),
+            check_out=date(2026, 12, 3),
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+        self.client.login(username='admin_booking', password='password123')
+        res = self.client.get(f'/api/reservations/{rsv.id}/change-room/')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['reservation_id'], rsv.id)
+        self.assertEqual(data['guest_name'], rsv.guest_name)
+        self.assertTrue('buildings' in data)
+
+    def test_admin_can_change_room_and_bed_successfully(self):
+        """Admin/Petugas dapat memindahkan tamu ke kamar & bed lain yang kosong."""
+        c_in = date(2026, 12, 1)
+        c_out = date(2026, 12, 3)
+        rsv = Reservation.objects.create(
+            guest_name='Tamu Pindah',
+            room=self.room,
+            bed=self.bed,
+            check_in=c_in,
+            check_out=c_out,
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+        BedNight.objects.create(bed=self.bed, date=c_in, reservation=rsv)
+        BedNight.objects.create(bed=self.bed, date=c_in + timedelta(days=1), reservation=rsv)
+
+        self.client.login(username='admin_booking', password='password123')
+        res = self.client.post(
+            f'/api/reservations/{rsv.id}/change-room/',
+            data={
+                'target_bed_id': self.bed_r2.id,
+                'notify_wa': False,
+                'note': 'Pindah ke Kamar 102'
+            },
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('berhasil diubah', res.json()['message'])
+
+        rsv.refresh_from_db()
+        self.assertEqual(rsv.bed_id, self.bed_r2.id)
+        self.assertEqual(rsv.room_id, self.room2.id)
+
+        # Pastikan BedNight sudah dipindahkan ke bed baru
+        old_nights = BedNight.objects.filter(bed=self.bed, reservation=rsv).count()
+        new_nights = BedNight.objects.filter(bed=self.bed_r2, reservation=rsv).count()
+        self.assertEqual(old_nights, 0)
+        self.assertEqual(new_nights, 2)
+
+        # Pastikan RoomHistory tercatat
+        hist = RoomHistory.objects.filter(occupant_name=rsv.guest_name, action__contains='Pindah Kamar')
+        self.assertTrue(hist.exists())
+
+    def test_change_room_rejects_conflicting_schedule(self):
+        """Perubahan kamar ditolak jika bed tujuan sudah dipesan pada tanggal yang sama."""
+        c_in = date(2026, 12, 1)
+        c_out = date(2026, 12, 3)
+        rsv1 = Reservation.objects.create(
+            guest_name='Tamu 1',
+            room=self.room,
+            bed=self.bed,
+            check_in=c_in,
+            check_out=c_out,
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+        rsv2 = Reservation.objects.create(
+            guest_name='Tamu 2',
+            room=self.room2,
+            bed=self.bed_r2,
+            check_in=c_in,
+            check_out=c_out,
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+        BedNight.objects.create(bed=self.bed_r2, date=c_in, reservation=rsv2)
+        BedNight.objects.create(bed=self.bed_r2, date=c_in + timedelta(days=1), reservation=rsv2)
+
+        self.client.login(username='admin_booking', password='password123')
+        res = self.client.post(
+            f'/api/reservations/{rsv1.id}/change-room/',
+            data={'target_bed_id': self.bed_r2.id},
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('sudah dipesan', res.json()['error'].lower())
+
+    def test_change_room_enforces_single_bed_rule_b2(self):
+        """Aturan B2: Menolak penempatan di Bed B pada kamar Single Bed Only."""
+        c_in = date(2026, 12, 1)
+        c_out = date(2026, 12, 3)
+        rsv = Reservation.objects.create(
+            guest_name='Tamu Single',
+            room=self.room,
+            bed=self.bed,
+            check_in=c_in,
+            check_out=c_out,
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+        single_room = Room.objects.create(
+            building=self.building,
+            number='999',
+            key='Tetuko-999',
+            single_bed_only=False,
+            bed_count=2,
+        )
+        bed_b = Bed.objects.create(room=single_room, code='B')
+        single_room.single_bed_only = True
+        single_room.save(update_fields=['single_bed_only'])
+
+        self.client.login(username='admin_booking', password='password123')
+        res = self.client.post(
+            f'/api/reservations/{rsv.id}/change-room/',
+            data={'target_bed_id': bed_b.id},
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('single bed', res.json()['error'].lower())
+
+    def test_admin_can_swap_room_and_bed_between_two_guests(self):
+        """Admin/Petugas dapat menukar kamar & bed (Swap) antara dua tamu aktif."""
+        c_in = date(2026, 12, 1)
+        c_out = date(2026, 12, 3)
+        rsv1 = Reservation.objects.create(
+            guest_name='Tamu A',
+            room=self.room,
+            bed=self.bed,
+            check_in=c_in,
+            check_out=c_out,
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+        rsv2 = Reservation.objects.create(
+            guest_name='Tamu B',
+            room=self.room2,
+            bed=self.bed_r2,
+            check_in=c_in,
+            check_out=c_out,
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+        BedNight.objects.create(bed=self.bed, date=c_in, reservation=rsv1)
+        BedNight.objects.create(bed=self.bed, date=c_in + timedelta(days=1), reservation=rsv1)
+        BedNight.objects.create(bed=self.bed_r2, date=c_in, reservation=rsv2)
+        BedNight.objects.create(bed=self.bed_r2, date=c_in + timedelta(days=1), reservation=rsv2)
+
+        self.client.login(username='admin_booking', password='password123')
+        res = self.client.post(
+            f'/api/reservations/{rsv1.id}/change-room/',
+            data={
+                'target_bed_id': self.bed_r2.id,
+                'allow_swap': True,
+                'note': 'Tukar posisi kamar'
+            },
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json().get('is_swap'))
+
+        rsv1.refresh_from_db()
+        rsv2.refresh_from_db()
+        self.assertEqual(rsv1.bed_id, self.bed_r2.id)
+        self.assertEqual(rsv1.room_id, self.room2.id)
+        self.assertEqual(rsv2.bed_id, self.bed.id)
+        self.assertEqual(rsv2.room_id, self.room.id)
+
+
+
+
+class BookingFormPhotoShowcaseTest(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username='admin_showcase', password='password123', role='admin'
+        )
+        self.regular_user = User.objects.create_user(
+            username='user_biasa', password='password123', role='to'
+        )
+
+    def _create_dummy_image(self, name='kamar.png'):
+        import io
+        from PIL import Image as PILImage
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        buf = io.BytesIO()
+        img = PILImage.new('RGB', (400, 300), color=(30, 58, 138))
+        img.save(buf, format='PNG')
+        return SimpleUploadedFile(name, buf.getvalue(), content_type='image/png')
+
+    def test_admin_can_add_edit_delete_left_and_right_photos_with_title_and_description(self):
+        client = APIClient()
+        client.force_authenticate(user=self.admin)
+
+        # 1. Tambah foto di Sisi Kiri Form
+        res_left = client.post(
+            '/api/bookings/showcase-photos/',
+            {
+                'title': 'Kamar Executive Gedung A',
+                'description': 'Dilengkapi AC, Water Heater, Smart TV, dan 2 Bed Nyaman.',
+                'position': 'left',
+                'badge_text': 'Executive Room',
+                'order': 1,
+                'is_active': 'true',
+                'photo': self._create_dummy_image('exec_left.png'),
+            },
+            format='multipart',
+        )
+        self.assertEqual(res_left.status_code, 201)
+        left_id = res_left.data['item']['id']
+        self.assertEqual(res_left.data['item']['position'], 'left')
+        self.assertEqual(res_left.data['item']['title'], 'Kamar Executive Gedung A')
+
+        # 2. Tambah foto di Sisi Kanan Form
+        res_right = client.post(
+            '/api/bookings/showcase-photos/',
+            {
+                'title': 'Kamar Standard Asrama',
+                'description': 'Kamar bersih, nyaman, dengan fasilitas meja belajar dan lemari.',
+                'position': 'right',
+                'badge_text': 'Standard Room',
+                'order': 1,
+                'is_active': 'true',
+                'photo': self._create_dummy_image('std_right.png'),
+            },
+            format='multipart',
+        )
+        self.assertEqual(res_right.status_code, 201)
+        right_id = res_right.data['item']['id']
+        self.assertEqual(res_right.data['item']['position'], 'right')
+
+        # 3. Pastikan halaman publik /pesan-kamar/ menampilkan kedua foto beserta judul dan keterangannya
+        res_page = self.client.get('/pesan-kamar/')
+        self.assertEqual(res_page.status_code, 200)
+        html = res_page.content.decode('utf-8')
+        self.assertIn('Kamar Executive Gedung A', html)
+        self.assertIn('Dilengkapi AC, Water Heater, Smart TV, dan 2 Bed Nyaman.', html)
+        self.assertIn('Kamar Standard Asrama', html)
+        self.assertIn('Kamar bersih, nyaman, dengan fasilitas meja belajar dan lemari.', html)
+
+        # 4. Edit judul dan keterangan foto
+        res_edit = client.post(
+            f'/api/bookings/showcase-photos/{left_id}/',
+            {
+                'title': 'Kamar Executive VIP Gedung A',
+                'description': 'Keterangan terbaru kamar VIP.',
+                'position': 'left',
+            },
+            format='multipart',
+        )
+        self.assertEqual(res_edit.status_code, 200)
+        self.assertEqual(res_edit.data['item']['title'], 'Kamar Executive VIP Gedung A')
+        self.assertEqual(res_edit.data['item']['description'], 'Keterangan terbaru kamar VIP.')
+
+        # 5. User non-admin ditolak saat mencoba menghapus
+        client_non_admin = APIClient()
+        client_non_admin.force_authenticate(user=self.regular_user)
+        res_forbidden = client_non_admin.post(
+            f'/api/bookings/showcase-photos/{right_id}/delete/',
+            {'action': 'delete'},
+            format='json',
+        )
+        self.assertEqual(res_forbidden.status_code, 403)
+
+        # 6. Admin berhasil menghapus foto
+        res_del = client.post(
+            f'/api/bookings/showcase-photos/{right_id}/delete/',
+            {'action': 'delete'},
+            format='json',
+        )
+        self.assertEqual(res_del.status_code, 200)
+        self.assertEqual(len(res_del.data['results']), 1)
