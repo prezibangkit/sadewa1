@@ -8,8 +8,44 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen py-10 px-4 font-sans">
-    <div class="max-w-2xl mx-auto bg-slate-950 border border-slate-800 rounded-2xl shadow-2xl p-8 space-y-6">
+<body class="bg-slate-900 text-slate-100 min-h-screen py-8 px-4 font-sans">
+    <div class="max-w-7xl mx-auto">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Showcase Sisi Kiri (Desktop) -->
+            {% if left_photos %}
+            <aside class="hidden lg:flex lg:col-span-3 flex-col gap-4 sticky top-6">
+                <div class="px-1 flex items-center justify-between">
+                    <span class="text-xs font-black uppercase tracking-wider text-blue-400 flex items-center gap-1.5">
+                        <i class="fa-solid fa-star text-amber-400"></i> Rekomendasi Kamar
+                    </span>
+                    <span class="text-[10px] font-mono text-slate-500 font-bold bg-slate-800/80 px-2 py-0.5 rounded-full">{{ left_photos|length }} Tipe</span>
+                </div>
+                {% for photo in left_photos %}
+                <div class="bg-slate-950 border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl hover:border-blue-500/50 transition group">
+                    {% if photo.photo %}
+                    <div class="relative h-44 w-full bg-slate-900 overflow-hidden">
+                        <img src="{{ photo.photo.url }}" alt="{{ photo.title }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
+                        {% if photo.badge_text %}
+                        <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg text-[10px] font-black bg-blue-600/90 text-white backdrop-blur-xs shadow-md">
+                            {{ photo.badge_text }}
+                        </span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    <div class="p-4 space-y-1.5">
+                        <h3 class="font-extrabold text-sm text-white group-hover:text-blue-400 transition">{{ photo.title }}</h3>
+                        {% if photo.description %}
+                        <p class="text-xs text-slate-400 leading-relaxed">{{ photo.description }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </aside>
+            {% endif %}
+
+            <!-- Form Utama (Tengah) -->
+            <main class="{% if left_photos and right_photos %}lg:col-span-6{% elif left_photos or right_photos %}lg:col-span-9{% else %}max-w-2xl{% endif %} mx-auto w-full bg-slate-950 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6">
         <div class="text-center space-y-2 border-b border-slate-800 pb-6">
              <div class="w-20 h-20 rounded-2xl flex items-center justify-center overflow-hidden mx-auto">
     		  <img src="{% static 'image/logo1.png' %}" alt="Logo SADEWA" class="w-full h-full object-contain">
@@ -150,6 +186,95 @@
             </div>
 
             <div id="statusResultContainer" class="space-y-4"></div>
+        </div>
+            </main>
+
+            <!-- Showcase Sisi Kanan (Desktop) -->
+            {% if right_photos %}
+            <aside class="hidden lg:flex lg:col-span-3 flex-col gap-4 sticky top-6">
+                <div class="px-1 flex items-center justify-between">
+                    <span class="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                        <i class="fa-solid fa-hotel text-blue-400"></i> Fasilitas Asrama
+                    </span>
+                    <span class="text-[10px] font-mono text-slate-500 font-bold bg-slate-800/80 px-2 py-0.5 rounded-full">{{ right_photos|length }} Fasilitas</span>
+                </div>
+                {% for photo in right_photos %}
+                <div class="bg-slate-950 border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl hover:border-amber-500/50 transition group">
+                    {% if photo.photo %}
+                    <div class="relative h-44 w-full bg-slate-900 overflow-hidden">
+                        <img src="{{ photo.photo.url }}" alt="{{ photo.title }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
+                        {% if photo.badge_text %}
+                        <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg text-[10px] font-black bg-amber-600/90 text-white backdrop-blur-xs shadow-md">
+                            {{ photo.badge_text }}
+                        </span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    <div class="p-4 space-y-1.5">
+                        <h3 class="font-extrabold text-sm text-white group-hover:text-amber-400 transition">{{ photo.title }}</h3>
+                        {% if photo.description %}
+                        <p class="text-xs text-slate-400 leading-relaxed">{{ photo.description }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </aside>
+            {% endif %}
+
+            <!-- Showcase Mobile & Tablet (Tampil di Bawah Form) -->
+            {% if left_photos or right_photos %}
+            <section class="lg:hidden col-span-1 space-y-4 pt-6 border-t border-slate-800/80">
+                <div class="flex items-center justify-between px-1">
+                    <h2 class="text-sm font-extrabold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-images text-blue-400"></i> Galeri & Fasilitas Asrama
+                    </h2>
+                    <span class="text-[10px] font-mono text-slate-500 font-bold bg-slate-800/80 px-2 py-0.5 rounded-full">BP3 Curug</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {% for photo in left_photos %}
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                        {% if photo.photo %}
+                        <div class="relative h-40 w-full bg-slate-900 overflow-hidden">
+                            <img src="{{ photo.photo.url }}" alt="{{ photo.title }}" class="w-full h-full object-cover">
+                            {% if photo.badge_text %}
+                            <span class="absolute top-2 left-2 px-2 py-0.5 rounded text-[9px] font-extrabold bg-blue-600/90 text-white">
+                                {{ photo.badge_text }}
+                            </span>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        <div class="p-3.5 space-y-1">
+                            <h3 class="font-bold text-xs text-white">{{ photo.title }}</h3>
+                            {% if photo.description %}
+                            <p class="text-[11px] text-slate-400 leading-relaxed">{{ photo.description }}</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% for photo in right_photos %}
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                        {% if photo.photo %}
+                        <div class="relative h-40 w-full bg-slate-900 overflow-hidden">
+                            <img src="{{ photo.photo.url }}" alt="{{ photo.title }}" class="w-full h-full object-cover">
+                            {% if photo.badge_text %}
+                            <span class="absolute top-2 left-2 px-2 py-0.5 rounded text-[9px] font-extrabold bg-amber-600/90 text-white">
+                                {{ photo.badge_text }}
+                            </span>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        <div class="p-3.5 space-y-1">
+                            <h3 class="font-bold text-xs text-white">{{ photo.title }}</h3>
+                            {% if photo.description %}
+                            <p class="text-[11px] text-slate-400 leading-relaxed">{{ photo.description }}</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
         </div>
     </div>
 

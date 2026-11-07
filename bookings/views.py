@@ -1177,14 +1177,14 @@ class ReservationChangeRoomAPIView(APIView):
                     room=target_room,
                     bed=target_bed,
                     occupant_name=rsv.guest_name,
-                    action=f"Tukar Kamar: {rsv.guest_name} ({old_room.key} Bed {old_bed.code}) <-> {target_rsv.guest_name} ({target_room.key} Bed {target_bed.code}) oleh {actor_name}{note_suffix}",
+                    action=(f"Tukar Kamar: {rsv.guest_name} ({old_room.key} Bed {old_bed.code}) <-> {target_rsv.guest_name} ({target_room.key} Bed {target_bed.code}) oleh {actor_name}{note_suffix}")[:100],
                     by_user=request.user,
                 )
                 RoomHistory.objects.create(
                     room=old_room,
                     bed=old_bed,
                     occupant_name=target_rsv.guest_name,
-                    action=f"Tukar Kamar: {target_rsv.guest_name} ({target_room.key} Bed {target_bed.code}) <-> {rsv.guest_name} ({old_room.key} Bed {old_bed.code}) oleh {actor_name}{note_suffix}",
+                    action=(f"Tukar Kamar: {target_rsv.guest_name} ({target_room.key} Bed {target_bed.code}) <-> {rsv.guest_name} ({old_room.key} Bed {old_bed.code}) oleh {actor_name}{note_suffix}")[:100],
                     by_user=request.user,
                 )
 
@@ -1316,14 +1316,14 @@ class ReservationChangeRoomAPIView(APIView):
                 room=old_room,
                 bed=old_bed,
                 occupant_name=rsv.guest_name,
-                action=f"Pindah Kamar: Dipindahkan ke {target_room.key} (Bed {target_bed.code}) oleh {actor_name}{note_suffix}",
+                action=(f"Pindah Kamar: Dipindahkan ke {target_room.key} (Bed {target_bed.code}) oleh {actor_name}{note_suffix}")[:100],
                 by_user=request.user,
             )
             RoomHistory.objects.create(
                 room=target_room,
                 bed=target_bed,
                 occupant_name=rsv.guest_name,
-                action=f"Pindah Kamar: Dipindahkan dari {old_room.key} (Bed {old_bed.code}) oleh {actor_name}{note_suffix}",
+                action=(f"Pindah Kamar: Dipindahkan dari {old_room.key} (Bed {old_bed.code}) oleh {actor_name}{note_suffix}")[:100],
                 by_user=request.user,
             )
 
@@ -3027,7 +3027,7 @@ class TOSharedParticipantManageAPIView(APIView):
                 room=room,
                 bed=bed,
                 occupant_name=guest_name,
-                action=f"Hapus Calon Penghuni oleh TO ({to_req.training_name})",
+                action=(f"Hapus Calon Penghuni oleh TO ({to_req.training_name})")[:100],
                 by_user=request.user if request.user.is_authenticated else to_req.to_user,
             )
 
@@ -3170,7 +3170,7 @@ class TOSharedParticipantManageAPIView(APIView):
                         room=target_room,
                         bed=target_bed,
                         occupant_name=rsv.guest_name,
-                        action=f"Pindah Kamar oleh TO dari {old_room.key} (Bed {old_bed.code}) ke {target_room.key} (Bed {target_bed.code})",
+                        action=(f"Pindah Kamar oleh TO dari {old_room.key} (Bed {old_bed.code}) ke {target_room.key} (Bed {target_bed.code})")[:100],
                         by_user=request.user if request.user.is_authenticated else to_req.to_user,
                     )
                     action_msg = f"Calon penghuni {rsv.guest_name} berhasil dipindahkan dari {old_room.key} (Bed {old_bed.code}) ke {target_room.key} (Bed {target_bed.code})."
@@ -3245,7 +3245,7 @@ class TOSharedParticipantManageAPIView(APIView):
                         room=target_room,
                         bed=target_bed,
                         occupant_name=rsv.guest_name,
-                        action=f"Tukar Kamar oleh TO: {rsv.guest_name} ({old_room.key}) <-> {target_rsv.guest_name} ({target_room.key})",
+                        action=(f"Tukar Kamar oleh TO: {rsv.guest_name} ({old_room.key}) <-> {target_rsv.guest_name} ({target_room.key})")[:100],
                         by_user=request.user if request.user.is_authenticated else to_req.to_user,
                     )
                     action_msg = (
