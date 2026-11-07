@@ -30,15 +30,25 @@ DEBUG = env('DEBUG')
 
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=['*'])
 
-# Keamanan dan Asal Terpercaya CSRF untuk Akses Publik (Tunnel HTTPS & Domain)
-CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[
+# Keamanan dan Asal Terpercaya CSRF untuk Akses Publik (Tunnel HTTPS, Hostname & LAN IP)
+_default_trusted_origins = [
     'https://*.ngrok-free.app',
     'https://*.ngrok.io',
     'https://*.ngrok.app',
     'https://*.trycloudflare.com',
     'http://localhost:8000',
     'http://127.0.0.1:8000',
-])
+]
+try:
+    import socket
+    _hostname = socket.gethostname()
+    _default_trusted_origins.append(f"http://{_hostname}:8000")
+    for _ip in socket.gethostbyname_ex(_hostname)[2]:
+        _default_trusted_origins.append(f"http://{_ip}:8000")
+except Exception:
+    pass
+
+CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=_default_trusted_origins)
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 

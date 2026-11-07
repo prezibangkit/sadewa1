@@ -13,7 +13,8 @@ def user_permissions(request):
     Menyediakan helper permission (Lihat, Ubah, Tambah, Hapus) untuk Menubar,
     Sub Menu, dan Tabel di semua template Django (hanya 2 query DB per request).
     """
-    if not request.user.is_authenticated:
+    user = getattr(request, 'user', None)
+    if not user or not getattr(user, 'is_authenticated', False):
         empty_access = {
             'menubar_key': None,
             'submenu_key': None,

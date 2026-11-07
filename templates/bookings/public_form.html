@@ -431,9 +431,43 @@
             return cookieValue;
         }
 
-        checkInInput.addEventListener('change', updateAvailabilityInfo);
+        // Atur batasan tanggal minimum hari ini
+        const todayStr = new Date().toISOString().split('T')[0];
+        checkInInput.min = todayStr;
+
+        function handleCheckInChange() {
+            if (checkInInput.value) {
+                const inDate = new Date(checkInInput.value);
+                inDate.setDate(inDate.getDate() + 1);
+                const nextDayStr = inDate.toISOString().split('T')[0];
+                checkOutInput.min = nextDayStr;
+                if (!checkOutInput.value || checkOutInput.value <= checkInInput.value) {
+                    checkOutInput.value = nextDayStr;
+                }
+            }
+            updateAvailabilityInfo();
+        }
+
+        checkInInput.addEventListener('change', handleCheckInChange);
+        checkInInput.addEventListener('input', handleCheckInChange);
         checkOutInput.addEventListener('change', updateAvailabilityInfo);
+        checkOutInput.addEventListener('input', updateAvailabilityInfo);
         roomTypeSelect.addEventListener('change', updateAvailabilityInfo);
+
+        // Auto-check status dari URL parameter (?q=... atau ?code=... atau ?nik=...)
+        window.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const queryCode = urlParams.get('q') || urlParams.get('code') || urlParams.get('nik');
+            const tabParam = urlParams.get('tab');
+            if (queryCode) {
+                switchPublicTab('status');
+                const input = document.getElementById('statusQueryInput');
+                input.value = queryCode;
+                document.getElementById('checkStatusForm').dispatchEvent(new Event('submit'));
+            } else if (tabParam === 'status') {
+                switchPublicTab('status');
+            }
+        });
 
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -460,6 +494,17 @@
                 alertBox.innerText = 'Mohon maaf, kamar untuk jenis dan periode tanggal yang dipilih sedang penuh.';
                 alertBox.classList.remove('hidden');
                 return;
+            }
+
+            if (latestAvailableRooms !== null && latestAvailableRooms > 0) {
+                const reqCount = parseInt(roomsCountInput.value, 10) || 1;
+                if (reqCount > latestAvailableRooms) {
+                    alertBox.className = 'p-4 rounded-xl text-xs font-medium bg-rose-950 text-rose-300 border border-rose-800';
+                    alertBox.innerText = `Jumlah kamar yang dipesan (${reqCount} kamar) melebihi sisa kamar yang tersedia (${latestAvailableRooms} kamar). Mohon kurangi jumlah kamar.`;
+                    alertBox.classList.remove('hidden');
+                    roomsCountInput.focus();
+                    return;
+                }
             }
 
             const btn = document.getElementById('btnSubmitBooking');

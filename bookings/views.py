@@ -16,8 +16,9 @@ from django.contrib import messages
 from django.db import models, transaction
 from django.db.models import Q, Case, When, IntegerField
 from django.utils import timezone
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 import json
+import re
 from .models import BookingRequest, Reservation, BedNight, ActualCheckout, TOAssignment, BookingSetting, InternalOrder, BookingFormPhoto
 from .services import get_available_beds, create_reservation_atomic, process_auto_checkin_checkout
 from .qr_generator import generate_qr_png_bytes
@@ -231,12 +232,24 @@ class CheckAvailabilityAPIView(APIView):
         })
 
 
+def _parse_date_flexible(val):
+    if not val:
+        return None
+    val = str(val).strip()
+    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
+        try:
+            return datetime.strptime(val, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
 class PublicBookingAPIView(APIView):
     """
     Formulir pemesanan eksternal publik (F-PK-3).
     Status awal untuk tautan publik SELALU 'Menunggu' (menunggu konfirmasi Admin/Petugas).
     """
-    authentication_classes = []
+    authentication_classes = [CsrfExemptSessionAuthentication]
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -263,14 +276,16 @@ class PublicBookingAPIView(APIView):
         if nik and (not nik.isdigit() or len(nik) != 16):
             return Response({'error': 'Nomor KTP (NIK) harus terdiri dari tepat 16 digit angka.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        try:
-            check_in = datetime.strptime(check_in_str, '%Y-%m-%d').date()
-            check_out = datetime.strptime(check_out_str, '%Y-%m-%d').date()
-        except ValueError:
-            return Response({'error': 'Format tanggal tidak valid.'}, status=status.HTTP_400_BAD_REQUEST)
+        check_in = _parse_date_flexible(check_in_str)
+        check_out = _parse_date_flexible(check_out_str)
+        if not check_in or not check_out:
+            return Response({'error': 'Format tanggal tidak valid. Gunakan format YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if check_in >= check_out:
             return Response({'error': 'Tanggal Check-Out harus setelah Check-In.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = getattr(request, 'user', None)
+        created_by_user = user if (user and getattr(user, 'is_authenticated', False)) else None
 
         booking = BookingRequest.objects.create(
             requester_name=name,
@@ -283,7 +298,8 @@ class PublicBookingAPIView(APIView):
             check_out=check_out,
             note=note,
             status=BookingRequest.STATUS_MENUNGGU,
-            source=source
+            source=source,
+            created_by=created_by_user,
         )
 
         # Notifikasi lonceng & WA otomatis ke staf & pemohon ditangani via notifications.signals
@@ -302,11 +318,11 @@ class PublicBookingStatusAPIView(APIView):
     Kode Reservasi (RSV-...), atau 16 digit Nomor KTP (NIK).
     Jika sudah dikonfirmasi, mengembalikan rincian kamar, total tagihan, dan link unduh INVOICE.
     """
-    authentication_classes = []
+    authentication_classes = [CsrfExemptSessionAuthentication]
     permission_classes = [AllowAny]
 
     def get(self, request):
-        query = str(request.query_params.get('q', '')).strip()
+        query = str(request.query_params.get('q', '') or request.query_params.get('code', '') or request.query_params.get('nik', '')).strip()
         if not query:
             return Response(
                 {'error': 'Masukkan Kode Pemesanan / Kode Reservasi atau 16 digit Nomor KTP (NIK).'},
@@ -1521,37 +1537,60 @@ def _ensure_default_showcase_photos():
             'badge_text': 'Executive Room',
             'title': 'Kamar Executive Asrama',
             'description': 'Kamar tipe Executive yang nyaman dilengkapi AC, Smart TV, kamar mandi dalam dengan water heater, dan tempat tidur berkualitas.',
-            'rel_path': 'documentation/EXECUTIVE.webp',
+            'candidates': [
+                'facilities/Asrama_Dalem_2_bed.jpg',
+                'documentation/EXECUTIVE.webp',
+                'facilities/Asrama-Dalem-2-bed-2-1620x1080.jpg',
+                'facilities/Asrama_Dalem_2_bed_Raykrqx.jpg',
+            ],
         },
         {
             'position': BookingFormPhoto.POSITION_LEFT,
             'order': 2,
             'badge_text': 'Fasilitas Kamar',
             'title': 'Interior Kamar Twin Bed Nyaman',
-            'description': 'Tata ruang kamar asrama yang bersih, terang, dan dilengkapi 2 tempat tidur (Twin Bed) beserta meja kerja.',
-            'rel_path': 'facilities/Asrama-Dalem-2-bed-2-1620x1080.jpg',
+            'description': 'Tata ruang kamar asrama yang bersih, terang, dan dilengkapi tempat tidur berkualitas beserta meja kerja.',
+            'candidates': [
+                'facilities/DSC03396.jpg',
+                'facilities/DSC08276.jpg',
+                'facilities/Asrama-Dalem-2-bed-2-1620x1080.jpg',
+            ],
         },
         {
             'position': BookingFormPhoto.POSITION_RIGHT,
             'order': 1,
-            'badge_text': 'Standard Room',
-            'title': 'Kamar Standard Asrama',
-            'description': 'Pilihan kamar Standard yang rapi dan terjaga kebersihannya untuk peserta diklat maupun tamu umum.',
-            'rel_path': 'facilities/Standar-Dalem-300x200.jpg',
+            'badge_text': 'Kantin & Makan',
+            'title': 'Ruang Makan & Kantin Asrama',
+            'description': 'Fasilitas kantin dan ruang makan asrama yang bersih dan nyaman bagi para penghuni dan peserta diklat.',
+            'candidates': [
+                'facilities/kantin_baru.jpg',
+                'facilities/SADEWA_FASILITAS_Ruang_Makan_Asrama_20261005_234737.jpg',
+                'facilities/kantin_baru_TqYedy4.jpg',
+            ],
         },
         {
             'position': BookingFormPhoto.POSITION_RIGHT,
             'order': 2,
-            'badge_text': 'Gedung Asrama',
-            'title': 'Lingkungan Gedung Asrama BP3 Curug',
-            'description': 'Suasana lingkungan gedung asrama yang asri, aman, dan strategis di kawasan kampus BP3 Curug.',
-            'rel_path': 'documentation/gedung-kanan-2-1536x864.jpg',
+            'badge_text': 'Fasilitas Olahraga',
+            'title': 'Area Olahraga & Lingkungan Asrama',
+            'description': 'Fasilitas olahraga dan suasana lingkungan asrama yang asri, aman, dan strategis di kawasan kampus BP3 Curug.',
+            'candidates': [
+                'facilities/lapangan_tenis.jpg',
+                'facilities/lapangan_tenis_ti10ENr.jpg',
+                'documentation/diklat_batch1.jpg',
+                'documentation/gedung-kanan-2-1536x864.jpg',
+            ],
         },
     ]
 
     for item in defaults:
-        full_path = os.path.join(settings.MEDIA_ROOT, item['rel_path'].replace('/', os.sep))
-        if os.path.exists(full_path):
+        chosen_rel = None
+        for cand in item.get('candidates', []):
+            full_path = os.path.join(settings.MEDIA_ROOT, cand.replace('/', os.sep))
+            if os.path.exists(full_path):
+                chosen_rel = cand
+                break
+        if chosen_rel:
             obj = BookingFormPhoto(
                 title=item['title'],
                 description=item['description'],
@@ -1560,7 +1599,7 @@ def _ensure_default_showcase_photos():
                 order=item['order'],
                 is_active=True,
             )
-            obj.photo.name = item['rel_path']
+            obj.photo.name = chosen_rel
             obj.save()
 
 
@@ -1571,7 +1610,8 @@ def public_booking_page(request):
     dilengkapi galeri showcase foto di samping kiri dan kanan form pemesanan.
     """
     _ensure_default_showcase_photos()
-    is_admin_or_petugas = _can_manage_showcase_photos(request.user)
+    user = getattr(request, 'user', None)
+    is_admin_or_petugas = _can_manage_showcase_photos(user)
     active_qs = BookingFormPhoto.objects.filter(is_active=True).order_by('order', 'id')
     left_photos = [p for p in active_qs if p.position == BookingFormPhoto.POSITION_LEFT]
     right_photos = [p for p in active_qs if p.position == BookingFormPhoto.POSITION_RIGHT]
@@ -1593,18 +1633,37 @@ def public_booking_page(request):
 def public_booking_invoice_view(request, code):
     """
     Halaman cetak / unduh Invoice untuk calon penghuni dari tautan publik
-    berdasarkan Kode Pemesanan (BK-...) atau Kode Reservasi (RSV-...).
-    Hanya dapat diakses jika pemesanan sudah dikonfirmasi.
+    berdasarkan Kode Pemesanan (BK-...), Kode Reservasi (RSV-...), atau NIK 16 digit.
+    Jika pemesanan masih berstatus Menunggu, menampilkan halaman informasi status pending yang ramah pengguna
+    tanpa memicu galat 404.
     """
     code_clean = str(code).strip()
+    clean_nik = re.sub(r'\D', '', code_clean)
+
+    # 1. Cari berdasarkan kode BookingRequest (BK-...)
     booking = BookingRequest.objects.filter(code__iexact=code_clean).first()
 
+    # 2. Jika tidak ditemukan dan input berupa 16 digit angka, cari berdasarkan NIK
+    if not booking and len(clean_nik) == 16:
+        booking = BookingRequest.objects.filter(requester_nik=clean_nik).order_by('-id').first()
+
     if booking:
+        # Jika belum dikonfirmasi (mis. status 'Menunggu' atau lainnya)
         if booking.status != BookingRequest.STATUS_KONFIRMASI:
-            raise Http404("Invoice belum tersedia karena pemesanan belum dikonfirmasi.")
+            return render(request, 'bookings/public_invoice_pending.html', {
+                'booking': booking,
+                'night_count': max(1, (booking.check_out - booking.check_in).days),
+            })
+
         data = _serialize_booking_status(booking)
-        if not data['allocated_rooms']:
-            raise Http404("Belum ada rincian kamar untuk pemesanan ini.")
+        if not data.get('allocated_rooms'):
+            # Terkonfirmasi tapi belum ada alokasi kamar
+            return render(request, 'bookings/public_invoice_pending.html', {
+                'booking': booking,
+                'night_count': max(1, (booking.check_out - booking.check_in).days),
+                'notice': 'Pemesanan telah disetujui, alokasi nomor kamar sedang diproses oleh petugas.'
+            })
+
         context = {
             'booking_data': data,
             'created_date': booking.updated_at or booking.created_at,
@@ -1612,16 +1671,22 @@ def public_booking_invoice_view(request, code):
         }
         return render(request, 'bookings/public_invoice.html', context)
 
+    # 3. Cari berdasarkan Kode Reservasi (RSV-...)
     rsv = Reservation.objects.select_related('booking_request', 'room', 'bed', 'room__building').filter(code__iexact=code_clean).first()
     if rsv:
-        if rsv.booking_request and rsv.booking_request.status == BookingRequest.STATUS_KONFIRMASI:
-            data = _serialize_booking_status(rsv.booking_request)
-            context = {
-                'booking_data': data,
-                'created_date': rsv.booking_request.updated_at or rsv.booking_request.created_at,
-                'auto_download': request.GET.get('download') == '1',
-            }
-            return render(request, 'bookings/public_invoice.html', context)
+        if rsv.booking_request:
+            if rsv.booking_request.status == BookingRequest.STATUS_KONFIRMASI:
+                data = _serialize_booking_status(rsv.booking_request)
+                return render(request, 'bookings/public_invoice.html', {
+                    'booking_data': data,
+                    'created_date': rsv.booking_request.updated_at or rsv.booking_request.created_at,
+                    'auto_download': request.GET.get('download') == '1',
+                })
+            else:
+                return render(request, 'bookings/public_invoice_pending.html', {
+                    'booking': rsv.booking_request,
+                    'night_count': max(1, (rsv.booking_request.check_out - rsv.booking_request.check_in).days),
+                })
 
         if rsv.status == BookingRequest.STATUS_KONFIRMASI:
             inv = _create_invoice_for_reservation(rsv, rsv.bed, rsv.check_in, rsv.check_out, extra_bed=rsv.extra_bed)
@@ -1668,8 +1733,27 @@ def public_booking_invoice_view(request, code):
                 'created_date': rsv.created_at,
                 'auto_download': request.GET.get('download') == '1',
             })
+        else:
+            dummy_booking = {
+                'code': rsv.code,
+                'requester_name': rsv.guest_name,
+                'requester_wa': rsv.guest_wa,
+                'requester_nik': '-',
+                'institution_address': rsv.institution or '-',
+                'check_in': rsv.check_in,
+                'check_out': rsv.check_out,
+                'room_type_preference': rsv.room_type,
+                'rooms_requested': 1,
+                'status': rsv.status,
+                'note': rsv.training_name or '',
+            }
+            return render(request, 'bookings/public_invoice_pending.html', {
+                'booking': dummy_booking,
+                'night_count': max(1, (rsv.check_out - rsv.check_in).days),
+            })
 
-    raise Http404("Data Invoice tidak ditemukan atau pemesanan belum dikonfirmasi.")
+    # 4. Jika tidak ditemukan sama sekali, tampilkan halaman informasi ramah pengguna
+    return render(request, 'bookings/public_invoice_not_found.html', {'query_code': code_clean}, status=404)
 
 
 @login_required
