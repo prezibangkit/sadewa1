@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Status Pesanan {{ order.order_code }} - SADEWA Kuliner</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        html { min-height: 100%; -webkit-text-size-adjust: 100%; }
+        body { min-height: 100vh; min-height: 100dvh; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 flex flex-col font-sans relative antialiased min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md border-b border-slate-800">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <a href="{% url 'public_paid_food' %}" class="w-10 h-10 rounded-xl overflow-hidden bg-white/10 flex items-center justify-center p-1 border border-white/20 hover:bg-white/20 transition">
+                    <img src="/static/image/logo1.png" alt="Logo SADEWA" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML='<i class=\'fa-solid fa-arrow-left text-emerald-400\'></i>'">
+                </a>
+                <div>
+                    <h1 class="font-black text-sm tracking-wide text-white leading-tight">STATUS PESANAN KULINER</h1>
+                    <p class="text-[10px] text-teal-300 font-medium">Kantin Asrama BP3 Curug</p>
+                </div>
+            </div>
+
+            <a href="{% url 'public_paid_food' %}"
+                class="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-white/10">
+                <i class="fa-solid fa-plus text-emerald-400 text-xs"></i>
+                <span>Pesan Lagi</span>
+            </a>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5 pb-16">
+
+        <!-- Django Notification Messages -->
+        {% if messages %}
+        <div class="space-y-2">
+            {% for message in messages %}
+            <div class="p-4 rounded-2xl text-xs font-medium flex items-center justify-between shadow-xs
+                {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+                {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+                {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-circle-info text-sm"></i>
+                    <span>{{ message }}</span>
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Card Status Utama & Order Tracker -->
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
+                <div>
+                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-mono text-xs font-bold mb-1">
+                        <i class="fa-solid fa-receipt text-blue-600"></i>
+                        <span>{{ order.order_code }}</span>
+                    </div>
+                    <h2 class="text-lg font-black text-slate-800">Lacak Status Pesanan Anda</h2>
+                    <p class="text-[11px] text-slate-400">Waktu Pemesanan: {{ order.created_at|date:"d/m/Y H:i" }} WIB</p>
+                </div>
+
+                <!-- Status Badge -->
+                <div>
+                    {% if order.status == 'Menunggu' %}
+                    <span class="px-3.5 py-1.5 rounded-xl text-xs font-black bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        <span>Menunggu Konfirmasi Penjual</span>
+                    </span>
+                    {% elif order.status == 'Dikonfirmasi' %}
+                    <span class="px-3.5 py-1.5 rounded-xl text-xs font-black bg-sky-100 text-sky-800 border border-sky-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-check text-sky-600"></i>
+                        <span>Dikonfirmasi (Siap Bayar QRIS)</span>
+                    </span>
+                    {% elif order.status == 'Rekomendasi Menu' %}
+                    <span class="px-3.5 py-1.5 rounded-xl text-xs font-black bg-orange-100 text-orange-800 border border-orange-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-bell text-orange-600 animate-bounce"></i>
+                        <span>Menu Habis / Rekomendasi Dapur</span>
+                    </span>
+                    {% elif order.status == 'Diproses' %}
+                    <span class="px-3.5 py-1.5 rounded-xl text-xs font-black bg-indigo-100 text-indigo-800 border border-indigo-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-fire-burner text-indigo-600"></i>
+                        <span>Sedang Diproses Dapur</span>
+                    </span>
+                    {% elif order.status == 'Siap Diambil/Diantar' %}
+                    <span class="px-3.5 py-1.5 rounded-xl text-xs font-black bg-teal-100 text-teal-800 border border-teal-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-bell-concierge text-teal-600"></i>
+                        <span>Siap Diambil / Diantar</span>
+                    </span>
+                    {% elif order.status == 'Selesai' %}
+                    <span class="px-3.5 py-1.5 rounded-xl text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                        <span>Pesanan Selesai</span>
+                    </span>
+                    {% elif order.status == 'Batal' %}
+                    <span class="px-3.5 py-1.5 rounded-xl text-xs font-black bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-xmark text-rose-600"></i>
+                        <span>Pesanan Dibatalkan</span>
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- KONDISI STATUS 1: MENUNGGU -->
+            {% if order.status == 'Menunggu' %}
+            <div class="p-4 rounded-2xl bg-amber-50/90 border border-amber-200/90 text-amber-950 space-y-2 text-xs">
+                <div class="flex items-center gap-2 font-black text-amber-900">
+                    <i class="fa-solid fa-clock-rotate-left text-amber-600 text-sm"></i>
+                    <span>Pesanan Sedang Diverifikasi oleh Dapur/Penjual</span>
+                </div>
+                <p class="text-slate-600 leading-relaxed">
+                    Pesanan Anda telah diterima sistem dan sedang diperiksa ketersediaannya oleh tim dapur. <strong>Rincian tagihan dan scan barcode QRIS pembayaran akan otomatis muncul setelah pesanan Anda dikonfirmasi.</strong>
+                </p>
+                <div class="pt-2">
+                    <form method="POST" action="">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="cancel_order">
+                        <button type="submit" onclick="return confirm('Apakah Anda yakin ingin membatalkan pesanan ini?')"
+                            class="px-3.5 py-1.5 bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 font-bold rounded-xl text-xs transition cursor-pointer">
+                            Batalkan Pesanan
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- KONDISI STATUS 2: REKOMENDASI MENU (HABIS) -->
+            {% if order.status == 'Rekomendasi Menu' %}
+            <div class="p-4 rounded-2xl bg-orange-50 border border-orange-200 text-orange-950 space-y-3 text-xs">
+                <div class="flex items-center gap-2 font-black text-orange-900 text-sm">
+                    <i class="fa-solid fa-utensils text-orange-600"></i>
+                    <span>Pemberitahuan Kitchen: Menu Pesanan Habis</span>
+                </div>
+                <div class="p-3 bg-white rounded-xl border border-orange-200 text-slate-800 font-medium">
+                    <span class="text-[10px] font-bold text-orange-700 uppercase tracking-wider block mb-0.5">Saran Rekomendasi Menu:</span>
+                    <p>{{ order.recommendation_note|default:"Mohon maaf menu pesanan sedang habis. Silakan pilih menu alternatif yang tersedia." }}</p>
+                </div>
+                <p class="text-[11px] text-slate-600">
+                    Apakah Anda bersedia melanjutkan pesanan dengan rekomendasi di atas? Silakan konfirmasi untuk membuka tagihan dan QRIS, atau batalkan pesanan jika tidak sesuai.
+                </p>
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <form method="POST" action="">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="buyer_confirm">
+                        <button type="submit"
+                            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95">
+                            <i class="fa-solid fa-circle-check"></i>
+                            <span>Konfirmasi &amp; Lanjutkan Pesanan</span>
+                        </button>
+                    </form>
+
+                    <form method="POST" action="">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="cancel_order">
+                        <button type="submit" onclick="return confirm('Apakah Anda yakin ingin membatalkan pesanan ini?')"
+                            class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl text-xs border border-rose-200 transition cursor-pointer">
+                            Batalkan Pesanan
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Informasi Pemesan & Lokasi -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs">
+                <div>
+                    <span class="text-slate-400 block text-[10px]">Pemesan:</span>
+                    <span class="font-bold text-slate-800">{{ order.buyer_name }}</span>
+                </div>
+                <div>
+                    <span class="text-slate-400 block text-[10px]">Nomor WhatsApp:</span>
+                    <span class="font-bold text-slate-800">{{ order.buyer_phone }}</span>
+                </div>
+                <div>
+                    <span class="text-slate-400 block text-[10px]">Lokasi Pengantaran:</span>
+                    <span class="font-bold text-slate-800">{{ order.room_info }}</span>
+                </div>
+            </div>
+
+            <!-- Tabel Rincian Menu Pesanan -->
+            <div>
+                <h3 class="font-bold text-xs text-slate-800 mb-2">Rincian Menu Pesanan</h3>
+                <div class="border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100">
+                    {% for line in order.items.all %}
+                    <div class="p-3 bg-white flex items-center justify-between text-xs gap-3">
+                        <div class="min-w-0 flex-1">
+                            <p class="font-bold text-slate-800 truncate">• {{ line.item.name }}</p>
+                            <p class="text-[10px] text-slate-500">Rp {{ line.unit_price|floatformat:0 }} &times; {{ line.quantity }} porsi</p>
+                        </div>
+                        <span class="font-extrabold text-slate-900 whitespace-nowrap">
+                            Rp {{ line.subtotal|floatformat:0 }}
+                        </span>
+                    </div>
+                    {% endfor %}
+                    <div class="p-3.5 bg-slate-50 flex items-center justify-between text-xs font-black text-slate-900">
+                        <span>Total Tagihan:</span>
+                        <span class="text-base text-emerald-700 font-black">Rp {{ order.total_price|floatformat:0 }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- KONDISI STATUS 3: DIKONFIRMASI / PROSES LANJUTAN -> TAGIHAN & SCAN BARCODE QRIS RESMI -->
+        {% if order.status in 'Dikonfirmasi,Diproses,Siap Diambil/Diantar,Selesai' %}
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+            <div class="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+                <span class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-base">
+                    <i class="fa-solid fa-qrcode"></i>
+                </span>
+                <div>
+                    <h3 class="font-black text-sm text-slate-800">Tagihan Resmi &amp; Scan Barcode QRIS</h3>
+                    <p class="text-[11px] text-slate-500">Pesanan telah dikonfirmasi. Silakan lakukan pembayaran</p>
+                </div>
+            </div>
+
+            <!-- Area QRIS -->
+            <div class="p-5 bg-slate-900 text-white rounded-2xl border border-slate-800 text-center space-y-3.5">
+                <p class="text-xs font-bold text-emerald-400">SCAN QRIS RESMI PEMBAYARAN KANTIN SADEWA</p>
+                <div class="w-48 h-48 mx-auto bg-white rounded-2xl p-2 border-4 border-emerald-500 shadow-xl flex items-center justify-center overflow-hidden">
+                    {% if payment_setting and payment_setting.qris_image %}
+                        <img src="{{ payment_setting.qris_image.url }}" alt="QRIS BP3 Curug" class="w-full h-full object-contain">
+                    {% else %}
+                        <div class="text-slate-800 text-center">
+                            <i class="fa-solid fa-qrcode text-5xl"></i>
+                            <span class="block text-[10px] text-slate-500 font-bold mt-1">QRIS Kantin</span>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="bg-white/10 rounded-xl py-1.5 px-3 inline-block mx-auto font-mono text-xs font-bold text-amber-300">
+                    Kode Tagihan: {{ order.order_code }}
+                </div>
+
+                <p class="text-[11px] text-slate-300 max-w-sm mx-auto">
+                    Mendukung semua pembayaran: GoPay, OVO, Dana, ShopeePay, BCA, Livin' Mandiri, BRImo, BNI, dan aplikasi perbankan lainnya.
+                </p>
+            </div>
+
+            <!-- Upload Bukti Transfer -->
+            <div class="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3 text-xs">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-invoice text-emerald-600"></i>
+                        <span>Bukti Pembayaran / Transfer</span>
+                    </span>
+                    {% if order.payment_proof %}
+                    <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        <i class="fa-solid fa-circle-check mr-1"></i>Bukti Terlampir
+                    </span>
+                    {% else %}
+                    <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        Belum Diunggah
+                    </span>
+                    {% endif %}
+                </div>
+
+                {% if order.payment_proof %}
+                <div class="text-center p-2 bg-white rounded-xl border border-slate-200">
+                    <img src="{{ order.payment_proof.url }}" alt="Bukti Transfer" class="max-h-48 mx-auto rounded-lg object-contain">
+                </div>
+                {% endif %}
+
+                <!-- Form Unggah -->
+                <form method="POST" action="" enctype="multipart/form-data" class="space-y-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="upload_payment_proof">
+                    <label class="block text-[11px] text-slate-600 font-semibold">Pilih tangkapan layar (screenshot) / foto bukti transfer QRIS:</label>
+                    <input type="file" name="payment_proof" accept="image/*" required
+                        class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer">
+                    <button type="submit"
+                        class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-xs transition cursor-pointer">
+                        <i class="fa-solid fa-cloud-arrow-up mr-1"></i>Kirim Bukti Pembayaran
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Card Chat Dua Arah dengan Kitchen -->
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center text-sm shadow-xs">
+                        <i class="fa-regular fa-comment-dots"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-xs text-slate-800">Koordinasi &amp; Chat Langsung dengan Dapur</h3>
+                        <p class="text-[10px] text-slate-400">Tanyakan menu, permintaan saus, atau koordinasi pengantaran</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="publicChatMessages" class="h-60 overflow-y-auto p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2.5 text-xs">
+                <p class="text-center text-slate-400 text-[11px] py-4"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Memuat percakapan...</p>
+            </div>
+
+            <div class="flex items-center space-x-2 pt-1">
+                <input type="text" id="publicChatInput" placeholder="Ketik pesan untuk dapur..."
+                    onkeydown="if(event.key === 'Enter') sendPublicChatMessage()"
+                    class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button type="button" onclick="sendPublicChatMessage()"
+                    class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer">
+                    <i class="fa-solid fa-paper-plane text-xs"></i>
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="bg-slate-900 text-slate-400 py-6 text-center text-xs border-t border-slate-800 mt-auto">
+        <p>&copy; 2026 SADEWA Asrama BP3 Curug. Pelacakan Pesanan Makanan Berbayar.</p>
+    </footer>
+
+    <script>
+        const orderCode = "{{ order.order_code }}";
+
+        async function loadPublicChat() {
+            const container = document.getElementById('publicChatMessages');
+            try {
+                const resp = await fetch(`/api/food/public/orders/${orderCode}/chat/`);
+                if (!resp.ok) return;
+                const data = await resp.json();
+                renderChat(data.messages || []);
+            } catch(e) {}
+        }
+
+        function renderChat(messages) {
+            const container = document.getElementById('publicChatMessages');
+            if (!messages || messages.length === 0) {
+                container.innerHTML = '<p class="text-center text-slate-400 text-[11px] py-6">Belum ada pesan. Mulai kirim pesan untuk berkoordinasi.</p>';
+                return;
+            }
+
+            let html = '';
+            messages.forEach(msg => {
+                if (msg.is_me) {
+                    html += `
+                        <div class="flex flex-col items-end space-y-0.5 ml-auto max-w-[85%]">
+                            <span class="text-[9px] text-slate-400 mr-1">${msg.sent_at} • Saya</span>
+                            <div class="bg-blue-600 text-white p-2.5 rounded-2xl rounded-tr-xs text-xs shadow-xs">
+                                <p>${escapeHtml(msg.message)}</p>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <div class="flex flex-col items-start space-y-0.5 mr-auto max-w-[85%]">
+                            <div class="flex items-center gap-1.5 ml-1">
+                                <span class="font-bold text-[10px] text-slate-700">${escapeHtml(msg.sender_name)}</span>
+                                <span class="text-[9px] px-1.5 py-0.2 rounded font-semibold ${msg.is_staff ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'}">${msg.is_staff ? 'Penjual / Dapur' : 'Pemesan'}</span>
+                                <span class="text-[9px] text-slate-400">• ${msg.sent_at}</span>
+                            </div>
+                            <div class="bg-white border border-slate-200 text-slate-800 p-2.5 rounded-2xl rounded-tl-xs text-xs shadow-2xs">
+                                <p>${escapeHtml(msg.message)}</p>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+
+            container.innerHTML = html;
+            container.scrollTop = container.scrollHeight;
+        }
+
+        async function sendPublicChatMessage() {
+            const input = document.getElementById('publicChatInput');
+            const text = (input?.value || '').trim();
+            if (!text) return;
+
+            input.value = '';
+            try {
+                await fetch(`/api/food/public/orders/${orderCode}/chat/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify({ message: text })
+                });
+                await loadPublicChat();
+            } catch(e) {}
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.innerText = text;
+            return div.innerHTML;
+        }
+
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadPublicChat();
+            // Polling chat & status tiap 8 detik
+            setInterval(loadPublicChat, 8000);
+        });
+    </script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import base64
+import json
 from datetime import datetime, time
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -96,12 +97,56 @@ class VoteMenuPollAPIView(APIView):
 
 class PaidFoodChatAPIView(APIView):
     """
-    Kirim pesan chat dua arah penjual dan pembeli (F-MK-4).
+    Kirim dan terima pesan chat dua arah penjual dan pembeli (F-MK-4).
     """
     permission_classes = [IsAuthenticated]
 
+    def get(self, request, pk):
+        order = get_object_or_404(PaidFoodOrder, pk=pk)
+        is_staff_role = (
+            request.user.is_superuser
+            or getattr(request.user, 'role', '') in ['Admin', 'Penjual', 'Kitchen', 'Petugas']
+        )
+        if order.buyer != request.user and not is_staff_role:
+            return Response({'error': 'Tidak memiliki izin akses ke chat pesanan ini.'}, status=status.HTTP_403_FORBIDDEN)
+
+        chats = order.chats.select_related('sender').order_by('sent_at')
+        messages_data = []
+        for c in chats:
+            sender_name = c.sender.full_name or c.sender.username
+            is_me = (c.sender_id == request.user.id)
+            is_seller_or_kitchen = (
+                c.sender.is_superuser
+                or getattr(c.sender, 'role', '') in ['Admin', 'Penjual', 'Kitchen', 'Petugas']
+            )
+            messages_data.append({
+                'id': c.id,
+                'sender_id': c.sender_id,
+                'sender_name': sender_name,
+                'is_me': is_me,
+                'is_staff': is_seller_or_kitchen,
+                'message': c.message,
+                'sent_at': timezone.localtime(c.sent_at).strftime('%d/%m %H:%M'),
+            })
+
+        return Response({
+            'order_id': order.id,
+            'order_code': order.order_code,
+            'status': order.status,
+            'buyer_name': order.buyer_name,
+            'buyer_phone': order.buyer_phone,
+            'messages': messages_data
+        })
+
     def post(self, request, pk):
         order = get_object_or_404(PaidFoodOrder, pk=pk)
+        is_staff_role = (
+            request.user.is_superuser
+            or getattr(request.user, 'role', '') in ['Admin', 'Penjual', 'Kitchen', 'Petugas']
+        )
+        if order.buyer != request.user and not is_staff_role:
+            return Response({'error': 'Tidak memiliki izin akses ke chat pesanan ini.'}, status=status.HTTP_403_FORBIDDEN)
+
         message = request.data.get('message', '').strip()
         if not message:
             return Response({'error': 'Pesan tidak boleh kosong.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -111,11 +156,19 @@ class PaidFoodChatAPIView(APIView):
             sender=request.user,
             message=message
         )
+        sender_name = chat.sender.full_name or chat.sender.username
+        is_seller_or_kitchen = (
+            chat.sender.is_superuser
+            or getattr(chat.sender, 'role', '') in ['Admin', 'Penjual', 'Kitchen', 'Petugas']
+        )
         return Response({
-            'message_id': chat.id,
-            'sender': chat.sender.username,
-            'text': chat.message,
-            'sent_at': chat.sent_at.strftime('%H:%M'),
+            'id': chat.id,
+            'sender_id': chat.sender_id,
+            'sender_name': sender_name,
+            'is_me': True,
+            'is_staff': is_seller_or_kitchen,
+            'message': chat.message,
+            'sent_at': timezone.localtime(chat.sent_at).strftime('%d/%m %H:%M'),
         })
 
 
@@ -447,6 +500,57 @@ def food_allergy_view(request):
     return render(request, 'food/allergies.html', {'allergies': allergies})
 
 
+def _handle_qris_update(request):
+    """
+    Handler untuk Admin / Penjual mengunggah atau mengganti QR Code Pembayaran (QRIS).
+    """
+    can_manage = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Penjual']
+        or can_do(request.user, 'paid_food', 'edit')
+    )
+    if not can_manage:
+        messages.error(request, "Anda tidak memiliki hak akses untuk mengubah QR Code pembayaran.")
+        return False
+
+    qris_file = request.FILES.get('qris_image')
+    if not qris_file:
+        messages.error(request, "Silakan pilih berkas gambar QR Code baru.")
+        return False
+
+    import os
+    ext = os.path.splitext(qris_file.name)[1].lower()
+    if ext not in ['.jpg', '.jpeg', '.png', '.webp', '.gif']:
+        messages.error(request, "Format berkas tidak didukung. Harap gunakan gambar JPG, PNG, atau WEBP.")
+        return False
+
+    if qris_file.size > 10 * 1024 * 1024:
+        messages.error(request, "Ukuran berkas QR Code maksimal 10 MB.")
+        return False
+
+    setting_obj = PaymentSetting.objects.first()
+    if not setting_obj:
+        setting_obj = PaymentSetting()
+
+    if setting_obj.qris_image:
+        try:
+            setting_obj.qris_image.delete(save=False)
+        except Exception:
+            pass
+
+    setting_obj.qris_image = qris_file
+    setting_obj.is_qris_visible = request.POST.get('is_qris_visible') in ['1', 'on', 'true', True]
+    setting_obj.save()
+
+    try:
+        ChangeStamp.bump('paid_food')
+    except Exception:
+        pass
+
+    messages.success(request, "QR Code pembayaran berhasil diperbarui! Seluruh pembeli akan otomatis melihat QR Code baru ini saat melakukan pembayaran.")
+    return True
+
+
 @login_required
 def paid_food_store_view(request):
     """
@@ -620,37 +724,97 @@ def paid_food_store_view(request):
             return redirect('paid_food')
 
         # -------------------------------------------------------------
-        # 4. BUAT PESANAN (ORDER)
+        # 4. BUAT PESANAN (ORDER) - MULTI PESANAN & NO HP/WA
         # -------------------------------------------------------------
-        elif action == 'order':
-            item_id = request.POST.get('item_id')
-            item = get_object_or_404(PaidFoodItem, pk=item_id)
+        elif action == 'update_qris':
+            _handle_qris_update(request)
+            return redirect('paid_food')
 
-            try:
-                qty = max(1, int(request.POST.get('quantity', 1) or 1))
-            except (ValueError, TypeError):
-                qty = 1
-
+        elif action in ['order', 'multi_order']:
+            buyer_phone = request.POST.get('buyer_phone', '').strip()
             room_info = request.POST.get('room_info', '').strip()
-            total_price = item.price * qty
+
+            if not buyer_phone:
+                buyer_phone = (getattr(request.user, 'phone_wa', '') or '').strip()
+            if not buyer_phone:
+                buyer_phone = (request.user.full_name or request.user.username or '-').strip()
+
+            if not room_info:
+                messages.error(request, "Kamar / Lokasi pengantaran wajib diisi.")
+                return redirect('paid_food')
+
+            items_to_order = []  # list of (PaidFoodItem, qty)
+            items_json = request.POST.get('items_json', '').strip()
+
+            if items_json:
+                try:
+                    parsed_items = json.loads(items_json)
+                    if isinstance(parsed_items, list):
+                        for p in parsed_items:
+                            item_id = p.get('id')
+                            qty = int(p.get('qty', 1) or 1)
+                            if qty > 0 and item_id:
+                                food_item = PaidFoodItem.objects.filter(pk=item_id, is_available=True).first()
+                                if food_item:
+                                    items_to_order.append((food_item, qty))
+                except Exception:
+                    pass
+
+            # Fallback jika single item dari form modal langsung
+            if not items_to_order:
+                item_id = request.POST.get('item_id')
+                if item_id:
+                    food_item = PaidFoodItem.objects.filter(pk=item_id, is_available=True).first()
+                    if food_item:
+                        try:
+                            qty = max(1, int(request.POST.get('quantity', 1) or 1))
+                        except (ValueError, TypeError):
+                            qty = 1
+                        items_to_order.append((food_item, qty))
+
+            if not items_to_order:
+                messages.error(request, "Keranjang pesanan kosong atau produk yang dipilih sedang tidak tersedia.")
+                return redirect('paid_food')
+
+            total_price = sum(item.price * qty for item, qty in items_to_order)
 
             order = PaidFoodOrder.objects.create(
                 buyer=request.user,
                 buyer_name=request.user.full_name or request.user.username,
+                buyer_phone=buyer_phone,
                 room_info=room_info,
                 total_price=total_price,
                 status=PaidFoodOrder.STATUS_MENUNGGU
             )
 
-            PaidFoodOrderLine.objects.create(
+            for item, qty in items_to_order:
+                subtotal = item.price * qty
+                PaidFoodOrderLine.objects.create(
+                    order=order,
+                    item=item,
+                    unit_price=item.price,
+                    quantity=qty,
+                    subtotal=subtotal
+                )
+
+            # Catat pesan otomatis di chat percakapan pesanan
+            item_summary = ", ".join(f"{it.name} ({q}x)" for it, q in items_to_order)
+            PaidFoodChat.objects.create(
                 order=order,
-                item=item,
-                unit_price=item.price,
-                quantity=qty,
-                subtotal=total_price
+                sender=request.user,
+                message=(
+                    f"Pesanan baru dibuat oleh {order.buyer_name} (No HP/WA: {buyer_phone}). "
+                    f"Lokasi: {room_info}. Rincian: {item_summary}. "
+                    "Menunggu konfirmasi ketersediaan dari Penjual/Admin/Kitchen."
+                )
             )
 
-            messages.success(request, f"Pesanan '{item.name}' ({qty} porsi) berhasil dibuat! Kode Pesanan: {order.order_code}")
+            messages.success(
+                request,
+                f"Pesanan Anda berhasil dikirim (Kode: {order.order_code})! "
+                "Pesanan saat ini menunggu konfirmasi dari Penjual/Kitchen terlebih dahulu. "
+                "Tagihan dan scan barcode QRIS akan otomatis tampil setelah pesanan dikonfirmasi."
+            )
             return redirect('paid_food_orders')
 
     category = request.GET.get('category')
@@ -664,6 +828,7 @@ def paid_food_store_view(request):
 
     payment_setting = PaymentSetting.objects.first()
     total_count = items_qs.count()
+    user_phone = getattr(request.user, 'phone_wa', '') or ''
 
     return render(request, 'food/paid_store.html', {
         'items': items_qs,
@@ -673,6 +838,8 @@ def paid_food_store_view(request):
         'can_manage_paid': can_manage_paid,
         'can_edit_paid': can_edit_paid,
         'can_delete_paid': can_delete_paid,
+        'user_phone': user_phone,
+        'public_food_url': request.build_absolute_uri('/pesan-makanan/'),
     })
 
 
@@ -680,13 +847,178 @@ def paid_food_store_view(request):
 def paid_food_orders_view(request):
     """
     Daftar Pesanan Makanan Berbayar & Chat Penjual/Pembeli (F-MK-4).
+    Mendukung alur konfirmasi penjual/admin, rekomendasi kitchen jika makanan habis,
+    konfirmasi/pembatalan oleh pemesan, serta pembayaran via tagihan & barcode/QRIS.
     """
-    if request.user.is_superuser or request.user.role in ['Admin', 'Penjual'] or (request.user.role == 'CS' and can_do(request.user, 'tbl_paid_food_orders', 'edit')):
-        orders = PaidFoodOrder.objects.all().prefetch_related('items', 'chats')
-    else:
-        orders = PaidFoodOrder.objects.filter(buyer=request.user).prefetch_related('items', 'chats')
+    can_manage_orders = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Penjual', 'Kitchen', 'Petugas']
+        or (getattr(request.user, 'role', '') == 'CS' and can_do(request.user, 'tbl_paid_food_orders', 'edit'))
+    )
 
-    return render(request, 'food/paid_orders.html', {'orders': orders})
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        # 0. Unggah / Ganti QR Code Pembayaran oleh Admin / Penjual
+        if action == 'update_qris':
+            _handle_qris_update(request)
+            return redirect('paid_food_orders')
+
+        order_id = request.POST.get('order_id')
+        order = get_object_or_404(PaidFoodOrder, pk=order_id)
+
+        # 1. Konfirmasi Pesanan oleh Penjual / Admin / Kitchen
+        if action == 'confirm_order':
+            if not can_manage_orders:
+                messages.error(request, "Anda tidak memiliki hak akses untuk mengonfirmasi pesanan ini.")
+                return redirect('paid_food_orders')
+
+            order.status = PaidFoodOrder.STATUS_DIKONFIRMASI
+            order.save()
+
+            PaidFoodChat.objects.create(
+                order=order,
+                sender=request.user,
+                message="Pesanan telah dikonfirmasi oleh Penjual/Kitchen. Rincian tagihan dan scan barcode QRIS telah dibuka. Silakan lakukan pembayaran."
+            )
+            messages.success(request, f"Pesanan {order.order_code} berhasil dikonfirmasi! Tagihan & scan barcode QRIS kini dapat diakses pemesan.")
+            return redirect('paid_food_orders')
+
+        # 2. Kirim Rekomendasi Makanan Tersedia jika Pesanan Habis (oleh Kitchen/Penjual)
+        elif action == 'send_recommendation':
+            if not can_manage_orders:
+                messages.error(request, "Anda tidak memiliki hak akses untuk mengirim rekomendasi pesanan.")
+                return redirect('paid_food_orders')
+
+            recommendation_note = request.POST.get('recommendation_note', '').strip()
+            if not recommendation_note:
+                recommendation_note = "Mohon maaf, menu yang Anda pesan saat ini sedang habis. Silakan pilih menu rekomendasi yang tersedia."
+
+            order.recommendation_note = recommendation_note
+            order.status = PaidFoodOrder.STATUS_REKOMENDASI
+            order.save()
+
+            PaidFoodChat.objects.create(
+                order=order,
+                sender=request.user,
+                message=f"[PEMBERITAHUAN KITCHEN]: Mohon maaf, menu pesanan sedang habis. Rekomendasi makanan yang tersedia: {recommendation_note}. Silakan konfirmasi atau batalkan pesanan Anda."
+            )
+            messages.warning(request, f"Pemberitahuan menu habis dan rekomendasi makanan telah dikirim ke pemesan ({order.buyer_name}).")
+            return redirect('paid_food_orders')
+
+        # 3. Konfirmasi Pesanan oleh Pemesan (setelah rekomendasi atau siap bayar)
+        elif action == 'buyer_confirm':
+            if order.buyer != request.user and not can_manage_orders:
+                messages.error(request, "Anda tidak memiliki hak akses untuk mengonfirmasi pesanan ini.")
+                return redirect('paid_food_orders')
+
+            order.status = PaidFoodOrder.STATUS_DIKONFIRMASI
+            order.save()
+
+            PaidFoodChat.objects.create(
+                order=order,
+                sender=request.user,
+                message=f"Pemesan ({request.user.full_name or request.user.username}) telah mengonfirmasi dan melanjutkan pesanan. Rincian tagihan & barcode scan siap dibayar."
+            )
+            messages.success(request, f"Pesanan {order.order_code} berhasil Anda konfirmasi! Silakan buka Tagihan & Scan Barcode untuk pembayaran.")
+            return redirect('paid_food_orders')
+
+        # 4. Batalkan Pesanan (oleh Pemesan atau Penjual)
+        elif action == 'cancel_order':
+            if order.buyer != request.user and not can_manage_orders:
+                messages.error(request, "Anda tidak memiliki hak akses untuk membatalkan pesanan ini.")
+                return redirect('paid_food_orders')
+
+            reason = request.POST.get('cancel_reason', '').strip()
+            order.status = PaidFoodOrder.STATUS_BATAL
+            order.save()
+
+            cancel_by = "Pemesan" if order.buyer == request.user else "Penjual/Kitchen"
+            PaidFoodChat.objects.create(
+                order=order,
+                sender=request.user,
+                message=f"Pesanan dibatalkan oleh {cancel_by} ({request.user.full_name or request.user.username}). {('Catatan: ' + reason) if reason else ''}"
+            )
+            messages.info(request, f"Pesanan {order.order_code} telah dibatalkan.")
+            return redirect('paid_food_orders')
+
+        # 5. Unggah Bukti Pembayaran QRIS oleh Pemesan
+        elif action == 'upload_payment_proof':
+            if order.buyer != request.user and not can_manage_orders:
+                messages.error(request, "Anda tidak memiliki hak akses untuk mengunggah bukti pembayaran.")
+                return redirect('paid_food_orders')
+
+            if order.status not in [
+                PaidFoodOrder.STATUS_DIKONFIRMASI,
+                PaidFoodOrder.STATUS_DIPROSES,
+                PaidFoodOrder.STATUS_SIAP,
+                PaidFoodOrder.STATUS_SELESAI
+            ]:
+                messages.error(request, "Bukti pembayaran hanya dapat diunggah setelah pesanan dikonfirmasi.")
+                return redirect('paid_food_orders')
+
+            proof_file = request.FILES.get('payment_proof')
+            if proof_file:
+                order.payment_proof = proof_file
+                if order.status == PaidFoodOrder.STATUS_DIKONFIRMASI:
+                    order.status = PaidFoodOrder.STATUS_DIPROSES
+                order.save()
+
+                PaidFoodChat.objects.create(
+                    order=order,
+                    sender=request.user,
+                    message=f"Bukti pembayaran QRIS telah diunggah oleh {request.user.full_name or request.user.username}. Menunggu verifikasi dapur/penjual."
+                )
+                messages.success(request, f"Bukti pembayaran untuk pesanan {order.order_code} berhasil diunggah! Penjual/Kitchen akan memverifikasi.")
+            else:
+                messages.error(request, "Pilih berkas foto bukti pembayaran terlebih dahulu.")
+
+            return redirect('paid_food_orders')
+
+        # 6. Pembaruan Status Pemrosesan (Diproses -> Siap Diambil/Diantar -> Selesai)
+        elif action == 'update_status':
+            if not can_manage_orders:
+                messages.error(request, "Anda tidak memiliki hak akses untuk mengubah status pesanan.")
+                return redirect('paid_food_orders')
+
+            new_status = request.POST.get('status')
+            valid_statuses = [
+                PaidFoodOrder.STATUS_DIPROSES,
+                PaidFoodOrder.STATUS_SIAP,
+                PaidFoodOrder.STATUS_SELESAI
+            ]
+            if new_status in valid_statuses:
+                order.status = new_status
+                order.save()
+
+                PaidFoodChat.objects.create(
+                    order=order,
+                    sender=request.user,
+                    message=f"Status pesanan diperbarui menjadi: '{order.status}' oleh {request.user.full_name or request.user.username}."
+                )
+                messages.success(request, f"Status pesanan {order.order_code} berhasil diubah menjadi '{order.status}'.")
+            else:
+                messages.error(request, "Status pesanan tidak valid.")
+
+            return redirect('paid_food_orders')
+
+    if can_manage_orders:
+        orders = PaidFoodOrder.objects.all().prefetch_related('items__item', 'chats__sender').order_by('-created_at')
+    else:
+        orders = PaidFoodOrder.objects.filter(buyer=request.user).prefetch_related('items__item', 'chats__sender').order_by('-created_at')
+
+    payment_setting = PaymentSetting.objects.first()
+    available_items = PaidFoodItem.objects.filter(is_available=True).order_by('category', 'name')
+    user_phone = getattr(request.user, 'phone_wa', '') or ''
+
+    return render(request, 'food/paid_orders.html', {
+        'orders': orders,
+        'payment_setting': payment_setting,
+        'available_items': available_items,
+        'can_manage_orders': can_manage_orders,
+        'user_phone': user_phone,
+        'public_food_url': request.build_absolute_uri('/pesan-makanan/'),
+    })
 
 
 @login_required
@@ -871,3 +1203,277 @@ def food_qc_pdf_view(request, pk):
         filename = f"QC_{inspection.meal_time}_{inspection.date.strftime('%Y%m%d')}.pdf"
         response['Content-Disposition'] = f'inline; filename="{filename}"'
         return response
+
+
+def public_paid_food_qr_image_view(request):
+    """
+    Endpoint gambar PNG QR Code untuk pemesanan makanan berbayar publik (/makanan/public-qr.png).
+    Mendukung parameter ?download=1 untuk mengunduh berkas gambar langsung.
+    """
+    from bookings.qr_generator import generate_qr_png_bytes
+    public_url = request.build_absolute_uri('/pesan-makanan/')
+    png_bytes = generate_qr_png_bytes(public_url, box_size=8, border=4)
+    response = HttpResponse(png_bytes, content_type='image/png')
+    if request.GET.get('download') == '1':
+        response['Content-Disposition'] = 'attachment; filename="QR_Pesan_Makanan_SADEWA.png"'
+    return response
+
+
+def public_paid_food_store_view(request):
+    """
+    Katalog & Formulir Publik Pemesanan Makanan Berbayar Asrama BP3 Curug (/pesan-makanan/).
+    Dapat diakses oleh publik, peserta diklat, maupun tamu tanpa perlu login.
+    """
+    if request.method == 'POST':
+        action = request.POST.get('action', 'order')
+
+        if action in ['order', 'multi_order']:
+            buyer_name = request.POST.get('buyer_name', '').strip()
+            buyer_phone = request.POST.get('buyer_phone', '').strip()
+            room_info = request.POST.get('room_info', '').strip()
+
+            if not buyer_name:
+                buyer_name = (request.user.full_name or request.user.username) if request.user.is_authenticated else ''
+            if not buyer_name:
+                messages.error(request, "Nama pemesan wajib diisi.")
+                return redirect('public_paid_food')
+
+            if not buyer_phone:
+                buyer_phone = (getattr(request.user, 'phone_wa', '') or '').strip() if request.user.is_authenticated else ''
+            if not buyer_phone:
+                messages.error(request, "Nomor HP / WhatsApp pemesan wajib diisi untuk konfirmasi pesanan.")
+                return redirect('public_paid_food')
+
+            if not room_info:
+                messages.error(request, "Kamar / Meja / Lokasi pengantaran wajib diisi.")
+                return redirect('public_paid_food')
+
+            items_to_order = []
+            items_json = request.POST.get('items_json', '').strip()
+
+            if items_json:
+                try:
+                    parsed_items = json.loads(items_json)
+                    if isinstance(parsed_items, list):
+                        for p in parsed_items:
+                            item_id = p.get('id')
+                            qty = int(p.get('qty', 1) or 1)
+                            if qty > 0 and item_id:
+                                food_item = PaidFoodItem.objects.filter(pk=item_id, is_available=True).first()
+                                if food_item:
+                                    items_to_order.append((food_item, qty))
+                except Exception:
+                    pass
+
+            if not items_to_order:
+                item_id = request.POST.get('item_id')
+                if item_id:
+                    food_item = PaidFoodItem.objects.filter(pk=item_id, is_available=True).first()
+                    if food_item:
+                        try:
+                            qty = max(1, int(request.POST.get('quantity', 1) or 1))
+                        except (ValueError, TypeError):
+                            qty = 1
+                        items_to_order.append((food_item, qty))
+
+            if not items_to_order:
+                messages.error(request, "Keranjang pesanan kosong atau produk yang dipilih sedang tidak tersedia.")
+                return redirect('public_paid_food')
+
+            total_price = sum(item.price * qty for item, qty in items_to_order)
+
+            order = PaidFoodOrder.objects.create(
+                buyer=request.user if request.user.is_authenticated else None,
+                buyer_name=buyer_name,
+                buyer_phone=buyer_phone,
+                room_info=room_info,
+                total_price=total_price,
+                status=PaidFoodOrder.STATUS_MENUNGGU
+            )
+
+            for item, qty in items_to_order:
+                subtotal = item.price * qty
+                PaidFoodOrderLine.objects.create(
+                    order=order,
+                    item=item,
+                    unit_price=item.price,
+                    quantity=qty,
+                    subtotal=subtotal
+                )
+
+            item_summary = ", ".join(f"{it.name} ({q}x)" for it, q in items_to_order)
+            PaidFoodChat.objects.create(
+                order=order,
+                sender=request.user if request.user.is_authenticated else None,
+                sender_name=buyer_name,
+                message=(
+                    f"Pesanan baru dibuat oleh {buyer_name} (No HP/WA: {buyer_phone}). "
+                    f"Lokasi: {room_info}. Rincian pesanan: {item_summary}. "
+                    "Menunggu konfirmasi ketersediaan dari Penjual/Admin/Kitchen."
+                )
+            )
+
+            messages.success(
+                request,
+                f"Pesanan Anda berhasil dikirim (Kode: {order.order_code})! "
+                "Pesanan saat ini menunggu konfirmasi ketersediaan dari Penjual/Kitchen terlebih dahulu. "
+                "Tagihan dan barcode QRIS akan otomatis tampil setelah pesanan dikonfirmasi."
+            )
+            return redirect('public_paid_food_order_detail', order_code=order.order_code)
+
+    category = request.GET.get('category')
+    items_qs = PaidFoodItem.objects.filter(is_available=True).order_by('category', 'name')
+    if category:
+        items_qs = items_qs.filter(category=category)
+
+    payment_setting = PaymentSetting.objects.first()
+    user_name = (request.user.full_name or request.user.username) if request.user.is_authenticated else ''
+    user_phone = getattr(request.user, 'phone_wa', '') if request.user.is_authenticated else ''
+
+    return render(request, 'food/public_store.html', {
+        'items': items_qs,
+        'selected_category': category,
+        'payment_setting': payment_setting,
+        'total_count': items_qs.count(),
+        'user_name': user_name,
+        'user_phone': user_phone,
+    })
+
+
+def public_paid_food_order_detail_view(request, order_code):
+    """
+    Halaman Publik Detail & Lacak Status Pesanan Makanan (/pesan-makanan/pesanan/<order_code>/).
+    Menampilkan status konfirmasi, tagihan resmi, barcode/QRIS setelah dikonfirmasi,
+    rekomendasi makanan kitchen, dan koordinasi chat langsung.
+    """
+    order = get_object_or_404(PaidFoodOrder.objects.prefetch_related('items__item', 'chats__sender'), order_code=order_code)
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        # Pembeli mengonfirmasi rekomendasi menu
+        if action == 'buyer_confirm':
+            order.status = PaidFoodOrder.STATUS_DIKONFIRMASI
+            order.save()
+            PaidFoodChat.objects.create(
+                order=order,
+                sender=request.user if request.user.is_authenticated else None,
+                sender_name=order.buyer_name,
+                message=f"Pemesan ({order.buyer_name}) telah mengonfirmasi dan melanjutkan pesanan. Rincian tagihan & barcode QRIS siap dibayar."
+            )
+            messages.success(request, "Pesanan berhasil dikonfirmasi! Silakan lakukan pembayaran melalui Scan Barcode/QRIS di bawah ini.")
+            return redirect('public_paid_food_order_detail', order_code=order.order_code)
+
+        # Pembeli membatalkan pesanan
+        elif action == 'cancel_order':
+            reason = request.POST.get('cancel_reason', '').strip()
+            order.status = PaidFoodOrder.STATUS_BATAL
+            order.save()
+            PaidFoodChat.objects.create(
+                order=order,
+                sender=request.user if request.user.is_authenticated else None,
+                sender_name=order.buyer_name,
+                message=f"Pesanan dibatalkan oleh pemesan ({order.buyer_name}). {('Catatan: ' + reason) if reason else ''}"
+            )
+            messages.info(request, f"Pesanan {order.order_code} telah dibatalkan.")
+            return redirect('public_paid_food_order_detail', order_code=order.order_code)
+
+        # Pembeli mengunggah bukti bayar QRIS
+        elif action == 'upload_payment_proof':
+            if order.status not in [
+                PaidFoodOrder.STATUS_DIKONFIRMASI,
+                PaidFoodOrder.STATUS_DIPROSES,
+                PaidFoodOrder.STATUS_SIAP,
+                PaidFoodOrder.STATUS_SELESAI
+            ]:
+                messages.error(request, "Bukti pembayaran hanya dapat diunggah setelah pesanan dikonfirmasi.")
+                return redirect('public_paid_food_order_detail', order_code=order.order_code)
+
+            proof_file = request.FILES.get('payment_proof')
+            if proof_file:
+                order.payment_proof = proof_file
+                if order.status == PaidFoodOrder.STATUS_DIKONFIRMASI:
+                    order.status = PaidFoodOrder.STATUS_DIPROSES
+                order.save()
+
+                PaidFoodChat.objects.create(
+                    order=order,
+                    sender=request.user if request.user.is_authenticated else None,
+                    sender_name=order.buyer_name,
+                    message=f"Bukti transfer/QRIS telah diunggah oleh {order.buyer_name}. Menunggu verifikasi dapur/penjual."
+                )
+                messages.success(request, "Bukti pembayaran berhasil diunggah! Pihak dapur/penjual akan segera memverifikasi dan menyiapkan pesanan Anda.")
+            else:
+                messages.error(request, "Pilih berkas foto bukti pembayaran terlebih dahulu.")
+
+            return redirect('public_paid_food_order_detail', order_code=order.order_code)
+
+    payment_setting = PaymentSetting.objects.first()
+
+    return render(request, 'food/public_order_detail.html', {
+        'order': order,
+        'payment_setting': payment_setting,
+    })
+
+
+class PublicPaidFoodChatAPIView(APIView):
+    """
+    API Chat publik dua arah antara pemesan publik dan penjual/kitchen.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request, order_code):
+        order = get_object_or_404(PaidFoodOrder, order_code=order_code)
+        chats = order.chats.select_related('sender').order_by('sent_at')
+        messages_data = []
+        for c in chats:
+            sender_name = c.sender_name or (c.sender.full_name or c.sender.username if c.sender else 'Pemesan')
+            is_staff = bool(c.sender and (c.sender.is_superuser or getattr(c.sender, 'role', '') in ['Admin', 'Penjual', 'Kitchen', 'Petugas']))
+            is_me = False
+            if request.user.is_authenticated:
+                is_me = (c.sender_id == request.user.id)
+            else:
+                is_me = (c.sender is None)
+
+            messages_data.append({
+                'id': c.id,
+                'sender_name': sender_name,
+                'is_me': is_me,
+                'is_staff': is_staff,
+                'message': c.message,
+                'sent_at': timezone.localtime(c.sent_at).strftime('%d/%m %H:%M'),
+            })
+
+        return Response({
+            'order_code': order.order_code,
+            'status': order.status,
+            'buyer_name': order.buyer_name,
+            'messages': messages_data
+        })
+
+    def post(self, request, order_code):
+        order = get_object_or_404(PaidFoodOrder, order_code=order_code)
+        message = request.data.get('message', '').strip()
+        if not message:
+            return Response({'error': 'Pesan tidak boleh kosong.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        sender_user = request.user if request.user.is_authenticated else None
+        sender_name = (request.user.full_name or request.user.username) if request.user.is_authenticated else order.buyer_name
+
+        chat = PaidFoodChat.objects.create(
+            order=order,
+            sender=sender_user,
+            sender_name=sender_name,
+            message=message
+        )
+
+        is_staff = bool(sender_user and (sender_user.is_superuser or getattr(sender_user, 'role', '') in ['Admin', 'Penjual', 'Kitchen', 'Petugas']))
+
+        return Response({
+            'id': chat.id,
+            'sender_name': sender_name,
+            'is_me': True,
+            'is_staff': is_staff,
+            'message': chat.message,
+            'sent_at': timezone.localtime(chat.sent_at).strftime('%d/%m %H:%M'),
+        })

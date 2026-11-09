@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Pesan Makanan &amp; Minuman - Kantin SADEWA Asrama BP3 Curug</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        html { min-height: 100%; -webkit-text-size-adjust: 100%; }
+        body { min-height: 100vh; min-height: 100dvh; }
+        .content-safe-bottom { padding-bottom: max(5rem, calc(3rem + env(safe-area-inset-bottom))); }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 flex flex-col font-sans relative antialiased min-h-screen">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md border-b border-slate-800">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl overflow-hidden bg-white/10 flex items-center justify-center p-1 border border-white/20">
+                    <img src="/static/image/logo1.png" alt="Logo SADEWA" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML='<i class=\'fa-solid fa-utensils text-emerald-400\'></i>'">
+                </div>
+                <div>
+                    <h1 class="font-black text-sm tracking-wide text-white leading-tight">SADEWA KULINER</h1>
+                    <p class="text-[10px] text-teal-300 font-medium">Kantin &amp; Asrama BP3 Curug</p>
+                </div>
+            </div>
+
+            <!-- Keranjang Header Button -->
+            <button type="button" onclick="openCartModal()" id="headerCartBtn"
+                class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm cursor-pointer relative">
+                <i class="fa-solid fa-cart-shopping text-amber-300"></i>
+                <span class="hidden sm:inline">Keranjang</span>
+                <span id="headerCartBadge" class="hidden px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">0</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6 content-safe-bottom">
+
+        <!-- Banner Selamat Datang -->
+        <div class="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+            <div class="absolute -right-10 -bottom-10 w-48 h-48 rounded-full bg-white/10 blur-xl pointer-events-none"></div>
+            <div class="relative z-10 max-w-2xl space-y-2">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold">
+                    <i class="fa-solid fa-utensils text-amber-300"></i> Layanan Pemesanan Terbuka untuk Umum &amp; Tamu
+                </div>
+                <h2 class="text-xl sm:text-2xl font-black tracking-tight">Katalog Makanan &amp; Minuman Kantin</h2>
+                <p class="text-xs sm:text-sm text-teal-100 leading-relaxed">
+                    Pilih aneka hidangan lezat khas asrama, camilan santai, dan minuman segar. Pesanan langsung disiapkan oleh tim dapur dan diantar ke lokasi Anda.
+                </p>
+            </div>
+        </div>
+
+        <!-- Notifikasi Pesan -->
+        {% if messages %}
+        <div class="space-y-2">
+            {% for message in messages %}
+            <div class="p-4 rounded-2xl text-xs font-medium flex items-center justify-between shadow-xs
+                {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+                {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+                {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-circle-info text-sm"></i>
+                    <span>{{ message }}</span>
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Filter & Search Toolbar -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <!-- Tabs Kategori -->
+                <div class="flex items-center gap-1.5 text-xs overflow-x-auto pb-1 scrollbar-thin">
+                    <button type="button" onclick="selectCategoryFilter('')" id="catBtnAll"
+                        class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if not selected_category %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+                        <i class="fa-solid fa-layer-group"></i>
+                        <span>Semua</span>
+                    </button>
+                    <button type="button" onclick="selectCategoryFilter('Makanan')" id="catBtnMakanan"
+                        class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if selected_category == 'Makanan' %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+                        <i class="fa-solid fa-bowl-food"></i>
+                        <span>Makanan</span>
+                    </button>
+                    <button type="button" onclick="selectCategoryFilter('Minuman')" id="catBtnMinuman"
+                        class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if selected_category == 'Minuman' %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+                        <i class="fa-solid fa-mug-hot"></i>
+                        <span>Minuman</span>
+                    </button>
+                    <button type="button" onclick="selectCategoryFilter('Snack')" id="catBtnSnack"
+                        class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if selected_category == 'Snack' %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+                        <i class="fa-solid fa-cookie"></i>
+                        <span>Snack</span>
+                    </button>
+                    <button type="button" onclick="selectCategoryFilter('Oleh-Oleh')" id="catBtnOlehOleh"
+                        class="category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer {% if selected_category == 'Oleh-Oleh' %}bg-emerald-600 text-white shadow-sm{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+                        <i class="fa-solid fa-gift"></i>
+                        <span>Oleh-Oleh</span>
+                    </button>
+                </div>
+
+                <!-- Input Pencarian -->
+                <div class="relative w-full md:w-72">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="paidFoodSearchInput" onkeyup="filterPaidFoodCards()" placeholder="Cari menu makanan atau minuman..."
+                        class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+            </div>
+        </div>
+
+        <!-- Grid Menu Produk -->
+        <div id="paidFoodGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {% for item in items %}
+            <div class="paid-food-card bg-white rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition-all overflow-hidden flex flex-col justify-between group"
+                data-name="{{ item.name|lower }}"
+                data-category="{{ item.category|lower }}"
+                data-desc="{{ item.description|lower }}"
+                data-price="{{ item.price }}">
+
+                <div>
+                    <!-- Foto Produk & Badge Harga -->
+                    <div class="relative w-full h-44 bg-slate-100 overflow-hidden">
+                        {% if item.photo %}
+                        <img src="{{ item.photo.url }}" alt="{{ item.name }}"
+                            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                        {% else %}
+                        <div class="w-full h-full flex flex-col items-center justify-center bg-slate-50 text-emerald-600">
+                            <i class="fa-solid fa-bowl-food text-3xl mb-1 text-slate-300"></i>
+                            <span class="text-[10px] text-slate-400">Kantin SADEWA</span>
+                        </div>
+                        {% endif %}
+
+                        <!-- Kategori Kiri Atas -->
+                        <div class="absolute top-2.5 left-2.5 z-10">
+                            <span class="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider bg-slate-900/80 backdrop-blur-md text-white border border-white/20">
+                                {{ item.category }}
+                            </span>
+                        </div>
+
+                        <!-- Harga Kanan Bawah -->
+                        <div class="absolute bottom-2.5 right-2.5 z-10 px-2.5 py-1 rounded-xl bg-slate-950/85 backdrop-blur-md text-amber-300 font-black text-xs border border-amber-400/40">
+                            Rp {{ item.price|floatformat:0 }}
+                        </div>
+                    </div>
+
+                    <!-- Teks Detail -->
+                    <div class="p-4 space-y-1.5">
+                        <h3 class="font-bold text-sm text-slate-800 leading-snug line-clamp-1 group-hover:text-emerald-700 transition" title="{{ item.name }}">
+                            {{ item.name }}
+                        </h3>
+                        <p class="text-xs text-slate-500 line-clamp-2 leading-relaxed min-h-[2.4rem]">
+                            {{ item.description|default:"Sajian berkualitas dan lezat siap saji." }}
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Tombol Pesan -->
+                <div class="p-4 pt-0">
+                    <button type="button" onclick="addToCart({{ item.id }}, '{{ item.name|escapejs }}', {{ item.price }}, '{{ item.category|escapejs }}', '{% if item.photo %}{{ item.photo.url }}{% endif %}')"
+                        class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-xs hover:shadow transition flex items-center justify-center gap-2 cursor-pointer active:scale-95">
+                        <i class="fa-solid fa-cart-plus"></i>
+                        <span>+ Tambah ke Pesanan</span>
+                    </button>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400 space-y-2">
+                <i class="fa-solid fa-store-slash text-3xl text-slate-300"></i>
+                <p class="font-bold text-sm text-slate-700">Belum ada menu yang tersedia saat ini</p>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Empty State Search -->
+        <div id="noSearchMatchMessage" class="hidden bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400 space-y-2">
+            <i class="fa-solid fa-magnifying-glass text-3xl text-slate-300"></i>
+            <p class="font-bold text-sm text-slate-700">Tidak ada menu yang sesuai</p>
+        </div>
+
+    </main>
+
+    <!-- Floating Cart Bar -->
+    <div id="floatingCartBar" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 max-w-lg w-[92%] sm:w-auto bg-slate-900/95 text-white backdrop-blur-md rounded-2xl p-3 shadow-2xl border border-emerald-500/40 flex items-center justify-between gap-4 transition-all">
+        <div class="flex items-center gap-3 pl-1">
+            <div class="relative w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg">
+                <i class="fa-solid fa-cart-shopping"></i>
+                <span id="floatingCartCount" class="absolute -top-1.5 -right-1.5 bg-amber-400 text-slate-950 font-black text-[10px] w-5 h-5 rounded-full flex items-center justify-center border-2 border-slate-900">0</span>
+            </div>
+            <div>
+                <p class="text-[11px] font-bold text-slate-300" id="floatingCartSummary">0 Menu Terpilih</p>
+                <p class="text-sm font-black text-amber-400" id="floatingCartTotal">Rp 0</p>
+            </div>
+        </div>
+
+        <button type="button" onclick="openCartModal()"
+            class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
+            <span>Lihat &amp; Pesan</span>
+            <i class="fa-solid fa-arrow-right text-[11px]"></i>
+        </button>
+    </div>
+
+    <!-- Modal Keranjang & Checkout Publik -->
+    <div id="modalCartOrder" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl my-4 overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-base">
+                        <i class="fa-solid fa-cart-shopping"></i>
+                    </span>
+                    <div>
+                        <h3 class="font-black text-sm text-slate-800">Keranjang Pemesanan Makanan</h3>
+                        <p class="text-[11px] text-slate-500">Pesan langsung dari Kantin Asrama BP3 Curug</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeCartModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer">&times;</button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
+                <!-- Daftar Item -->
+                <div id="cartItemsContainer" class="space-y-2.5"></div>
+                <div id="cartEmptyState" class="hidden text-center py-8 text-slate-400">Keranjang kosong.</div>
+
+                <!-- Total -->
+                <div class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] text-slate-500 block">Total Pembayaran:</span>
+                        <span id="cartTotalPriceDisplay" class="text-base font-black text-emerald-700">Rp 0</span>
+                    </div>
+                    <span id="cartTotalQtyDisplay" class="px-2.5 py-1 bg-white rounded-lg border border-emerald-200 font-bold text-slate-700">0 Porsi</span>
+                </div>
+
+                <!-- Form Pemesan Publik -->
+                <form method="POST" action="{% url 'public_paid_food' %}" id="cartOrderForm" onsubmit="return validateCartCheckout(event)" class="space-y-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="order">
+                    <input type="hidden" name="items_json" id="cartItemsJsonInput">
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Nama Pemesan <span class="text-rose-500">*</span></label>
+                        <input type="text" name="buyer_name" id="cartBuyerName" required
+                            value="{{ user_name }}"
+                            placeholder="Contoh: Budi Santoso"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs">
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">
+                            <i class="fa-brands fa-whatsapp text-emerald-600 mr-1"></i>
+                            No HP / WhatsApp Pemesan <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="tel" name="buyer_phone" id="cartBuyerPhone" required
+                            value="{{ user_phone }}"
+                            placeholder="Contoh: 081234567890"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs">
+                        <p class="text-[10px] text-slate-400 mt-0.5">Digunakan dapur untuk konfirmasi pesanan &amp; koordinasi pengantaran.</p>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">
+                            <i class="fa-solid fa-location-dot text-rose-500 mr-1"></i>
+                            Kamar / Meja / Lokasi Pengantaran <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" name="room_info" id="cartRoomInfo" required
+                            placeholder="Contoh: Gedung Sadewa Kamar 204 atau Meja Kantin 03"
+                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs">
+                    </div>
+
+                    <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 space-y-1">
+                        <span class="font-bold flex items-center gap-1 text-amber-800">
+                            <i class="fa-solid fa-clock-rotate-left"></i> Catatan Alur Pemesanan:
+                        </span>
+                        <p class="leading-relaxed">
+                            Setelah klik <strong>"Kirim Pesanan"</strong>, pesanan Anda akan dikonfirmasi terlebih dahulu oleh Penjual / Kitchen. Rincian tagihan resmi &amp; scan barcode QRIS akan langsung terbuka di layar HP Anda setelah pesanan dikonfirmasi.
+                        </p>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button type="button" onclick="closeCartModal()"
+                            class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer">
+                            + Tambah Menu Lain
+                        </button>
+                        <button type="submit" id="submitOrderBtn"
+                            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer text-xs active:scale-95">
+                            <i class="fa-solid fa-paper-plane text-xs"></i>
+                            <span>Kirim Pesanan</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 text-slate-400 py-6 text-center text-xs border-t border-slate-800">
+        <p>&copy; 2026 SADEWA Asrama BP3 Curug. Layanan Pemesanan Makanan &amp; Minuman Berbayar.</p>
+    </footer>
+
+    <script>
+        let cart = [];
+        let activeFilterCategory = '{{ selected_category|default:"" }}'.toLowerCase();
+
+        function loadCartFromStorage() {
+            try {
+                const saved = sessionStorage.getItem('sadewa_food_cart');
+                if (saved) cart = JSON.parse(saved) || [];
+            } catch(e) { cart = []; }
+            updateCartUI();
+        }
+
+        function saveCartToStorage() {
+            try { sessionStorage.setItem('sadewa_food_cart', JSON.stringify(cart)); } catch(e) {}
+        }
+
+        function addToCart(id, name, price, category, photo) {
+            const existing = cart.find(item => item.id === id);
+            if (existing) {
+                existing.qty += 1;
+            } else {
+                cart.push({ id, name, price: Number(price), category, photo: photo || '', qty: 1 });
+            }
+            saveCartToStorage();
+            updateCartUI();
+        }
+
+        function updateCartQty(id, delta) {
+            const item = cart.find(i => i.id === id);
+            if (item) {
+                item.qty += delta;
+                if (item.qty <= 0) {
+                    cart = cart.filter(i => i.id !== id);
+                }
+            }
+            saveCartToStorage();
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            const totalCount = cart.reduce((sum, i) => sum + i.qty, 0);
+            const totalPrice = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+
+            const badge = document.getElementById('headerCartBadge');
+            if (badge) {
+                if (totalCount > 0) {
+                    badge.innerText = totalCount;
+                    badge.classList.remove('hidden');
+                } else {
+                    badge.classList.add('hidden');
+                }
+            }
+
+            const floatBar = document.getElementById('floatingCartBar');
+            if (floatBar) {
+                if (totalCount > 0) {
+                    floatBar.classList.remove('hidden');
+                    document.getElementById('floatingCartCount').innerText = totalCount;
+                    document.getElementById('floatingCartSummary').innerText = `${cart.length} Jenis Menu (${totalCount} Porsi)`;
+                    document.getElementById('floatingCartTotal').innerText = `Rp ${totalPrice.toLocaleString('id-ID')}`;
+                } else {
+                    floatBar.classList.add('hidden');
+                }
+            }
+
+            renderCartModalItems(totalCount, totalPrice);
+        }
+
+        function renderCartModalItems(totalCount, totalPrice) {
+            const container = document.getElementById('cartItemsContainer');
+            const emptyState = document.getElementById('cartEmptyState');
+            const submitBtn = document.getElementById('submitOrderBtn');
+            const jsonInput = document.getElementById('cartItemsJsonInput');
+
+            if (!container) return;
+
+            if (totalCount === 0) {
+                container.innerHTML = '';
+                if (emptyState) emptyState.classList.remove('hidden');
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                }
+                if (jsonInput) jsonInput.value = '[]';
+                document.getElementById('cartTotalQtyDisplay').innerText = '0 Porsi';
+                document.getElementById('cartTotalPriceDisplay').innerText = 'Rp 0';
+                return;
+            }
+
+            if (emptyState) emptyState.classList.add('hidden');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+            if (jsonInput) jsonInput.value = JSON.stringify(cart.map(i => ({ id: i.id, qty: i.qty })));
+
+            document.getElementById('cartTotalQtyDisplay').innerText = `${totalCount} Porsi`;
+            document.getElementById('cartTotalPriceDisplay').innerText = `Rp ${totalPrice.toLocaleString('id-ID')}`;
+
+            let html = '';
+            cart.forEach(item => {
+                const subtotal = item.price * item.qty;
+                html += `
+                    <div class="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl gap-2">
+                        <div class="min-w-0 flex-1">
+                            <p class="font-bold text-slate-800 text-xs truncate">${item.name}</p>
+                            <p class="text-[10px] text-slate-500">Rp ${item.price.toLocaleString('id-ID')} / porsi</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <button type="button" onclick="updateCartQty(${item.id}, -1)" class="w-6 h-6 rounded-lg bg-white border border-slate-200 font-bold flex items-center justify-center text-xs">-</button>
+                            <span class="w-6 text-center font-bold text-xs">${item.qty}</span>
+                            <button type="button" onclick="updateCartQty(${item.id}, 1)" class="w-6 h-6 rounded-lg bg-white border border-slate-200 font-bold flex items-center justify-center text-xs">+</button>
+                        </div>
+                        <div class="text-right flex-shrink-0 min-w-[70px]">
+                            <p class="font-bold text-xs text-emerald-700">Rp ${subtotal.toLocaleString('id-ID')}</p>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function openCartModal() {
+            updateCartUI();
+            document.getElementById('modalCartOrder').classList.remove('hidden');
+        }
+
+        function closeCartModal() {
+            document.getElementById('modalCartOrder').classList.add('hidden');
+        }
+
+        function validateCartCheckout(e) {
+            if (!cart || cart.length === 0) {
+                alert('Keranjang belanja masih kosong.');
+                e.preventDefault();
+                return false;
+            }
+            document.getElementById('cartItemsJsonInput').value = JSON.stringify(cart.map(i => ({ id: i.id, qty: i.qty })));
+            setTimeout(() => { cart = []; saveCartToStorage(); }, 500);
+            return true;
+        }
+
+        function filterPaidFoodCards() {
+            const query = (document.getElementById('paidFoodSearchInput')?.value || '').toLowerCase().trim();
+            const cards = document.querySelectorAll('.paid-food-card');
+            let visible = 0;
+            cards.forEach(c => {
+                const name = c.getAttribute('data-name') || '';
+                const desc = c.getAttribute('data-desc') || '';
+                const cat = c.getAttribute('data-category') || '';
+                const matchCat = !activeFilterCategory || cat === activeFilterCategory;
+                const matchQ = !query || name.includes(query) || desc.includes(query);
+                if (matchCat && matchQ) {
+                    c.classList.remove('hidden');
+                    visible++;
+                } else {
+                    c.classList.add('hidden');
+                }
+            });
+            const noMatch = document.getElementById('noSearchMatchMessage');
+            if (noMatch) noMatch.classList.toggle('hidden', visible > 0);
+        }
+
+        function selectCategoryFilter(cat) {
+            activeFilterCategory = (cat || '').toLowerCase();
+            document.querySelectorAll('.category-tab-btn').forEach(btn => {
+                btn.className = "category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200";
+            });
+            const activeBtn = document.getElementById(cat ? `catBtn${cat}` : 'catBtnAll');
+            if (activeBtn) {
+                activeBtn.className = "category-tab-btn px-3.5 py-2 rounded-xl font-bold transition flex items-center gap-1.5 cursor-pointer bg-emerald-600 text-white shadow-sm";
+            }
+            filterPaidFoodCards();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadCartFromStorage();
+        });
+    </script>
+</body>
+</html>

@@ -101,6 +101,8 @@ class PaidFoodItem(models.Model):
 
 class PaidFoodOrder(models.Model):
     STATUS_MENUNGGU = 'Menunggu'
+    STATUS_DIKONFIRMASI = 'Dikonfirmasi'
+    STATUS_REKOMENDASI = 'Rekomendasi Menu'
     STATUS_DIPROSES = 'Diproses'
     STATUS_SIAP = 'Siap Diambil/Diantar'
     STATUS_SELESAI = 'Selesai'
@@ -108,18 +110,22 @@ class PaidFoodOrder(models.Model):
 
     STATUS_CHOICES = [
         (STATUS_MENUNGGU, 'Menunggu Konfirmasi Penjual'),
-        (STATUS_DIPROSES, 'Sedang Diproses'),
+        (STATUS_DIKONFIRMASI, 'Pesanan Dikonfirmasi (Siap Bayar)'),
+        (STATUS_REKOMENDASI, 'Rekomendasi Menu (Makanan Habis)'),
+        (STATUS_DIPROSES, 'Sedang Diproses Dapur'),
         (STATUS_SIAP, 'Siap Diambil / Diantar'),
         (STATUS_SELESAI, 'Pesanan Selesai'),
         (STATUS_BATAL, 'Pesanan Dibatalkan'),
     ]
 
     order_code = models.CharField(max_length=50, unique=True, verbose_name="Kode Pesanan")
-    buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='paid_food_orders')
+    buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='paid_food_orders')
     buyer_name = models.CharField(max_length=150, verbose_name="Nama Pembeli")
+    buyer_phone = models.CharField(max_length=30, blank=True, verbose_name="No HP / WhatsApp")
     room_info = models.CharField(max_length=100, blank=True, verbose_name="Kamar / Lokasi Pengantaran")
+    recommendation_note = models.TextField(blank=True, verbose_name="Catatan Rekomendasi Menu")
     total_price = models.DecimalField(max_digits=14, decimal_places=0, default=0, verbose_name="Total Bayar")
-    status = models.CharField(max_length=25, choices=STATUS_CHOICES, default=STATUS_MENUNGGU, verbose_name="Status Pesanan")
+    status = models.CharField(max_length=35, choices=STATUS_CHOICES, default=STATUS_MENUNGGU, verbose_name="Status Pesanan")
     payment_proof = models.ImageField(upload_to='food/payments/', null=True, blank=True, verbose_name="Bukti Transfer / QRIS")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -156,7 +162,8 @@ class PaidFoodOrderLine(models.Model):
 
 class PaidFoodChat(models.Model):
     order = models.ForeignKey(PaidFoodOrder, on_delete=models.CASCADE, related_name='chats')
-    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    sender_name = models.CharField(max_length=150, blank=True, verbose_name="Nama Pengirim")
     message = models.TextField(verbose_name="Isi Pesan")
     sent_at = models.DateTimeField(auto_now_add=True)
 

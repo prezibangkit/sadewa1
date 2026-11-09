@@ -1,0 +1,131 @@
+<!-- MODAL SHARE LINK & QR CODE PUBLIK PESAN MAKANAN BERBAYAR -->
+<div id="modalShareFood" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all my-8">
+        <!-- Header Modal -->
+        <div class="px-6 py-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 text-white flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-white/15 flex items-center justify-center shadow-xs">
+                    <i class="fa-solid fa-share-nodes text-lg text-amber-300"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-base">Bagikan Link &amp; QR Code Publik</h3>
+                    <p class="text-xs text-teal-100">Publik, tamu, dan peserta dapat memesan makanan langsung tanpa login</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeShareFoodModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <div class="p-6 space-y-5 text-xs">
+            <!-- Informasi Panduan -->
+            <div class="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-slate-700 flex items-start gap-2.5 leading-relaxed">
+                <i class="fa-solid fa-circle-check text-emerald-600 text-sm mt-0.5"></i>
+                <div>
+                    <span class="font-bold text-emerald-900 block mb-0.5">Siap Cetak &amp; Dibagikan:</span>
+                    <span>
+                        Pindai QR Code di bawah atau bagikan tautan ini ke tamu asrama, peserta diklat, atau grup WhatsApp. Pelanggan dapat langsung memilih menu makanan/minuman berbayar dari layar HP masing-masing.
+                    </span>
+                </div>
+            </div>
+
+            <!-- Tampilan QR Code Publik & Tombol Download -->
+            <div class="text-center p-5 bg-slate-900 rounded-2xl border border-slate-800 space-y-3.5 text-white shadow-sm">
+                <div class="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-400">
+                    <i class="fa-solid fa-qrcode"></i>
+                    <span>SCAN UNTUK PESAN MAKANAN &amp; MINUMAN</span>
+                </div>
+
+                <div class="w-48 h-48 mx-auto bg-white rounded-2xl p-2 border-4 border-emerald-500 shadow-xl flex items-center justify-center overflow-hidden">
+                    <img src="{% url 'public_paid_food_qr_image' %}" alt="QR Code Publik Pesan Makanan SADEWA"
+                        class="w-full h-full object-contain">
+                </div>
+
+                <p class="text-[11px] text-slate-300 max-w-xs mx-auto">
+                    Arahkan kamera smartphone ke QR Code di atas untuk membuka katalog dan keranjang pemesanan kantin.
+                </p>
+
+                <div class="pt-1">
+                    <a href="{% url 'public_paid_food_qr_image' %}?download=1" download
+                        class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-md transition active:scale-95">
+                        <i class="fa-solid fa-download"></i>
+                        <span>Unduh Gambar QR Code (PNG)</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Kolom Tautan / URL Publik -->
+            <div class="space-y-1.5">
+                <label class="block font-bold text-slate-700">Tautan / Link Pemesanan Publik:</label>
+                <div class="flex items-center gap-2">
+                    <input type="text" id="publicFoodUrlInput" readonly
+                        value="{{ public_food_url }}"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 font-mono text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 select-all">
+                    <button type="button" onclick="copyPublicFoodUrl()" id="copyPublicFoodBtn"
+                        class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5 flex-shrink-0 cursor-pointer shadow-xs active:scale-95">
+                        <i class="fa-solid fa-copy"></i>
+                        <span id="copyFoodBtnText">Salin Link</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tombol Aksi: WhatsApp & Buka Halaman -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                <a href="https://wa.me/?text=Silakan%20pesan%20menu%20makanan%20dan%20minuman%20lezat%20Kantin%20Asrama%20BP3%20Curug%20melalui%20tautan%20berikut%3A%20{{ public_food_url|urlencode }}"
+                    target="_blank"
+                    class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs active:scale-95">
+                    <i class="fa-brands fa-whatsapp text-sm text-emerald-200"></i>
+                    <span>Bagikan ke WhatsApp</span>
+                </a>
+
+                <a href="{% url 'public_paid_food' %}" target="_blank"
+                    class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs active:scale-95">
+                    <i class="fa-solid fa-arrow-up-right-from-square text-slate-300"></i>
+                    <span>Buka Halaman Publik</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function openShareFoodModal() {
+        const modal = document.getElementById('modalShareFood');
+        if (modal) {
+            modal.classList.remove('hidden');
+            // Pastikan URL terisi dengan origin dinamis jika belum
+            const input = document.getElementById('publicFoodUrlInput');
+            if (input && (!input.value || input.value.trim() === '')) {
+                input.value = new URL("{% url 'public_paid_food' %}", window.location.origin).href;
+            }
+        }
+    }
+
+    function closeShareFoodModal() {
+        const modal = document.getElementById('modalShareFood');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function copyPublicFoodUrl() {
+        const input = document.getElementById('publicFoodUrlInput');
+        if (!input) return;
+
+        input.select();
+        input.setSelectionRange(0, 99999);
+
+        navigator.clipboard.writeText(input.value).then(() => {
+            const btnText = document.getElementById('copyFoodBtnText');
+            if (btnText) {
+                btnText.innerText = 'Tersalin!';
+                setTimeout(() => { btnText.innerText = 'Salin Link'; }, 2000);
+            }
+        }).catch(() => {
+            document.execCommand('copy');
+            const btnText = document.getElementById('copyFoodBtnText');
+            if (btnText) {
+                btnText.innerText = 'Tersalin!';
+                setTimeout(() => { btnText.innerText = 'Salin Link'; }, 2000);
+            }
+        });
+    }
+</script>

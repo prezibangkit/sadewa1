@@ -5,7 +5,7 @@ from django.utils import timezone
 from django.core.files.uploadedfile import SimpleUploadedFile
 from .models import (
     FoodMenu, TodayMenu, PaidFoodItem, PaidFoodOrder,
-    PaidFoodOrderLine, FoodAllergy, MenuPoll, FoodQCInspection
+    PaidFoodOrderLine, FoodAllergy, MenuPoll, FoodQCInspection, PaymentSetting
 )
 
 User = get_user_model()
@@ -472,3 +472,385 @@ class PaidFoodStoreAndSubmenuSearchTests(TestCase):
         self.assertTrue(pdf_bytes.startswith(b'%PDF'))
         self.assertIn(b'/Subtype /Image', pdf_bytes)
         self.assertLess(len(pdf_bytes), 150 * 1024)
+
+
+class PaidFoodMultiOrderWorkflowTests(TestCase):
+    def setUp(self):
+        self.staff_kitchen = User.objects.create_user(
+            username='chef_sadewa',
+            password='password123',
+            role='Kitchen',
+            status='active',
+            full_name='Chef Sadewa',
+            phone_wa='08111222333'
+        )
+        self.buyer = User.objects.create_user(
+            username='peserta_curug',
+            password='password123',
+            role='Viewer',
+            status='active',
+            full_name='Budi Santoso',
+            phone_wa='081298765432'
+        )
+        self.item1 = PaidFoodItem.objects.create(
+            name='Nasi Goreng Spesial',
+            category='Makanan',
+            price=25000,
+            is_available=True
+        )
+        self.item2 = PaidFoodItem.objects.create(
+            name='Es Jeruk Segar',
+            category='Minuman',
+            price=8000,
+            is_available=True
+        )
+        self.item3 = PaidFoodItem.objects.create(
+            name='Keripik Pisang Cokelat',
+            category='Snack',
+            price=15000,
+            is_available=True
+        )
+        self.client = Client()
+
+    def test_multi_order_submission_success(self):
+        """Pemesan dapat memesan beberapa hidangan sekaligus (multi pesanan) dengan nomor HP/WA."""
+        self.client.login(username='peserta_curug', password='password123')
+        url = reverse('paid_food')
+
+        import json
+        items_payload = json.dumps([
+            {'id': self.item1.id, 'qty': 2},
+            {'id': self.item2.id, 'qty': 3},
+        ])
+
+        response = self.client.post(url, {
+            'action': 'order',
+            'items_json': items_payload,
+            'buyer_phone': '081298765432',
+            'room_info': 'Gedung Sadewa - Kamar 204',
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+
+        order = PaidFoodOrder.objects.filter(buyer=self.buyer).first()
+        self.assertIsNotNone(order)
+        # 2x25000 + 3x8000 = 50000 + 24000 = 74000
+        self.assertEqual(int(order.total_price), 74000)
+        self.assertEqual(order.buyer_phone, '081298765432')
+        self.assertEqual(order.room_info, 'Gedung Sadewa - Kamar 204')
+        self.assertEqual(order.status, PaidFoodOrder.STATUS_MENUNGGU)
+        self.assertEqual(order.items.count(), 2)
+
+    def test_confirm_order_by_kitchen_staff(self):
+        """Penjual/Kitchen dapat mengonfirmasi pesanan sehingga berstatus Dikonfirmasi (siap bayar QRIS)."""
+        order = PaidFoodOrder.objects.create(
+            buyer=self.buyer,
+            buyer_name='Budi Santoso',
+            buyer_phone='081298765432',
+            room_info='Kamar 204',
+            total_price=25000,
+            status=PaidFoodOrder.STATUS_MENUNGGU
+        )
+        PaidFoodOrderLine.objects.create(
+            order=order,
+            item=self.item1,
+            unit_price=25000,
+            quantity=1,
+            subtotal=25000
+        )
+
+        self.client.login(username='chef_sadewa', password='password123')
+        url = reverse('paid_food_orders')
+        response = self.client.post(url, {
+            'action': 'confirm_order',
+            'order_id': order.id,
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        order.refresh_from_db()
+        self.assertEqual(order.status, PaidFoodOrder.STATUS_DIKONFIRMASI)
+        # Pesan chat konfirmasi otomatis terbuat
+        self.assertTrue(order.chats.filter(message__contains='dikonfirmasi').exists())
+
+    def test_kitchen_send_recommendation_when_menu_out_of_stock(self):
+        """Jika stok habis, Kitchen dapat mengirimkan pesan rekomendasi makanan yang tersedia."""
+        order = PaidFoodOrder.objects.create(
+            buyer=self.buyer,
+            buyer_name='Budi Santoso',
+            buyer_phone='081298765432',
+            room_info='Kamar 204',
+            total_price=25000,
+            status=PaidFoodOrder.STATUS_MENUNGGU
+        )
+
+        self.client.login(username='chef_sadewa', password='password123')
+        url = reverse('paid_food_orders')
+        response = self.client.post(url, {
+            'action': 'send_recommendation',
+            'order_id': order.id,
+            'recommendation_note': 'Nasi Goreng habis. Rekomendasi: Mie Goreng Spesial atau Nasi Bakar Ayam.',
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        order.refresh_from_db()
+        self.assertEqual(order.status, PaidFoodOrder.STATUS_REKOMENDASI)
+        self.assertIn('Nasi Goreng habis', order.recommendation_note)
+        self.assertTrue(order.chats.filter(message__contains='[PEMBERITAHUAN KITCHEN]').exists())
+
+    def test_buyer_confirm_and_proceed_order(self):
+        """Pemesan dapat mengonfirmasi pesanan setelah menerima rekomendasi menu dari kitchen."""
+        order = PaidFoodOrder.objects.create(
+            buyer=self.buyer,
+            buyer_name='Budi Santoso',
+            buyer_phone='081298765432',
+            room_info='Kamar 204',
+            total_price=25000,
+            status=PaidFoodOrder.STATUS_REKOMENDASI,
+            recommendation_note='Tersedia Mie Goreng'
+        )
+
+        self.client.login(username='peserta_curug', password='password123')
+        url = reverse('paid_food_orders')
+        response = self.client.post(url, {
+            'action': 'buyer_confirm',
+            'order_id': order.id,
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        order.refresh_from_db()
+        self.assertEqual(order.status, PaidFoodOrder.STATUS_DIKONFIRMASI)
+
+    def test_buyer_cancel_order(self):
+        """Pemesan dapat membatalkan pesanan jika menu habis atau tidak sesuai."""
+        order = PaidFoodOrder.objects.create(
+            buyer=self.buyer,
+            buyer_name='Budi Santoso',
+            buyer_phone='081298765432',
+            room_info='Kamar 204',
+            total_price=25000,
+            status=PaidFoodOrder.STATUS_REKOMENDASI
+        )
+
+        self.client.login(username='peserta_curug', password='password123')
+        url = reverse('paid_food_orders')
+        response = self.client.post(url, {
+            'action': 'cancel_order',
+            'order_id': order.id,
+            'cancel_reason': 'Menu yang diinginkan tidak tersedia',
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        order.refresh_from_db()
+        self.assertEqual(order.status, PaidFoodOrder.STATUS_BATAL)
+
+    def test_paid_orders_view_invoice_barcode_modal_and_actions(self):
+        """Halaman pesanan menampilkan tombol Tagihan & Scan QRIS saat dikonfirmasi, serta modal terkait."""
+        order = PaidFoodOrder.objects.create(
+            buyer=self.buyer,
+            buyer_name='Budi Santoso',
+            buyer_phone='081298765432',
+            room_info='Kamar 204',
+            total_price=25000,
+            status=PaidFoodOrder.STATUS_DIKONFIRMASI
+        )
+
+        self.client.login(username='peserta_curug', password='password123')
+        url = reverse('paid_food_orders')
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+
+        self.assertContains(response, 'Tagihan &amp; Scan QRIS')
+        self.assertContains(response, 'id="modalInvoiceBarcode"')
+        self.assertContains(response, 'id="modalSendRecommendation"')
+        self.assertContains(response, 'id="chatModal"')
+
+    def test_paid_food_chat_api(self):
+        """API chat dua arah (/api/food/orders/<pk>/chat/) dapat membaca riwayat dan mengirim pesan."""
+        order = PaidFoodOrder.objects.create(
+            buyer=self.buyer,
+            buyer_name='Budi Santoso',
+            buyer_phone='081298765432',
+            room_info='Kamar 204',
+            total_price=25000,
+            status=PaidFoodOrder.STATUS_MENUNGGU
+        )
+
+        self.client.login(username='chef_sadewa', password='password123')
+        url = reverse('api_food_chat', args=[order.id])
+
+        # POST pesan dari kitchen
+        post_res = self.client.post(url, {'message': 'Halo Mas Budi, pesanan segera kami siapkan.'}, content_type='application/json')
+        self.assertEqual(post_res.status_code, 200)
+
+        # GET riwayat pesan oleh pemesan
+        self.client.login(username='peserta_curug', password='password123')
+        get_res = self.client.get(url)
+        self.assertEqual(get_res.status_code, 200)
+        data = get_res.json()
+        self.assertEqual(data['order_code'], order.order_code)
+        self.assertEqual(len(data['messages']), 1)
+        self.assertIn('segera kami siapkan', data['messages'][0]['message'])
+
+    def test_admin_can_upload_and_replace_qris_image(self):
+        """Admin dapat mengunggah dan mengganti QR Code pembayaran baru kapan saja."""
+        self.client.login(username='chef_sadewa', password='password123') # Kitchen / Staff
+        # Login sebagai admin
+        admin_user = User.objects.create_user(
+            username='admin_keuangan',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Bendahara Asrama'
+        )
+        self.client.login(username='admin_keuangan', password='password123')
+
+        # 1. Upload QR Code pertama via /makanan/berbayar/
+        url_store = reverse('paid_food')
+        qr_file_1 = SimpleUploadedFile('qris_bank_dki.png', TINY_GIF, content_type='image/png')
+        res1 = self.client.post(url_store, {
+            'action': 'update_qris',
+            'qris_image': qr_file_1,
+            'is_qris_visible': '1',
+        }, follow=True)
+        self.assertEqual(res1.status_code, 200)
+
+        ps = PaymentSetting.objects.first()
+        self.assertIsNotNone(ps)
+        self.assertTrue(bool(ps.qris_image))
+        self.assertTrue(ps.is_qris_visible)
+        old_filename = ps.qris_image.name
+
+        # 2. Upload ulang / ganti QR Code kedua via /makanan/pesanan/
+        url_orders = reverse('paid_food_orders')
+        qr_file_2 = SimpleUploadedFile('qris_bca_baru.jpg', TINY_GIF, content_type='image/jpeg')
+        res2 = self.client.post(url_orders, {
+            'action': 'update_qris',
+            'qris_image': qr_file_2,
+            'is_qris_visible': '1',
+        }, follow=True)
+        self.assertEqual(res2.status_code, 200)
+
+        ps.refresh_from_db()
+        self.assertIn('qris_bca_baru', ps.qris_image.name)
+        self.assertNotEqual(old_filename, ps.qris_image.name)
+
+        # 3. Verifikasi tombol dan modal QR Code muncul di antarmuka admin
+        res_get_store = self.client.get(url_store)
+        self.assertContains(res_get_store, 'QR Code Pembayaran')
+        self.assertContains(res_get_store, 'id="modalUploadQRIS"')
+
+        res_get_orders = self.client.get(url_orders)
+        self.assertContains(res_get_orders, 'QR Code Pembayaran')
+        self.assertContains(res_get_orders, 'id="modalUploadQRIS"')
+
+    def test_non_staff_cannot_upload_qris(self):
+        """Pengguna biasa (Viewer / Pembeli) ditolak saat mencoba mengunggah QR Code."""
+        self.client.login(username='peserta_curug', password='password123')
+        url = reverse('paid_food')
+        fake_file = SimpleUploadedFile('fake_qr.png', TINY_GIF, content_type='image/png')
+        res = self.client.post(url, {
+            'action': 'update_qris',
+            'qris_image': fake_file,
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+
+        # Pastikan tidak ada PaymentSetting yang terbuat dari aksi user biasa
+        ps = PaymentSetting.objects.first()
+        if ps:
+            self.assertFalse('fake_qr' in str(ps.qris_image))
+
+    def test_public_food_qr_code_image_endpoint(self):
+        """Endpoint /makanan/public-qr.png menghasilkan gambar PNG QR Code untuk pemesanan publik."""
+        url = reverse('public_paid_food_qr_image')
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'image/png')
+        self.assertTrue(res.content.startswith(b'\x89PNG\r\n\x1a\n'))
+
+        # Download attachment
+        res_dl = self.client.get(url + '?download=1')
+        self.assertEqual(res_dl.status_code, 200)
+        self.assertIn('attachment', res_dl['Content-Disposition'])
+
+    def test_public_user_can_view_and_order_food_without_login(self):
+        """Pengguna publik tanpa login dapat membuka katalog dan memesan makanan berbayar."""
+        self.client.logout()
+        url = reverse('public_paid_food')
+
+        # 1. Buka katalog publik tanpa login
+        get_res = self.client.get(url)
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'Katalog Makanan &amp; Minuman Kantin')
+        self.assertContains(get_res, 'Nasi Goreng Spesial')
+
+        # 2. Pesan makanan tanpa login
+        import json
+        items_payload = json.dumps([
+            {'id': self.item1.id, 'qty': 2},
+        ])
+        post_res = self.client.post(url, {
+            'action': 'order',
+            'items_json': items_payload,
+            'buyer_name': 'Tamu Umum Asrama',
+            'buyer_phone': '089988776655',
+            'room_info': 'Kamar Melati 102',
+        }, follow=True)
+
+        self.assertEqual(post_res.status_code, 200)
+        order = PaidFoodOrder.objects.filter(buyer_phone='089988776655').first()
+        self.assertIsNotNone(order)
+        self.assertIsNone(order.buyer) # Tidak login
+        self.assertEqual(order.buyer_name, 'Tamu Umum Asrama')
+        self.assertEqual(order.status, PaidFoodOrder.STATUS_MENUNGGU)
+        self.assertEqual(int(order.total_price), 50000)
+
+        # 3. Lacak status pesanan publik
+        detail_url = reverse('public_paid_food_order_detail', args=[order.order_code])
+        detail_res = self.client.get(detail_url)
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertContains(detail_res, order.order_code)
+        self.assertContains(detail_res, 'Menunggu Konfirmasi Penjual')
+
+    def test_public_order_chat_api(self):
+        """API chat publik (/api/food/public/orders/<order_code>/chat/) dapat diakses tanpa login."""
+        self.client.logout()
+        order = PaidFoodOrder.objects.create(
+            buyer_name='Tamu Luar',
+            buyer_phone='085566778899',
+            room_info='Meja Kantin 04',
+            total_price=25000,
+            status=PaidFoodOrder.STATUS_MENUNGGU
+        )
+        url = reverse('api_public_food_chat', args=[order.order_code])
+
+        # POST chat oleh tamu tanpa login
+        post_res = self.client.post(url, {'message': 'Tolong cabenya dipisah ya mas.'}, content_type='application/json')
+        self.assertEqual(post_res.status_code, 200)
+
+        # GET riwayat chat
+        get_res = self.client.get(url)
+        self.assertEqual(get_res.status_code, 200)
+        data = get_res.json()
+        self.assertEqual(len(data['messages']), 1)
+        self.assertIn('cabenya dipisah', data['messages'][0]['message'])
+
+    def test_admin_has_share_food_link_and_qr_modal(self):
+        """Admin memiliki tombol Share Link & QR Code dan modal bagikan tautan publik."""
+        admin_user = User.objects.create_user(
+            username='admin_share_tester',
+            password='password123',
+            role='Admin',
+            status='active'
+        )
+        self.client.login(username='admin_share_tester', password='password123')
+
+        res_store = self.client.get(reverse('paid_food'))
+        self.assertEqual(res_store.status_code, 200)
+        self.assertContains(res_store, 'Share Link &amp; QR Code')
+        self.assertContains(res_store, 'id="modalShareFood"')
+        self.assertContains(res_store, 'openShareFoodModal()')
+
+        res_orders = self.client.get(reverse('paid_food_orders'))
+        self.assertEqual(res_orders.status_code, 200)
+        self.assertContains(res_orders, 'Share Link &amp; QR Code')
+        self.assertContains(res_orders, 'id="modalShareFood"')

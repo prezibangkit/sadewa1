@@ -1,25 +1,40 @@
 {% extends 'base.html' %}
 
-{% block title %}Pesanan Makanan - SADEWA{% endblock %}
-{% block header_title %}Pesanan Masuk & Chat Penjual/Pembeli {% endblock %}
+{% block title %}Pesanan Makanan Berbayar - SADEWA{% endblock %}
+{% block header_title %}Pesanan Masuk & Komunikasi Dapur {% endblock %}
 
 {% block content %}
-<div class="space-y-6">
+<div class="space-y-6 pb-20">
 
     <!-- Header Action Bar -->
     <div class="bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-800 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+        <div class="absolute -right-8 -bottom-8 w-44 h-44 rounded-full bg-white/10 pointer-events-none blur-xl"></div>
         <div class="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
                 <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-semibold mb-2">
                     <i class="fa-solid fa-receipt"></i> Riwayat &amp; Pesanan Masuk
                 </div>
-                <h1 class="text-xl md:text-2xl font-black tracking-tight">Daftar Transaksi Pesanan Makanan Berbayar</h1>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Daftar Transaksi Pesanan Makanan</h1>
                 <p class="text-xs md:text-sm text-blue-100 max-w-2xl mt-1">
-                    Pantau status pemrosesan hidangan, verifikasi pembayaran, serta komunikasi langsung dua arah antara penjual dan pembeli.
+                    Pantau status konfirmasi pesanan, rekomendasi kitchen jika stok habis, pembayaran QRIS &amp; barcode, serta komunikasi langsung.
                 </p>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+                {% if can_manage_orders %}
+                <button type="button" onclick="openQRISModal()"
+                    class="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95"
+                    title="Unggah atau Ganti Gambar QR Code / QRIS Pembayaran">
+                    <i class="fa-solid fa-qrcode text-white text-sm"></i>
+                    <span>QR Code Pembayaran</span>
+                </button>
+                <button type="button" onclick="openShareFoodModal()"
+                    class="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95"
+                    title="Bagikan Tautan & QR Code Pemesanan Makanan untuk Publik">
+                    <i class="fa-solid fa-share-nodes text-amber-300 text-sm"></i>
+                    <span>Share Link &amp; QR Code</span>
+                </button>
+                {% endif %}
                 <a href="{% url 'paid_food' %}"
                     class="px-4 py-2.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold backdrop-blur-xs border border-white/20 transition flex items-center gap-2">
                     <i class="fa-solid fa-store"></i>
@@ -36,9 +51,18 @@
         <div class="p-4 rounded-xl text-xs font-medium flex items-center justify-between shadow-xs transition-all
             {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
             {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+            {% elif message.tags == 'warning' %}bg-amber-50 text-amber-800 border border-amber-200
             {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
             <div class="flex items-center gap-2.5">
+                {% if message.tags == 'success' %}
+                <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
+                {% elif message.tags == 'error' %}
+                <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm"></i>
+                {% elif message.tags == 'warning' %}
+                <i class="fa-solid fa-triangle-exclamation text-amber-600 text-sm"></i>
+                {% else %}
                 <i class="fa-solid fa-circle-info text-blue-600 text-sm"></i>
+                {% endif %}
                 <span>{{ message }}</span>
             </div>
             <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -66,7 +90,7 @@
             <div class="flex flex-wrap items-center gap-2.5">
                 <div class="relative w-full sm:w-72">
                     <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                    <input type="text" id="orderSearchInput" onkeyup="filterOrdersTable()" placeholder="Cari kode pesanan, nama, kamar, status..."
+                    <input type="text" id="orderSearchInput" onkeyup="filterOrdersTable()" placeholder="Cari kode, nama, no HP/WA, status..."
                         class="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
                     <button type="button" id="clearOrderSearchBtn" onclick="clearOrderSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">
                         <i class="fa-solid fa-xmark"></i>
@@ -79,12 +103,13 @@
             <table class="w-full text-left text-xs text-slate-600 border-collapse" id="ordersTable">
                 <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
-                        <th class="py-3.5 px-4">Kode Pesanan</th>
-                        <th class="py-3.5 px-4">Pembeli</th>
+                        <th class="py-3.5 px-4">Kode &amp; Waktu</th>
+                        <th class="py-3.5 px-4">Pemesan &amp; No HP/WA</th>
                         <th class="py-3.5 px-4">Lokasi Antar</th>
-                        <th class="py-3.5 px-4 text-right">Total Bayar</th>
+                        <th class="py-3.5 px-4">Rincian Menu Pesanan</th>
+                        <th class="py-3.5 px-4 text-right">Total Tagihan</th>
                         <th class="py-3.5 px-4 text-center">Status Pesanan</th>
-                        <th class="py-3.5 px-4">Waktu</th>
+                        <th class="py-3.5 px-4 text-center">Aksi / Tagihan &amp; QRIS</th>
                         <th class="py-3.5 px-4 text-center">Chat</th>
                     </tr>
                 </thead>
@@ -93,38 +118,277 @@
                     <tr class="order-row hover:bg-slate-50 transition"
                         data-code="{{ ord.order_code|lower }}"
                         data-buyer="{{ ord.buyer_name|lower }}"
+                        data-phone="{{ ord.buyer_phone|lower }}"
                         data-room="{{ ord.room_info|default:'ambil di kantin'|lower }}"
                         data-status="{{ ord.status|lower }}"
                         data-price="{{ ord.total_price }}">
-                        <td class="py-3.5 px-4 font-mono font-bold text-blue-600">{{ ord.order_code }}</td>
-                        <td class="py-3.5 px-4 font-bold text-slate-800">{{ ord.buyer_name }}</td>
-                        <td class="py-3.5 px-4">{{ ord.room_info|default:"Ambil di Kantin" }}</td>
-                        <td class="py-3.5 px-4 text-right font-black text-slate-900">Rp {{ ord.total_price|floatformat:0 }}</td>
-                        <td class="py-3.5 px-4 text-center">
-                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold {% if ord.status == 'Selesai' %}bg-emerald-100 text-emerald-700 border border-emerald-200{% elif ord.status == 'Menunggu' %}bg-amber-100 text-amber-700 border border-amber-200{% elif ord.status == 'Batal' %}bg-rose-100 text-rose-700 border border-rose-200{% else %}bg-sky-100 text-sky-700 border border-sky-200{% endif %}">
-                                {{ ord.status }}
+
+                        <!-- Kode & Waktu -->
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="font-mono font-bold text-blue-600 block">{{ ord.order_code }}</span>
+                            <span class="text-[10px] text-slate-400">{{ ord.created_at|date:"d/m/Y H:i" }}</span>
+                        </td>
+
+                        <!-- Pemesan & Kontak WA -->
+                        <td class="py-3.5 px-4">
+                            <span class="font-bold text-slate-800 block">{{ ord.buyer_name }}</span>
+                            {% if ord.buyer_phone %}
+                            <a href="https://wa.me/{{ ord.buyer_phone|cut:'+'|cut:' '|cut:'-' }}" target="_blank"
+                                class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 transition mt-0.5"
+                                title="Hubungi via WhatsApp">
+                                <i class="fa-brands fa-whatsapp text-xs"></i>
+                                <span>{{ ord.buyer_phone }}</span>
+                            </a>
+                            {% else %}
+                            <span class="text-[10px] text-slate-400 italic">No HP tidak ada</span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Lokasi Antar -->
+                        <td class="py-3.5 px-4 max-w-[140px] truncate" title="{{ ord.room_info|default:'Ambil di Kantin' }}">
+                            <span class="inline-flex items-center gap-1 text-slate-700">
+                                <i class="fa-solid fa-location-dot text-slate-400 text-[10px]"></i>
+                                <span>{{ ord.room_info|default:"Ambil di Kantin" }}</span>
                             </span>
                         </td>
-                        <td class="py-3.5 px-4 text-slate-400 whitespace-nowrap">{{ ord.created_at|date:"d/m/Y H:i" }}</td>
+
+                        <!-- Rincian Menu Pesanan (Multi-Item) -->
+                        <td class="py-3.5 px-4 min-w-[200px]">
+                            <div class="space-y-1">
+                                {% for line in ord.items.all %}
+                                <div class="flex items-center justify-between text-[11px] gap-2">
+                                    <span class="text-slate-800 font-semibold truncate" title="{{ line.item.name }}">
+                                        • {{ line.item.name }}
+                                        <span class="text-emerald-700 font-black">({{ line.quantity }}x)</span>
+                                    </span>
+                                    <span class="text-slate-500 font-mono whitespace-nowrap text-[10px]">
+                                        Rp {{ line.subtotal|floatformat:0 }}
+                                    </span>
+                                </div>
+                                {% empty %}
+                                <span class="text-slate-400 italic text-[11px]">Tidak ada rincian item</span>
+                                {% endfor %}
+                            </div>
+
+                            <!-- Catatan Rekomendasi Kitchen jika Status Rekomendasi Menu -->
+                            {% if ord.status == 'Rekomendasi Menu' and ord.recommendation_note %}
+                            <div class="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-[10px] text-amber-800 space-y-0.5">
+                                <div class="font-bold flex items-center gap-1 text-amber-900">
+                                    <i class="fa-solid fa-utensils"></i>
+                                    <span>Pemberitahuan Kitchen (Menu Habis):</span>
+                                </div>
+                                <p>{{ ord.recommendation_note }}</p>
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Total Tagihan -->
+                        <td class="py-3.5 px-4 text-right font-black text-slate-900 whitespace-nowrap">
+                            Rp {{ ord.total_price|floatformat:0 }}
+                        </td>
+
+                        <!-- Status Pesanan Badge -->
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            {% if ord.status == 'Menunggu' %}
+                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 flex items-center justify-center gap-1">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                    <span>Menunggu Konfirmasi</span>
+                                </span>
+                            {% elif ord.status == 'Dikonfirmasi' %}
+                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-300 flex items-center justify-center gap-1">
+                                    <i class="fa-solid fa-check text-[10px]"></i>
+                                    <span>Dikonfirmasi (Siap Bayar)</span>
+                                </span>
+                            {% elif ord.status == 'Rekomendasi Menu' %}
+                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-orange-100 text-orange-800 border border-orange-300 flex items-center justify-center gap-1">
+                                    <i class="fa-solid fa-bell text-[10px] animate-bounce"></i>
+                                    <span>Rekomendasi Menu</span>
+                                </span>
+                            {% elif ord.status == 'Diproses' %}
+                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-300 flex items-center justify-center gap-1">
+                                    <i class="fa-solid fa-fire-burner text-[10px]"></i>
+                                    <span>Diproses Dapur</span>
+                                </span>
+                            {% elif ord.status == 'Siap Diambil/Diantar' %}
+                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-teal-100 text-teal-800 border border-teal-300 flex items-center justify-center gap-1">
+                                    <i class="fa-solid fa-bell-concierge text-[10px]"></i>
+                                    <span>Siap Diambil/Diantar</span>
+                                </span>
+                            {% elif ord.status == 'Selesai' %}
+                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center justify-center gap-1">
+                                    <i class="fa-solid fa-circle-check text-[10px]"></i>
+                                    <span>Pesanan Selesai</span>
+                                </span>
+                            {% elif ord.status == 'Batal' %}
+                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300 flex items-center justify-center gap-1">
+                                    <i class="fa-solid fa-circle-xmark text-[10px]"></i>
+                                    <span>Dibatalkan</span>
+                                </span>
+                            {% else %}
+                                <span class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200">
+                                    {{ ord.status }}
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Aksi / Tagihan & QRIS -->
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            <div class="flex flex-col items-center gap-1.5">
+
+                                <!-- KONDISI 1: STATUS MENUNGGU -->
+                                {% if ord.status == 'Menunggu' %}
+                                    {% if can_manage_orders %}
+                                        <!-- Tombol Konfirmasi Penjual -->
+                                        <form method="POST" action="{% url 'paid_food_orders' %}" class="w-full inline-block">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="confirm_order">
+                                            <input type="hidden" name="order_id" value="{{ ord.id }}">
+                                            <button type="submit"
+                                                class="w-full px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition flex items-center justify-center gap-1 cursor-pointer">
+                                                <i class="fa-solid fa-check"></i>
+                                                <span>Konfirmasi Pesanan</span>
+                                            </button>
+                                        </form>
+
+                                        <!-- Tombol Menu Habis / Kirim Rekomendasi -->
+                                        <button type="button"
+                                            onclick="openRecommendationModal({{ ord.id }}, '{{ ord.order_code|escapejs }}', '{{ ord.buyer_name|escapejs }}')"
+                                            class="w-full px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[11px] font-bold shadow-xs transition flex items-center justify-center gap-1 cursor-pointer">
+                                            <i class="fa-solid fa-utensils"></i>
+                                            <span>Menu Habis / Rekomendasi</span>
+                                        </button>
+
+                                        <!-- Tombol Batalkan / Tolak Pesanan -->
+                                        <button type="button"
+                                            onclick="openCancelModal({{ ord.id }}, '{{ ord.order_code|escapejs }}')"
+                                            class="w-full px-2 py-1 bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 rounded-lg text-[10px] font-semibold transition cursor-pointer">
+                                            Tolak Pesanan
+                                        </button>
+                                    {% else %}
+                                        <span class="text-[11px] text-amber-700 font-semibold bg-amber-50 px-2 py-1 rounded-md border border-amber-200">
+                                            <i class="fa-solid fa-hourglass-half mr-1"></i>Menunggu Penjual
+                                        </span>
+                                        <button type="button"
+                                            onclick="openCancelModal({{ ord.id }}, '{{ ord.order_code|escapejs }}')"
+                                            class="text-[10px] text-rose-500 hover:text-rose-700 underline cursor-pointer">
+                                            Batalkan Pesanan
+                                        </button>
+                                    {% endif %}
+
+                                <!-- KONDISI 2: STATUS REKOMENDASI MENU (KITCHEN MENGIRIM REKOMENDASI) -->
+                                {% elif ord.status == 'Rekomendasi Menu' %}
+                                    {% if ord.buyer == request.user or can_manage_orders %}
+                                        <!-- Pemesan Konfirmasi Rekomendasi -->
+                                        <form method="POST" action="{% url 'paid_food_orders' %}" class="w-full inline-block">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="buyer_confirm">
+                                            <input type="hidden" name="order_id" value="{{ ord.id }}">
+                                            <button type="submit"
+                                                class="w-full px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition flex items-center justify-center gap-1 cursor-pointer">
+                                                <i class="fa-solid fa-circle-check"></i>
+                                                <span>Konfirmasi &amp; Lanjutkan</span>
+                                            </button>
+                                        </form>
+
+                                        <button type="button"
+                                            onclick="openCancelModal({{ ord.id }}, '{{ ord.order_code|escapejs }}')"
+                                            class="w-full px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold transition cursor-pointer">
+                                            Batalkan Pesanan
+                                        </button>
+                                    {% else %}
+                                        <span class="text-[10px] text-slate-400">Menunggu respon pemesan</span>
+                                    {% endif %}
+
+                                <!-- KONDISI 3: STATUS DIKONFIRMASI / PROSES LANJUTAN (TAGIHAN & SCAN BARCODE MUNCUL) -->
+                                {% elif ord.status in 'Dikonfirmasi,Diproses,Siap Diambil/Diantar,Selesai' %}
+                                    <!-- TOMBOL TAGIHAN & SCAN BARCODE (FITUR UTAMA) -->
+                                    <button type="button"
+                                        onclick="openInvoiceBarcodeModal({{ ord.id }}, '{{ ord.order_code|escapejs }}', '{{ ord.buyer_name|escapejs }}', '{{ ord.buyer_phone|escapejs }}', '{{ ord.room_info|default:'Ambil di Kantin'|escapejs }}', {{ ord.total_price }}, '{{ ord.status|escapejs }}', '{% if ord.payment_proof %}{{ ord.payment_proof.url }}{% endif %}')"
+                                        class="w-full px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-[11px] font-black shadow-md hover:shadow transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                        <i class="fa-solid fa-qrcode text-amber-300"></i>
+                                        <span>Tagihan &amp; Scan QRIS</span>
+                                    </button>
+
+                                    {% if ord.payment_proof %}
+                                        <span class="inline-flex items-center gap-1 text-[10px] text-emerald-700 font-bold">
+                                            <i class="fa-solid fa-circle-check"></i> Bukti Bayar Terlampir
+                                        </span>
+                                    {% else %}
+                                        <span class="inline-flex items-center gap-1 text-[10px] text-amber-700 font-semibold">
+                                            <i class="fa-solid fa-clock"></i> Belum Bayar
+                                        </span>
+                                    {% endif %}
+
+                                    <!-- Kontrol Staf untuk memajukan status -->
+                                    {% if can_manage_orders and ord.status != 'Selesai' %}
+                                    <div class="flex items-center gap-1 pt-1 border-t border-slate-100 w-full">
+                                        {% if ord.status == 'Dikonfirmasi' %}
+                                        <form method="POST" action="{% url 'paid_food_orders' %}" class="w-full">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="update_status">
+                                            <input type="hidden" name="order_id" value="{{ ord.id }}">
+                                            <input type="hidden" name="status" value="Diproses">
+                                            <button type="submit" class="w-full py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded text-[10px] font-bold cursor-pointer">
+                                                Proses Masak
+                                            </button>
+                                        </form>
+                                        {% elif ord.status == 'Diproses' %}
+                                        <form method="POST" action="{% url 'paid_food_orders' %}" class="w-full">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="update_status">
+                                            <input type="hidden" name="order_id" value="{{ ord.id }}">
+                                            <input type="hidden" name="status" value="Siap Diambil/Diantar">
+                                            <button type="submit" class="w-full py-1 bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 rounded text-[10px] font-bold cursor-pointer">
+                                                Set Siap Diantar
+                                            </button>
+                                        </form>
+                                        {% elif ord.status == 'Siap Diambil/Diantar' %}
+                                        <form method="POST" action="{% url 'paid_food_orders' %}" class="w-full">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="update_status">
+                                            <input type="hidden" name="order_id" value="{{ ord.id }}">
+                                            <input type="hidden" name="status" value="Selesai">
+                                            <button type="submit" class="w-full py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[10px] font-bold cursor-pointer">
+                                                Selesaikan Pesanan
+                                            </button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
+                                    {% endif %}
+
+                                <!-- KONDISI 4: STATUS BATAL -->
+                                {% elif ord.status == 'Batal' %}
+                                    <span class="text-[10px] text-slate-400 italic">Pesanan Selesai / Batal</span>
+                                {% endif %}
+
+                            </div>
+                        </td>
+
+                        <!-- Tombol Chat Dua Arah -->
                         <td class="py-3.5 px-4 text-center">
-                            <button type="button" onclick="openChatModal({{ ord.id }}, '{{ ord.order_code|escapejs }}')"
+                            <button type="button" onclick="openChatModal({{ ord.id }}, '{{ ord.order_code|escapejs }}', '{{ ord.buyer_name|escapejs }}')"
                                 class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-xl text-[11px] border border-blue-200 transition cursor-pointer flex items-center gap-1.5 mx-auto">
                                 <i class="fa-regular fa-comment-dots"></i>
-                                <span>Chat ({{ ord.chats.count }})</span>
+                                <span>Chat</span>
+                                {% if ord.chats.count > 0 %}
+                                <span class="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[9px] font-bold">{{ ord.chats.count }}</span>
+                                {% endif %}
                             </button>
                         </td>
+
                     </tr>
                     {% empty %}
                     <tr id="emptyOrdersRow">
-                        <td colspan="7" class="text-center py-12 text-slate-400">
+                        <td colspan="8" class="text-center py-12 text-slate-400">
                             <i class="fa-solid fa-receipt text-3xl mb-2 text-slate-300 block"></i>
                             <span>Belum ada transaksi pesanan makanan berbayar.</span>
                         </td>
                     </tr>
                     {% endfor %}
+
                     <!-- Baris tidak ditemukan saat filter live -->
                     <tr id="noOrdersMatchRow" class="hidden">
-                        <td colspan="7" class="text-center py-10 text-slate-400">
+                        <td colspan="8" class="text-center py-10 text-slate-400">
                             <i class="fa-solid fa-magnifying-glass text-2xl mb-1 text-slate-300 block"></i>
                             <span class="font-semibold text-xs">Tidak ditemukan pesanan yang sesuai dengan kata kunci pencarian.</span>
                         </td>
@@ -136,43 +400,291 @@
 
 </div>
 
-<!-- Modal Chat Dua Arah -->
-<div id="chatModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full h-[500px] flex flex-col shadow-2xl overflow-hidden">
-        <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-sm">
-                    <i class="fa-regular fa-comment-dots"></i>
-                </div>
+<!-- ========================================================================= -->
+<!-- MODAL: TAGIHAN RESMI & SCAN BARCODE / QRIS (HANYA MUNCUL JIKA DIKONFIRMASI)-->
+<!-- ========================================================================= -->
+<div id="modalInvoiceBarcode" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl my-4 overflow-hidden transform transition-all">
+        <!-- Header Modal Tagihan -->
+        <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-900 text-white">
+            <div class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-base shadow-sm">
+                    <i class="fa-solid fa-qrcode"></i>
+                </span>
                 <div>
-                    <h3 class="font-bold text-sm" id="chatTitle">Chat Pesanan</h3>
-                    <p class="text-[10px] text-slate-400">Komunikasi langsung penjual dan pembeli</p>
+                    <h3 class="font-black text-sm">Rincian Tagihan &amp; Scan Barcode QRIS</h3>
+                    <p class="text-[10px] text-slate-300" id="invModalSubtitle">Kode Pesanan: -</p>
                 </div>
             </div>
-            <button type="button" onclick="closeChatModal()" class="text-slate-400 hover:text-white text-lg cursor-pointer">&times;</button>
+            <button type="button" onclick="closeInvoiceBarcodeModal()" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer p-1">&times;</button>
         </div>
 
-        <div id="chatMessages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50 text-xs">
-            <p class="text-center text-slate-400 text-[11px]">Memuat percakapan...</p>
+        <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
+            <!-- Informasi Pembeli & Lokasi -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 grid grid-cols-2 gap-3 text-[11px]">
+                <div>
+                    <span class="text-slate-400 block text-[10px]">Nama Pemesan:</span>
+                    <span id="invBuyerName" class="font-bold text-slate-800"></span>
+                </div>
+                <div>
+                    <span class="text-slate-400 block text-[10px]">No HP / WhatsApp:</span>
+                    <span id="invBuyerPhone" class="font-bold text-slate-800"></span>
+                </div>
+                <div class="col-span-2">
+                    <span class="text-slate-400 block text-[10px]">Kamar / Lokasi Pengantaran:</span>
+                    <span id="invRoomInfo" class="font-bold text-slate-800"></span>
+                </div>
+            </div>
+
+            <!-- Total Pembayaran -->
+            <div class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">Total Tagihan Pembayaran</span>
+                    <span class="text-xs text-slate-600">Scan QRIS atau Transfer Resmi SADEWA</span>
+                </div>
+                <div id="invTotalPrice" class="text-lg font-black text-emerald-700">Rp 0</div>
+            </div>
+
+            <!-- Area Scan Barcode & QRIS Resmi BP3 Curug -->
+            <div class="text-center p-4 bg-slate-900 text-white rounded-2xl border border-slate-800 space-y-3 shadow-sm">
+                <div class="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-400">
+                    <i class="fa-solid fa-qrcode"></i>
+                    <span>SCAN BARCODE QRIS RESMI BP3 CURUG</span>
+                </div>
+
+                <!-- Gambar QRIS -->
+                <div class="w-48 h-48 bg-white rounded-2xl mx-auto flex items-center justify-center border-4 border-emerald-500 shadow-lg overflow-hidden p-2">
+                    {% if payment_setting and payment_setting.qris_image %}
+                        <img src="{{ payment_setting.qris_image.url }}" alt="QRIS BP3 Curug" class="w-full h-full object-contain">
+                    {% else %}
+                        <div class="flex flex-col items-center justify-center text-slate-700">
+                            <i class="fa-solid fa-qrcode text-6xl text-slate-800"></i>
+                            <span class="text-[10px] text-slate-500 font-bold mt-2">QRIS Siap Scan</span>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <!-- Visual Barcode Kode Pesanan -->
+                <div class="bg-white/10 rounded-xl py-2 px-3 inline-block mx-auto">
+                    <div class="text-[9px] text-slate-400 tracking-widest uppercase mb-0.5">Barcode Referensi Pesanan</div>
+                    <div class="font-mono text-base font-black tracking-widest text-amber-300" id="invBarcodeCode">FD-00000000</div>
+                </div>
+
+                <p class="text-[10px] text-slate-300 max-w-xs mx-auto leading-relaxed">
+                    Mendukung semua pembayaran: GoPay, OVO, Dana, ShopeePay, BCA Mobile, Livin' Mandiri, BRImo, BNI, dan aplikasi perbankan lainnya.
+                </p>
+                {% if can_manage_orders %}
+                <div class="pt-2 border-t border-slate-800">
+                    <button type="button" onclick="openQRISModal()"
+                        class="px-3 py-1.5 bg-amber-500/90 hover:bg-amber-500 text-white font-bold rounded-lg text-[10px] transition inline-flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        <span>Ganti QR Code Baru (Khusus Admin)</span>
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Upload Bukti Transfer / Pembayaran -->
+            <div class="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h4 class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-invoice text-emerald-600"></i>
+                        <span>Unggah Bukti Pembayaran / Transfer</span>
+                    </h4>
+                </div>
+
+                <!-- Preview Bukti jika sudah ada -->
+                <div id="invProofPreviewContainer" class="hidden p-3 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
+                    <span class="text-[10px] font-bold text-emerald-700 block">Bukti Pembayaran Tersimpan:</span>
+                    <img id="invProofImg" src="" alt="Bukti Transfer" class="max-h-48 mx-auto rounded-lg shadow-sm border border-slate-200 object-contain">
+                </div>
+
+                <!-- Form Upload Bukti -->
+                <form method="POST" action="{% url 'paid_food_orders' %}" enctype="multipart/form-data" class="space-y-2.5">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="upload_payment_proof">
+                    <input type="hidden" name="order_id" id="invOrderId">
+
+                    <div>
+                        <label class="block font-semibold text-slate-600 text-[11px] mb-1">Pilih Foto Bukti Transfer / Screenshot QRIS:</label>
+                        <input type="file" name="payment_proof" accept="image/*" required
+                            class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer">
+                    </div>
+
+                    <button type="submit"
+                        class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span>Kirim Bukti Pembayaran</span>
+                    </button>
+                </form>
+            </div>
         </div>
 
-        <div class="p-3 bg-white border-t border-slate-200 flex items-center space-x-2">
-            <input type="text" id="chatInput" placeholder="Ketik pesan..."
-                onkeydown="if(event.key === 'Enter') sendChatMessage()"
-                class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs focus:outline-none focus:border-blue-500">
-            <button type="button" onclick="sendChatMessage()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition cursor-pointer">
-                <i class="fa-solid fa-paper-plane"></i>
+        <div class="p-3 sm:p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
+            <button type="button" onclick="closeInvoiceBarcodeModal()"
+                class="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl text-xs transition cursor-pointer">
+                Tutup
             </button>
         </div>
     </div>
 </div>
+
+<!-- ========================================================================= -->
+<!-- MODAL: KIRIM REKOMENDASI MENU KITCHEN (JIKA MENU HABIS)                   -->
+<!-- ========================================================================= -->
+<div id="modalSendRecommendation" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 my-8 transform transition-all">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-base">
+                    <i class="fa-solid fa-utensils"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm text-slate-800">Menu Habis / Kirim Rekomendasi</h3>
+                    <p class="text-[11px] text-slate-500" id="recModalSubtitle">Kode Pesanan: -</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeRecommendationModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer p-1">&times;</button>
+        </div>
+
+        <form method="POST" action="{% url 'paid_food_orders' %}" class="space-y-3.5 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="send_recommendation">
+            <input type="hidden" name="order_id" id="recOrderId">
+
+            <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-[11px] space-y-1">
+                <span class="font-bold flex items-center gap-1 text-amber-800">
+                    <i class="fa-solid fa-circle-info"></i> Info Dapur:
+                </span>
+                <p>
+                    Gunakan formulir ini jika bahan/porsi pesanan habis. Status pesanan akan berubah menjadi <strong>"Rekomendasi Menu"</strong> dan pemesan dapat mengonfirmasi atau membatalkan pesanannya.
+                </p>
+            </div>
+
+            <!-- Pilih Rekomendasi Cepat dari Menu Tersedia -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Saran Menu Alternatif yang Tersedia:</label>
+                <select id="quickRecommendSelect" onchange="applyQuickRecommendation(this.value)"
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs">
+                    <option value="">-- Pilih menu alternatif untuk dimasukkan ke pesan --</option>
+                    {% for itm in available_items %}
+                    <option value="{{ itm.name }} (Rp {{ itm.price|floatformat:0 }})">{{ itm.name }} - Rp {{ itm.price|floatformat:0 }} [{{ itm.category }}]</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Catatan Rekomendasi Textarea -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Pesan Rekomendasi Makanan ke Pemesan <span class="text-rose-500">*</span></label>
+                <textarea name="recommendation_note" id="recNoteInput" rows="3" required
+                    placeholder="Contoh: Mohon maaf, Nasi Goreng Spesial saat ini sedang habis. Kami menyarankan Mie Goreng Seafood atau Nasi Bakar Ayam yang siap disajikan..."
+                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs"></textarea>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeRecommendationModal()"
+                    class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer text-xs">
+                    <i class="fa-solid fa-paper-plane text-xs"></i>
+                    <span>Kirim Rekomendasi</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL: BATALKAN PESANAN                                                   -->
+<!-- ========================================================================= -->
+<div id="modalCancelOrder" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4 text-center transform transition-all">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+
+        <div>
+            <h3 class="font-black text-sm text-slate-800">Batalkan Pesanan?</h3>
+            <p class="text-xs text-slate-500 mt-1">
+                Apakah Anda yakin ingin membatalkan pesanan <span id="cancelOrderCodeDisp" class="font-bold text-slate-800"></span>?
+            </p>
+        </div>
+
+        <form method="POST" action="{% url 'paid_food_orders' %}" class="space-y-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="cancel_order">
+            <input type="hidden" name="order_id" id="cancelOrderId">
+
+            <input type="text" name="cancel_reason" placeholder="Alasan pembatalan (opsional)..."
+                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500">
+
+            <div class="flex items-center justify-center gap-2 pt-1">
+                <button type="button" onclick="closeCancelModal()"
+                    class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer">
+                    Kembali
+                </button>
+                <button type="submit"
+                    class="flex-1 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs shadow-sm hover:shadow transition cursor-pointer">
+                    Ya, Batalkan
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL CHAT DUA ARAH REAL-TIME PENJUAL / PEMBELI                           -->
+<!-- ========================================================================= -->
+<div id="chatModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full h-[520px] flex flex-col shadow-2xl overflow-hidden">
+        <!-- Header Chat -->
+        <div class="p-3.5 bg-slate-900 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-sm shadow-xs">
+                    <i class="fa-regular fa-comment-dots"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-xs" id="chatTitle">Chat Pesanan</h3>
+                    <p class="text-[10px] text-slate-400" id="chatSubtitle">Komunikasi langsung penjual dan pemesan</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeChatModal()" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer p-1">&times;</button>
+        </div>
+
+        <!-- Chat Messages Container -->
+        <div id="chatMessages" class="flex-1 p-4 overflow-y-auto space-y-2.5 bg-slate-50 text-xs">
+            <p class="text-center text-slate-400 text-[11px]">Memuat percakapan...</p>
+        </div>
+
+        <!-- Chat Input Bar -->
+        <div class="p-3 bg-white border-t border-slate-200 flex items-center space-x-2">
+            <input type="text" id="chatInput" placeholder="Ketik pesan untuk konfirmasi atau pertanyaan..."
+                onkeydown="if(event.key === 'Enter') sendChatMessage()"
+                class="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button type="button" onclick="sendChatMessage()" id="chatSendBtn"
+                class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1 shadow-xs">
+                <i class="fa-solid fa-paper-plane text-xs"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+{% if can_manage_orders %}
+{% include 'food/_modal_qris.html' %}
+{% include 'food/_modal_share_food.html' %}
+{% endif %}
+
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
     let activeChatOrderId = null;
 
-    // Filter Live Search Pesanan Masuk
+    // =========================================================================
+    // FILTER LIVE SEARCH PESANAN MASUK
+    // =========================================================================
     function filterOrdersTable() {
         const query = (document.getElementById('orderSearchInput')?.value || '').toLowerCase().trim();
         const rows = document.querySelectorAll('.order-row');
@@ -189,6 +701,7 @@
         rows.forEach(row => {
             const code = row.getAttribute('data-code') || '';
             const buyer = row.getAttribute('data-buyer') || '';
+            const phone = row.getAttribute('data-phone') || '';
             const room = row.getAttribute('data-room') || '';
             const status = row.getAttribute('data-status') || '';
             const price = row.getAttribute('data-price') || '';
@@ -196,6 +709,7 @@
             const match = !query ||
                 code.includes(query) ||
                 buyer.includes(query) ||
+                phone.includes(query) ||
                 room.includes(query) ||
                 status.includes(query) ||
                 price.includes(query);
@@ -230,39 +744,168 @@
         }
     }
 
-    function openChatModal(orderId, orderCode) {
+    // =========================================================================
+    // MODAL TAGIHAN RESMI & SCAN BARCODE / QRIS
+    // =========================================================================
+    function openInvoiceBarcodeModal(orderId, orderCode, buyerName, buyerPhone, roomInfo, totalPrice, status, proofUrl) {
+        document.getElementById('invOrderId').value = orderId;
+        document.getElementById('invModalSubtitle').innerText = `Kode Pesanan: ${orderCode}`;
+        document.getElementById('invBuyerName').innerText = buyerName;
+        document.getElementById('invBuyerPhone').innerText = buyerPhone || '-';
+        document.getElementById('invRoomInfo').innerText = roomInfo || 'Ambil di Kantin';
+        document.getElementById('invTotalPrice').innerText = `Rp ${Number(totalPrice).toLocaleString('id-ID')}`;
+        document.getElementById('invBarcodeCode').innerText = orderCode;
+
+        const prevContainer = document.getElementById('invProofPreviewContainer');
+        const prevImg = document.getElementById('invProofImg');
+        if (proofUrl) {
+            prevImg.src = proofUrl;
+            prevContainer.classList.remove('hidden');
+        } else {
+            prevImg.src = '';
+            prevContainer.classList.add('hidden');
+        }
+
+        document.getElementById('modalInvoiceBarcode').classList.remove('hidden');
+    }
+
+    function closeInvoiceBarcodeModal() {
+        document.getElementById('modalInvoiceBarcode').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // MODAL KIRIM REKOMENDASI MENU KITCHEN
+    // =========================================================================
+    function openRecommendationModal(orderId, orderCode, buyerName) {
+        document.getElementById('recOrderId').value = orderId;
+        document.getElementById('recModalSubtitle').innerText = `Pesanan ${orderCode} - Pemesan: ${buyerName}`;
+        document.getElementById('recNoteInput').value = `Mohon maaf, menu yang Anda pesan saat ini sedang habis. Kami menyarankan pilihan menu yang tersedia berikut: `;
+        document.getElementById('quickRecommendSelect').selectedIndex = 0;
+        document.getElementById('modalSendRecommendation').classList.remove('hidden');
+    }
+
+    function closeRecommendationModal() {
+        document.getElementById('modalSendRecommendation').classList.add('hidden');
+    }
+
+    function applyQuickRecommendation(val) {
+        if (!val) return;
+        const textarea = document.getElementById('recNoteInput');
+        textarea.value += (textarea.value.endsWith(' ') ? '' : ' ') + val + ', ';
+        textarea.focus();
+    }
+
+    // =========================================================================
+    // MODAL BATALKAN PESANAN
+    // =========================================================================
+    function openCancelModal(orderId, orderCode) {
+        document.getElementById('cancelOrderId').value = orderId;
+        document.getElementById('cancelOrderCodeDisp').innerText = orderCode;
+        document.getElementById('modalCancelOrder').classList.remove('hidden');
+    }
+
+    function closeCancelModal() {
+        document.getElementById('modalCancelOrder').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // MODAL CHAT DUA ARAH REAL-TIME
+    // =========================================================================
+    async function openChatModal(orderId, orderCode, buyerName) {
         activeChatOrderId = orderId;
         document.getElementById('chatTitle').innerText = `Chat Pesanan ${orderCode}`;
+        document.getElementById('chatSubtitle').innerText = `Pemesan: ${buyerName}`;
         document.getElementById('chatModal').classList.remove('hidden');
-        document.getElementById('chatMessages').innerHTML = `
-            <div class="bg-blue-100 text-blue-900 p-2.5 rounded-xl max-w-[80%]">
-                <p class="font-semibold text-[10px] text-blue-700">Penjual Kantin</p>
-                <p>Halo, pesanan Anda sedang kami siapkan ya. Mohon ditunggu.</p>
-            </div>
-        `;
+
+        await loadChatMessages();
     }
 
     function closeChatModal() {
         document.getElementById('chatModal').classList.add('hidden');
+        activeChatOrderId = null;
+    }
+
+    async function loadChatMessages() {
+        if (!activeChatOrderId) return;
+        const container = document.getElementById('chatMessages');
+        container.innerHTML = '<p class="text-center text-slate-400 text-[11px] py-4"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Memuat percakapan...</p>';
+
+        try {
+            const resp = await fetch(`/api/food/orders/${activeChatOrderId}/chat/`);
+            if (!resp.ok) {
+                container.innerHTML = '<p class="text-center text-rose-500 text-[11px] py-4">Gagal memuat pesan.</p>';
+                return;
+            }
+            const data = await resp.json();
+            renderChatMessages(data.messages || []);
+        } catch(e) {
+            container.innerHTML = '<p class="text-center text-rose-500 text-[11px] py-4">Terjadi kesalahan koneksi.</p>';
+        }
+    }
+
+    function renderChatMessages(messages) {
+        const container = document.getElementById('chatMessages');
+        if (!messages || messages.length === 0) {
+            container.innerHTML = '<p class="text-center text-slate-400 text-[11px] py-6">Belum ada percakapan. Mulai kirim pesan untuk berkoordinasi.</p>';
+            return;
+        }
+
+        let html = '';
+        messages.forEach(msg => {
+            if (msg.is_me) {
+                html += `
+                    <div class="flex flex-col items-end space-y-0.5 ml-auto max-w-[85%]">
+                        <span class="text-[9px] text-slate-400 mr-1">${msg.sent_at} • Saya</span>
+                        <div class="bg-blue-600 text-white p-2.5 rounded-2xl rounded-tr-xs text-xs shadow-xs leading-relaxed">
+                            <p>${escapeHtml(msg.message)}</p>
+                        </div>
+                    </div>
+                `;
+            } else {
+                const roleBadge = msg.is_staff ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800';
+                const roleLabel = msg.is_staff ? 'Penjual / Dapur' : 'Pemesan';
+                html += `
+                    <div class="flex flex-col items-start space-y-0.5 mr-auto max-w-[85%]">
+                        <div class="flex items-center gap-1.5 ml-1">
+                            <span class="font-bold text-[10px] text-slate-700">${escapeHtml(msg.sender_name)}</span>
+                            <span class="text-[9px] px-1.5 py-0.2 rounded font-semibold ${roleBadge}">${roleLabel}</span>
+                            <span class="text-[9px] text-slate-400">• ${msg.sent_at}</span>
+                        </div>
+                        <div class="bg-white border border-slate-200 text-slate-800 p-2.5 rounded-2xl rounded-tl-xs text-xs shadow-2xs leading-relaxed">
+                            <p>${escapeHtml(msg.message)}</p>
+                        </div>
+                    </div>
+                `;
+            }
+        });
+
+        container.innerHTML = html;
+        container.scrollTop = container.scrollHeight;
     }
 
     async function sendChatMessage() {
         const input = document.getElementById('chatInput');
-        const text = input.value.trim();
+        const text = (input?.value || '').trim();
         if (!text || !activeChatOrderId) return;
 
         const container = document.getElementById('chatMessages');
+
+        // Render optimistic bubble
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         container.innerHTML += `
-            <div class="bg-blue-600 text-white p-2.5 rounded-xl max-w-[80%] ml-auto text-right">
-                <p class="font-semibold text-[10px] text-blue-200">Saya</p>
-                <p>${text}</p>
+            <div class="flex flex-col items-end space-y-0.5 ml-auto max-w-[85%]">
+                <span class="text-[9px] text-slate-400 mr-1">${timeStr} • Saya</span>
+                <div class="bg-blue-600 text-white p-2.5 rounded-2xl rounded-tr-xs text-xs shadow-xs leading-relaxed opacity-80">
+                    <p>${escapeHtml(text)}</p>
+                </div>
             </div>
         `;
         input.value = '';
         container.scrollTop = container.scrollHeight;
 
         try {
-            await fetch(`/api/food/orders/${activeChatOrderId}/chat/`, {
+            const resp = await fetch(`/api/food/orders/${activeChatOrderId}/chat/`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -270,7 +913,16 @@
                 },
                 body: JSON.stringify({ message: text })
             });
+            if (resp.ok) {
+                await loadChatMessages();
+            }
         } catch(e) {}
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.innerText = text;
+        return div.innerHTML;
     }
 
     function getCookie(name) {

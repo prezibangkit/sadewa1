@@ -1100,6 +1100,13 @@ def resolve_path_permissions(user, path, cache=None):
     can_add = can_do(user, submenu_key, 'add', cache=cache) and (can_do(user, table_key, 'add', cache=cache) if table_key else True)
     can_delete = can_do(user, submenu_key, 'delete', cache=cache) and (can_do(user, table_key, 'delete', cache=cache) if table_key else True)
 
+    # Seluruh pengguna terautentikasi dapat membuka katalog makanan berbayar dan riwayat pesanannya
+    if submenu_key in ('paid_food', 'paid_food_orders'):
+        can_view_submenu = True
+        can_view_table = True
+        can_add = True
+        can_edit = True
+
     return {
         'menubar_key': menubar_key,
         'submenu_key': submenu_key,
