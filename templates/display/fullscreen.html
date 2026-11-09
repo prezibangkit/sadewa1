@@ -3,23 +3,28 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Display Layar Asrama BP3 Curug - SADEWA</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        body {
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            min-height: 100dvh;
+            overflow: hidden;
             background-color: #070d1e;
             color: #f8fafc;
             font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            overflow: hidden;
         }
 
         .slide-frame {
             display: none;
             width: 100vw;
+            width: 100%;
             height: calc(100vh - 60px);
+            height: calc(100dvh - 60px);
             opacity: 0;
             will-change: transform, opacity;
         }
@@ -62,7 +67,7 @@
         ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.6); border-radius: 9999px; }
     </style>
 </head>
-<body class="h-screen w-screen flex flex-col justify-between select-none">
+<body class="h-screen h-[100dvh] min-h-[100dvh] w-screen w-full flex flex-col justify-between select-none">
 
     <!-- ========================================================================= -->
     <!-- TOP DISPLAY HEADER & LIVE STATUS                                          -->

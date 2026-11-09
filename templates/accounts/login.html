@@ -3,18 +3,18 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Masuk - SADEWA BP3 Curug</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<body class="bg-slate-900 text-slate-100 flex items-center justify-center min-h-screen p-4 font-sans bg-cover bg-center bg-no-repeat relative" 
+<body class="bg-slate-900 text-slate-100 flex flex-col items-center justify-center min-h-screen min-h-[100dvh] py-8 px-4 font-sans bg-cover bg-center bg-no-repeat relative" 
       style="background-image: url('{% static 'image/background1.jpg' %}');">
     
     <!-- Lapisan Gelap / Overlay (Opsional tapi disarankan agar teks & form tetap terbaca) -->
     <div class="absolute inset-0 bg-slate-950/70 backdrop-blur-sm z-0"></div>
 
     <!-- Kotak Form Login (Tambahkan relative dan z-10 agar berada di atas overlay) -->
-    <div class="max-w-md w-full bg-slate-950/90 border border-slate-800 rounded-2xl shadow-2xl p-14 space-y-6 relative z-10 backdrop-blur-md">
+    <div class="my-auto max-w-md w-full bg-slate-950/90 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-10 space-y-6 relative z-10 backdrop-blur-md">
         <div class="text-center space-y-2">
             <div class="w-32 h-32 rounded-2xl flex items-center justify-center overflow-hidden mx-auto">
     <img src="{% static 'image/logo1.png' %}" alt="Logo SADEWA" class="w-full h-full object-contain">

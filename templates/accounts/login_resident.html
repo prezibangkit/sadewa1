@@ -3,7 +3,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Login Penghuni Asrama - SADEWA BP3 Curug</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -24,14 +24,14 @@
         }
     </script>
 </head>
-<body class="bg-slate-900 text-slate-100 flex items-center justify-center min-h-screen p-4 font-sans bg-cover bg-center bg-no-repeat relative"
+<body class="bg-slate-900 text-slate-100 flex flex-col items-center justify-center min-h-screen min-h-[100dvh] py-8 px-4 font-sans bg-cover bg-center bg-no-repeat relative"
       style="background-image: url('{% static 'image/background1.jpg' %}');">
 
     <!-- Overlay Gelap dengan Efek Blur -->
     <div class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm z-0"></div>
 
     <!-- Kotak Form Login Penghuni -->
-    <div class="max-w-md w-full bg-slate-950/90 border border-slate-800 rounded-3xl shadow-2xl p-7 sm:p-9 space-y-6 relative z-10 backdrop-blur-md">
+    <div class="my-auto max-w-md w-full bg-slate-950/90 border border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-9 space-y-6 relative z-10 backdrop-blur-md">
 
         <!-- Logo & Header Brand -->
         <div class="text-center space-y-3">
