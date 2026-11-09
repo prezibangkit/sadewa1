@@ -218,6 +218,29 @@ class DisplaySettingsAndControlsTest(TestCase):
         self.assertContains(response, 'slide-today_menu')
         self.assertContains(response, 'slideProgress')
 
+    def test_display_fullscreen_renders_today_menu_photo(self):
+        """Halaman display fullscreen menampilkan foto menu makanan yang disajikan hari ini."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from food.models import FoodMenu, TodayMenu
+        from django.utils import timezone
+
+        img_content = (
+            b'\x47\x49\x46\x38\x39\x61\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00'
+            b'\xff\xff\xff\x21\xf9\x04\x01\x00\x00\x00\x00\x2c\x00\x00\x00\x00'
+            b'\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00\x3b'
+        )
+        photo = SimpleUploadedFile("soto_ayam.gif", img_content, content_type="image/gif")
+        m = FoodMenu.objects.create(name='Soto Ayam Lamongan', description='Soto gurih hangat', photo=photo)
+        today = timezone.localdate()
+        tm = TodayMenu.objects.create(date=today, meal_time='Pagi')
+        tm.menus.add(m)
+
+        url = reverse('display_fullscreen')
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Soto Ayam Lamongan')
+        self.assertContains(response, m.photo.url)
+
     def test_role_with_controls_own_can_manage_display(self):
         """Role Kitchen yang diberi izin controls_own dapat membuka pengaturan display scope miliknya."""
         DisplayAccess.objects.update_or_create(

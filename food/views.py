@@ -275,7 +275,7 @@ def food_menu_view(request):
             return redirect('food_menu')
 
         # -------------------------------------------------------------
-        # 4. ATUR SAJIAN HARI INI (SET TODAY'S MEAL)
+        # 4. ATUR / ATUR ULANG SAJIAN HARI INI (SET / RESET TODAY'S MEAL)
         # -------------------------------------------------------------
         elif action == 'set_today_menu':
             if not can_manage_food:
@@ -287,7 +287,21 @@ def food_menu_view(request):
                 messages.error(request, 'Waktu makan tidak valid.')
                 return redirect('food_menu')
 
-            menu_ids = request.POST.getlist('menu_ids')
+            is_clear = request.POST.get('clear_session') == '1'
+            menu_ids = [m for m in request.POST.getlist('menu_ids') if m]
+
+            meal_labels = {'Pagi': 'Sarapan Pagi', 'Siang': 'Makan Siang', 'Malam': 'Makan Malam'}
+            label = meal_labels.get(meal_time, meal_time)
+
+            if is_clear or not menu_ids:
+                TodayMenu.objects.filter(date=today, meal_time=meal_time).delete()
+                try:
+                    ChangeStamp.bump('food')
+                except Exception:
+                    pass
+                messages.success(request, f"Sajian menu {label} untuk hari ini berhasil dikosongkan / diatur ulang.")
+                return redirect('food_menu')
+
             tm, _ = TodayMenu.objects.get_or_create(
                 date=today,
                 meal_time=meal_time,
@@ -301,7 +315,24 @@ def food_menu_view(request):
             except Exception:
                 pass
 
-            messages.success(request, f"Sajian menu {tm.get_meal_time_display()} untuk hari ini berhasil diperbarui!")
+            messages.success(request, f"Sajian menu {label} untuk hari ini berhasil diperbarui ({len(menu_ids)} hidangan disajikan)!")
+            return redirect('food_menu')
+
+        elif action == 'reset_today_menu':
+            if not can_manage_food:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk mengatur sajian menu.')
+                return redirect('food_menu')
+
+            meal_time = request.POST.get('meal_time')
+            if meal_time in ['Pagi', 'Siang', 'Malam']:
+                TodayMenu.objects.filter(date=today, meal_time=meal_time).delete()
+                try:
+                    ChangeStamp.bump('food')
+                except Exception:
+                    pass
+                meal_labels = {'Pagi': 'Sarapan Pagi', 'Siang': 'Makan Siang', 'Malam': 'Makan Malam'}
+                label = meal_labels.get(meal_time, meal_time)
+                messages.success(request, f"Sajian menu {label} berhasil dikosongkan / diatur ulang.")
             return redirect('food_menu')
 
     # Query menus

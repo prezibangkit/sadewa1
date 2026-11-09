@@ -120,9 +120,10 @@
 
                         {% if can_manage_food %}
                         <button type="button" onclick="openSetTodayModal('{{ sess.key }}')"
-                            title="Atur sajian {{ sess.label }}"
-                            class="text-slate-400 hover:text-amber-600 hover:bg-amber-50 p-1.5 rounded-lg transition text-xs cursor-pointer">
+                            title="Atur / Ubah sajian {{ sess.label }}"
+                            class="text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-1 rounded-lg transition text-[11px] font-bold cursor-pointer flex items-center gap-1 shadow-2xs">
                             <i class="fa-solid fa-sliders"></i>
+                            <span class="hidden sm:inline">Atur Menu</span>
                         </button>
                         {% endif %}
                     </div>
@@ -156,6 +157,24 @@
                             </div>
                             {% endfor %}
                         </div>
+
+                        <!-- Tombol Atur Ulang / Ubah Menu yang Sudah Ditampilkan -->
+                        {% if can_manage_food %}
+                        <div class="pt-2.5 flex items-center gap-2 border-t border-slate-100 mt-2">
+                            <button type="button" onclick="openSetTodayModal('{{ sess.key }}')"
+                                class="flex-1 py-1.5 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95">
+                                <i class="fa-solid fa-pen-to-square text-amber-600"></i>
+                                <span>Atur Ulang Menu Sesi Ini</span>
+                            </button>
+                            <button type="button" onclick="confirmResetSession('{{ sess.key }}', '{{ sess.label }}')"
+                                title="Kosongkan / Reset sajian {{ sess.label }}"
+                                class="py-1.5 px-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition flex items-center justify-center cursor-pointer hover:shadow-xs"
+                                title="Kosongkan Menu Sesi Ini">
+                                <i class="fa-solid fa-rotate-left"></i>
+                            </button>
+                        </div>
+                        {% endif %}
+
                         {% else %}
                         <div
                             class="text-center py-6 px-2 bg-slate-50/60 rounded-xl border border-dashed border-slate-200 text-slate-400">
@@ -163,8 +182,8 @@
                             <p class="text-xs font-medium">Belum ada menu disetel</p>
                             {% if can_manage_food %}
                             <button type="button" onclick="openSetTodayModal('{{ sess.key }}')"
-                                class="mt-2 text-[11px] font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
-                                + Atur Menu Sesi Ini
+                                class="mt-2 text-xs font-bold text-amber-800 hover:text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-3 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5 mx-auto shadow-2xs active:scale-95">
+                                <i class="fa-solid fa-plus"></i> Atur Menu Sesi Ini
                             </button>
                             {% endif %}
                         </div>
@@ -710,6 +729,15 @@
 <!-- ========================================================================= -->
 <!-- MODAL 4: ATUR SAJIAN HARI INI (SET TODAY'S MEAL)                         -->
 <!-- ========================================================================= -->
+<!-- Hidden Form Reset Sajian Sesi -->
+{% if can_manage_food %}
+<form id="resetSessionForm" method="POST" action="{% url 'food_menu' %}" class="hidden">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="reset_today_menu">
+    <input type="hidden" name="meal_time" id="resetSessionMealTime" value="">
+</form>
+{% endif %}
+
 {% if can_manage_food %}
 <div id="modalSetTodayMenu"
     class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
@@ -784,24 +812,33 @@
                             class="text-amber-700 hover:underline font-semibold cursor-pointer">Pilih Semua</button>
                         <span class="text-slate-300">|</span>
                         <button type="button" onclick="checkAllTodayMenu(false)"
-                            class="text-slate-500 hover:underline cursor-pointer">Kosongkan</button>
+                            class="text-slate-500 hover:underline cursor-pointer">Batal Pilih</button>
                     </div>
+                </div>
+
+                <!-- Input Pencarian Cepat di Modal -->
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text" id="modalMenuFilterInput" onkeyup="filterModalMenuChecklist()"
+                        placeholder="Cari hidangan dalam katalog..."
+                        class="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-500">
                 </div>
 
                 <div
                     class="max-h-60 overflow-y-auto border border-slate-200 rounded-xl p-2.5 space-y-1.5 bg-slate-50/50">
                     {% for m in active_menus %}
                     <label
-                        class="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-100 hover:border-amber-300 hover:bg-amber-50/40 transition cursor-pointer">
+                        class="today-menu-checkbox-item flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-100 hover:border-amber-300 hover:bg-amber-50/40 transition cursor-pointer"
+                        data-menu-name="{{ m.name|escape }}">
                         <input type="checkbox" name="menu_ids" value="{{ m.id }}"
                             class="today-menu-checkbox w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-slate-300">
                         {% if m.photo %}
                         <img src="{{ m.photo.url }}"
-                            class="w-8 h-8 rounded-md object-cover border border-slate-200 flex-shrink-0"
+                            class="w-9 h-9 rounded-md object-cover border border-slate-200 flex-shrink-0"
                             alt="{{ m.name }}">
                         {% else %}
                         <div
-                            class="w-8 h-8 rounded-md bg-amber-100 text-amber-600 flex items-center justify-center text-xs flex-shrink-0">
+                            class="w-9 h-9 rounded-md bg-amber-100 text-amber-600 flex items-center justify-center text-xs flex-shrink-0">
                             <i class="fa-solid fa-utensils"></i>
                         </div>
                         {% endif %}
@@ -819,16 +856,24 @@
             </div>
 
             <!-- Footer / Buttons -->
-            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                <button type="button" onclick="closeSetTodayModal()"
-                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
-                    Batal
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2.5">
+                <button type="submit" name="clear_session" value="1" onclick="checkAllTodayMenu(false)"
+                    class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer mr-auto"
+                    title="Kosongkan / Reset semua hidangan pada sesi ini">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>Kosongkan Sesi</span>
                 </button>
-                <button type="submit"
-                    class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
-                    <i class="fa-solid fa-check"></i>
-                    <span>Simpan Sajian Hari Ini</span>
-                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeSetTodayModal()"
+                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit"
+                        class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-check"></i>
+                        <span>Simpan Sajian Menu</span>
+                    </button>
+                </div>
             </div>
         </form>
     </div>
@@ -896,7 +941,7 @@
     // Data sajian menu hari ini per sesi untuk sinkronisasi checkbox di modal
     const todayServedMenus = {
         {% for sess in today_sessions %}
-    '{{ sess.key }}': [{% if sess.entry %}{% for item in sess.entry.menus.all %} { { item.id } }, {% endfor %} {% endif %}],
+    '{{ sess.key }}': [{% if sess.entry %}{% for item in sess.entry.menus.all %}{{ item.id }}, {% endfor %}{% endif %}],
     {% endfor %}
     };
 
@@ -1032,6 +1077,12 @@
         if (radio) radio.checked = true;
         syncMealCheckboxes(targetMeal);
 
+        const filterInput = document.getElementById('modalMenuFilterInput');
+        if (filterInput) {
+            filterInput.value = '';
+            filterModalMenuChecklist();
+        }
+
         const modal = document.getElementById('modalSetTodayMenu');
         if (modal) modal.classList.remove('hidden');
     }
@@ -1054,6 +1105,24 @@
         document.querySelectorAll('.today-menu-checkbox').forEach(cb => {
             cb.checked = state;
         });
+    }
+
+    function filterModalMenuChecklist() {
+        const q = (document.getElementById('modalMenuFilterInput')?.value || '').toLowerCase();
+        document.querySelectorAll('.today-menu-checkbox-item').forEach(el => {
+            const name = (el.dataset.menuName || '').toLowerCase();
+            el.style.display = name.includes(q) ? '' : 'none';
+        });
+    }
+
+    function confirmResetSession(mealKey, mealLabel) {
+        if (!confirm(`Yakin ingin mengosongkan / mengatur ulang sajian ${mealLabel || mealKey} untuk hari ini?`)) return;
+        const form = document.getElementById('resetSessionForm');
+        const input = document.getElementById('resetSessionMealTime');
+        if (form && input) {
+            input.value = mealKey;
+            form.submit();
+        }
     }
 
     // -------------------------------------------------------------------------

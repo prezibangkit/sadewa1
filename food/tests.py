@@ -170,6 +170,41 @@ class FoodMenuManagementTests(TestCase):
         served_ids = set(today_menu.menus.values_list('id', flat=True))
         self.assertEqual(served_ids, {m1.id, m2.id})
 
+    def test_reconfigure_and_reset_today_menu(self):
+        """Admin dapat mengubah/mengatur ulang dan mengosongkan sajian menu hari ini."""
+        self.client.login(username='admin_kitchen', password='password123')
+        m1 = FoodMenu.objects.create(name='Nasi Uduk')
+        m2 = FoodMenu.objects.create(name='Ayam Goreng')
+        m3 = FoodMenu.objects.create(name='Tahu Tempe')
+        today = timezone.localdate()
+
+        url = reverse('food_menu')
+
+        # 1. Set awal
+        self.client.post(url, {
+            'action': 'set_today_menu',
+            'meal_time': 'Siang',
+            'menu_ids': [m1.id, m2.id],
+        }, follow=True)
+        tm = TodayMenu.objects.get(date=today, meal_time='Siang')
+        self.assertEqual(set(tm.menus.values_list('id', flat=True)), {m1.id, m2.id})
+
+        # 2. Atur ulang / ubah sajian (ganti m1 dengan m3)
+        self.client.post(url, {
+            'action': 'set_today_menu',
+            'meal_time': 'Siang',
+            'menu_ids': [m2.id, m3.id],
+        }, follow=True)
+        tm.refresh_from_db()
+        self.assertEqual(set(tm.menus.values_list('id', flat=True)), {m2.id, m3.id})
+
+        # 3. Reset / kosongkan sesi menu
+        self.client.post(url, {
+            'action': 'reset_today_menu',
+            'meal_time': 'Siang',
+        }, follow=True)
+        self.assertFalse(TodayMenu.objects.filter(date=today, meal_time='Siang').exists())
+
     def test_viewer_cannot_add_food_menu(self):
         """Pengguna dengan peran Viewer tidak diizinkan menambahkan menu makanan."""
         self.client.login(username='tamu_diklat', password='password123')
