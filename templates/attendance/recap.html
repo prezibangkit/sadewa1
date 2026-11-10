@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Rekap Kehadiran - SADEWA{% endblock %}
 {% block header_title %}Rekap Kehadiran Petugas Jaga Asrama {% endblock %}
@@ -443,7 +444,95 @@
                     </label>
                 </div>
             </div>
+
+            <!-- 3. Bagian Pengesahan & Bubuhkan Tanda Tangan (TTD) -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-signature text-indigo-600"></i>
+                        <span>3. Pengesahan &amp; Bubuhkan Tanda Tangan (TTD)</span>
+                    </span>
+                    <span class="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+                        Kiri: Kepala Unit Asrama &bull; Kanan: Pembuat Laporan
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Sebelah Kiri: Mengetahui Kepala Unit Asrama (Ade Sugandi) -->
+                    <div class="p-3 rounded-xl bg-white border border-slate-200 flex flex-col items-center text-center space-y-2">
+                        <div>
+                            <p class="text-[11px] text-slate-500">Sebelah Kiri &bull; Mengetahui,</p>
+                            <p class="text-xs font-extrabold text-slate-800">Kepala Unit Asrama</p>
+                        </div>
+
+                        <div class="h-20 w-full rounded-lg border border-dashed border-slate-200 bg-slate-50/70 flex items-center justify-center p-1.5">
+                            <img id="exportKanitSigPreview" src="{% static 'image/ttd_kepala_asrama.png' %}" alt="TTD Kepala Unit Asrama"
+                                class="max-h-16 object-contain">
+                            <span id="exportKanitSigHiddenHint" class="hidden text-[10px] text-slate-400 italic">Tanpa Gambar TTD (Kosong)</span>
+                        </div>
+
+                        <p class="text-xs font-extrabold text-slate-900 underline">ADE SUGANDI</p>
+
+                        <label class="flex items-center gap-1.5 text-[11px] text-slate-700 font-medium cursor-pointer pt-1">
+                            <input type="checkbox" id="chkShowKanitTtd" checked onchange="toggleExportKanitTtdPreview(this)"
+                                class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span>Bubuhkan TTD Kepala Unit Asrama</span>
+                        </label>
+                    </div>
+
+                    <!-- Sebelah Kanan: Pembuat Laporan (Sesuai Nama Akun) -->
+                    <div class="p-3 rounded-xl bg-white border border-slate-200 flex flex-col space-y-2">
+                        <div class="text-center">
+                            <p class="text-[11px] text-slate-500">Sebelah Kanan &bull; Curug</p>
+                            <p class="text-xs font-extrabold text-slate-800">Pembuat Laporan,</p>
+                        </div>
+
+                        <!-- Kanvas Gores Tanda Tangan Langsung Pembuat Laporan -->
+                        <div class="relative rounded-lg border-2 border-dashed border-indigo-200 bg-white overflow-hidden">
+                            <canvas id="exportReporterSigCanvas" width="260" height="85" class="w-full h-20 bg-white touch-none cursor-crosshair block"></canvas>
+                            <img id="exportReporterSigImgPreview" src="" alt="TTD Pembuat Laporan" class="hidden absolute inset-0 w-full h-full object-contain bg-white p-1 pointer-events-none">
+                            <div id="exportReporterSigHint" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400 text-[10px]">
+                                <span><i class="fa-solid fa-pen-nib mr-1"></i>Goreskan TTD di sini atau unggah...</span>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-1 text-[10px]">
+                            <label class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer inline-flex items-center gap-1">
+                                <i class="fa-solid fa-upload text-indigo-600"></i>
+                                <span>Unggah TTD</span>
+                                <input type="file" accept="image/png,image/jpeg" class="hidden" onchange="handleExportReporterSigUpload(event)">
+                            </label>
+                            <button type="button" onclick="clearExportReporterSig()" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold cursor-pointer inline-flex items-center gap-1">
+                                <i class="fa-solid fa-eraser"></i>
+                                <span>Bersihkan TTD</span>
+                            </button>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-600 mb-0.5 text-center">Nama Pembuat Laporan (Sesuai Akun)</label>
+                            <input type="text" id="exportReporterNameInput" value="{{ request.user.full_name|default:request.user.username }}"
+                                class="w-full px-2.5 py-1 rounded-lg border border-slate-300 text-center font-bold text-slate-900 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
+
+        <!-- Form Tersembunyi untuk Submit Ekspor POST beserta Data TTD -->
+        <form id="attendanceExportPostForm" method="POST" action="{% url 'attendance_recap_export' %}" class="hidden">
+            {% csrf_token %}
+            <input type="hidden" name="format" id="expFormFormat" value="excel">
+            <input type="hidden" name="columns" id="expFormColumns" value="">
+            <input type="hidden" name="selected_ids" id="expFormSelectedIds" value="">
+            <input type="hidden" name="include_ttd" id="expFormIncludeTtd" value="">
+            <input type="hidden" name="start_date" id="expFormStartDate" value="">
+            <input type="hidden" name="end_date" id="expFormEndDate" value="">
+            <input type="hidden" name="shift" id="expFormShift" value="">
+            <input type="hidden" name="officer" id="expFormOfficer" value="">
+            <input type="hidden" name="reporter_name" id="expFormReporterName" value="">
+            <input type="hidden" name="reporter_signature" id="expFormReporterSignature" value="">
+            <input type="hidden" name="show_kanit_ttd" id="expFormShowKanitTtd" value="1">
+        </form>
 
         <!-- Tombol Aksi Modal -->
         <div class="p-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/80">
@@ -805,6 +894,9 @@
         updateAttendanceSelectedCount();
         const modal = document.getElementById('attendanceExportModal');
         if (modal) modal.classList.remove('hidden');
+        setTimeout(() => {
+            initExportReporterSigPad();
+        }, 60);
     }
 
     function closeAttendanceExportModal() {
@@ -906,29 +998,193 @@
             return;
         }
 
-        // 3. Bangun URL export dengan filter yang aktif
-        const params = new URLSearchParams();
-        params.set('format', fmt);
-        params.set('columns', selectedCols.join(','));
-        params.set('selected_ids', selectedIds.join(','));
-        if (includeTtd) {
-            params.set('include_ttd', '1');
+        // 3. Submit ekspor melalui form POST agar data gambar TTD (Base64) terkirim utuh
+        const sDate = document.getElementById('filterStartDate')?.value || '';
+        const eDate = document.getElementById('filterEndDate')?.value || '';
+        const shift = document.querySelector('select[name="shift"]')?.value || '';
+        const officer = document.querySelector('input[name="officer"]')?.value || '';
+        const reporterName = document.getElementById('exportReporterNameInput')?.value || '{{ request.user.full_name|default:request.user.username|escapejs }}';
+        const showKanit = document.getElementById('chkShowKanitTtd')?.checked ? '1' : '0';
+        const reporterSig = getExportReporterSignatureData();
+
+        document.getElementById('expFormFormat').value = fmt;
+        document.getElementById('expFormColumns').value = selectedCols.join(',');
+        document.getElementById('expFormSelectedIds').value = selectedIds.join(',');
+        document.getElementById('expFormIncludeTtd').value = includeTtd ? '1' : '';
+        document.getElementById('expFormStartDate').value = sDate;
+        document.getElementById('expFormEndDate').value = eDate;
+        document.getElementById('expFormShift').value = shift;
+        document.getElementById('expFormOfficer').value = officer;
+        document.getElementById('expFormReporterName').value = reporterName;
+        document.getElementById('expFormReporterSignature').value = reporterSig;
+        document.getElementById('expFormShowKanitTtd').value = showKanit;
+
+        document.getElementById('attendanceExportPostForm').submit();
+        closeAttendanceExportModal();
+    }
+
+    // ==========================================
+    // KANVAS TANDA TANGAN PEMBUAT LAPORAN (EXPORT)
+    // ==========================================
+    let expSigCanvas = null;
+    let expSigCtx = null;
+    let expSigDrawing = false;
+    let expSigHasDrawn = false;
+    let expSigUploadedDataUrl = '';
+    const EXP_SIG_STORAGE_KEY = 'sadewa_rekap_ttd_{{ request.user.username|escapejs }}';
+
+    function toggleExportKanitTtdPreview(chk) {
+        const img = document.getElementById('exportKanitSigPreview');
+        const hint = document.getElementById('exportKanitSigHiddenHint');
+        if (chk.checked) {
+            if (img) img.classList.remove('hidden');
+            if (hint) hint.classList.add('hidden');
+        } else {
+            if (img) img.classList.add('hidden');
+            if (hint) hint.classList.remove('hidden');
+        }
+    }
+
+    function initExportReporterSigPad() {
+        expSigCanvas = document.getElementById('exportReporterSigCanvas');
+        if (!expSigCanvas) return;
+        expSigCtx = expSigCanvas.getContext('2d');
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = expSigCanvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0 && !expSigHasDrawn) {
+            expSigCanvas.width = rect.width * dpr;
+            expSigCanvas.height = rect.height * dpr;
+            expSigCtx.scale(dpr, dpr);
         }
 
-        // Sertakan juga info filter untuk meta info header
-        const sDate = document.getElementById('filterStartDate')?.value;
-        const eDate = document.getElementById('filterEndDate')?.value;
-        const shift = document.querySelector('select[name="shift"]')?.value;
-        const officer = document.querySelector('input[name="officer"]')?.value;
+        expSigCtx.strokeStyle = '#0F172A';
+        expSigCtx.lineWidth = 2.2;
+        expSigCtx.lineCap = 'round';
+        expSigCtx.lineJoin = 'round';
 
-        if (sDate) params.set('start_date', sDate);
-        if (eDate) params.set('end_date', eDate);
-        if (shift) params.set('shift', shift);
-        if (officer) params.set('officer', officer);
+        // Muat tanda tangan tersimpan dari localStorage jika belum ada
+        if (!expSigHasDrawn && !expSigUploadedDataUrl) {
+            try {
+                const savedSig = localStorage.getItem(EXP_SIG_STORAGE_KEY);
+                if (savedSig) {
+                    setUploadedReporterSigPreview(savedSig, false);
+                }
+            } catch (e) {}
+        }
 
-        const exportUrl = `{% url 'attendance_recap_export' %}?${params.toString()}`;
-        window.location.href = exportUrl;
-        closeAttendanceExportModal();
+        function getPos(e) {
+            const r = expSigCanvas.getBoundingClientRect();
+            if (e.touches && e.touches.length > 0) {
+                return {
+                    x: e.touches[0].clientX - r.left,
+                    y: e.touches[0].clientY - r.top
+                };
+            }
+            return {
+                x: e.clientX - r.left,
+                y: e.clientY - r.top
+            };
+        }
+
+        function startDraw(e) {
+            e.preventDefault();
+            if (expSigUploadedDataUrl) {
+                expSigUploadedDataUrl = '';
+                document.getElementById('exportReporterSigImgPreview')?.classList.add('hidden');
+            }
+            expSigDrawing = true;
+            const pos = getPos(e);
+            expSigCtx.beginPath();
+            expSigCtx.moveTo(pos.x, pos.y);
+            document.getElementById('exportReporterSigHint')?.classList.add('hidden');
+        }
+
+        function draw(e) {
+            if (!expSigDrawing) return;
+            e.preventDefault();
+            const pos = getPos(e);
+            expSigCtx.lineTo(pos.x, pos.y);
+            expSigCtx.stroke();
+            expSigHasDrawn = true;
+        }
+
+        function stopDraw(e) {
+            if (!expSigDrawing) return;
+            e.preventDefault();
+            expSigDrawing = false;
+            expSigCtx.closePath();
+            if (expSigHasDrawn && expSigCanvas) {
+                try {
+                    localStorage.setItem(EXP_SIG_STORAGE_KEY, expSigCanvas.toDataURL('image/png'));
+                } catch (err) {}
+            }
+        }
+
+        expSigCanvas.onmousedown = startDraw;
+        expSigCanvas.onmousemove = draw;
+        expSigCanvas.onmouseup = stopDraw;
+        expSigCanvas.onmouseleave = stopDraw;
+
+        expSigCanvas.ontouchstart = startDraw;
+        expSigCanvas.ontouchmove = draw;
+        expSigCanvas.ontouchend = stopDraw;
+        expSigCanvas.ontouchcancel = stopDraw;
+    }
+
+    function setUploadedReporterSigPreview(dataUrl, saveStorage = true) {
+        expSigUploadedDataUrl = dataUrl;
+        const imgPreview = document.getElementById('exportReporterSigImgPreview');
+        const hint = document.getElementById('exportReporterSigHint');
+        if (imgPreview) {
+            imgPreview.src = dataUrl;
+            imgPreview.classList.remove('hidden');
+        }
+        if (hint) hint.classList.add('hidden');
+        if (saveStorage) {
+            try {
+                localStorage.setItem(EXP_SIG_STORAGE_KEY, dataUrl);
+            } catch (e) {}
+        }
+    }
+
+    function handleExportReporterSigUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            setUploadedReporterSigPreview(e.target.result, true);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function clearExportReporterSig() {
+        expSigUploadedDataUrl = '';
+        expSigHasDrawn = false;
+        const imgPreview = document.getElementById('exportReporterSigImgPreview');
+        const hint = document.getElementById('exportReporterSigHint');
+        if (imgPreview) {
+            imgPreview.src = '';
+            imgPreview.classList.add('hidden');
+        }
+        if (hint) hint.classList.remove('hidden');
+        if (expSigCanvas && expSigCtx) {
+            const dpr = window.devicePixelRatio || 1;
+            expSigCtx.clearRect(0, 0, expSigCanvas.width / dpr, expSigCanvas.height / dpr);
+        }
+        try {
+            localStorage.removeItem(EXP_SIG_STORAGE_KEY);
+        } catch (e) {}
+    }
+
+    function getExportReporterSignatureData() {
+        if (expSigUploadedDataUrl) {
+            return expSigUploadedDataUrl;
+        }
+        if (expSigHasDrawn && expSigCanvas) {
+            return expSigCanvas.toDataURL('image/png');
+        }
+        return '';
     }
 
     // Inisialisasi saat load

@@ -377,17 +377,17 @@ def attendance_export_view(request):
 
     qs = AttendanceSession.objects.select_related('officer').all().order_by('-work_date', '-departure_at')
 
+    # Ambil parameter filter baik dari GET maupun POST
+    start_date = (request.GET.get('start_date') or request.POST.get('start_date') or '').strip()
+    end_date = (request.GET.get('end_date') or request.POST.get('end_date') or '').strip()
+    date_filter = (request.GET.get('date') or request.POST.get('date') or '').strip()
+    shift_filter = (request.GET.get('shift') or request.POST.get('shift') or '').strip()
+    officer_filter = (request.GET.get('officer') or request.POST.get('officer') or '').strip()
+
     # Jika pengguna memilih baris secara spesifik lewat checkbox
     if selected_ids:
         qs = qs.filter(id__in=selected_ids)
     else:
-        # Jika tidak, terapkan filter pencarian yang sedang aktif
-        start_date = request.GET.get('start_date', '').strip()
-        end_date = request.GET.get('end_date', '').strip()
-        date_filter = request.GET.get('date', '').strip()
-        shift_filter = request.GET.get('shift', '').strip()
-        officer_filter = request.GET.get('officer', '').strip()
-
         if start_date and end_date:
             qs = qs.filter(work_date__gte=start_date, work_date__lte=end_date)
         elif start_date:
@@ -407,12 +407,6 @@ def attendance_export_view(request):
 
     attendances_data = [prepare_attendance_dict(s) for s in qs]
 
-    start_date = request.GET.get('start_date', '').strip()
-    end_date = request.GET.get('end_date', '').strip()
-    date_filter = request.GET.get('date', '').strip()
-    shift_filter = request.GET.get('shift', '').strip()
-    officer_filter = request.GET.get('officer', '').strip()
-
     if start_date and end_date:
         period_str = f"{start_date} s.d {end_date}"
     elif start_date:
@@ -424,11 +418,22 @@ def attendance_export_view(request):
     else:
         period_str = "Semua Periode"
 
+    default_reporter_name = (request.user.full_name or request.user.username or 'Petugas').strip()
+    reporter_name = (request.POST.get('reporter_name') or request.GET.get('reporter_name') or default_reporter_name).strip()
+    reporter_signature = (request.POST.get('reporter_signature') or request.GET.get('reporter_signature') or '').strip()
+    kanit_signature = (request.POST.get('kanit_signature') or request.GET.get('kanit_signature') or '').strip()
+    show_kanit_raw = request.POST.get('show_kanit_ttd') if 'show_kanit_ttd' in request.POST else request.GET.get('show_kanit_ttd', '1')
+    show_kanit_ttd = str(show_kanit_raw).lower() not in ('0', 'false', 'no', 'off')
+
     meta_info = {
         'period_str': period_str,
         'shift_filter': shift_filter or 'Semua Shift',
         'officer_filter': officer_filter or 'Semua Petugas',
         'total_records': len(attendances_data),
+        'reporter_name': reporter_name,
+        'reporter_signature': reporter_signature,
+        'kanit_signature': kanit_signature,
+        'show_kanit_ttd': show_kanit_ttd,
     }
 
     timestamp = timezone.localtime().strftime('%Y%m%d_%H%M%S')

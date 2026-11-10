@@ -435,3 +435,77 @@ class AttendanceLiveCameraAndGPSTests(TestCase):
         self.assertNotContains(res_denied, 'Tabel Daftar Petugas Jaga')
         # ID Card still rendered
         self.assertContains(res_denied, 'ID CARD')
+
+    def test_attendance_export_custom_header_no_total_and_signature_layout(self):
+        """
+        Verifikasi aturan ekspor Rekap Kehadiran (PDF & Excel):
+        1. Tidak ada tulisan judul 'BALAI PENDIDIKAN DAN PELATIHAN PENERBANGAN CURUG (BP3 CURUG)'
+        2. Tidak ada baris jumlah total data pada tabel
+        3. Tanda tangan Mengetahui Kepala Unit Asrama (ADE SUGANDI) di sebelah kiri,
+           sedangkan Pembuat Laporan di sebelah kanan sesuai nama akun
+        4. Mendukung pembubuhan tanda tangan (TTD)
+        """
+        import datetime
+        import io
+        import openpyxl
+
+        from access.models import MenuPermission
+        MenuPermission.objects.update_or_create(role='Petugas', menu_key='attendance_recap', defaults={'custom_allowed': True, 'level': 0})
+        MenuPermission.objects.update_or_create(role='Petugas', menu_key='tbl_attendance_recap', defaults={'custom_allowed': True, 'level': 0})
+
+        # Login sebagai petugas_jaga (Putra Bangkit W)
+        self.client.login(username='petugas_jaga', password='password123')
+
+        d = datetime.date(2026, 10, 22)
+        s1 = AttendanceSession.objects.create(
+            officer=self.user,
+            work_date=d,
+            shift='Pagi',
+            departure_at=timezone.now(),
+            departure_location='Pos Jaga Asrama'
+        )
+
+        # 1. Uji Export Excel via POST beserta tanda tangan pembuat laporan
+        res_excel = self.client.post(reverse('attendance_recap_export'), {
+            'format': 'excel',
+            'selected_ids': str(s1.id),
+            'columns': 'no,officer_name,work_date,shift,departure_time,return_time',
+            'reporter_signature': DUMMY_BASE64_IMAGE,
+            'show_kanit_ttd': '1',
+        })
+        self.assertEqual(res_excel.status_code, 200)
+
+        wb = openpyxl.load_workbook(io.BytesIO(res_excel.content))
+        ws = wb.active
+
+        all_values = []
+        for row in ws.iter_rows(values_only=True):
+            for v in row:
+                if v is not None:
+                    all_values.append(str(v))
+        joined_text = "\n".join(all_values)
+
+        # Pastikan sub-judul BP3 CURUG dan baris TOTAL sudah dihilangkan
+        self.assertNotIn("BALAI PENDIDIKAN DAN PELATIHAN PENERBANGAN CURUG (BP3 CURUG)", joined_text)
+        self.assertNotIn("TOTAL KESELURUHAN", joined_text)
+
+        # Pastikan Kepala Unit Asrama (ADE SUGANDI) di sebelah kiri (kolom 2) dan Pembuat Laporan (Putra Bangkit W) di sebelah kanan
+        left_col_vals = [str(ws.cell(row=r, column=2).value or '') for r in range(1, ws.max_row + 1)]
+        self.assertIn("Mengetahui,", left_col_vals)
+        self.assertIn("Kepala Unit Asrama,", left_col_vals)
+        self.assertIn("ADE SUGANDI", left_col_vals)
+
+        self.assertIn("Pembuat Laporan,", joined_text)
+        self.assertIn("Putra Bangkit W", joined_text)
+
+        # 2. Uji Export PDF via POST beserta tanda tangan pembuat laporan
+        res_pdf = self.client.post(reverse('attendance_recap_export'), {
+            'format': 'pdf',
+            'selected_ids': str(s1.id),
+            'columns': 'no,officer_name,work_date,shift,departure_time,return_time',
+            'reporter_signature': DUMMY_BASE64_IMAGE,
+            'show_kanit_ttd': '1',
+        })
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(res_pdf.content.startswith(b'%PDF'))
