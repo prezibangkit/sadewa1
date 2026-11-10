@@ -746,19 +746,27 @@
             bldg.rooms.forEach(room => {
                 const isChecked = selectedRoomIds.has(room.room_id);
                 const bedsLabel = room.beds.map(bd => `Bed ${bd.bed_code}`).join(', ');
-                const existingBadge = room.existing_gender
-                    ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">Terisi 1 (${escHtml(room.existing_gender)})</span>`
-                    : `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">${room.beds.length} Bed Kosong</span>`;
+                const isPartial = Boolean(room.is_partially_occupied || room.existing_gender || (!room.single_bed_only && room.beds.length === 1));
+                const existingBadge = isPartial
+                    ? `<span class="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-bold">Terisi Sebagian (${room.existing_gender ? escHtml(room.existing_gender) : 'Sisa 1 Bed'})</span>`
+                    : `<span class="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-bold">Tersedia ${room.beds.length} Bed</span>`;
+                const cardColorClass = isPartial
+                    ? (isChecked
+                        ? 'border-amber-600 border-l-4 border-l-amber-600 bg-amber-100/90 ring-2 ring-amber-500/40 shadow-sm'
+                        : 'border-amber-300 border-l-4 border-l-amber-500 bg-amber-50/85 hover:border-amber-500')
+                    : (isChecked
+                        ? 'border-emerald-600 border-l-4 border-l-emerald-600 bg-emerald-100/90 ring-2 ring-emerald-500/40 shadow-sm'
+                        : 'border-emerald-300 border-l-4 border-l-emerald-500 bg-emerald-50/80 hover:border-emerald-500');
 
                 html += `
-                    <label class="flex items-center justify-between p-2.5 rounded-xl border ${isChecked ? 'border-emerald-600 bg-emerald-50/70 shadow-sm' : 'border-slate-200 bg-white'} hover:border-emerald-400 cursor-pointer transition">
+                    <label class="flex items-center justify-between p-2.5 rounded-xl border ${cardColorClass} cursor-pointer transition">
                         <div class="flex items-center space-x-2.5 truncate">
-                            <input type="checkbox" class="bulk-room-checkbox rounded text-emerald-600 focus:ring-emerald-500"
+                            <input type="checkbox" class="bulk-room-checkbox rounded ${isPartial ? 'text-amber-600 focus:ring-amber-500' : 'text-emerald-600 focus:ring-emerald-500'}"
                                 value="${room.room_id}" ${isChecked ? 'checked' : ''}
                                 onchange="onToggleRoomCheckbox(${room.room_id}, this.checked)">
                             <div class="truncate">
-                                <span class="text-xs font-extrabold text-slate-800 block">${escHtml(room.room_key)}</span>
-                                <span class="text-[10px] text-slate-500">${escHtml(bedsLabel)} &bull; ${escHtml(bldg.room_type)}</span>
+                                <span class="text-xs font-extrabold ${isPartial ? 'text-amber-950' : 'text-emerald-950'} block">${escHtml(room.room_key)}</span>
+                                <span class="text-[10px] ${isPartial ? 'text-amber-800' : 'text-emerald-800'}">${escHtml(bedsLabel)} &bull; ${escHtml(bldg.room_type)}</span>
                             </div>
                         </div>
                         <div class="flex-shrink-0 ml-1">

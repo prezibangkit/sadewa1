@@ -167,10 +167,35 @@ class CheckAvailabilityAPIView(APIView):
                 'buildings': [],
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        beds = get_available_beds(
+        beds = list(get_available_beds(
             check_in, check_out, room_type=room_type, building_id=building_id,
             exclude_to_assignment_id=exclude_to_id, exclude_reservation_id=exclude_rsv_id
-        )
+        ))
+        candidate_room_ids = list({b.room_id for b in beds})
+
+        existing_by_room = {}
+        total_beds_by_room = {}
+        if candidate_room_ids:
+            rsv_qs = Reservation.objects.filter(
+                room_id__in=candidate_room_ids,
+                status=BookingRequest.STATUS_KONFIRMASI,
+                check_in__lt=check_out,
+                check_out__gt=check_in,
+            )
+            if exclude_rsv_id:
+                rsv_qs = rsv_qs.exclude(id=exclude_rsv_id)
+            if exclude_to_id:
+                rsv_qs = rsv_qs.exclude(to_assignment_id=exclude_to_id)
+            for rsv in rsv_qs.order_by('id'):
+                existing_by_room.setdefault(rsv.room_id, []).append(rsv)
+
+            all_room_beds = (
+                Bed.objects.filter(room_id__in=candidate_room_ids)
+                .exclude(Q(room__single_bed_only=True) & Q(code__iexact='B'))
+            )
+            for rb in all_room_beds:
+                total_beds_by_room[rb.room_id] = total_beds_by_room.get(rb.room_id, 0) + 1
+
         result = []
         buildings_map = {}
 
@@ -205,6 +230,7 @@ class CheckAvailabilityAPIView(APIView):
                     'building_id': bldg_id,
                     'building_name': b.room.building.name,
                     'room_type': b.room.building.room_type,
+                    'single_bed_only': bool(b.room.single_bed_only),
                     'beds': [],
                 }
             rooms_dict[r_id]['beds'].append({
@@ -215,11 +241,41 @@ class CheckAvailabilityAPIView(APIView):
         buildings_list = []
         for bldg_data in buildings_map.values():
             rooms_list = list(bldg_data['rooms_dict'].values())
+            full_two_bed_count = 0
+            partial_count = 0
+            for rm in rooms_list:
+                r_id = rm['room_id']
+                avail_cnt = len(rm['beds'])
+                room_existing = existing_by_room.get(r_id, [])
+                default_total = 1 if rm['single_bed_only'] else 2
+                total_cnt = max(total_beds_by_room.get(r_id, default_total), avail_cnt)
+                occupied_cnt = max(len(room_existing), total_cnt - avail_cnt)
+                is_partial = bool(avail_cnt > 0 and (occupied_cnt > 0 or (avail_cnt == 1 and not rm['single_bed_only'])))
+                has_two_beds = bool(avail_cnt >= 2 and not is_partial)
+                existing_genders = [er.gender for er in room_existing if er.gender]
+                existing_gender = existing_genders[0] if existing_genders else None
+
+                rm['available_beds_count'] = avail_cnt
+                rm['total_beds_count'] = total_cnt
+                rm['occupied_beds_count'] = occupied_cnt
+                rm['existing_occupants_count'] = len(room_existing)
+                rm['existing_gender'] = existing_gender
+                rm['is_partially_occupied'] = is_partial
+                rm['has_two_beds_available'] = has_two_beds
+                rm['availability_status'] = 'partial' if is_partial else ('two_beds' if has_two_beds else 'single_bed')
+
+                if is_partial:
+                    partial_count += 1
+                elif has_two_beds:
+                    full_two_bed_count += 1
+
             buildings_list.append({
                 'building_id': bldg_data['building_id'],
                 'building_name': bldg_data['building_name'],
                 'room_type': bldg_data['room_type'],
                 'available_rooms_count': len(rooms_list),
+                'full_two_bed_rooms_count': full_two_bed_count,
+                'partial_rooms_count': partial_count,
                 'rooms': rooms_list,
             })
 
@@ -1989,6 +2045,14 @@ def to_quota_list_view(request):
     for item in to_requests:
         if not item.share_token or not item.code:
             item.save()
+        allocated_list = list(item.rooms.all())
+        item.allocated_count = len(allocated_list)
+        if item.status in (TOAssignment.STATUS_BATAL, TOAssignment.STATUS_SELESAI):
+            item.pending_additional_count = 0
+        else:
+            item.pending_additional_count = max(0, (item.rooms_requested or 0) - item.allocated_count)
+        item.allocated_room_ids_json = json.dumps([r.id for r in allocated_list])
+        item.allocated_room_keys_str = ', '.join(r.key for r in allocated_list)
         if item.is_expired:
             expired_count += 1
         else:
@@ -2175,6 +2239,101 @@ class TOQuotaRequestCreateAPIView(APIView):
         if check_in >= check_out:
             return Response({'error': 'Tanggal Check-Out harus setelah Tanggal Check-In.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Cek apakah request ini merupakan penambahan kuota pada baris reservasi TO yang sudah ada
+        raw_target_to_id = (
+            request.data.get('target_to_id')
+            or request.data.get('to_id')
+            or request.data.get('existing_to_id')
+        )
+        existing_to_req = None
+        if raw_target_to_id and str(raw_target_to_id).isdigit():
+            existing_to_req = get_object_or_404(TOAssignment, pk=int(raw_target_to_id))
+        else:
+            # Jika tidak menyertakan ID eksplisit namun terdapat reservasi aktif untuk diklat & periode yang sama
+            matching_qs = TOAssignment.objects.exclude(
+                status__in=[TOAssignment.STATUS_BATAL, TOAssignment.STATUS_SELESAI]
+            ).filter(
+                training_name__iexact=training_name,
+                check_in=check_in,
+                check_out=check_out,
+            )
+            is_staff_user = bool(
+                request.user.is_superuser
+                or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+                or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'edit'))
+            )
+            if not is_staff_user:
+                matching_qs = matching_qs.filter(to_user=request.user)
+            existing_to_req = matching_qs.order_by('created_at', 'id').first()
+
+        if existing_to_req is not None:
+            is_staff_user = bool(
+                request.user.is_superuser
+                or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+                or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'edit'))
+            )
+            if not is_staff_user and existing_to_req.to_user_id != request.user.id:
+                return Response(
+                    {'error': 'Anda tidak memiliki akses untuk menambah kuota pada nomor reservasi ini.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+            if existing_to_req.status == TOAssignment.STATUS_BATAL:
+                return Response(
+                    {'error': 'Tidak dapat menambah kuota pada reservasi yang sudah berstatus Batal.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            target_check_in = existing_to_req.check_in
+            target_check_out = existing_to_req.check_out
+            avail_beds = list(get_available_beds(target_check_in, target_check_out, room_type=room_type_pref))
+            avail_rooms_count = len({b.room_id for b in avail_beds})
+
+            already_allocated_count = (
+                existing_to_req.rooms.count()
+                if existing_to_req.status == TOAssignment.STATUS_KONFIRMASI
+                else 0
+            )
+            already_pending_unallocated = max(0, (existing_to_req.rooms_requested or 0) - already_allocated_count)
+
+            if already_pending_unallocated + rooms_requested > avail_rooms_count:
+                max_can_add = max(0, avail_rooms_count - already_pending_unallocated)
+                return Response(
+                    {
+                        'error': (
+                            f"Jumlah tambahan kuota kamar yang diminta ({rooms_requested} kamar) melebihi sisa ketersediaan kamar "
+                            f"({max_can_add} kamar tersedia) untuk tipe '{room_type_pref}' pada periode tersebut."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            with transaction.atomic():
+                prev_rooms = existing_to_req.rooms_requested or 0
+                existing_to_req.rooms_requested = prev_rooms + rooms_requested
+                if already_allocated_count == 0:
+                    existing_to_req.room_type_preference = room_type_pref
+                    existing_to_req.fill_mode = fill_mode
+                    existing_to_req.gender_split = gender_split
+                elif room_type_pref != existing_to_req.room_type_preference:
+                    existing_to_req.room_type_preference = 'Semua Type'
+                if note:
+                    existing_to_req.note = note
+                existing_to_req.save()
+
+            ChangeStamp.bump('sync')
+            return Response({
+                'message': (
+                    f"Kuota tambahan +{rooms_requested} kamar berhasil ditambahkan pada nomor reservasi "
+                    f"{existing_to_req.code} (Total kuota: {existing_to_req.rooms_requested} kamar)."
+                ),
+                'id': existing_to_req.id,
+                'code': existing_to_req.code,
+                'status': existing_to_req.status,
+                'rooms_requested': existing_to_req.rooms_requested,
+                'added_rooms': rooms_requested,
+                'is_additional_quota': True,
+            }, status=status.HTTP_201_CREATED)
+
         # Validasi jumlah kuota kamar terhadap ketersediaan kamar pada periode & tipe yang dipilih
         avail_beds = list(get_available_beds(check_in, check_out, room_type=room_type_pref))
         avail_rooms_count = len({b.room_id for b in avail_beds})
@@ -2208,6 +2367,9 @@ class TOQuotaRequestCreateAPIView(APIView):
             'id': to_req.id,
             'code': to_req.code,
             'status': to_req.status,
+            'rooms_requested': to_req.rooms_requested,
+            'added_rooms': rooms_requested,
+            'is_additional_quota': False,
         }, status=status.HTTP_201_CREATED)
 
 
@@ -2216,6 +2378,7 @@ class TOQuotaConfirmAPIView(APIView):
     API bagi Admin / Petugas untuk mengonfirmasi Request Kuota Kamar TO
     dengan menentukan Lokasi Gedung dan Nomor Kamar yang tersedia.
     Menghasilkan Link dan QR Code khusus bagi Training Officer (TO).
+    Mendukung konfirmasi awal maupun konfirmasi kuota tambahan pada nomor reservasi yang sama.
     """
     permission_classes = [IsAuthenticated]
 
@@ -2244,12 +2407,35 @@ class TOQuotaConfirmAPIView(APIView):
             if rid_int not in clean_room_ids:
                 clean_room_ids.append(rid_int)
 
-        if len(clean_room_ids) != to_req.rooms_requested:
+        existing_rooms = list(to_req.rooms.select_related('building').all().order_by('building__order', 'number'))
+        existing_room_ids = [r.id for r in existing_rooms]
+        existing_room_id_set = set(existing_room_ids)
+        additional_needed = max(0, (to_req.rooms_requested or 0) - len(existing_room_ids))
+
+        # Mode 1: Konfirmasi kuota tambahan (mengirimkan hanya kamar tambahan sejumlah additional_needed)
+        if (
+            len(existing_room_ids) > 0
+            and additional_needed > 0
+            and len(clean_room_ids) == additional_needed
+            and not any(rid in existing_room_id_set for rid in clean_room_ids)
+        ):
+            new_room_ids = clean_room_ids
+            final_room_ids = existing_room_ids + new_room_ids
+        # Mode 2: Konfirmasi penuh (mengirimkan seluruh kamar sejumlah to_req.rooms_requested)
+        elif len(clean_room_ids) == to_req.rooms_requested:
+            new_room_ids = [rid for rid in clean_room_ids if rid not in existing_room_id_set]
+            final_room_ids = clean_room_ids
+        else:
+            expected_msg = (
+                f"{additional_needed} kamar tambahan (atau total {to_req.rooms_requested} kamar)"
+                if len(existing_room_ids) > 0 and additional_needed > 0
+                else f"{to_req.rooms_requested} kamar"
+            )
             return Response(
                 {
                     'error': (
                         f"Jumlah kamar yang dipilih ({len(clean_room_ids)} kamar) harus sesuai dengan "
-                        f"jumlah request kuota kamar ({to_req.rooms_requested} kamar)."
+                        f"jumlah request kuota kamar ({expected_msg})."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST
@@ -2265,7 +2451,7 @@ class TOQuotaConfirmAPIView(APIView):
         )
         avail_room_ids = {b.room_id for b in avail_beds}
 
-        for rid in clean_room_ids:
+        for rid in new_room_ids:
             if rid not in avail_room_ids:
                 r_obj = Room.objects.filter(pk=rid).first()
                 r_label = r_obj.key if r_obj else str(rid)
@@ -2274,7 +2460,7 @@ class TOQuotaConfirmAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-        selected_rooms = list(Room.objects.select_related('building').filter(id__in=clean_room_ids).order_by('building__order', 'number'))
+        selected_rooms = list(Room.objects.select_related('building').filter(id__in=final_room_ids).order_by('building__order', 'number'))
 
         with transaction.atomic():
             to_req.rooms.set(selected_rooms)
@@ -3863,7 +4049,14 @@ class BulkCheckInAvailabilityAPIView(APIView):
         for bldg_data in buildings_map.values():
             rooms_list = list(bldg_data['rooms_dict'].values())
             for r_info in rooms_list:
-                r_info['available_beds_count'] = len(r_info['beds'])
+                avail_cnt = len(r_info['beds'])
+                r_info['available_beds_count'] = avail_cnt
+                is_partial = bool(
+                    r_info.get('existing_occupants_count', 0) > 0
+                    or (avail_cnt == 1 and not r_info.get('single_bed_only') and not is_single_mode)
+                )
+                r_info['is_partially_occupied'] = is_partial
+                r_info['has_two_beds_available'] = bool(avail_cnt >= 2 and not is_partial)
             total_available_rooms += len(rooms_list)
             buildings_list.append({
                 'building_id': bldg_data['building_id'],

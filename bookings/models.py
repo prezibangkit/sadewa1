@@ -251,6 +251,17 @@ class TOAssignment(models.Model):
         today = timezone.localdate()
         return (today > self.check_out) or (self.status in (self.STATUS_BATAL, self.STATUS_SELESAI))
 
+    @property
+    def allocated_rooms_count(self):
+        return self.rooms.count()
+
+    @property
+    def pending_additional_rooms(self):
+        if self.status in (self.STATUS_BATAL, self.STATUS_SELESAI):
+            return 0
+        allocated = self.rooms.count()
+        return max(0, (self.rooms_requested or 0) - allocated)
+
     def __str__(self):
         return f"{self.code} - TO: {self.to_user.username} - {self.training_name}"
 

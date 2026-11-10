@@ -40,7 +40,30 @@
         </div>
 
         <form id="toRequestForm" class="p-6 space-y-5">
+            <input type="hidden" id="toTargetId" value="">
+            <input type="hidden" id="toTargetCode" value="">
             <div id="toFormAlert" class="hidden p-4 rounded-xl text-xs font-medium"></div>
+            <div id="toAddQuotaTargetBanner"
+                class="hidden p-3.5 rounded-xl bg-indigo-50 border border-indigo-300 text-indigo-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-start space-x-2.5">
+                    <i class="fa-solid fa-layer-group text-indigo-600 text-base mt-0.5"></i>
+                    <div>
+                        <p class="font-bold text-indigo-900">
+                            Mode Penambahan Kuota pada Nomor Reservasi:
+                            <span id="toAddQuotaCodeBadge" class="font-mono px-2 py-0.5 rounded bg-indigo-600 text-white text-[11px] ml-1"></span>
+                        </p>
+                        <p class="text-[11px] text-indigo-800 mt-0.5">
+                            Diklat: <strong id="toAddQuotaTrainingBadge"></strong> &bull;
+                            Kuota Saat Ini: <strong id="toAddQuotaCurrentRooms">0</strong> Kamar.
+                            Kuota tambahan yang diajukan akan langsung digabungkan ke nomor reservasi yang sama.
+                        </p>
+                    </div>
+                </div>
+                <button type="button" onclick="cancelAdditionalQuotaMode()"
+                    class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 text-[11px] font-bold transition flex-shrink-0">
+                    <i class="fa-solid fa-xmark mr-1"></i>Batal Tambah / Buat Baru
+                </button>
+            </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="md:col-span-1">
@@ -79,7 +102,7 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Jumlah Kuota Kamar <span
+                    <label class="block text-xs font-bold text-slate-700 mb-1"><span id="lblToRoomsRequested">Jumlah Kuota Kamar</span> <span
                             class="text-red-500">*</span></label>
                     <input type="number" id="toRoomsRequested" min="1" value="1" required
                         class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none font-bold text-slate-800">
@@ -135,7 +158,7 @@
                 <button type="submit" id="toSubmitBtn"
                     class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-2.5 rounded-xl text-xs shadow-sm transition flex items-center justify-center space-x-2 flex-shrink-0">
                     <i class="fa-solid fa-paper-plane"></i>
-                    <span>Ajukan Request Kuota Kamar</span>
+                    <span id="lblToSubmitBtn">Ajukan Request Kuota Kamar</span>
                 </button>
             </div>
         </form>
@@ -238,6 +261,12 @@
                                     class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
                                     {{ item.rooms_requested }} Kamar ({{ item.get_room_type_preference_display|default:item.room_type_preference }})
                                 </span>
+                                {% if item.allocated_count > 0 and item.pending_additional_count > 0 %}
+                                <span
+                                    class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[10px]">
+                                    {{ item.allocated_count }} Dikonfirmasi + {{ item.pending_additional_count }} Tambahan
+                                </span>
+                                {% endif %}
                                 <span
                                     class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-semibold text-[10px]">
                                     {{ item.fill_mode }}
@@ -258,6 +287,13 @@
                                 </span>
                                 {% endfor %}
                             </div>
+                            {% if item.pending_additional_count > 0 %}
+                            <span
+                                class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-bold">
+                                <i class="fa-solid fa-clock text-[9px]"></i>
+                                +{{ item.pending_additional_count }} kamar tambahan menunggu konfirmasi
+                            </span>
+                            {% endif %}
                             {% else %}
                             <span class="text-[11px] text-slate-400 italic">Menunggu penentuan Gedung & Kamar oleh
                                 Admin/Petugas</span>
@@ -271,6 +307,12 @@
                                 {% else %}bg-slate-100 text-slate-600{% endif %}">
                                 {{ item.status }}
                             </span>
+                            {% if item.status == 'Sudah Dikonfirmasi' and item.pending_additional_count > 0 %}
+                            <span
+                                class="block mt-1 px-2 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300 text-center">
+                                +{{ item.pending_additional_count }} Kuota Tambahan
+                            </span>
+                            {% endif %}
                             {% if item.is_expired and item.status != 'Batal' and item.status != 'Selesai' %}
                             <span
                                 class="block mt-1 px-2 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 text-center">
@@ -280,23 +322,27 @@
                         </td>
                         <td class="py-3.5 px-4 text-right">
                             <div class="flex items-center justify-end flex-wrap gap-1.5">
-                                {% if item.status == 'Menunggu' and is_admin_or_petugas %}
+                                {% if is_admin_or_petugas %}
+                                {% if item.status == 'Menunggu' or item.pending_additional_count > 0 %}
                                 <button type="button"
-                                    onclick="openTOConfirmModal({{ item.id }}, '{{ item.code|escapejs }}', '{{ item.training_name|escapejs }}', '{{ item.to_user.full_name|default:item.to_user.username|escapejs }}', '{{ item.check_in|date:'Y-m-d' }}', '{{ item.check_out|date:'Y-m-d' }}', '{{ item.room_type_preference|escapejs }}', {{ item.rooms_requested }}, '{{ item.fill_mode|escapejs }}', '{{ item.gender_split|escapejs }}')"
+                                    onclick="openTOConfirmModal({{ item.id }}, '{{ item.code|escapejs }}', '{{ item.training_name|escapejs }}', '{{ item.to_user.full_name|default:item.to_user.username|escapejs }}', '{{ item.check_in|date:'Y-m-d' }}', '{{ item.check_out|date:'Y-m-d' }}', '{{ item.room_type_preference|escapejs }}', {{ item.pending_additional_count|default:item.rooms_requested }}, '{{ item.fill_mode|escapejs }}', '{{ item.gender_split|escapejs }}', {{ item.allocated_count|default:0 }}, '{{ item.allocated_room_keys_str|default:''|escapejs }}', '{{ item.allocated_room_ids_json|default:'[]'|escapejs }}', {{ item.rooms_requested }})"
                                     class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold transition shadow-sm flex items-center space-x-1">
                                     <i class="fa-solid fa-check-double"></i>
-                                    <span>Konfirmasi Gedung & Kamar</span>
+                                    <span>{% if item.allocated_count > 0 and item.pending_additional_count > 0 %}Konfirmasi +{{ item.pending_additional_count }} Kamar Tambahan{% else %}Konfirmasi Gedung & Kamar{% endif %}</span>
                                 </button>
                                 {% endif %}
+                                {% endif %}
 
-                                <!-- Tombol Tambah Request Kuota untuk Diklat & Periode Sama (Bisa digunakan TO jika masih kekurangan kuota) -->
+                                <!-- Tombol Tambah Request Kuota pada Nomor Reservasi yang Sama -->
+                                {% if item.status != 'Batal' %}
                                 <button type="button"
-                                    onclick="prefillAdditionalQuotaForm('{{ item.training_name|escapejs }}', '{{ item.check_in|date:'Y-m-d' }}', '{{ item.check_out|date:'Y-m-d' }}', '{{ item.room_type_preference|escapejs }}', '{{ item.fill_mode|escapejs }}', '{{ item.gender_split|escapejs }}')"
+                                    onclick="prefillAdditionalQuotaForm({{ item.id }}, '{{ item.code|escapejs }}', '{{ item.training_name|escapejs }}', '{{ item.check_in|date:'Y-m-d' }}', '{{ item.check_out|date:'Y-m-d' }}', '{{ item.room_type_preference|escapejs }}', '{{ item.fill_mode|escapejs }}', '{{ item.gender_split|escapejs }}', {{ item.rooms_requested }})"
                                     class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition inline-flex items-center space-x-1 shadow-sm"
-                                    title="Tambah request kuota untuk diklat ini pada periode yang sama jika kekurangan kuota">
+                                    title="Tambah kuota kamar pada nomor reservasi {{ item.code }} ini">
                                     <i class="fa-solid fa-circle-plus text-indigo-600"></i>
                                     <span>+ Tambah Kuota</span>
                                 </button>
+                                {% endif %}
 
                                 {% if item.status == 'Sudah Dikonfirmasi' %}
                                 {% if not item.is_expired %}
@@ -840,10 +886,19 @@
                     Type: <span id="modTORoomType"></span>
                 </span>
                 <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                    Kuota Diminta: <span id="modTORoomsCount"></span> Kamar
+                    <span id="modTORoomsCountLabel">Kuota Diminta</span>: <span id="modTORoomsCount"></span> Kamar
                 </span>
                 <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-[11px] font-bold">
                     <span id="modTOCapacity"></span> &bull; <span id="modTOGender"></span>
+                </span>
+            </div>
+            <div id="modTOExistingRoomsBox"
+                class="hidden mt-2 pt-2 border-t border-indigo-200/80 text-[11px] text-indigo-900">
+                <i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i>
+                Kamar Sudah Dialokasikan Sebelumnya (<strong id="modTOExistingRoomsCount">0</strong> Kamar):
+                <strong id="modTOExistingRoomsList" class="font-mono text-emerald-800"></strong>
+                <span class="block text-[10px] text-slate-600 mt-0.5">
+                    Pilih kamar tambahan di bawah ini untuk digabungkan ke nomor reservasi yang sama (Total menjadi <strong id="modTOTotalRoomsTarget">0</strong> kamar).
                 </span>
             </div>
         </div>
@@ -877,6 +932,21 @@
                         class="text-[11px] text-emerald-600 hover:underline font-semibold">
                         Pilih Otomatis Sesuai Kuota
                     </button>
+                </div>
+                <!-- Keterangan / Legenda Warna Status Ketersediaan Kamar -->
+                <div id="modTORoomColorLegend"
+                    class="flex flex-wrap items-center gap-2 mb-2 px-3 py-2 rounded-xl bg-slate-100/90 border border-slate-200 text-[11px]">
+                    <span class="font-bold text-slate-600 mr-1"><i class="fa-solid fa-palette mr-1 text-indigo-500"></i>Keterangan Warna:</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-semibold">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+                        Masih Tersedia 2 Bed
+                        <span id="modTwoBedsCountBadge" class="ml-0.5 px-1.5 py-0 rounded-full bg-emerald-600 text-white text-[10px] font-bold">0</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-semibold">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+                        Sudah Terisi Sebagian (Sisa 1 Bed)
+                        <span id="modPartialBedsCountBadge" class="ml-0.5 px-1.5 py-0 rounded-full bg-amber-500 text-white text-[10px] font-bold">0</span>
+                    </span>
                 </div>
                 <div id="modTORoomCheckboxes"
                     class="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 max-h-60 overflow-y-auto">
@@ -1292,6 +1362,9 @@
             const alertEl = document.getElementById('toFormAlert');
             alertEl.classList.add('hidden');
 
+            const targetToIdEl = document.getElementById('toTargetId');
+            const targetToIdVal = targetToIdEl ? targetToIdEl.value.trim() : '';
+
             const payload = {
                 training_name: document.getElementById('toTrainingName').value.trim(),
                 check_in: toCheckInEl.value,
@@ -1302,6 +1375,10 @@
                 gender_split: document.getElementById('toGenderSplit').value,
                 note: document.getElementById('toNote').value.trim(),
             };
+            if (targetToIdVal) {
+                payload.target_to_id = parseInt(targetToIdVal, 10);
+                payload.is_additional_quota = true;
+            }
 
             try {
                 const res = await fetch('/api/bookings/to-requests/', {
@@ -1335,8 +1412,9 @@
     let modalTOBuildingsData = [];
     let modalTORequestedCount = 1;
     let modalSelectedRoomIds = new Set();
+    let modalExistingRoomIds = new Set();
 
-    async function openTOConfirmModal(id, code, trainingName, toUser, checkIn, checkOut, roomType, roomsRequested, fillMode, genderSplit) {
+    async function openTOConfirmModal(id, code, trainingName, toUser, checkIn, checkOut, roomType, roomsRequested, fillMode, genderSplit, allocatedCount = 0, allocatedRoomKeys = '', allocatedRoomIdsJson = '[]', totalRoomsRequested = null) {
         document.getElementById('modTOId').value = id;
         document.getElementById('modTOCode').innerText = code;
         document.getElementById('modTOUser').innerText = toUser;
@@ -1347,6 +1425,29 @@
         document.getElementById('modTOCapacity').innerText = fillMode;
         document.getElementById('modTOGender').innerText = genderSplit;
         document.getElementById('modTOError').classList.add('hidden');
+
+        let parsedExistingIds = [];
+        try {
+            parsedExistingIds = JSON.parse(allocatedRoomIdsJson || '[]');
+        } catch (_) {
+            parsedExistingIds = [];
+        }
+        modalExistingRoomIds = new Set((parsedExistingIds || []).map(x => parseInt(x, 10)));
+
+        const existingBox = document.getElementById('modTOExistingRoomsBox');
+        const countLbl = document.getElementById('modTORoomsCountLabel');
+        if (allocatedCount > 0) {
+            if (countLbl) countLbl.innerText = 'Kuota Tambahan Diminta';
+            if (existingBox) {
+                document.getElementById('modTOExistingRoomsCount').innerText = allocatedCount;
+                document.getElementById('modTOExistingRoomsList').innerText = allocatedRoomKeys || '-';
+                document.getElementById('modTOTotalRoomsTarget').innerText = totalRoomsRequested || (allocatedCount + parseInt(roomsRequested || 1, 10));
+                existingBox.classList.remove('hidden');
+            }
+        } else {
+            if (countLbl) countLbl.innerText = 'Kuota Diminta';
+            if (existingBox) existingBox.classList.add('hidden');
+        }
 
         modalTORequestedCount = parseInt(roomsRequested || 1, 10);
         modalSelectedRoomIds = new Set();
@@ -1363,7 +1464,24 @@
         try {
             const res = await fetch(`/api/availability/?from=${checkIn}&to=${checkOut}&room_type=${encodeURIComponent(apiRoomType)}&exclude_to_id=${id}`);
             const data = await res.json();
-            modalTOBuildingsData = data.buildings || [];
+            const rawBuildings = data.buildings || [];
+            // Jika konfirmasi kuota tambahan, saring kamar yang sudah dialokasikan sebelumnya pada reservasi ini agar tidak dipilih dua kali
+            if (modalExistingRoomIds.size > 0) {
+                modalTOBuildingsData = rawBuildings.map(b => {
+                    const filteredRooms = (b.rooms || []).filter(r => !modalExistingRoomIds.has(r.room_id));
+                    const twoBedRooms = filteredRooms.filter(r => isRoomTwoBedsAvailable(r)).length;
+                    const partialRooms = filteredRooms.filter(r => isRoomPartiallyOccupied(r)).length;
+                    return {
+                        ...b,
+                        rooms: filteredRooms,
+                        available_rooms_count: filteredRooms.length,
+                        full_two_bed_rooms_count: twoBedRooms,
+                        partial_rooms_count: partialRooms,
+                    };
+                }).filter(b => b.rooms.length > 0);
+            } else {
+                modalTOBuildingsData = rawBuildings;
+            }
             renderTOBuildingChecklist();
             renderTORoomChecklist();
         } catch (err) {
@@ -1377,16 +1495,28 @@
             bldgContainer.innerHTML = '<p class="text-xs text-red-600 col-span-full font-semibold">Tidak ada gedung dengan kamar kosong pada periode ini.</p>';
             return;
         }
-        bldgContainer.innerHTML = modalTOBuildingsData.map((b) => `
-            <label class="flex items-center space-x-2 p-2.5 rounded-lg border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer text-xs transition">
-                <input type="checkbox" class="to-bldg-check rounded text-indigo-600 focus:ring-indigo-500"
+        bldgContainer.innerHTML = modalTOBuildingsData.map((b) => {
+            const twoBedCount = typeof b.full_two_bed_rooms_count === 'number'
+                ? b.full_two_bed_rooms_count
+                : (b.rooms || []).filter(r => r.has_two_beds_available || (!r.is_partially_occupied && (r.beds || []).length >= 2)).length;
+            const partialCount = typeof b.partial_rooms_count === 'number'
+                ? b.partial_rooms_count
+                : (b.rooms || []).filter(r => r.is_partially_occupied || (!r.single_bed_only && (r.beds || []).length === 1)).length;
+            return `
+            <label class="flex items-start space-x-2 p-2.5 rounded-lg border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer text-xs transition">
+                <input type="checkbox" class="to-bldg-check mt-0.5 rounded text-indigo-600 focus:ring-indigo-500"
                     value="${b.building_id}" checked onchange="renderTORoomChecklist()">
-                <div class="truncate">
+                <div class="truncate flex-1">
                     <span class="font-bold text-slate-800 block truncate">${b.building_name}</span>
-                    <span class="text-[10px] text-slate-500">${b.room_type} &bull; ${b.available_rooms_count} kamar</span>
+                    <span class="text-[10px] text-slate-500 block">${b.room_type} &bull; ${b.available_rooms_count} kamar</span>
+                    <div class="flex flex-wrap gap-1 mt-1">
+                        ${twoBedCount > 0 ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 text-[9px] font-bold">${twoBedCount} (2 Bed)</span>` : ''}
+                        ${partialCount > 0 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[9px] font-bold">${partialCount} (Terisi Sebagian)</span>` : ''}
+                    </div>
                 </div>
             </label>
-        `).join('');
+        `;
+        }).join('');
     }
 
     function toggleAllTOBuildings(checked) {
@@ -1394,39 +1524,121 @@
         renderTORoomChecklist();
     }
 
+    function isRoomTwoBedsAvailable(room) {
+        if (typeof room.has_two_beds_available === 'boolean') {
+            return room.has_two_beds_available;
+        }
+        const bedsCount = Array.isArray(room.beds) ? room.beds.length : 0;
+        return !room.is_partially_occupied && bedsCount >= 2;
+    }
+
+    function isRoomPartiallyOccupied(room) {
+        if (typeof room.is_partially_occupied === 'boolean') {
+            return room.is_partially_occupied;
+        }
+        const bedsCount = Array.isArray(room.beds) ? room.beds.length : 0;
+        return !room.single_bed_only && bedsCount === 1;
+    }
+
     function renderTORoomChecklist() {
         const roomContainer = document.getElementById('modTORoomCheckboxes');
+        const twoBedsBadge = document.getElementById('modTwoBedsCountBadge');
+        const partialBedsBadge = document.getElementById('modPartialBedsCountBadge');
         const checkedBldgIds = new Set(
             Array.from(document.querySelectorAll('.to-bldg-check:checked')).map(cb => parseInt(cb.value, 10))
         );
 
         const filteredBuildings = modalTOBuildingsData.filter(b => checkedBldgIds.has(b.building_id));
         if (!filteredBuildings.length) {
+            if (twoBedsBadge) twoBedsBadge.innerText = '0';
+            if (partialBedsBadge) partialBedsBadge.innerText = '0';
             roomContainer.innerHTML = '<p class="text-xs text-slate-400 col-span-full">Silakan ceklist minimal satu Lokasi Gedung di atas.</p>';
             return;
         }
 
         let html = '';
+        let twoBedsRoomTotal = 0;
+        let partialRoomTotal = 0;
+
         filteredBuildings.forEach(bldg => {
             bldg.rooms.forEach(room => {
                 const isRoomChecked = modalSelectedRoomIds.has(room.room_id);
-                const bedsLabel = room.beds.map(bd => `Bed ${bd.bed_code}`).join(', ');
+                const bedsCount = Array.isArray(room.beds) ? room.beds.length : 0;
+                const bedsLabel = (room.beds || []).map(bd => `Bed ${bd.bed_code}`).join(', ');
+                const hasTwoBeds = isRoomTwoBedsAvailable(room);
+                const isPartial = isRoomPartiallyOccupied(room);
+
+                let cardStyleClass = '';
+                let checkboxColorClass = 'text-indigo-600 focus:ring-indigo-500';
+                let titleColorClass = 'text-slate-800';
+                let subTextColorClass = 'text-slate-600';
+                let statusBadgeHtml = '';
+
+                if (isPartial) {
+                    partialRoomTotal += 1;
+                    cardStyleClass = isRoomChecked
+                        ? 'bg-amber-100/95 border-amber-600 border-l-4 border-l-amber-600 ring-2 ring-amber-500/40 shadow-sm'
+                        : 'bg-amber-50/90 border-amber-300 border-l-4 border-l-amber-500 hover:bg-amber-100/75 hover:border-amber-500';
+                    checkboxColorClass = 'text-amber-600 focus:ring-amber-500 border-amber-400';
+                    titleColorClass = 'text-amber-950';
+                    subTextColorClass = 'text-amber-800';
+                    const occupantInfo = room.existing_gender ? ` &bull; Terisi 1 (${room.existing_gender})` : '';
+                    statusBadgeHtml = `
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow-xs" title="Kamar sudah terisi sebagian, tersisa ${bedsCount} bed kosong">
+                            <i class="fa-solid fa-user-clock text-[9px]"></i> Terisi Sebagian (Sisa ${bedsCount} Bed)${occupantInfo}
+                        </span>
+                    `;
+                } else if (hasTwoBeds) {
+                    twoBedsRoomTotal += 1;
+                    cardStyleClass = isRoomChecked
+                        ? 'bg-emerald-100/95 border-emerald-600 border-l-4 border-l-emerald-600 ring-2 ring-emerald-500/40 shadow-sm'
+                        : 'bg-emerald-50/85 border-emerald-300 border-l-4 border-l-emerald-500 hover:bg-emerald-100/70 hover:border-emerald-500';
+                    checkboxColorClass = 'text-emerald-600 focus:ring-emerald-500 border-emerald-400';
+                    titleColorClass = 'text-emerald-950';
+                    subTextColorClass = 'text-emerald-800';
+                    statusBadgeHtml = `
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow-xs" title="Kamar masih kosong penuh (${bedsCount} bed tersedia)">
+                            <i class="fa-solid fa-bed text-[9px]"></i> Tersedia ${bedsCount} Bed
+                        </span>
+                    `;
+                } else {
+                    cardStyleClass = isRoomChecked
+                        ? 'bg-sky-100/90 border-sky-600 border-l-4 border-l-sky-600 ring-2 ring-sky-500/40 shadow-sm'
+                        : 'bg-sky-50/80 border-sky-300 border-l-4 border-l-sky-500 hover:bg-sky-100/70 hover:border-sky-500';
+                    checkboxColorClass = 'text-sky-600 focus:ring-sky-500 border-sky-400';
+                    titleColorClass = 'text-sky-950';
+                    subTextColorClass = 'text-sky-800';
+                    statusBadgeHtml = `
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-600 text-white text-[10px] font-bold shadow-xs">
+                            <i class="fa-solid fa-bed text-[9px]"></i> Kamar 1 Bed (Kosong)
+                        </span>
+                    `;
+                }
+
                 html += `
-                    <label class="flex items-center justify-between p-2.5 bg-white rounded-xl border ${isRoomChecked ? 'border-indigo-500 bg-indigo-50/40' : 'border-slate-200'} hover:border-indigo-400 cursor-pointer transition">
-                        <div class="flex items-center space-x-2.5">
-                            <input type="checkbox" class="to-room-check rounded text-indigo-600 focus:ring-indigo-500"
+                    <label data-room-availability="${isPartial ? 'partial' : (hasTwoBeds ? 'two_beds' : 'single_bed')}"
+                        class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${cardStyleClass} cursor-pointer transition">
+                        <div class="flex items-start space-x-2.5 min-w-0">
+                            <input type="checkbox" class="to-room-check mt-0.5 rounded ${checkboxColorClass}"
                                 value="${room.room_id}" ${isRoomChecked ? 'checked' : ''}
                                 onchange="onToggleTORoomCheckbox(${room.room_id}, this)">
-                            <div>
-                                <span class="text-xs font-bold text-slate-800 block">${room.room_key}</span>
-                                <span class="text-[10px] text-slate-500">Gedung ${bldg.building_name} (${bedsLabel})</span>
+                            <div class="min-w-0">
+                                <span class="text-xs font-extrabold ${titleColorClass} block truncate">${room.room_key}</span>
+                                <span class="text-[10px] ${subTextColorClass} font-medium block truncate">Gedung ${bldg.building_name} (${bedsLabel})</span>
                             </div>
                         </div>
-                        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${bldg.room_type}</span>
+                        <div class="flex flex-col items-end gap-1 flex-shrink-0">
+                            ${statusBadgeHtml}
+                            <span class="px-1.5 py-0.5 rounded bg-white/80 text-slate-700 border border-slate-200/80 text-[9px] font-semibold">${bldg.room_type}</span>
+                        </div>
                     </label>
                 `;
             });
         });
+
+        if (twoBedsBadge) twoBedsBadge.innerText = String(twoBedsRoomTotal);
+        if (partialBedsBadge) partialBedsBadge.innerText = String(partialRoomTotal);
+
         roomContainer.innerHTML = html || '<p class="text-xs text-red-500 col-span-full">Tidak ada nomor kamar tersedia.</p>';
         updateTORoomCounter();
     }
@@ -1453,10 +1665,19 @@
         const checkedBldgIds = new Set(
             Array.from(document.querySelectorAll('.to-bldg-check:checked')).map(cb => parseInt(cb.value, 10))
         );
+        // Prioritaskan kamar yang masih tersedia 2 bed terlebih dahulu sebelum kamar yang terisi sebagian
         for (const bldg of modalTOBuildingsData) {
             if (!checkedBldgIds.has(bldg.building_id)) continue;
             for (const room of bldg.rooms) {
-                if (modalSelectedRoomIds.size < modalTORequestedCount) {
+                if (modalSelectedRoomIds.size < modalTORequestedCount && isRoomTwoBedsAvailable(room)) {
+                    modalSelectedRoomIds.add(room.room_id);
+                }
+            }
+        }
+        for (const bldg of modalTOBuildingsData) {
+            if (!checkedBldgIds.has(bldg.building_id)) continue;
+            for (const room of bldg.rooms) {
+                if (modalSelectedRoomIds.size < modalTORequestedCount && !modalSelectedRoomIds.has(room.room_id)) {
                     modalSelectedRoomIds.add(room.room_id);
                 }
             }
@@ -1651,11 +1872,42 @@
         }
     }
 
-    // Fungsi Penambahan Kuota Diklat untuk Periode & Diklat yang Sama
-    function prefillAdditionalQuotaForm(trainingName, checkIn, checkOut, roomType, fillMode, genderSplit) {
+    // Fungsi Penambahan Kuota Diklat pada Baris & Nomor Reservasi yang Sama
+    function prefillAdditionalQuotaForm(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9) {
         const formEl = document.getElementById('toRequestForm');
         if (!formEl) return;
 
+        let targetId = '';
+        let targetCode = '';
+        let trainingName = '';
+        let checkIn = '';
+        let checkOut = '';
+        let roomType = 'Semua Type';
+        let fillMode = 'Sharing Room';
+        let genderSplit = 'Sesama Jenis';
+        let currentRooms = 1;
+
+        if (arguments.length >= 8 || typeof arg1 === 'number' || /^\d+$/.test(String(arg1 || ''))) {
+            targetId = String(arg1 || '');
+            targetCode = String(arg2 || 'TO-REQ');
+            trainingName = arg3 || '';
+            checkIn = arg4 || '';
+            checkOut = arg5 || '';
+            roomType = arg6 || 'Semua Type';
+            fillMode = arg7 || 'Sharing Room';
+            genderSplit = arg8 || 'Sesama Jenis';
+            currentRooms = arg9 || 1;
+        } else {
+            trainingName = arg1 || '';
+            checkIn = arg2 || '';
+            checkOut = arg3 || '';
+            roomType = arg4 || 'Semua Type';
+            fillMode = arg5 || 'Sharing Room';
+            genderSplit = arg6 || 'Sesama Jenis';
+        }
+
+        const targetIdInput = document.getElementById('toTargetId');
+        const targetCodeInput = document.getElementById('toTargetCode');
         const nameInput = document.getElementById('toTrainingName');
         const checkInInput = document.getElementById('toCheckIn');
         const checkOutInput = document.getElementById('toCheckOut');
@@ -1664,15 +1916,52 @@
         const genderSplitInput = document.getElementById('toGenderSplit');
         const noteInput = document.getElementById('toNote');
         const roomsRequestedInput = document.getElementById('toRoomsRequested');
+        const lblRoomsRequested = document.getElementById('lblToRoomsRequested');
+        const lblSubmitBtn = document.getElementById('lblToSubmitBtn');
+        const bannerEl = document.getElementById('toAddQuotaTargetBanner');
 
-        if (nameInput) nameInput.value = trainingName;
-        if (checkInInput) checkInInput.value = checkIn;
-        if (checkOutInput) checkOutInput.value = checkOut;
+        if (targetIdInput) targetIdInput.value = targetId;
+        if (targetCodeInput) targetCodeInput.value = targetCode;
+        if (nameInput) {
+            nameInput.value = trainingName;
+            nameInput.readOnly = true;
+            nameInput.classList.add('bg-slate-100');
+        }
+        if (checkInInput) {
+            checkInInput.value = checkIn;
+            checkInInput.readOnly = true;
+            checkInInput.classList.add('bg-slate-100');
+        }
+        if (checkOutInput) {
+            checkOutInput.value = checkOut;
+            checkOutInput.readOnly = true;
+            checkOutInput.classList.add('bg-slate-100');
+        }
         if (roomTypeInput) roomTypeInput.value = roomType || 'Semua Type';
         if (fillModeInput) fillModeInput.value = fillMode || 'Sharing Room';
         if (genderSplitInput) genderSplitInput.value = genderSplit || 'Sesama Jenis';
-        if (noteInput) noteInput.value = `Penambahan kuota kamar untuk diklat ${trainingName}`;
+        if (noteInput) {
+            noteInput.value = targetCode
+                ? `Penambahan kuota kamar pada reservasi ${targetCode} (${trainingName})`
+                : `Penambahan kuota kamar untuk diklat ${trainingName}`;
+        }
         if (roomsRequestedInput) roomsRequestedInput.value = 1;
+        if (lblRoomsRequested) lblRoomsRequested.innerText = 'Jumlah Tambahan Kuota Kamar';
+        if (lblSubmitBtn) {
+            lblSubmitBtn.innerText = targetCode
+                ? `Tambahkan Kuota ke ${targetCode}`
+                : 'Tambahkan Kuota Kamar';
+        }
+
+        if (bannerEl) {
+            const codeBadge = document.getElementById('toAddQuotaCodeBadge');
+            const trainBadge = document.getElementById('toAddQuotaTrainingBadge');
+            const curRoomsBadge = document.getElementById('toAddQuotaCurrentRooms');
+            if (codeBadge) codeBadge.innerText = targetCode || 'Reservasi Sama';
+            if (trainBadge) trainBadge.innerText = trainingName;
+            if (curRoomsBadge) curRoomsBadge.innerText = currentRooms;
+            bannerEl.classList.remove('hidden');
+        }
 
         // Scroll halus ke form request
         formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1683,7 +1972,7 @@
             alertEl.innerHTML = `
                 <div class="flex items-center space-x-2">
                     <i class="fa-solid fa-circle-info text-indigo-600 text-base"></i>
-                    <span>Form telah diisi untuk <strong>Penambahan Kuota Diklat "${escHtml(trainingName)}"</strong> periode ${checkIn} s.d ${checkOut}. Tentukan jumlah kamar tambahan yang dibutuhkan lalu klik Ajukan.</span>
+                    <span>Form telah diatur untuk <strong>Penambahan Kuota pada Nomor Reservasi ${escHtml(targetCode || trainingName)}</strong> (${escHtml(trainingName)}, periode ${checkIn} s.d ${checkOut}). Masukkan jumlah kamar tambahan lalu klik tombol <strong>Tambahkan Kuota</strong> agar masuk ke nomor reservasi yang sama.</span>
                 </div>
             `;
             alertEl.classList.remove('hidden');
@@ -1691,6 +1980,40 @@
 
         checkTOFormAvailability();
         if (roomsRequestedInput) roomsRequestedInput.focus();
+    }
+
+    function cancelAdditionalQuotaMode() {
+        const targetIdInput = document.getElementById('toTargetId');
+        const targetCodeInput = document.getElementById('toTargetCode');
+        const nameInput = document.getElementById('toTrainingName');
+        const checkInInput = document.getElementById('toCheckIn');
+        const checkOutInput = document.getElementById('toCheckOut');
+        const noteInput = document.getElementById('toNote');
+        const lblRoomsRequested = document.getElementById('lblToRoomsRequested');
+        const lblSubmitBtn = document.getElementById('lblToSubmitBtn');
+        const bannerEl = document.getElementById('toAddQuotaTargetBanner');
+        const alertEl = document.getElementById('toFormAlert');
+
+        if (targetIdInput) targetIdInput.value = '';
+        if (targetCodeInput) targetCodeInput.value = '';
+        if (nameInput) {
+            nameInput.value = '';
+            nameInput.readOnly = false;
+            nameInput.classList.remove('bg-slate-100');
+        }
+        if (checkInInput) {
+            checkInInput.readOnly = false;
+            checkInInput.classList.remove('bg-slate-100');
+        }
+        if (checkOutInput) {
+            checkOutInput.readOnly = false;
+            checkOutInput.classList.remove('bg-slate-100');
+        }
+        if (noteInput) noteInput.value = '';
+        if (lblRoomsRequested) lblRoomsRequested.innerText = 'Jumlah Kuota Kamar';
+        if (lblSubmitBtn) lblSubmitBtn.innerText = 'Ajukan Request Kuota Kamar';
+        if (bannerEl) bannerEl.classList.add('hidden');
+        if (alertEl) alertEl.classList.add('hidden');
     }
 
     // Filter Baris Tabel Diklat: Semua, Aktif, Kedaluwarsa
