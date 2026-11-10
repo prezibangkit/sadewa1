@@ -37,6 +37,8 @@ def user_permissions(request):
         }
 
     user = request.user
+    if hasattr(request, 'session') and request.session.get('is_impersonating'):
+        user._is_impersonated_by_admin = True
     cache = build_permission_cache()
     perms = {}
     crud = {}

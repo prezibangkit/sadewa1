@@ -1026,7 +1026,7 @@ def can_view(user, menu_key, cache=None):
     if not user or not user.is_authenticated:
         return False
 
-    if getattr(user, 'status', 'active') != 'active' and not user.is_superuser:
+    if getattr(user, 'status', 'active') != 'active' and not user.is_superuser and not getattr(user, '_is_impersonated_by_admin', False):
         return False
 
     # Superuser selalu memiliki akses penuh tanpa pembatasan
@@ -1046,7 +1046,7 @@ def can_do(user, menu_key, action, cache=None):
     if not user or not user.is_authenticated:
         return False
 
-    if getattr(user, 'status', 'active') != 'active' and not user.is_superuser:
+    if getattr(user, 'status', 'active') != 'active' and not user.is_superuser and not getattr(user, '_is_impersonated_by_admin', False):
         return False
 
     if user.is_superuser:

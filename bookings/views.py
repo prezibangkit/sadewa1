@@ -1498,6 +1498,7 @@ def _serialize_showcase_photo(item):
         'id': item.id,
         'title': item.title,
         'description': item.description or '',
+        'link_url': getattr(item, 'link_url', '') or '',
         'photo_url': photo_url,
         'position': item.position,
         'position_label': 'Sisi Kiri' if item.position == BookingFormPhoto.POSITION_LEFT else 'Sisi Kanan',
@@ -1513,9 +1514,8 @@ def _can_manage_showcase_photos(user):
         return False
     return bool(
         user.is_superuser
-        or str(getattr(user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
-        or can_do(user, 'booking_list', 'edit')
-        or can_do(user, 'tbl_booking_list', 'edit')
+        or str(getattr(user, 'role', '')).lower() == 'admin'
+        or getattr(user, 'is_admin', False)
     )
 
 
@@ -1611,7 +1611,8 @@ def public_booking_page(request):
     """
     _ensure_default_showcase_photos()
     user = getattr(request, 'user', None)
-    is_admin_or_petugas = _can_manage_showcase_photos(user)
+    is_admin = _can_manage_showcase_photos(user)
+    is_admin_or_petugas = is_admin
     active_qs = BookingFormPhoto.objects.filter(is_active=True).order_by('order', 'id')
     left_photos = [p for p in active_qs if p.position == BookingFormPhoto.POSITION_LEFT]
     right_photos = [p for p in active_qs if p.position == BookingFormPhoto.POSITION_RIGHT]
@@ -1624,8 +1625,9 @@ def public_booking_page(request):
         'left_photos': left_photos,
         'right_photos': right_photos,
         'all_showcase_photos': list(all_photos_qs),
-        'showcase_photos_json': json.dumps(all_serialized if is_admin_or_petugas else active_serialized),
+        'showcase_photos_json': json.dumps(all_serialized if is_admin else active_serialized),
         'active_photos_json': json.dumps(active_serialized),
+        'is_admin': is_admin,
         'is_admin_or_petugas': is_admin_or_petugas,
     })
 
@@ -1781,6 +1783,7 @@ def booking_list_view(request):
             '-check_in'
         )[:100]
     )
+    is_admin = _can_manage_showcase_photos(request.user)
     is_admin_or_petugas = bool(
         request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or can_do(request.user, 'tbl_booking_list', 'edit')
     )
@@ -1797,6 +1800,7 @@ def booking_list_view(request):
         'requests': requests_list,
         'reservations': reservations,
         'to_requests': to_requests,
+        'is_admin': is_admin,
         'is_admin_or_petugas': is_admin_or_petugas,
         'booking_setting': booking_setting,
         'showcase_photos': showcase_photos_qs,
@@ -1968,6 +1972,7 @@ def to_quota_list_view(request):
     - Mengonfirmasi Lokasi Gedung & Nomor Kamar (Admin/Petugas)
     - Mendapatkan Link & QR Code khusus Form Daftar Nama Penghuni Asrama / Peserta Diklat
     """
+    is_admin = _can_manage_showcase_photos(request.user)
     is_admin_or_petugas = bool(
         request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or (str(getattr(request.user, 'role', '')).lower() != 'to' and can_do(request.user, 'tbl_to_quota', 'edit'))
     )
@@ -1991,6 +1996,7 @@ def to_quota_list_view(request):
 
     return render(request, 'bookings/to_quota.html', {
         'to_requests': to_requests,
+        'is_admin': is_admin,
         'is_admin_or_petugas': is_admin_or_petugas,
         'today': today,
         'active_count': active_count,
@@ -4284,12 +4290,13 @@ class BookingFormPhotoListCreateAPIView(APIView):
     def post(self, request):
         if not _can_manage_showcase_photos(request.user):
             return Response(
-                {'error': 'Hanya Admin atau Petugas yang berwenang mengelola foto Form Pemesanan Kamar.'},
+                {'error': 'Hanya Admin yang berwenang mengelola foto Form Pemesanan Kamar.'},
                 status=status.HTTP_403_FORBIDDEN
             )
 
         title = str(request.data.get('title', '') or '').strip()
         description = str(request.data.get('description', '') or '').strip()
+        link_url = str(request.data.get('link_url', '') or '').strip()[:500]
         position = str(request.data.get('position', BookingFormPhoto.POSITION_LEFT) or '').strip().lower()
         if position not in (BookingFormPhoto.POSITION_LEFT, BookingFormPhoto.POSITION_RIGHT):
             position = BookingFormPhoto.POSITION_LEFT
@@ -4327,6 +4334,7 @@ class BookingFormPhotoListCreateAPIView(APIView):
         item = BookingFormPhoto.objects.create(
             title=title,
             description=description,
+            link_url=link_url,
             photo=photo_file,
             position=position,
             badge_text=badge_text,
@@ -4361,7 +4369,7 @@ class BookingFormPhotoDetailAPIView(APIView):
     def patch(self, request, pk):
         if not _can_manage_showcase_photos(request.user):
             return Response(
-                {'error': 'Hanya Admin atau Petugas yang berwenang mengubah foto Form Pemesanan Kamar.'},
+                {'error': 'Hanya Admin yang berwenang mengubah foto Form Pemesanan Kamar.'},
                 status=status.HTTP_403_FORBIDDEN
             )
 
@@ -4372,6 +4380,9 @@ class BookingFormPhotoDetailAPIView(APIView):
             if not title:
                 return Response({'error': 'Judul foto tidak boleh kosong.'}, status=status.HTTP_400_BAD_REQUEST)
             item.title = title
+
+        if 'link_url' in request.data:
+            item.link_url = str(request.data.get('link_url', '') or '').strip()[:500]
 
         if 'description' in request.data:
             item.description = str(request.data.get('description', '') or '').strip()
@@ -4423,7 +4434,7 @@ class BookingFormPhotoDetailAPIView(APIView):
     def delete(self, request, pk):
         if not _can_manage_showcase_photos(request.user):
             return Response(
-                {'error': 'Hanya Admin atau Petugas yang berwenang menghapus foto Form Pemesanan Kamar.'},
+                {'error': 'Hanya Admin yang berwenang menghapus foto Form Pemesanan Kamar.'},
                 status=status.HTTP_403_FORBIDDEN
             )
 

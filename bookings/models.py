@@ -312,6 +312,7 @@ class BookingFormPhoto(models.Model):
         verbose_name="Posisi Tampil"
     )
     badge_text = models.CharField(max_length=100, blank=True, default='', verbose_name="Label Badge")
+    link_url = models.CharField(max_length=500, blank=True, default='', verbose_name="Tautan Link")
     order = models.IntegerField(default=0, verbose_name="Urutan")
     is_active = models.BooleanField(default=True, verbose_name="Aktif Ditampilkan")
     created_by = models.ForeignKey(

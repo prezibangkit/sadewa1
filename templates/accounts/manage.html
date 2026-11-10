@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}Manajemen Akun - SADEWA{% endblock %}
-{% block header_title %}Manajemen Akun & Penetapan Role oleh Super Admin (F-IN-2){% endblock %}
+{% block header_title %}Manajemen Akun, Kredensial &amp; Akses Terobos oleh Super Admin (F-IN-2){% endblock %}
 
 {% block content %}
 <div class="space-y-4">
@@ -10,13 +10,18 @@
         <div>
             <h3 class="font-extrabold text-base text-slate-800 flex items-center gap-2">
                 <i class="fa-solid fa-users-gear text-blue-600"></i>
-                <span>Daftar Pengguna & Penetapan Role</span>
+                <span>Daftar Pengguna, Kredensial &amp; Penetapan Role</span>
             </h3>
             <p class="text-xs text-slate-500 mt-0.5">
-                Super Admin dapat membuat akun baru, memperbarui foto profil, menyetujui pendaftaran, dan menetapkan peran pengguna.
+                Admin dapat mereset &amp; mengganti password dan username semua akun, menerobos masuk ke semua akun tanpa password, serta menetapkan role pengguna.
             </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="openResetAllPasswordsModal()"
+                class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-key"></i>
+                <span>Reset Sandi Massal</span>
+            </button>
             <button type="button" onclick="openCreateUserModal()"
                 class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
                 <i class="fa-solid fa-user-plus"></i>
@@ -31,13 +36,13 @@
             <table class="w-full text-left text-xs text-slate-600">
                 <thead class="bg-slate-50 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
-                        <th class="py-3 px-4">Pengguna & Foto</th>
+                        <th class="py-3 px-4">Pengguna &amp; Foto</th>
                         <th class="py-3 px-4">NIK</th>
                         <th class="py-3 px-4">WhatsApp</th>
                         <th class="py-3 px-4 text-center">Status</th>
                         <th class="py-3 px-4">Peran Saat Ini</th>
                         <th class="py-3 px-4">Penetapan Peran</th>
-                        <th class="py-3 px-4 text-center">Aksi</th>
+                        <th class="py-3 px-4 text-center">Aksi &amp; Kontrol Admin</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -64,7 +69,12 @@
                                     </button>
                                 </div>
                                 <div class="truncate">
-                                    <span class="font-bold text-slate-800 block truncate">{{ u.username }}</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-bold text-slate-800 truncate">{{ u.username }}</span>
+                                        {% if u.is_superuser %}
+                                        <span class="px-1.5 py-0.2 rounded text-[9px] bg-purple-100 text-purple-700 font-bold">Superuser</span>
+                                        {% endif %}
+                                    </div>
                                     {% if u.reservation_code %}
                                     <span class="inline-block px-1.5 py-0.2 rounded text-[9px] bg-sky-50 text-sky-700 font-mono border border-sky-200">
                                         {{ u.reservation_code }}
@@ -107,33 +117,56 @@
                             </form>
                         </td>
                         <td class="py-3 px-4 text-center">
-                            <div class="inline-flex items-center space-x-1">
+                            <div class="inline-flex flex-wrap items-center justify-center gap-1">
+                                <!-- Tombol Terobos Masuk (Impersonate) ke Semua Akun -->
+                                <button form="form-user-{{ u.id }}" type="submit" name="action" value="impersonate"
+                                    class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded text-[11px] shadow-sm transition cursor-pointer"
+                                    title="Terobos Masuk Langsung sebagai {{ u.username }} Tanpa Kata Sandi">
+                                    <i class="fa-solid fa-right-to-bracket mr-1"></i> Terobos Masuk
+                                </button>
+
+                                <!-- Tombol Ganti Username & Password -->
+                                <button type="button"
+                                    onclick="openEditCredentialsModal('{{ u.id }}', '{{ u.username|escapejs }}', '{{ u.full_name|default:''|escapejs }}', '{{ u.nik|default:''|escapejs }}', '{{ u.phone_wa|default:''|escapejs }}', '{{ u.role|escapejs }}')"
+                                    class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded text-[11px] shadow-sm transition cursor-pointer"
+                                    title="Ganti Username &amp; Password Akun {{ u.username }}">
+                                    <i class="fa-solid fa-user-pen mr-1"></i> Ubah Username/Sandi
+                                </button>
+
+                                <!-- Tombol Reset Password -->
+                                <button type="button"
+                                    onclick="openResetPasswordModal('{{ u.id }}', '{{ u.username|escapejs }}', '{{ u.full_name|default:u.username|escapejs }}')"
+                                    class="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white font-medium rounded text-[11px] shadow-sm transition cursor-pointer"
+                                    title="Reset Password Akun {{ u.username }}">
+                                    <i class="fa-solid fa-key mr-1"></i> Reset Sandi
+                                </button>
+
                                 {% if u.status == 'pending' %}
                                 <button form="form-user-{{ u.id }}" type="submit" name="action" value="approve"
-                                    class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded text-[11px] shadow-sm transition">
+                                    class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded text-[11px] shadow-sm transition cursor-pointer">
                                     <i class="fa-solid fa-check mr-1"></i> Setujui
                                 </button>
                                 {% elif u.status == 'active' %}
                                 <button form="form-user-{{ u.id }}" type="submit" name="action" value="update_role"
-                                    class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded text-[11px] shadow-sm transition" title="Perbarui Role">
+                                    class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded text-[11px] shadow-sm transition cursor-pointer" title="Perbarui Role">
                                     <i class="fa-solid fa-pen-to-square mr-1"></i> Ubah Role
                                 </button>
-                                {% if not u.is_superuser %}
+                                {% if u.id != request.user.id %}
                                 <button form="form-user-{{ u.id }}" type="submit" name="action" value="deactivate"
-                                    class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium rounded text-[11px] border border-rose-200 transition" title="Nonaktifkan Akun">
+                                    class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium rounded text-[11px] border border-rose-200 transition cursor-pointer" title="Nonaktifkan Akun">
                                     <i class="fa-solid fa-ban"></i>
                                 </button>
                                 {% endif %}
                                 {% else %}
                                 <button form="form-user-{{ u.id }}" type="submit" name="action" value="approve"
-                                    class="px-2.5 py-1 bg-slate-600 hover:bg-slate-700 text-white font-medium rounded text-[11px] transition">
+                                    class="px-2.5 py-1 bg-slate-600 hover:bg-slate-700 text-white font-medium rounded text-[11px] transition cursor-pointer">
                                     Aktifkan
                                 </button>
                                 {% endif %}
-                                {% if not u.is_superuser and u.id != request.user.id %}
+                                {% if u.id != request.user.id %}
                                 <button form="form-user-{{ u.id }}" type="submit" name="action" value="delete"
                                     onclick="return confirm('Apakah Anda yakin ingin menghapus akun {{ u.username }} secara permanen?')"
-                                    class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium rounded text-[11px] border border-rose-200 transition" title="Hapus Akun">
+                                    class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium rounded text-[11px] border border-rose-200 transition cursor-pointer" title="Hapus Akun">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </button>
                                 {% endif %}
@@ -144,6 +177,213 @@
                 </tbody>
             </table>
         </div>
+    </div>
+</div>
+
+<!-- Modal Ganti Username, Password & Data Akun (Semua Akun) -->
+<div id="editCredentialsModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-user-pen text-indigo-600"></i>
+                <span>Ganti Username, Password &amp; Data Akun</span>
+            </h3>
+            <button type="button" onclick="closeEditCredentialsModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form method="POST" class="space-y-3.5 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="edit_credentials">
+            <input type="hidden" id="editCredUserId" name="user_id" value="">
+
+            <div class="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl text-[11px] text-indigo-900 flex items-center justify-between">
+                <div>
+                    <span class="text-indigo-600 font-semibold">Target Akun:</span>
+                    <strong id="editCredTargetLabel" class="font-mono ml-1"></strong>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 font-bold text-[10px]">Kontrol Penuh Admin</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Username Baru / Saat Ini *</label>
+                    <input type="text" id="editCredUsername" name="username" required placeholder="Masukkan username"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Nama Lengkap</label>
+                    <input type="text" id="editCredFullName" name="full_name" placeholder="Nama lengkap pengguna"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Kata Sandi Baru</label>
+                    <div class="relative">
+                        <input type="password" id="editCredPassword" name="new_password" placeholder="Kosongkan jika tidak diubah"
+                            class="w-full px-3 py-2 pr-9 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500">
+                        <button type="button" onclick="togglePasswordVisibility('editCredPassword', this)"
+                            class="absolute inset-y-0 right-0 px-2.5 text-slate-400 hover:text-slate-600 cursor-pointer" title="Tampilkan/Sembunyikan Sandi">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Konfirmasi Kata Sandi Baru</label>
+                    <div class="relative">
+                        <input type="password" id="editCredConfirmPassword" name="confirm_password" placeholder="Ulangi kata sandi baru"
+                            class="w-full px-3 py-2 pr-9 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500">
+                        <button type="button" onclick="togglePasswordVisibility('editCredConfirmPassword', this)"
+                            class="absolute inset-y-0 right-0 px-2.5 text-slate-400 hover:text-slate-600 cursor-pointer" title="Tampilkan/Sembunyikan Sandi">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Peran / Role</label>
+                    <select id="editCredRole" name="role" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-indigo-500">
+                        {% for code, name in role_choices %}
+                            <option value="{{ code }}">{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">NIK</label>
+                    <input type="text" id="editCredNik" name="nik" placeholder="Nomor KTP"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">No. WhatsApp</label>
+                    <input type="text" id="editCredPhone" name="phone_wa" placeholder="08xxxxxxxx"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500">
+                </div>
+            </div>
+
+            <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <input type="checkbox" name="must_change_password" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                <span class="text-[11px] text-slate-600">Wajibkan pengguna mengganti kata sandi saat login berikutnya</span>
+            </label>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeEditCredentialsModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Reset Password Cepat (Individu) -->
+<div id="resetPasswordModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-key text-teal-600"></i>
+                <span>Reset Kata Sandi Akun</span>
+            </h3>
+            <button type="button" onclick="closeResetPasswordModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form method="POST" class="space-y-3.5 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reset_password">
+            <input type="hidden" id="resetPwdUserId" name="user_id" value="">
+
+            <div class="p-3 bg-teal-50/80 border border-teal-200 rounded-xl text-[11px] text-teal-900">
+                Reset kata sandi untuk akun: <strong id="resetPwdUserLabel" class="font-mono"></strong>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Kata Sandi Hasil Reset *</label>
+                <input type="text" id="resetPwdInput" name="new_password" value="123456" required
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono font-bold text-slate-800 focus:outline-none focus:border-teal-500">
+                <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                    <span class="text-[10px] text-slate-400">Pilihan Cepat:</span>
+                    <button type="button" onclick="document.getElementById('resetPwdInput').value='123456'"
+                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-teal-100 text-slate-700 hover:text-teal-800 font-mono text-[10px] border border-slate-200 cursor-pointer">123456</button>
+                    <button type="button" onclick="document.getElementById('resetPwdInput').value='sadewa123'"
+                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-teal-100 text-slate-700 hover:text-teal-800 font-mono text-[10px] border border-slate-200 cursor-pointer">sadewa123</button>
+                    <button type="button" id="resetPwdSameAsUserBtn" onclick=""
+                        class="px-2 py-0.5 rounded bg-slate-100 hover:bg-teal-100 text-slate-700 hover:text-teal-800 font-mono text-[10px] border border-slate-200 cursor-pointer">Sama dgn Username</button>
+                </div>
+            </div>
+
+            <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <input type="checkbox" name="must_change_password" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500">
+                <span class="text-[11px] text-slate-600">Wajibkan pengguna mengganti sandi saat login berikutnya</span>
+            </label>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeResetPasswordModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-rotate"></i>
+                    <span>Reset Kata Sandi</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Reset Password Massal Semua Akun -->
+<div id="resetAllPasswordsModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-keys text-teal-600"></i>
+                <span>Reset Kata Sandi Massal</span>
+            </h3>
+            <button type="button" onclick="closeResetAllPasswordsModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form method="POST" onsubmit="return confirm('Apakah Anda yakin ingin mereset kata sandi sesuai cakupan yang dipilih?')" class="space-y-3.5 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reset_all_passwords">
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Cakupan Akun</label>
+                <select name="scope" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-teal-500">
+                    <option value="non_admin">Seluruh Akun Selain Admin/Superuser</option>
+                    <option value="all">Semua Akun (Termasuk Admin)</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Kata Sandi Standar Baru *</label>
+                <input type="text" name="default_password" value="123456" required
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono font-bold text-slate-800 focus:outline-none focus:border-teal-500">
+            </div>
+
+            <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <input type="checkbox" name="must_change_password" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500">
+                <span class="text-[11px] text-slate-600">Wajibkan pengguna mengganti sandi saat login berikutnya</span>
+            </label>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeResetAllPasswordsModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Jalankan Reset Massal</span>
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -298,6 +538,63 @@
     }
     function closeCreateUserModal() {
         document.getElementById('createUserModal').classList.add('hidden');
+    }
+
+    function openEditCredentialsModal(userId, username, fullName, nik, phoneWa, role) {
+        document.getElementById('editCredUserId').value = userId;
+        document.getElementById('editCredTargetLabel').innerText = '@' + username + (fullName ? ' (' + fullName + ')' : '');
+        document.getElementById('editCredUsername').value = username;
+        document.getElementById('editCredFullName').value = fullName || '';
+        document.getElementById('editCredNik').value = nik || '';
+        document.getElementById('editCredPhone').value = phoneWa || '';
+        document.getElementById('editCredRole').value = role || 'Viewer';
+        document.getElementById('editCredPassword').value = '';
+        document.getElementById('editCredConfirmPassword').value = '';
+        document.getElementById('editCredentialsModal').classList.remove('hidden');
+    }
+    function closeEditCredentialsModal() {
+        document.getElementById('editCredentialsModal').classList.add('hidden');
+    }
+
+    function openResetPasswordModal(userId, username, fullName) {
+        document.getElementById('resetPwdUserId').value = userId;
+        document.getElementById('resetPwdUserLabel').innerText = '@' + username + (fullName ? ' (' + fullName + ')' : '');
+        document.getElementById('resetPwdInput').value = '123456';
+        const sameBtn = document.getElementById('resetPwdSameAsUserBtn');
+        if (sameBtn) {
+            sameBtn.onclick = function() {
+                document.getElementById('resetPwdInput').value = username;
+            };
+        }
+        document.getElementById('resetPasswordModal').classList.remove('hidden');
+    }
+    function closeResetPasswordModal() {
+        document.getElementById('resetPasswordModal').classList.add('hidden');
+    }
+
+    function openResetAllPasswordsModal() {
+        document.getElementById('resetAllPasswordsModal').classList.remove('hidden');
+    }
+    function closeResetAllPasswordsModal() {
+        document.getElementById('resetAllPasswordsModal').classList.add('hidden');
+    }
+
+    function togglePasswordVisibility(inputId, btn) {
+        const input = document.getElementById(inputId);
+        const icon = btn.querySelector('i');
+        if (input.type === 'password') {
+            input.type = 'text';
+            if (icon) {
+                icon.classList.remove('fa-eye');
+                icon.classList.add('fa-eye-slash');
+            }
+        } else {
+            input.type = 'password';
+            if (icon) {
+                icon.classList.remove('fa-eye-slash');
+                icon.classList.add('fa-eye');
+            }
+        }
     }
 
     function openUpdatePhotoModal(userId, userName) {

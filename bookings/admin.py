@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import BookingRequest, Reservation, BedNight, ActualCheckout, InternalOrder, TOAssignment, BookingSetting
+from .models import BookingRequest, Reservation, BedNight, ActualCheckout, InternalOrder, TOAssignment, BookingSetting, BookingFormPhoto
 
 
 @admin.register(BookingRequest)
@@ -47,3 +47,10 @@ class TOAssignmentAdmin(admin.ModelAdmin):
 @admin.register(BookingSetting)
 class BookingSettingAdmin(admin.ModelAdmin):
     list_display = ('check_in_time', 'check_out_time', 'auto_checkin_enabled', 'auto_checkout_enabled', 'updated_at', 'updated_by')
+
+
+@admin.register(BookingFormPhoto)
+class BookingFormPhotoAdmin(admin.ModelAdmin):
+    list_display = ('title', 'position', 'order', 'badge_text', 'link_url', 'is_active', 'updated_at')
+    list_filter = ('position', 'is_active')
+    search_fields = ('title', 'description', 'link_url')

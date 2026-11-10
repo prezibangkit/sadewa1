@@ -513,3 +513,128 @@ class RegistrationAndRoleAssignmentTest(TestCase):
         self.assertEqual(res_del.status_code, 302)
         user.refresh_from_db()
         self.assertFalse(bool(user.profile_photo))
+
+    def test_admin_can_reset_and_change_password_and_username_all_accounts(self):
+        """
+        Admin dapat mereset dan mengganti password serta username untuk semua akun
+        (staf, penghuni, maupun admin/superuser lainnya).
+        """
+        petugas = User.objects.create_user(
+            username='petugas_lama',
+            password='oldpassword',
+            full_name='Petugas Lama',
+            role=User.PETUGAS,
+            status=User.STATUS_ACTIVE,
+        )
+        other_admin = User.objects.create_superuser(
+            username='admin_kedua',
+            password='adminpassword',
+            full_name='Admin Kedua',
+            role=User.ADMIN,
+            status=User.STATUS_ACTIVE,
+        )
+
+        self.client.login(username='superadmin', password='password123')
+
+        # 1. Ganti username & password akun petugas via edit_credentials
+        res_edit = self.client.post(reverse('account_management'), {
+            'action': 'edit_credentials',
+            'user_id': petugas.id,
+            'username': 'petugas_baru',
+            'full_name': 'Petugas Baru Nama',
+            'new_password': 'newpassword99',
+            'confirm_password': 'newpassword99',
+            'role': User.CS,
+        })
+        self.assertEqual(res_edit.status_code, 302)
+        petugas.refresh_from_db()
+        self.assertEqual(petugas.username, 'petugas_baru')
+        self.assertEqual(petugas.full_name, 'Petugas Baru Nama')
+        self.assertEqual(petugas.role, User.CS)
+        self.assertTrue(petugas.check_password('newpassword99'))
+
+        # 2. Reset password akun superuser/admin lain via reset_password
+        res_reset = self.client.post(reverse('account_management'), {
+            'action': 'reset_password',
+            'user_id': other_admin.id,
+            'new_password': 'reset123456',
+        })
+        self.assertEqual(res_reset.status_code, 302)
+        other_admin.refresh_from_db()
+        self.assertTrue(other_admin.check_password('reset123456'))
+
+        # 3. Ganti username khusus via change_username pada akun superuser lain
+        res_uname = self.client.post(reverse('account_management'), {
+            'action': 'change_username',
+            'user_id': other_admin.id,
+            'new_username': 'admin_kedua_updated',
+        })
+        self.assertEqual(res_uname.status_code, 302)
+        other_admin.refresh_from_db()
+        self.assertEqual(other_admin.username, 'admin_kedua_updated')
+
+        # 4. Reset password massal (non_admin)
+        res_mass = self.client.post(reverse('account_management'), {
+            'action': 'reset_all_passwords',
+            'scope': 'non_admin',
+            'default_password': 'massal777',
+        })
+        self.assertEqual(res_mass.status_code, 302)
+        petugas.refresh_from_db()
+        self.assertTrue(petugas.check_password('massal777'))
+
+    def test_admin_can_impersonate_all_accounts_and_return_to_admin(self):
+        """
+        Admin dapat menerobos masuk (impersonate) ke semua akun tanpa password pengguna
+        (baik dari Manajemen Akun maupun dengan master password di halaman login),
+        serta kembali ke akun Admin kapan saja.
+        """
+        target_petugas = User.objects.create_user(
+            username='target_petugas',
+            password='rahasia_user',
+            full_name='Target Petugas',
+            role=User.PETUGAS,
+            status=User.STATUS_ACTIVE,
+        )
+        target_pending = User.objects.create_user(
+            username='target_pending',
+            password='rahasia_pending',
+            full_name='Target Pending',
+            role=User.VIEWER,
+            status=User.STATUS_PENDING,
+        )
+
+        # 1. Login sebagai Admin lalu terobos masuk ke akun target_petugas dari Manajemen Akun
+        self.client.login(username='superadmin', password='password123')
+        res_imp = self.client.post(reverse('account_management'), {
+            'action': 'impersonate',
+            'user_id': target_petugas.id,
+        }, follow=True)
+        self.assertEqual(res_imp.status_code, 200)
+        self.assertEqual(res_imp.context['user'].username, 'target_petugas')
+        self.assertTrue(self.client.session.get('is_impersonating'))
+        self.assertEqual(self.client.session.get('impersonator_id'), self.superadmin.id)
+        self.assertContains(res_imp, 'Mode Terobos Admin')
+
+        # 2. Dari sesi terobos, langsung pindah terobos ke akun berstatus pending
+        res_imp_pending = self.client.get(reverse('impersonate_user', args=[target_pending.id]), follow=True)
+        self.assertEqual(res_imp_pending.status_code, 200)
+        self.assertEqual(res_imp_pending.context['user'].username, 'target_pending')
+        self.assertTrue(self.client.session.get('is_impersonating'))
+
+        # 3. Kembali ke akun Admin asli
+        res_stop = self.client.post(reverse('stop_impersonation'), follow=True)
+        self.assertEqual(res_stop.status_code, 200)
+        self.assertEqual(res_stop.context['user'].username, 'superadmin')
+        self.assertFalse(bool(self.client.session.get('is_impersonating')))
+
+        # 4. Logout lalu uji menerobos masuk dari halaman /login/ menggunakan username target + password Admin
+        self.client.logout()
+        res_master = self.client.post(reverse('login'), {
+            'username': 'target_petugas',
+            'password': 'password123',  # password milik superadmin
+        }, follow=True)
+        self.assertEqual(res_master.status_code, 200)
+        self.assertEqual(res_master.context['user'].username, 'target_petugas')
+        self.assertTrue(self.client.session.get('is_impersonating'))
+        self.assertEqual(self.client.session.get('impersonator_id'), self.superadmin.id)

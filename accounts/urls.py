@@ -10,5 +10,7 @@ urlpatterns = [
     path('akun/profil/', views.user_profile_view, name='user_profile'),
     path('akun/ganti-foto/', views.update_my_photo_view, name='update_my_photo'),
     path('akun/ganti-password/', views.change_password_view, name='change_password'),
+    path('akun/kembali-admin/', views.stop_impersonation_view, name='stop_impersonation'),
     path('administrasi/akun/', views.account_management_view, name='account_management'),
+    path('administrasi/akun/terobos/<int:user_id>/', views.impersonate_user_view, name='impersonate_user'),
 ]

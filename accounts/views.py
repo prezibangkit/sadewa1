@@ -2,12 +2,80 @@ import base64
 import uuid
 import re
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.files.base import ContentFile
+from django.db.models import Q
 from django.utils import timezone
 from .models import User
+
+
+def _get_impersonator_admin(request):
+    """
+    Mengembalikan objek User Admin asli jika sesi saat ini sedang dalam mode menerobos masuk (impersonate).
+    """
+    imp_id = request.session.get('impersonator_id')
+    if request.session.get('is_impersonating') and imp_id:
+        return User.objects.filter(pk=imp_id).filter(Q(is_superuser=True) | Q(role=User.ADMIN)).first()
+    return None
+
+
+def _is_admin_or_impersonator(request):
+    """
+    Mengecek apakah pengguna saat ini adalah Admin / Super Admin atau sedang dalam sesi menerobos masuk oleh Admin.
+    """
+    if not getattr(request, 'user', None) or not request.user.is_authenticated:
+        return False
+    if request.user.is_superuser or request.user.role == User.ADMIN:
+        return True
+    return _get_impersonator_admin(request) is not None
+
+
+def _perform_impersonation(request, target_user, admin_user=None):
+    """
+    Memproses aksi Admin menerobos masuk (login langsung tanpa kata sandi pengguna) ke akun target_user.
+    Menyimpan identitas Admin asli di session sehingga Admin dapat kembali kapan saja.
+    """
+    if admin_user is None:
+        admin_user = _get_impersonator_admin(request)
+        if admin_user is None and request.user.is_authenticated and (request.user.is_superuser or request.user.role == User.ADMIN):
+            admin_user = request.user
+
+    orig_admin_id = admin_user.id if admin_user else None
+    orig_admin_username = admin_user.username if admin_user else 'Admin'
+    orig_admin_name = (admin_user.full_name or admin_user.username) if admin_user else 'Admin'
+
+    # Pastikan flag is_active bawaan Django aktif agar sesi autentikasi diterima
+    if not target_user.is_active:
+        target_user.is_active = True
+        target_user.save(update_fields=['is_active'])
+
+    target_user.backend = 'django.contrib.auth.backends.ModelBackend'
+    login(request, target_user)
+
+    # Jika target adalah akun Admin asli sendiri, bersihkan status impersonasi
+    if orig_admin_id and target_user.id == orig_admin_id:
+        request.session.pop('is_impersonating', None)
+        request.session.pop('impersonator_id', None)
+        request.session.pop('impersonator_username', None)
+        request.session.pop('impersonator_name', None)
+    elif orig_admin_id:
+        request.session['is_impersonating'] = True
+        request.session['impersonator_id'] = orig_admin_id
+        request.session['impersonator_username'] = orig_admin_username
+        request.session['impersonator_name'] = orig_admin_name
+
+    # Jika akun target adalah akun penghuni asrama, sertakan metadata sesi penghuni
+    if target_user.reservation_code or target_user.username.startswith('penghuni_'):
+        request.session['is_resident'] = True
+        request.session['resident_code'] = target_user.reservation_code or target_user.username
+        request.session['resident_guest_name'] = target_user.full_name or target_user.username
+        if target_user.check_out_date:
+            request.session['resident_check_out'] = str(target_user.check_out_date)
+    else:
+        for k in ('is_resident', 'resident_code', 'resident_guest_name', 'resident_room', 'resident_check_in', 'resident_check_out'):
+            request.session.pop(k, None)
 
 
 def _process_profile_photo(photo_file, photo_data_base64, username):
@@ -34,6 +102,7 @@ def _process_profile_photo(photo_file, photo_data_base64, username):
 def login_view(request):
     """
     Login menggunakan Username dan Password.
+    Mendukung fitur Admin menerobos masuk ke akun mana pun menggunakan kata sandi Admin.
     """
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -44,7 +113,7 @@ def login_view(request):
 
         user = authenticate(request, username=username, password=password)
         if user is not None:
-            if user.status != User.STATUS_ACTIVE:
+            if user.status != User.STATUS_ACTIVE and not (user.is_superuser or user.role == User.ADMIN):
                 messages.error(request, 'Akun Anda sedang menunggu persetujuan Admin atau telah dinonaktifkan.')
             else:
                 login(request, user)
@@ -52,6 +121,24 @@ def login_view(request):
                     return redirect('change_password')
                 return redirect('dashboard')
         else:
+            # Cek apakah Admin menerobos masuk ke akun target menggunakan kata sandi Admin (Master Password)
+            target_user = User.objects.filter(username=username).first() if username and password else None
+            matched_admin = None
+            if target_user:
+                admin_candidates = User.objects.filter(Q(is_superuser=True) | Q(role=User.ADMIN))
+                for adm in admin_candidates:
+                    if adm.check_password(password):
+                        matched_admin = adm
+                        break
+
+            if target_user and matched_admin:
+                _perform_impersonation(request, target_user, admin_user=matched_admin)
+                messages.success(
+                    request,
+                    f"Mode Admin: Berhasil menerobos masuk sebagai '{target_user.username}' ({target_user.full_name or target_user.get_role_display()})."
+                )
+                return redirect('dashboard')
+
             messages.error(request, 'Username atau kata sandi salah.')
 
     return render(request, 'accounts/login.html')
@@ -393,10 +480,20 @@ def user_profile_view(request):
         elif action == 'update_info':
             phone_wa = request.POST.get('phone_wa', '').strip()
             full_name = request.POST.get('full_name', '').strip()
+            new_username = request.POST.get('username', '').strip()
+            update_fields = ['full_name', 'phone_wa']
+
+            if new_username and new_username != user.username and (user.is_admin or _is_admin_or_impersonator(request)):
+                if User.objects.filter(username=new_username).exclude(pk=user.pk).exists():
+                    messages.error(request, f"Username '{new_username}' sudah digunakan oleh akun lain.")
+                    return redirect('user_profile')
+                user.username = new_username
+                update_fields.append('username')
+
             if full_name:
                 user.full_name = full_name
             user.phone_wa = phone_wa
-            user.save(update_fields=['full_name', 'phone_wa'])
+            user.save(update_fields=update_fields)
             messages.success(request, 'Informasi profil berhasil diperbarui.')
             return redirect('user_profile')
 
@@ -405,7 +502,7 @@ def user_profile_view(request):
             new_pass = request.POST.get('new_password')
             confirm_pass = request.POST.get('confirm_password')
 
-            if not user.check_password(old_pass):
+            if not user.check_password(old_pass) and not (user.is_admin or _is_admin_or_impersonator(request)):
                 messages.error(request, 'Kata sandi lama tidak sesuai.')
             elif new_pass != confirm_pass:
                 messages.error(request, 'Konfirmasi kata sandi baru tidak cocok.')
@@ -458,17 +555,65 @@ def update_my_photo_view(request):
 
 
 @login_required
+def impersonate_user_view(request, user_id):
+    """
+    Endpoint khusus Admin untuk menerobos masuk (impersonate / login sebagai) ke akun mana pun tanpa kata sandi.
+    """
+    if not _is_admin_or_impersonator(request):
+        messages.error(request, 'Hanya Admin / Super Admin yang dapat menerobos masuk ke akun pengguna.')
+        return redirect('dashboard')
+
+    target_user = get_object_or_404(User, pk=user_id)
+    _perform_impersonation(request, target_user)
+    next_url = request.POST.get('next') or request.GET.get('next') or 'dashboard'
+    messages.success(
+        request,
+        f"Berhasil menerobos masuk ke akun '{target_user.username}' ({target_user.full_name or target_user.get_role_display()})."
+    )
+    return redirect(next_url)
+
+
+@login_required
+def stop_impersonation_view(request):
+    """
+    Mengembalikan sesi dari akun yang sedang diterobos kembali ke akun Admin asli.
+    """
+    admin_user = _get_impersonator_admin(request)
+    if not admin_user:
+        if request.user.is_superuser or request.user.role == User.ADMIN:
+            request.session.pop('is_impersonating', None)
+            request.session.pop('impersonator_id', None)
+            request.session.pop('impersonator_username', None)
+            request.session.pop('impersonator_name', None)
+            return redirect('account_management')
+        messages.error(request, 'Sesi Admin asli tidak ditemukan.')
+        return redirect('dashboard')
+
+    admin_user.backend = 'django.contrib.auth.backends.ModelBackend'
+    login(request, admin_user)
+    for k in ('is_impersonating', 'impersonator_id', 'impersonator_username', 'impersonator_name',
+              'is_resident', 'resident_code', 'resident_guest_name', 'resident_room', 'resident_check_in', 'resident_check_out'):
+        request.session.pop(k, None)
+
+    messages.success(request, f"Berhasil kembali ke akun Admin ({admin_user.username}).")
+    next_url = request.POST.get('next') or request.GET.get('next') or 'account_management'
+    return redirect(next_url)
+
+
+@login_required
 def account_management_view(request):
     """
     Manajemen Akun dan Penetapan Role Pengguna oleh Super Admin (F-IN-2, Bab 18).
-    Super Admin dapat:
+    Super Admin / Admin dapat:
     - Menyetujui pendaftaran akun baru dan menetapkan peran.
     - Membuat akun baru langsung lengkap dengan foto profil.
     - Mengunggah / memperbarui foto profil pengguna.
+    - Mereset dan mengganti password serta username untuk SEMUA akun.
+    - Menerobos masuk (login langsung tanpa password) ke SEMUA akun.
     - Mengubah role, menonaktifkan, dan menghapus akun.
     - Otomatis membersihkan akun penghuni yang masa sewanya sudah habis.
     """
-    if not (request.user.is_superuser or request.user.role == User.ADMIN):
+    if not _is_admin_or_impersonator(request):
         messages.error(request, 'Hanya Super Admin / Admin yang dapat mengakses manajemen akun.')
         return redirect('dashboard')
 
@@ -514,13 +659,156 @@ def account_management_view(request):
                 messages.success(request, f"Akun '{new_u.username}' ({new_u.get_role_display()}) berhasil dibuat!")
             return redirect('account_management')
 
+        # Action: Reset password massal seluruh akun oleh Admin
+        if action == 'reset_all_passwords':
+            default_pwd = (
+                request.POST.get('default_password')
+                or request.POST.get('new_password')
+                or request.POST.get('password')
+                or '123456'
+            ).strip() or '123456'
+            must_change = request.POST.get('must_change_password') == 'on'
+            target_scope = request.POST.get('scope', 'all')
+
+            qs = User.objects.all()
+            if target_scope == 'non_admin':
+                qs = qs.exclude(is_superuser=True).exclude(role=User.ADMIN)
+
+            count = 0
+            for u in qs:
+                u.set_password(default_pwd)
+                u.must_change_password = must_change
+                u.save(update_fields=['password', 'must_change_password'])
+                if u.pk == request.user.pk:
+                    update_session_auth_hash(request, u)
+                count += 1
+
+            messages.success(
+                request,
+                f"Berhasil mereset kata sandi untuk {count} akun menjadi '{default_pwd}'."
+            )
+            return redirect('account_management')
+
         # Untuk action yang memerlukan target_user
         target_user = get_object_or_404(User, pk=user_id) if user_id else None
         if not target_user:
             messages.error(request, 'Data pengguna tidak ditemukan.')
             return redirect('account_management')
 
-        if action == 'approve':
+        if action in ('impersonate', 'terobos', 'login_as'):
+            _perform_impersonation(request, target_user)
+            messages.success(
+                request,
+                f"Berhasil menerobos masuk ke akun '{target_user.username}' ({target_user.full_name or target_user.get_role_display()})."
+            )
+            next_url = request.POST.get('next') or 'dashboard'
+            return redirect(next_url)
+
+        elif action in ('edit_credentials', 'update_credentials', 'edit_user', 'change_username_password'):
+            old_username = target_user.username
+            new_username = (request.POST.get('username') or request.POST.get('new_username') or '').strip()
+            new_password = request.POST.get('new_password') if 'new_password' in request.POST else request.POST.get('password', '')
+            confirm_password = request.POST.get('confirm_password', '')
+            new_fullname = request.POST.get('full_name')
+            new_nik = request.POST.get('nik')
+            new_phone = request.POST.get('phone_wa')
+            must_change = request.POST.get('must_change_password') == 'on'
+
+            changed_parts = []
+
+            if new_username and new_username != target_user.username:
+                if User.objects.filter(username=new_username).exclude(pk=target_user.pk).exists():
+                    messages.error(request, f"Username '{new_username}' sudah digunakan oleh akun lain.")
+                    return redirect('account_management')
+                target_user.username = new_username
+                changed_parts.append(f"username ({old_username} -> {new_username})")
+
+            if new_nik is not None:
+                clean_nik = new_nik.strip() or None
+                if clean_nik and clean_nik != target_user.nik:
+                    if User.objects.filter(nik=clean_nik).exclude(pk=target_user.pk).exists():
+                        messages.error(request, f"NIK '{clean_nik}' sudah terdaftar pada akun lain.")
+                        return redirect('account_management')
+                target_user.nik = clean_nik
+
+            if new_fullname is not None:
+                clean_fn = new_fullname.strip()
+                if clean_fn and clean_fn != target_user.full_name:
+                    target_user.full_name = clean_fn
+                    changed_parts.append("nama lengkap")
+
+            if new_phone is not None:
+                target_user.phone_wa = new_phone.strip()
+
+            if new_role and new_role in dict(User.ROLE_CHOICES) and new_role != target_user.role:
+                target_user.role = new_role
+                changed_parts.append(f"role ({target_user.get_role_display()})")
+
+            if new_password:
+                if confirm_password and new_password != confirm_password:
+                    messages.error(request, 'Konfirmasi kata sandi baru tidak cocok.')
+                    return redirect('account_management')
+                target_user.set_password(new_password)
+                target_user.must_change_password = must_change
+                changed_parts.append("kata sandi")
+            elif 'must_change_password' in request.POST:
+                target_user.must_change_password = must_change
+
+            target_user.save()
+            if new_password and target_user.pk == request.user.pk:
+                update_session_auth_hash(request, target_user)
+
+            summary = ", ".join(changed_parts) if changed_parts else "data kredensial"
+            messages.success(request, f"Berhasil memperbarui {summary} untuk akun '{target_user.username}'.")
+
+        elif action == 'change_username':
+            old_username = target_user.username
+            new_username = (request.POST.get('new_username') or request.POST.get('username') or '').strip()
+            if not new_username:
+                messages.error(request, 'Username baru tidak boleh kosong.')
+            elif User.objects.filter(username=new_username).exclude(pk=target_user.pk).exists():
+                messages.error(request, f"Username '{new_username}' sudah digunakan oleh akun lain.")
+            else:
+                target_user.username = new_username
+                target_user.save(update_fields=['username'])
+                messages.success(request, f"Username akun '{old_username}' berhasil diganti menjadi '{new_username}'.")
+
+        elif action in ('change_password', 'set_password'):
+            new_password = request.POST.get('new_password') or request.POST.get('password') or ''
+            confirm_password = request.POST.get('confirm_password') or ''
+            must_change = request.POST.get('must_change_password') == 'on'
+
+            if not new_password:
+                messages.error(request, 'Kata sandi baru tidak boleh kosong.')
+            elif confirm_password and new_password != confirm_password:
+                messages.error(request, 'Konfirmasi kata sandi baru tidak cocok.')
+            else:
+                target_user.set_password(new_password)
+                target_user.must_change_password = must_change
+                target_user.save(update_fields=['password', 'must_change_password'])
+                if target_user.pk == request.user.pk:
+                    update_session_auth_hash(request, target_user)
+                messages.success(request, f"Kata sandi untuk akun '{target_user.username}' berhasil diganti.")
+
+        elif action == 'reset_password':
+            reset_pwd = (
+                request.POST.get('new_password')
+                or request.POST.get('default_password')
+                or request.POST.get('password')
+                or '123456'
+            ).strip() or '123456'
+            must_change = request.POST.get('must_change_password') == 'on'
+            target_user.set_password(reset_pwd)
+            target_user.must_change_password = must_change
+            target_user.save(update_fields=['password', 'must_change_password'])
+            if target_user.pk == request.user.pk:
+                update_session_auth_hash(request, target_user)
+            messages.success(
+                request,
+                f"Kata sandi akun '{target_user.username}' berhasil direset menjadi '{reset_pwd}'."
+            )
+
+        elif action == 'approve':
             if new_role and new_role in dict(User.ROLE_CHOICES):
                 target_user.role = new_role
             target_user.status = User.STATUS_ACTIVE
@@ -550,12 +838,12 @@ def account_management_view(request):
             target_user.save()
             messages.warning(request, f"Akun {target_user.username} dinonaktifkan.")
         elif action == 'delete':
-            if not target_user.is_superuser and target_user != request.user:
+            if target_user != request.user:
                 deleted_name = target_user.username
                 target_user.delete()
                 messages.success(request, f"Akun {deleted_name} berhasil dihapus dari sistem.")
             else:
-                messages.error(request, 'Tidak dapat menghapus akun Anda sendiri atau akun Super Admin.')
+                messages.error(request, 'Tidak dapat menghapus akun Anda sendiri yang sedang aktif digunakan.')
 
         return redirect('account_management')
 

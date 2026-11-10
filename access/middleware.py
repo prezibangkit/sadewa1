@@ -9,6 +9,7 @@ PUBLIC_PATH_PREFIXES = (
     '/register/',
     '/logout/',
     '/akun/ganti-password/',
+    '/akun/kembali-admin/',
     '/pesan-kamar/',
     '/pinjam-barang/',
     '/diklat/',
@@ -47,8 +48,14 @@ class RoleAccessControlMiddleware:
         if not user or not user.is_authenticated:
             return self.get_response(request)
 
-        # Penegakan masa sewa aktif khusus penghuni asrama
-        if user.is_authenticated and request.session.get('is_resident'):
+        is_impersonating = bool(request.session.get('is_impersonating') and request.session.get('impersonator_id'))
+        if is_impersonating:
+            user._is_impersonated_by_admin = True
+            if path.startswith('/administrasi/akun/'):
+                return self.get_response(request)
+
+        # Penegakan masa sewa aktif khusus penghuni asrama (lewati jika Admin sedang menerobos masuk)
+        if user.is_authenticated and request.session.get('is_resident') and not is_impersonating:
             check_out_str = request.session.get('resident_check_out')
             check_in_str = request.session.get('resident_check_in')
             if check_out_str:

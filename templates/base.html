@@ -383,14 +383,20 @@
             {% endif %}
 
             <!-- Group 9: Administrasi -->
-            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_administrasi %}
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_administrasi or request.session.is_impersonating %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Administrasi</p>
                 <div class="space-y-0.5">
-                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.accounts %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.accounts or request.session.is_impersonating %}
                     <a href="{% url 'account_management' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-users-gear w-5 text-blue-400"></i>
                         <span>Manajemen Akun</span>
+                    </a>
+                    {% endif %}
+                    {% if request.session.is_impersonating %}
+                    <a href="{% url 'stop_impersonation' %}" class="flex items-center px-3 py-2 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 font-semibold transition">
+                        <i class="fa-solid fa-rotate-left w-5 text-amber-400"></i>
+                        <span>Kembali ke Admin</span>
                     </a>
                     {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.access_settings %}
@@ -444,6 +450,35 @@
 
     <!-- Main Content Area -->
     <div class="flex-1 flex flex-col min-w-0 w-full">
+        {% if request.session.is_impersonating %}
+        <!-- Banner Mode Terobos Akun oleh Admin -->
+        <div class="bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600 text-white px-4 py-2 text-xs font-medium flex flex-wrap items-center justify-between gap-2 shadow-md z-40">
+            <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center font-bold">
+                    <i class="fa-solid fa-user-secret"></i>
+                </span>
+                <span>
+                    <strong>Mode Terobos Admin:</strong> Anda sedang masuk sebagai
+                    <strong class="underline decoration-white/60">{{ request.user.full_name|default:request.user.username }} (@{{ request.user.username }})</strong>
+                    <span class="px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-bold uppercase ml-1">{{ request.user.get_role_display|default:request.user.role }}</span>
+                </span>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="{% url 'account_management' %}" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold transition flex items-center gap-1 text-[11px]">
+                    <i class="fa-solid fa-users-gear"></i>
+                    <span>Pilih Akun Lain</span>
+                </a>
+                <form method="POST" action="{% url 'stop_impersonation' %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="px-3 py-1 rounded-lg bg-white text-rose-700 hover:bg-rose-50 font-extrabold shadow-xs transition flex items-center gap-1 text-[11px] cursor-pointer">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>Kembali ke Admin ({{ request.session.impersonator_username|default:"Admin" }})</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- Top Navbar -->
         <header class="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 flex items-center justify-between px-4 sm:px-6 flex-shrink-0 shadow-xs">
             <div class="flex items-center space-x-3 sm:space-x-4">
@@ -567,7 +602,7 @@
             // Admin dan Super Admin selalu memiliki akses penuh tanpa pembatasan
             if (isUserAdmin) return;
             if (!currentPageAccess || !currentPageAccess.submenu_key) return;
-            if (currentPageAccess.submenu_key === 'access_settings') return;
+            if (currentPageAccess.submenu_key === 'access_settings' || currentPageAccess.submenu_key === 'accounts') return;
 
             const mainEl = document.getElementById('mainPageContent');
             if (!mainEl) return;
