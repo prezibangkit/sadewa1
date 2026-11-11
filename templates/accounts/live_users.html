@@ -1,0 +1,724 @@
+{% extends 'base.html' %}
+
+{% block title %}Pemantau Akun Sedang Live - SADEWA{% endblock %}
+{% block header_title %}Pemantau Akun Sedang Live (Waktu Nyata / Real-Time){% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+    <!-- Header Card -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-xs">
+                    <i class="fa-solid fa-tower-broadcast text-lg"></i>
+                </div>
+                <div>
+                    <h3 class="font-extrabold text-base text-slate-800 flex items-center gap-2">
+                        <span>Pemantau Akun Sedang Live</span>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            <span class="relative flex h-2 w-2">
+                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                            </span>
+                            <span id="headerLiveBadge"><span id="headerLiveCount">{{ total_live }}</span> Akun Live</span>
+                        </span>
+                    </h3>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Admin dapat melihat seluruh akun pengguna, staf, dan penghuni yang sedang aktif mengakses aplikasi SADEWA secara real-time.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tombol Kontrol & Auto Refresh -->
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200 text-xs">
+                <span class="px-2 text-slate-500 text-[11px] font-semibold flex items-center gap-1">
+                    <i class="fa-solid fa-arrows-rotate text-slate-400"></i> Auto:
+                </span>
+                <select id="autoRefreshInterval" onchange="changeAutoRefresh(this.value)"
+                    class="bg-white border-0 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700 shadow-xs focus:ring-0 focus:outline-none cursor-pointer">
+                    <option value="5" selected>5 Detik</option>
+                    <option value="10">10 Detik</option>
+                    <option value="30">30 Detik</option>
+                    <option value="0">Jeda (Manual)</option>
+                </select>
+            </div>
+
+            <button type="button" onclick="refreshLiveUsers()" id="btnManualRefresh"
+                class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-rotate text-xs" id="iconRefresh"></i>
+                <span>Muat Ulang</span>
+            </button>
+
+            <a href="{% url 'account_management' %}"
+                class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs transition flex items-center gap-1.5">
+                <i class="fa-solid fa-users-gear"></i>
+                <span>Manajemen Akun</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- 4 Kartu Statistik Real-Time -->
+    <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <!-- Kartu 1: Total Akun Live -->
+        <div class="bg-gradient-to-br from-emerald-50 to-white rounded-2xl border border-emerald-200/80 p-4 shadow-xs relative overflow-hidden">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Live Sekarang</p>
+                    <h4 class="text-2xl sm:text-3xl font-black text-emerald-700 mt-1" id="statTotalLive">{{ total_live }}</h4>
+                    <p class="text-[10px] text-emerald-600/90 mt-1 flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Interaksi &lt; 2 menit
+                    </p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 flex items-center justify-center text-emerald-600 text-xl">
+                    <span class="relative flex h-4 w-4">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-4 w-4 bg-emerald-500"></span>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kartu 2: Akun Idle / Baru Saja -->
+        <div class="bg-gradient-to-br from-amber-50 to-white rounded-2xl border border-amber-200/80 p-4 shadow-xs relative overflow-hidden">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] font-bold text-amber-800 uppercase tracking-wider">Idle / Baru Saja</p>
+                    <h4 class="text-2xl sm:text-3xl font-black text-amber-700 mt-1" id="statTotalIdle">{{ total_idle }}</h4>
+                    <p class="text-[10px] text-amber-600/90 mt-1 flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> 2 - 5 menit lalu
+                    </p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-amber-500/10 flex items-center justify-center text-amber-600 text-xl">
+                    <i class="fa-regular fa-clock"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kartu 3: Staf Operasional Aktif -->
+        <div class="bg-gradient-to-br from-blue-50 to-white rounded-2xl border border-blue-200/80 p-4 shadow-xs relative overflow-hidden">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] font-bold text-blue-800 uppercase tracking-wider">Staf / Petugas</p>
+                    <h4 class="text-2xl sm:text-3xl font-black text-blue-700 mt-1" id="statTotalStaff">{{ total_staff }}</h4>
+                    <p class="text-[10px] text-blue-600/90 mt-1">Admin, Petugas, CS, Teknisi</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-blue-500/10 flex items-center justify-center text-blue-600 text-xl">
+                    <i class="fa-solid fa-user-shield"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kartu 4: Penghuni Asrama Aktif -->
+        <div class="bg-gradient-to-br from-purple-50 to-white rounded-2xl border border-purple-200/80 p-4 shadow-xs relative overflow-hidden">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-[11px] font-bold text-purple-800 uppercase tracking-wider">Penghuni Asrama</p>
+                    <h4 class="text-2xl sm:text-3xl font-black text-purple-700 mt-1" id="statTotalResident">{{ total_resident }}</h4>
+                    <p class="text-[10px] text-purple-600/90 mt-1">Tamu &amp; Diklat Aktif</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-purple-500/10 flex items-center justify-center text-purple-600 text-xl">
+                    <i class="fa-solid fa-hotel"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bar Pencarian & Filter Cepat -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3 sm:p-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+            <div class="flex-1 flex flex-wrap items-center gap-2">
+                <!-- Search Input -->
+                <div class="relative flex-1 min-w-[200px]">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input type="text" id="liveSearchInput" placeholder="Cari nama, username, kode reservasi, atau IP..."
+                        oninput="filterLiveTable()"
+                        class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-500 transition">
+                </div>
+
+                <!-- Role Filter -->
+                <select id="liveRoleFilter" onchange="filterLiveTable()"
+                    class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:border-blue-500 transition cursor-pointer">
+                    <option value="">Semua Peran / Role</option>
+                    {% for code, name in role_choices %}
+                    <option value="{{ code }}">{{ name }}</option>
+                    {% endfor %}
+                </select>
+
+                <!-- Status Filter -->
+                <select id="liveStatusFilter" onchange="filterLiveTable()"
+                    class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:border-blue-500 transition cursor-pointer">
+                    <option value="">Semua Status</option>
+                    <option value="live">🟢 Live Sekarang (&lt; 2 mnt)</option>
+                    <option value="idle">🟡 Idle / Baru Saja (2-5 mnt)</option>
+                </select>
+            </div>
+
+            <!-- Jam Server & Indikator Detik -->
+            <div class="flex items-center justify-end gap-3 text-[11px] text-slate-500">
+                <span class="flex items-center gap-1.5">
+                    <i class="fa-regular fa-clock text-slate-400"></i>
+                    <span>Waktu Server:</span>
+                    <strong class="font-mono text-slate-700 text-xs" id="serverClock">{{ server_time }}</strong>
+                </span>
+                <span class="text-slate-300">|</span>
+                <span class="text-[10px] text-slate-400" id="lastUpdatedLabel">Diperbarui: Baru saja</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabel Sesi Akun Live -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600" id="tableLiveSessions">
+                <thead class="bg-slate-50 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Pengguna &amp; Identitas</th>
+                        <th class="py-3 px-4">Peran (Role)</th>
+                        <th class="py-3 px-4 text-center">Status Live</th>
+                        <th class="py-3 px-4">Halaman Yang Diakses</th>
+                        <th class="py-3 px-4">Perangkat &amp; Browser</th>
+                        <th class="py-3 px-4">Alamat IP &amp; Durasi</th>
+                        <th class="py-3 px-4 text-center">Kontrol Admin</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100" id="liveTableBody">
+                    {% for s in sessions %}
+                    <tr class="hover:bg-slate-50/80 transition live-row"
+                        data-username="{{ s.user.username|lower }}"
+                        data-fullname="{{ s.user.full_name|lower }}"
+                        data-ip="{{ s.ip_address|default:'' }}"
+                        data-code="{{ s.user.reservation_code|default:''|lower }}"
+                        data-role="{{ s.user.role }}"
+                        data-status="{{ s.status_state }}">
+                        <!-- 1. Pengguna & Identitas -->
+                        <td class="py-3 px-4">
+                            <div class="flex items-center gap-3">
+                                {% if s.user.profile_photo %}
+                                <img src="{{ s.user.profile_photo.url }}" alt="{{ s.user.username }}"
+                                    onclick="openPhotoPreview('{{ s.user.profile_photo.url }}', '{{ s.user.full_name|default:s.user.username|escapejs }}')"
+                                    class="w-10 h-10 rounded-xl object-cover border border-slate-200 shadow-xs cursor-pointer hover:ring-2 hover:ring-blue-500 transition">
+                                {% else %}
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center font-bold text-sm shadow-xs">
+                                    {{ s.user.username|make_list|first|upper }}
+                                </div>
+                                {% endif %}
+                                <div class="truncate">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-bold text-slate-900 truncate">{{ s.user.username }}</span>
+                                        {% if s.user.is_superuser %}
+                                        <span class="px-1.5 py-0.2 rounded text-[9px] bg-purple-100 text-purple-700 font-bold">Super Admin</span>
+                                        {% endif %}
+                                    </div>
+                                    <span class="block text-[11px] text-slate-600 truncate">{{ s.user.full_name|default:s.user.username }}</span>
+                                    {% if s.user.reservation_code %}
+                                    <span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-mono bg-sky-50 text-sky-700 border border-sky-200">
+                                        <i class="fa-solid fa-ticket text-[8px] mr-1"></i>{{ s.user.reservation_code }}
+                                    </span>
+                                    {% elif s.user.nik %}
+                                    <span class="block text-[10px] text-slate-400 font-mono">NIK: {{ s.user.nik }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- 2. Peran (Role) -->
+                        <td class="py-3 px-4">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold
+                                {% if s.user.role == 'Admin' %}bg-purple-100 text-purple-700 border border-purple-200
+                                {% elif s.user.role == 'Keuangan' %}bg-emerald-100 text-emerald-800 border border-emerald-200
+                                {% elif s.user.role == 'Monitoring' %}bg-cyan-100 text-cyan-800 border border-cyan-200
+                                {% elif s.user.role == 'QC Permakanan' %}bg-teal-100 text-teal-800 border border-teal-200
+                                {% elif s.user.role == 'Petugas' %}bg-blue-100 text-blue-700 border border-blue-200
+                                {% elif s.user.role == 'CS' %}bg-teal-100 text-teal-700 border border-teal-200
+                                {% elif s.user.role == 'Teknisi' %}bg-amber-100 text-amber-700 border border-amber-200
+                                {% elif s.user.role == 'Kitchen' %}bg-orange-100 text-orange-700 border border-orange-200
+                                {% elif s.user.role == 'TO' %}bg-indigo-100 text-indigo-700 border border-indigo-200
+                                {% elif s.user.role == 'Viewer' %}bg-slate-100 text-slate-600 border border-slate-200
+                                {% else %}bg-sky-100 text-sky-700 border border-sky-200{% endif %}">
+                                {{ s.user.get_role_display }}
+                            </span>
+                        </td>
+
+                        <!-- 3. Status Live -->
+                        <td class="py-3 px-4 text-center">
+                            {% if s.status_state == 'live' %}
+                            <div class="inline-flex flex-col items-center">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-xs">
+                                    <span class="relative flex h-2 w-2">
+                                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                        <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                    </span>
+                                    <span>Live Sekarang</span>
+                                </span>
+                                <span class="text-[10px] text-emerald-600 mt-0.5 font-medium">{{ s.time_ago_str }}</span>
+                            </div>
+                            {% elif s.status_state == 'idle' %}
+                            <div class="inline-flex flex-col items-center">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                    <span>Idle / Baru Saja</span>
+                                </span>
+                                <span class="text-[10px] text-amber-600 mt-0.5 font-medium">{{ s.time_ago_str }}</span>
+                            </div>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-500">
+                                <span>Offline</span>
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- 4. Halaman Yang Diakses -->
+                        <td class="py-3 px-4">
+                            <div class="max-w-[220px]">
+                                <span class="font-bold text-slate-800 text-[11px] block truncate" title="{{ s.last_page_name|default:s.last_path }}">
+                                    <i class="fa-solid fa-file-lines text-slate-400 mr-1 text-[10px]"></i>{{ s.last_page_name|default:s.last_path }}
+                                </span>
+                                <a href="{{ s.last_path }}" target="_blank"
+                                    class="text-[10px] font-mono text-blue-600 hover:text-blue-800 hover:underline block truncate mt-0.5" title="{{ s.last_path }}">
+                                    {{ s.last_path }}
+                                </a>
+                            </div>
+                        </td>
+
+                        <!-- 5. Perangkat & Browser -->
+                        <td class="py-3 px-4">
+                            <div class="text-[11px] text-slate-700 flex items-center gap-1.5">
+                                {% if s.device_type == 'Mobile' %}
+                                <i class="fa-solid fa-mobile-screen-button text-blue-600 text-sm"></i>
+                                {% elif s.device_type == 'Tablet' %}
+                                <i class="fa-solid fa-tablet-screen-button text-purple-600 text-sm"></i>
+                                {% else %}
+                                <i class="fa-solid fa-laptop text-slate-600 text-sm"></i>
+                                {% endif %}
+                                <span class="font-semibold">{{ s.device_type }}</span>
+                                <span class="text-slate-300">•</span>
+                                <span class="text-slate-600">{{ s.os_name }}</span>
+                            </div>
+                            <span class="block text-[10px] text-slate-500 mt-0.5">
+                                <i class="fa-regular fa-compass text-[9px] mr-0.5"></i>{{ s.browser }}
+                            </span>
+                        </td>
+
+                        <!-- 6. Alamat IP & Durasi -->
+                        <td class="py-3 px-4">
+                            <span class="font-mono text-slate-800 font-semibold block text-[11px]">
+                                <i class="fa-solid fa-network-wired text-[9px] text-slate-400 mr-1"></i>{{ s.ip_address|default:"127.0.0.1" }}
+                            </span>
+                            <div class="text-[10px] text-slate-500 mt-0.5">
+                                <span>Masuk: {{ s.login_time|date:"H:i" }}</span>
+                                <span class="text-slate-300 mx-1">•</span>
+                                <span class="font-medium text-slate-600">Durasi: {{ s.duration_str }}</span>
+                            </div>
+                        </td>
+
+                        <!-- 7. Kontrol Admin -->
+                        <td class="py-3 px-4 text-center">
+                            <div class="inline-flex items-center justify-center gap-1.5">
+                                <!-- Tombol Terobos Masuk Langsung -->
+                                <form action="{% url 'impersonate_user' s.user.id %}" method="POST" class="inline">
+                                    {% csrf_token %}
+                                    <button type="submit"
+                                        class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-lg text-[11px] shadow-xs transition cursor-pointer flex items-center gap-1"
+                                        title="Terobos masuk ke akun {{ s.user.username }} tanpa kata sandi">
+                                        <i class="fa-solid fa-right-to-bracket text-[10px]"></i>
+                                        <span>Terobos</span>
+                                    </button>
+                                </form>
+
+                                <!-- Tombol Putuskan Sesi (Force Logout) -->
+                                {% if s.user.id != request.user.id %}
+                                <button type="button"
+                                    onclick="confirmTerminateSession('{{ s.id }}', '{{ s.user.username|escapejs }}', '{{ s.ip_address|default:''|escapejs }}')"
+                                    class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 hover:border-rose-300 font-bold rounded-lg text-[11px] shadow-xs transition cursor-pointer flex items-center gap-1"
+                                    title="Putuskan sesi akun {{ s.user.username }} (Force Logout)">
+                                    <i class="fa-solid fa-power-off text-[10px]"></i>
+                                    <span>Putuskan</span>
+                                </button>
+                                {% else %}
+                                <span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-400 font-medium">
+                                    Akun Anda
+                                </span>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr id="emptyLiveRow">
+                        <td colspan="7" class="py-12 px-4 text-center text-slate-400">
+                            <div class="max-w-xs mx-auto space-y-2">
+                                <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-xl">
+                                    <i class="fa-solid fa-user-slash"></i>
+                                </div>
+                                <p class="font-bold text-slate-600 text-sm">Tidak Ada Sesi Akun Live Saat Ini</p>
+                                <p class="text-xs text-slate-400">Saat ada pengguna atau penghuni membuka aplikasi SADEWA, akun mereka akan langsung tampil di sini secara real-time.</p>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Konfirmasi Putuskan Sesi (Force Logout) -->
+<div id="terminateModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl border border-slate-200">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-lg flex-shrink-0">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+                <h4 class="font-extrabold text-slate-800 text-sm">Putuskan Sesi Akun?</h4>
+                <p class="text-xs text-slate-500">Pengguna akan langsung dikeluarkan dari sistem (Force Logout).</p>
+            </div>
+        </div>
+
+        <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1 text-slate-700">
+            <div class="flex justify-between">
+                <span class="text-slate-500">Username:</span>
+                <strong class="font-mono" id="modalTerminateUsername"></strong>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-slate-500">Alamat IP:</span>
+                <span class="font-mono" id="modalTerminateIp"></span>
+            </div>
+        </div>
+
+        <form id="terminateForm" method="POST" action="">
+            {% csrf_token %}
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" onclick="closeTerminateModal()"
+                    class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs shadow-xs transition cursor-pointer flex items-center gap-1.5">
+                    <i class="fa-solid fa-power-off"></i>
+                    <span>Ya, Putuskan Sesi</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Preview Foto Profil -->
+<div id="photoPreviewModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs hidden flex items-center justify-center p-4" onclick="closePhotoPreview()">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 space-y-3 shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h4 class="font-extrabold text-slate-800 text-xs truncate" id="photoPreviewTitle">Foto Profil</h4>
+            <button type="button" onclick="closePhotoPreview()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <img id="photoPreviewImg" src="" alt="Foto Profil" class="w-full h-72 object-cover rounded-xl border border-slate-200 shadow-xs">
+    </div>
+</div>
+
+<script>
+    let autoRefreshTimer = null;
+    let refreshSeconds = 5;
+
+    function changeAutoRefresh(val) {
+        refreshSeconds = parseInt(val, 10);
+        if (autoRefreshTimer) {
+            clearInterval(autoRefreshTimer);
+            autoRefreshTimer = null;
+        }
+        if (refreshSeconds > 0) {
+            autoRefreshTimer = setInterval(refreshLiveUsers, refreshSeconds * 1000);
+        }
+    }
+
+    function refreshLiveUsers() {
+        const icon = document.getElementById('iconRefresh');
+        if (icon) icon.classList.add('fa-spin');
+
+        fetch('/api/live-status/users/', {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'ok') {
+                updateDashboard(data);
+            }
+        })
+        .catch(err => console.error('Gagal memperbarui status live:', err))
+        .finally(() => {
+            if (icon) {
+                setTimeout(() => icon.classList.remove('fa-spin'), 400);
+            }
+        });
+    }
+
+    function updateDashboard(data) {
+        // 1. Update Jam dan Indikator
+        const clockEl = document.getElementById('serverClock');
+        if (clockEl && data.server_time) clockEl.textContent = data.server_time;
+
+        const updatedEl = document.getElementById('lastUpdatedLabel');
+        if (updatedEl) updatedEl.textContent = 'Diperbarui: ' + (data.server_time || 'Baru saja');
+
+        // 2. Update Kartu Statistik
+        const stats = data.stats || {};
+        const statLive = document.getElementById('statTotalLive');
+        const statIdle = document.getElementById('statTotalIdle');
+        const statStaff = document.getElementById('statTotalStaff');
+        const statRes = document.getElementById('statTotalResident');
+        const headerCount = document.getElementById('headerLiveCount');
+
+        if (statLive) statLive.textContent = stats.total_live ?? 0;
+        if (statIdle) statIdle.textContent = stats.total_idle ?? 0;
+        if (statStaff) statStaff.textContent = stats.total_staff ?? 0;
+        if (statRes) statRes.textContent = stats.total_resident ?? 0;
+        if (headerCount) headerCount.textContent = stats.total_live ?? 0;
+
+        // 3. Render Ulang Baris Tabel
+        const tbody = document.getElementById('liveTableBody');
+        if (!tbody) return;
+
+        const sessions = data.sessions || [];
+        if (sessions.length === 0) {
+            tbody.innerHTML = `
+                <tr id="emptyLiveRow">
+                    <td colspan="7" class="py-12 px-4 text-center text-slate-400">
+                        <div class="max-w-xs mx-auto space-y-2">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-xl">
+                                <i class="fa-solid fa-user-slash"></i>
+                            </div>
+                            <p class="font-bold text-slate-600 text-sm">Tidak Ada Sesi Akun Live Saat Ini</p>
+                            <p class="text-xs text-slate-400">Saat ada pengguna atau penghuni membuka aplikasi SADEWA, akun mereka akan langsung tampil di sini secara real-time.</p>
+                        </div>
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        let html = '';
+        sessions.forEach(s => {
+            const isLive = s.status_state === 'live';
+            const statusBadge = isLive
+                ? `<div class="inline-flex flex-col items-center">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-xs">
+                        <span class="relative flex h-2 w-2">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                        <span>Live Sekarang</span>
+                    </span>
+                    <span class="text-[10px] text-emerald-600 mt-0.5 font-medium">${s.time_ago_str}</span>
+                   </div>`
+                : `<div class="inline-flex flex-col items-center">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                        <span>Idle / Baru Saja</span>
+                    </span>
+                    <span class="text-[10px] text-amber-600 mt-0.5 font-medium">${s.time_ago_str}</span>
+                   </div>`;
+
+            let roleClass = 'bg-sky-100 text-sky-700 border-sky-200';
+            if (s.role === 'Admin') roleClass = 'bg-purple-100 text-purple-700 border-purple-200';
+            else if (s.role === 'Keuangan') roleClass = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+            else if (s.role === 'Monitoring') roleClass = 'bg-cyan-100 text-cyan-800 border-cyan-200';
+            else if (s.role === 'QC Permakanan') roleClass = 'bg-teal-100 text-teal-800 border-teal-200';
+            else if (s.role === 'Petugas') roleClass = 'bg-blue-100 text-blue-700 border-blue-200';
+            else if (s.role === 'CS') roleClass = 'bg-teal-100 text-teal-700 border-teal-200';
+            else if (s.role === 'Teknisi') roleClass = 'bg-amber-100 text-amber-700 border-amber-200';
+            else if (s.role === 'Kitchen') roleClass = 'bg-orange-100 text-orange-700 border-orange-200';
+            else if (s.role === 'TO') roleClass = 'bg-indigo-100 text-indigo-700 border-indigo-200';
+            else if (s.role === 'Viewer') roleClass = 'bg-slate-100 text-slate-600 border-slate-200';
+
+            let deviceIcon = 'fa-solid fa-laptop text-slate-600';
+            if (s.device_type === 'Mobile') deviceIcon = 'fa-solid fa-mobile-screen-button text-blue-600';
+            else if (s.device_type === 'Tablet') deviceIcon = 'fa-solid fa-tablet-screen-button text-purple-600';
+
+            const photoEl = s.profile_photo_url
+                ? `<img src="${s.profile_photo_url}" alt="${s.username}"
+                    onclick="openPhotoPreview('${s.profile_photo_url}', '${escapeHtml(s.full_name)}')"
+                    class="w-10 h-10 rounded-xl object-cover border border-slate-200 shadow-xs cursor-pointer hover:ring-2 hover:ring-blue-500 transition">`
+                : `<div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center font-bold text-sm shadow-xs">
+                    ${(s.username || 'U')[0].toUpperCase()}
+                   </div>`;
+
+            const reservationBadge = s.reservation_code
+                ? `<span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-mono bg-sky-50 text-sky-700 border border-sky-200">
+                    <i class="fa-solid fa-ticket text-[8px] mr-1"></i>${escapeHtml(s.reservation_code)}
+                   </span>`
+                : (s.nik ? `<span class="block text-[10px] text-slate-400 font-mono">NIK: ${escapeHtml(s.nik)}</span>` : '');
+
+            const terminateBtn = !s.is_current_admin
+                ? `<button type="button"
+                    onclick="confirmTerminateSession('${s.id}', '${escapeHtml(s.username)}', '${escapeHtml(s.ip_address)}')"
+                    class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 hover:border-rose-300 font-bold rounded-lg text-[11px] shadow-xs transition cursor-pointer flex items-center gap-1"
+                    title="Putuskan sesi akun ${escapeHtml(s.username)} (Force Logout)">
+                    <i class="fa-solid fa-power-off text-[10px]"></i>
+                    <span>Putuskan</span>
+                   </button>`
+                : `<span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-400 font-medium">Akun Anda</span>`;
+
+            html += `
+                <tr class="hover:bg-slate-50/80 transition live-row"
+                    data-username="${(s.username || '').toLowerCase()}"
+                    data-fullname="${(s.full_name || '').toLowerCase()}"
+                    data-ip="${(s.ip_address || '').toLowerCase()}"
+                    data-code="${(s.reservation_code || '').toLowerCase()}"
+                    data-role="${s.role}"
+                    data-status="${s.status_state}">
+                    <td class="py-3 px-4">
+                        <div class="flex items-center gap-3">
+                            ${photoEl}
+                            <div class="truncate">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-bold text-slate-900 truncate">${escapeHtml(s.username)}</span>
+                                </div>
+                                <span class="block text-[11px] text-slate-600 truncate">${escapeHtml(s.full_name)}</span>
+                                ${reservationBadge}
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4">
+                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${roleClass}">
+                            ${escapeHtml(s.role_display)}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-center">
+                        ${statusBadge}
+                    </td>
+                    <td class="py-3 px-4">
+                        <div class="max-w-[220px]">
+                            <span class="font-bold text-slate-800 text-[11px] block truncate" title="${escapeHtml(s.last_page_name)}">
+                                <i class="fa-solid fa-file-lines text-slate-400 mr-1 text-[10px]"></i>${escapeHtml(s.last_page_name)}
+                            </span>
+                            <a href="${escapeHtml(s.last_path)}" target="_blank"
+                                class="text-[10px] font-mono text-blue-600 hover:text-blue-800 hover:underline block truncate mt-0.5" title="${escapeHtml(s.last_path)}">
+                                ${escapeHtml(s.last_path)}
+                            </a>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4">
+                        <div class="text-[11px] text-slate-700 flex items-center gap-1.5">
+                            <i class="${deviceIcon} text-sm"></i>
+                            <span class="font-semibold">${escapeHtml(s.device_type)}</span>
+                            <span class="text-slate-300">•</span>
+                            <span class="text-slate-600">${escapeHtml(s.os_name)}</span>
+                        </div>
+                        <span class="block text-[10px] text-slate-500 mt-0.5">
+                            <i class="fa-regular fa-compass text-[9px] mr-0.5"></i>${escapeHtml(s.browser)}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4">
+                        <span class="font-mono text-slate-800 font-semibold block text-[11px]">
+                            <i class="fa-solid fa-network-wired text-[9px] text-slate-400 mr-1"></i>${escapeHtml(s.ip_address)}
+                        </span>
+                        <div class="text-[10px] text-slate-500 mt-0.5">
+                            <span>Masuk: ${escapeHtml(s.login_time)}</span>
+                            <span class="text-slate-300 mx-1">•</span>
+                            <span class="font-medium text-slate-600">Durasi: ${escapeHtml(s.duration_str)}</span>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 text-center">
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                            <form action="/administrasi/akun/terobos/${s.user_id}/" method="POST" class="inline">
+                                <input type="hidden" name="csrfmiddlewaretoken" value="${getCsrfToken()}">
+                                <button type="submit"
+                                    class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-lg text-[11px] shadow-xs transition cursor-pointer flex items-center gap-1"
+                                    title="Terobos masuk ke akun ${escapeHtml(s.username)} tanpa kata sandi">
+                                    <i class="fa-solid fa-right-to-bracket text-[10px]"></i>
+                                    <span>Terobos</span>
+                                </button>
+                            </form>
+                            ${terminateBtn}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        });
+
+        tbody.innerHTML = html;
+        filterLiveTable(); // Terapkan filter aktif
+    }
+
+    function filterLiveTable() {
+        const query = (document.getElementById('liveSearchInput')?.value || '').trim().toLowerCase();
+        const role = document.getElementById('liveRoleFilter')?.value || '';
+        const status = document.getElementById('liveStatusFilter')?.value || '';
+
+        const rows = document.querySelectorAll('.live-row');
+        let visibleCount = 0;
+
+        rows.forEach(row => {
+            const uName = row.getAttribute('data-username') || '';
+            const fName = row.getAttribute('data-fullname') || '';
+            const ip = row.getAttribute('data-ip') || '';
+            const code = row.getAttribute('data-code') || '';
+            const rRole = row.getAttribute('data-role') || '';
+            const rStatus = row.getAttribute('data-status') || '';
+
+            const matchQuery = !query || uName.includes(query) || fName.includes(query) || ip.includes(query) || code.includes(query);
+            const matchRole = !role || rRole === role;
+            const matchStatus = !status || rStatus === status;
+
+            if (matchQuery && matchRole && matchStatus) {
+                row.style.display = '';
+                visibleCount++;
+            } else {
+                row.style.display = 'none';
+            }
+        });
+    }
+
+    function confirmTerminateSession(sessionId, username, ip) {
+        const modal = document.getElementById('terminateModal');
+        const form = document.getElementById('terminateForm');
+        const uLabel = document.getElementById('modalTerminateUsername');
+        const ipLabel = document.getElementById('modalTerminateIp');
+
+        if (form) form.action = `/administrasi/akun/live/terminate/${sessionId}/`;
+        if (uLabel) uLabel.textContent = username;
+        if (ipLabel) ipLabel.textContent = ip || '-';
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeTerminateModal() {
+        const modal = document.getElementById('terminateModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function openPhotoPreview(url, title) {
+        const modal = document.getElementById('photoPreviewModal');
+        const img = document.getElementById('photoPreviewImg');
+        const t = document.getElementById('photoPreviewTitle');
+        if (img) img.src = url;
+        if (t) t.textContent = title || 'Foto Profil';
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closePhotoPreview() {
+        const modal = document.getElementById('photoPreviewModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function escapeHtml(text) {
+        if (!text) return '';
+        const div = document.createElement('div');
+        div.innerText = text;
+        return div.innerHTML;
+    }
+
+    function getCsrfToken() {
+        const match = document.cookie.match(/csrftoken=([^;]+)/);
+        return match ? match[1] : '';
+    }
+
+    // Jalankan timer auto refresh saat halaman dibuka
+    document.addEventListener('DOMContentLoaded', function() {
+        changeAutoRefresh(5);
+    });
+</script>
+{% endblock %}

@@ -45,6 +45,27 @@
         </div>
     </div>
 
+    {% if is_admin or request.user.role == 'Admin' or request.user.is_superuser %}
+    <!-- Quick Live Users Status Bar Khusus Admin -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between bg-white rounded-2xl border border-slate-200/80 p-3 sm:p-3.5 px-4 sm:px-5 shadow-xs gap-3">
+        <div class="flex items-center gap-2.5">
+            <span class="relative flex h-2.5 w-2.5 flex-shrink-0">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+            </span>
+            <div class="text-xs">
+                <span class="font-extrabold text-slate-800">Pemantau Akun Live Aktif:</span>
+                <span class="text-slate-500 ml-1">Admin dapat memantau secara real-time akun yang sedang mengakses portal SADEWA.</span>
+            </div>
+        </div>
+        <a href="{% url 'live_users' %}" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs transition shadow-2xs self-start sm:self-auto cursor-pointer">
+            <i class="fa-solid fa-tower-broadcast text-xs"></i>
+            <span>Buka Pemantau Akun Live</span>
+            <i class="fa-solid fa-chevron-right text-[10px]"></i>
+        </a>
+    </div>
+    {% endif %}
+
     <!-- Top Summary Cards (F-DK-1) -->
     <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         <!-- Okupansi Overall -->

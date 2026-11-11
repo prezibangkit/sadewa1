@@ -1,14 +1,18 @@
 import base64
 import uuid
 import re
+import datetime
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages
 from django.core.files.base import ContentFile
 from django.db.models import Q
+from django.http import JsonResponse
 from django.utils import timezone
-from .models import User
+from .models import User, UserLiveSession
+from .utils import get_client_ip, parse_user_agent, get_friendly_page_name
 
 
 def _get_impersonator_admin(request):
@@ -410,6 +414,12 @@ def register_view(request):
 
 @login_required
 def logout_view(request):
+    session_key = request.session.session_key
+    if session_key:
+        try:
+            UserLiveSession.objects.filter(session_key=session_key).update(is_active=False)
+        except Exception:
+            pass
     logout(request)
     return redirect('login')
 
@@ -847,8 +857,310 @@ def account_management_view(request):
 
         return redirect('account_management')
 
-    users = User.objects.all().order_by('-created_at')
+    now = timezone.now()
+    threshold_live = now - datetime.timedelta(seconds=120)
+    threshold_idle = now - datetime.timedelta(seconds=300)
+
+    # Ambil sesi akun aktif dalam rentang 5 menit terakhir
+    active_sessions = UserLiveSession.objects.filter(
+        is_active=True,
+        last_activity__gte=threshold_idle
+    ).select_related('user')
+
+    live_user_ids = set()
+    idle_user_ids = set()
+    user_session_map = {}
+
+    for s in active_sessions:
+        if s.last_activity >= threshold_live:
+            live_user_ids.add(s.user_id)
+        else:
+            idle_user_ids.add(s.user_id)
+        if s.user_id not in user_session_map:
+            user_session_map[s.user_id] = s
+
+    # Filter tab pengguna: all, live, idle, pending, active, inactive
+    current_filter = request.GET.get('filter', 'all').strip().lower()
+    users_qs = User.objects.all().order_by('-created_at')
+
+    total_all_count = users_qs.count()
+    total_live_count = len(live_user_ids)
+    total_idle_count = len(idle_user_ids)
+    total_pending_count = User.objects.filter(status=User.STATUS_PENDING).count()
+
+    if current_filter == 'live':
+        users_qs = users_qs.filter(id__in=live_user_ids)
+    elif current_filter == 'idle':
+        users_qs = users_qs.filter(id__in=idle_user_ids)
+    elif current_filter == 'pending':
+        users_qs = users_qs.filter(status=User.STATUS_PENDING)
+    elif current_filter == 'active':
+        users_qs = users_qs.filter(status=User.STATUS_ACTIVE)
+    elif current_filter == 'inactive':
+        users_qs = users_qs.filter(status=User.STATUS_INACTIVE)
+
+    # Suntikkan atribut status live ke masing-masing objek pengguna
+    users_list = []
+    for u in users_qs:
+        if u.id in live_user_ids:
+            u.live_state = 'live'
+            u.live_label = 'Live Sekarang'
+        elif u.id in idle_user_ids:
+            u.live_state = 'idle'
+            u.live_label = 'Baru Saja'
+        else:
+            u.live_state = 'offline'
+            u.live_label = 'Offline'
+        u.latest_session = user_session_map.get(u.id)
+        users_list.append(u)
+
     return render(request, 'accounts/manage.html', {
-        'users': users,
+        'users': users_list,
         'role_choices': User.ROLE_CHOICES,
+        'current_filter': current_filter,
+        'total_all_count': total_all_count,
+        'total_live_count': total_live_count,
+        'total_idle_count': total_idle_count,
+        'total_pending_count': total_pending_count,
     })
+
+
+@login_required
+def live_users_view(request):
+    """
+    Halaman khusus Super Admin / Admin untuk memantau semua akun yang sedang live
+    (mengakses aplikasi SADEWA secara real-time).
+    Menampilkan status live, halaman terakhir yang dibuka, perangkat, IP, durasi,
+    serta kontrol aksi (Terobos Masuk & Putuskan Sesi).
+    """
+    is_allowed = _is_admin_or_impersonator(request) or getattr(request.user, 'role', '') == User.MONITORING
+    if not is_allowed:
+        messages.error(request, 'Hanya Admin atau role Monitoring yang dapat mengakses pemantau akun live.')
+        return redirect('dashboard')
+
+    now = timezone.now()
+    threshold_live = now - datetime.timedelta(seconds=120)  # 2 menit = Live
+    threshold_idle = now - datetime.timedelta(seconds=300)  # 5 menit = Idle
+
+    # Nonaktifkan sesi usang (> 6 jam tanpa aktivitas) untuk kebersihan data
+    stale_threshold = now - datetime.timedelta(hours=6)
+    UserLiveSession.objects.filter(is_active=True, last_activity__lt=stale_threshold).update(is_active=False)
+
+    filter_role = request.GET.get('role', '').strip()
+    filter_status = request.GET.get('status', 'all').strip().lower()
+    search_q = request.GET.get('q', '').strip()
+
+    sessions_qs = UserLiveSession.objects.filter(
+        is_active=True,
+        last_activity__gte=threshold_idle
+    ).select_related('user').order_by('-last_activity')
+
+    if filter_role:
+        sessions_qs = sessions_qs.filter(user__role=filter_role)
+
+    if filter_status == 'live':
+        sessions_qs = sessions_qs.filter(last_activity__gte=threshold_live)
+    elif filter_status == 'idle':
+        sessions_qs = sessions_qs.filter(last_activity__lt=threshold_live, last_activity__gte=threshold_idle)
+
+    if search_q:
+        sessions_qs = sessions_qs.filter(
+            Q(user__username__icontains=search_q) |
+            Q(user__full_name__icontains=search_q) |
+            Q(ip_address__icontains=search_q) |
+            Q(user__reservation_code__icontains=search_q) |
+            Q(last_page_name__icontains=search_q)
+        )
+
+    all_active = list(UserLiveSession.objects.filter(is_active=True, last_activity__gte=threshold_idle).select_related('user'))
+
+    total_live = sum(1 for s in all_active if s.last_activity >= threshold_live)
+    total_idle = sum(1 for s in all_active if s.last_activity < threshold_live and s.last_activity >= threshold_idle)
+    total_staff = sum(1 for s in all_active if s.user.role in [User.ADMIN, User.PETUGAS, User.KEUANGAN, User.MONITORING, User.QC_MAKANAN, User.CS, User.TEKNISI, User.UPU, User.KITCHEN, User.PENJUAL, User.TO])
+    total_resident = sum(1 for s in all_active if s.user.reservation_code or s.user.username.startswith('penghuni_'))
+    unique_users = len(set(s.user_id for s in all_active))
+
+    context = {
+        'sessions': sessions_qs,
+        'total_live': total_live,
+        'total_idle': total_idle,
+        'total_staff': total_staff,
+        'total_resident': total_resident,
+        'unique_users': unique_users,
+        'filter_role': filter_role,
+        'filter_status': filter_status,
+        'search_q': search_q,
+        'role_choices': User.ROLE_CHOICES,
+        'server_time': timezone.localtime(now).strftime('%H:%M:%S'),
+    }
+    return render(request, 'accounts/live_users.html', context)
+
+
+@login_required
+def live_users_api(request):
+    """
+    Endpoint JSON untuk polling otomatis pemantau akun live oleh Admin.
+    Menyediakan update data real-time tanpa perlu me-reload halaman browser.
+    """
+    is_allowed = _is_admin_or_impersonator(request) or getattr(request.user, 'role', '') == User.MONITORING
+    if not is_allowed:
+        return JsonResponse({'error': 'Unauthorized'}, status=403)
+
+    now = timezone.now()
+    threshold_live = now - datetime.timedelta(seconds=120)
+    threshold_idle = now - datetime.timedelta(seconds=300)
+
+    sessions_qs = UserLiveSession.objects.filter(
+        is_active=True,
+        last_activity__gte=threshold_idle
+    ).select_related('user').order_by('-last_activity')
+
+    sessions_data = []
+    seen_users = set()
+
+    for s in sessions_qs:
+        u = s.user
+        idle_sec = s.idle_seconds
+        state = 'live' if idle_sec <= 120 else 'idle'
+        is_res = bool(u.reservation_code or u.username.startswith('penghuni_'))
+
+        sessions_data.append({
+            'id': s.id,
+            'user_id': u.id,
+            'username': u.username,
+            'full_name': u.full_name or u.username,
+            'role': u.role,
+            'role_display': u.get_role_display(),
+            'nik': u.nik or '',
+            'reservation_code': u.reservation_code or '',
+            'is_resident': is_res,
+            'profile_photo_url': u.profile_photo_url,
+            'ip_address': s.ip_address or '-',
+            'device_type': s.device_type,
+            'os_name': s.os_name,
+            'browser': s.browser,
+            'last_path': s.last_path,
+            'last_page_name': s.last_page_name or s.last_path,
+            'login_time': timezone.localtime(s.login_time).strftime('%H:%M') if s.login_time else '-',
+            'last_activity_time': timezone.localtime(s.last_activity).strftime('%H:%M:%S'),
+            'idle_seconds': idle_sec,
+            'status_state': state,
+            'status_label': 'Live Sekarang' if state == 'live' else 'Idle / Baru Saja',
+            'time_ago_str': s.time_ago_str,
+            'duration_str': s.duration_str,
+            'is_current_admin': (u.id == request.user.id),
+        })
+        seen_users.add(u.id)
+
+    total_live = sum(1 for s in sessions_data if s['status_state'] == 'live')
+    total_idle = sum(1 for s in sessions_data if s['status_state'] == 'idle')
+    total_staff = sum(1 for s in sessions_data if s['role'] in [User.ADMIN, User.PETUGAS, User.KEUANGAN, User.MONITORING, User.QC_MAKANAN, User.CS, User.TEKNISI, User.UPU, User.KITCHEN, User.PENJUAL, User.TO])
+    total_resident = sum(1 for s in sessions_data if s['is_resident'])
+
+    return JsonResponse({
+        'status': 'ok',
+        'stats': {
+            'total_live': total_live,
+            'total_idle': total_idle,
+            'total_staff': total_staff,
+            'total_resident': total_resident,
+            'unique_users': len(seen_users),
+            'total_sessions': len(sessions_data),
+        },
+        'sessions': sessions_data,
+        'server_time': timezone.localtime(now).strftime('%H:%M:%S'),
+    })
+
+
+@csrf_exempt
+def live_user_ping_api(request):
+    """
+    Endpoint detak jantung (heartbeat ping) dari browser pengguna untuk memperbarui
+    status live dan halaman yang sedang dibuka secara real-time.
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({'status': 'unauthenticated', 'is_live': False}, status=401)
+
+    session_key = request.session.session_key
+    if not session_key:
+        try:
+            request.session.save()
+            session_key = request.session.session_key
+        except Exception:
+            pass
+
+    if not session_key:
+        return JsonResponse({'status': 'no_session', 'is_live': False}, status=400)
+
+    path = request.POST.get('path') or request.GET.get('path') or '/'
+    title = request.POST.get('title') or request.GET.get('title') or ''
+    page_name = get_friendly_page_name(path, default_title=title)
+    ip = get_client_ip(request)
+    ua = request.META.get('HTTP_USER_AGENT', '')
+    device, os_name, browser = parse_user_agent(ua)
+    now = timezone.now()
+
+    try:
+        UserLiveSession.objects.update_or_create(
+            session_key=session_key,
+            defaults={
+                'user': request.user,
+                'ip_address': ip,
+                'user_agent': ua[:500],
+                'device_type': device,
+                'os_name': os_name,
+                'browser': browser,
+                'last_path': path[:255],
+                'last_page_name': page_name[:150],
+                'is_active': True,
+                'last_activity': now,
+            }
+        )
+        request.session['_live_last_sync'] = now.isoformat()
+        request.session['_live_last_path'] = path
+        return JsonResponse({
+            'status': 'ok',
+            'is_live': True,
+            'time': timezone.localtime(now).strftime('%H:%M:%S')
+        })
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
+
+@login_required
+def terminate_session_view(request, session_id):
+    """
+    Aksi Admin untuk memutuskan sesi akun live tertentu (Force Logout).
+    Menghapus sesi dari database Django sehingga pengguna langsung dikeluarkan dari sistem.
+    """
+    if not _is_admin_or_impersonator(request):
+        messages.error(request, 'Hanya Super Admin / Admin yang dapat memutuskan sesi pengguna.')
+        return redirect('dashboard')
+
+    from django.contrib.sessions.models import Session
+    session_obj = get_object_or_404(UserLiveSession, pk=session_id)
+    target_username = session_obj.user.username
+
+    # Hapus sesi login Django
+    try:
+        Session.objects.filter(session_key=session_obj.session_key).delete()
+    except Exception:
+        pass
+
+    session_obj.is_active = False
+    session_obj.save(update_fields=['is_active'])
+
+    messages.success(
+        request,
+        f"Sesi akun '{target_username}' ({session_obj.ip_address}) berhasil diputuskan (Force Logout)."
+    )
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or 'application/json' in request.headers.get('Accept', ''):
+        return JsonResponse({
+            'status': 'ok',
+            'message': f"Sesi '{target_username}' berhasil diputuskan."
+        })
+
+    next_url = request.POST.get('next') or request.GET.get('next') or 'live_users'
+    return redirect(next_url)
+

@@ -52,7 +52,7 @@ class TariffAPIView(APIView):
         })
 
     def put(self, request):
-        if not (request.user.is_superuser or request.user.role == 'Admin' or can_do(request.user, 'tariffs', 'edit')):
+        if not (request.user.is_superuser or request.user.role in ('Admin', 'Keuangan') or can_do(request.user, 'tariffs', 'edit')):
             return Response({'error': 'Hanya Admin yang dapat mengubah tarif sewa.'}, status=status.HTTP_403_FORBIDDEN)
 
         exec_rate = request.data.get('executive')
@@ -83,7 +83,7 @@ class InvoiceMetaAPIView(APIView):
     def patch(self, request, pk):
         if not (
             request.user.is_superuser
-            or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU')
+            or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU', 'Keuangan')
             or can_do(request.user, 'tbl_invoices', 'edit')
         ):
             return Response({'error': 'Anda tidak memiliki hak akses untuk mengubah rincian tagihan invoice.'}, status=status.HTTP_403_FORBIDDEN)
@@ -173,7 +173,7 @@ class InvoiceSettingAPIView(APIView):
     def post(self, request):
         if not (
             request.user.is_superuser
-            or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU')
+            or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU', 'Keuangan')
             or can_do(request.user, 'tbl_invoices', 'edit')
         ):
             return Response({'error': 'Anda tidak memiliki hak akses untuk mengubah pengaturan format invoice.'}, status=status.HTTP_403_FORBIDDEN)
@@ -329,7 +329,7 @@ def invoice_list_view(request):
     )
     can_edit_invoice = (
         request.user.is_superuser
-        or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU')
+        or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU', 'Keuangan')
         or can_do(request.user, 'tbl_invoices', 'edit')
     )
     invoice_setting = InvoiceSetting.get_setting()
@@ -353,7 +353,7 @@ def invoice_detail_print_view(request, pk):
     invoice_setting = InvoiceSetting.get_setting()
     can_edit_setting = (
         request.user.is_superuser
-        or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU')
+        or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU', 'Keuangan')
         or can_do(request.user, 'tbl_invoices', 'edit')
     )
     return render(request, 'billing/invoice_print.html', {

@@ -779,6 +779,7 @@ TO_RESTRICTED_MENUS = {
 
 PATH_ACCESS_MAP = [
     ('/administrasi/hak-akses/', 'access_settings', 'tbl_access_settings'),
+    ('/administrasi/akun/live/', 'accounts', 'tbl_accounts'),
     ('/administrasi/akun/', 'accounts', 'tbl_accounts'),
     ('/kamar/mapping/', 'mapping_room', 'tbl_mapping_room'),
     ('/kamar/riwayat/', 'room_history', 'tbl_room_history'),
@@ -829,6 +830,11 @@ def _normalize_role(role_val):
     role_map = {
         'admin': 'Admin',
         'petugas': 'Petugas',
+        'keuangan': 'Keuangan',
+        'monitoring': 'Monitoring',
+        'qc permakanan': 'QC Permakanan',
+        'qc_permakanan': 'QC Permakanan',
+        'qc makanan': 'QC Permakanan',
         'upu': 'UPU',
         'cs': 'CS',
         'teknisi': 'Teknisi',
@@ -878,21 +884,25 @@ def get_default_view_for_role(role, menu_key):
 
     level = DEFAULT_MENU_LEVELS.get(menu_key, 0)
 
-    # Level 1: Khusus Admin (Administrasi, Master Tarif, Arsip Dokumen Admin, dll.)
+    # Level 1: Khusus Admin, namun Keuangan dapat mengelola tarif kamar secara bawaan
     if level == 1:
+        if role == 'Keuangan' and menu_key in ('tariffs', 'tbl_tariffs', 'tbl_invoices'):
+            return True
+        if role == 'Monitoring' and menu_key in ('accounts', 'tbl_accounts'):
+            return True
         return role == 'Admin'
 
-    # Level 2: Admin, Petugas, UPU, CS (Analytics, Booking List, Checkout Aktual, Invoices, Work Orders, Perawatan)
+    # Level 2: Admin, Petugas, Keuangan, Monitoring, UPU, CS (Analytics, Booking List, Checkout Aktual, Invoices, Work Orders, Perawatan)
     if level == 2:
-        return role in ('Admin', 'Petugas', 'UPU', 'CS')
+        return role in ('Admin', 'Petugas', 'Keuangan', 'Monitoring', 'UPU', 'CS')
 
-    # Level 3: Admin, Petugas, UPU, CS, dan Training Officer (TO) (Kuota Kamar Diklat TO)
+    # Level 3: Admin, Petugas, Keuangan, Monitoring, UPU, CS, dan Training Officer (TO) (Kuota Kamar Diklat TO)
     if level == 3:
-        return role in ('Admin', 'Petugas', 'UPU', 'CS', 'TO')
+        return role in ('Admin', 'Petugas', 'Keuangan', 'Monitoring', 'UPU', 'CS', 'TO')
 
     # Level 0 (Level umum):
-    # Petugas, UPU, CS, Teknisi, User, TO, Penjual, Kitchen, Viewer
-    if role in ('Admin', 'Petugas', 'UPU', 'CS'):
+    # Petugas, Keuangan, Monitoring, UPU, CS, Teknisi, User, TO, Penjual, Kitchen, QC Permakanan, Viewer
+    if role in ('Admin', 'Petugas', 'Keuangan', 'Monitoring', 'UPU', 'CS'):
         return True
 
     # Menu informasi Petugas Hari Ini (dan grup menubar_presensi) dapat dilihat oleh seluruh role aktif secara bawaan
@@ -920,6 +930,11 @@ def get_default_view_for_role(role, menu_key):
         meta = ACCESS_CATALOG_BY_KEY.get(menu_key, {})
         mb = meta.get('menubar_key', menu_key)
         return mb in ('menubar_utama', 'menubar_konsumsi')
+
+    if role == 'QC Permakanan':
+        meta = ACCESS_CATALOG_BY_KEY.get(menu_key, {})
+        mb = meta.get('menubar_key', menu_key)
+        return mb in ('menubar_utama', 'menubar_konsumsi', 'menubar_informasi', 'menubar_presensi')
 
     if role == 'Viewer':
         meta = ACCESS_CATALOG_BY_KEY.get(menu_key, {})
@@ -1006,7 +1021,7 @@ def get_role_action_permission(role, menu_key, action, cache=None):
             return val
         if norm_action == 'view':
             return get_role_view_permission(role, menu_key, cache=cache)
-        if role in ('User', 'Viewer'):
+        if role in ('User', 'Viewer', 'Monitoring'):
             return False
         return get_role_view_permission(role, menu_key, cache=cache)
 
@@ -1018,10 +1033,10 @@ def get_role_action_permission(role, menu_key, action, cache=None):
     if action_perm is not None:
         return action_perm.allowed
 
-    # Bawaan: aksi lihat mengikuti izin lihat, aksi ubah/tambah/hapus ditolak untuk User dan Viewer
+    # Bawaan: aksi lihat mengikuti izin lihat, aksi ubah/tambah/hapus ditolak untuk User, Viewer, dan Monitoring
     if norm_action == 'view':
         return get_role_view_permission(role, menu_key, cache=cache)
-    if role in ('User', 'Viewer'):
+    if role in ('User', 'Viewer', 'Monitoring'):
         return False
     return get_role_view_permission(role, menu_key, cache=cache)
 

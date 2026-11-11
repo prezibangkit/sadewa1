@@ -392,6 +392,16 @@
                         <i class="fa-solid fa-users-gear w-5 text-blue-400"></i>
                         <span>Manajemen Akun</span>
                     </a>
+                    <a href="{% url 'live_users' %}" class="flex items-center justify-between px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition group">
+                        <div class="flex items-center">
+                            <i class="fa-solid fa-tower-broadcast w-5 text-emerald-400"></i>
+                            <span>Akun Sedang Live</span>
+                        </div>
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                            <span>Live</span>
+                        </span>
+                    </a>
                     {% endif %}
                     {% if request.session.is_impersonating %}
                     <a href="{% url 'stop_impersonation' %}" class="flex items-center px-3 py-2 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 font-semibold transition">
@@ -1232,6 +1242,51 @@
             }
         }
     </script>
+
+    {% if request.user.is_authenticated %}
+    <!-- SADEWA Live User Presence Heartbeat (Detak Waktu Nyata Akun Aktif) -->
+    <script>
+        (function() {
+            let lastHeartbeat = 0;
+            function sendLiveHeartbeat() {
+                const now = Date.now();
+                if (now - lastHeartbeat < 15000) return; // batasi minimal interval 15 detik
+                lastHeartbeat = now;
+
+                const params = new URLSearchParams({
+                    path: window.location.pathname || '/',
+                    title: document.title || ''
+                });
+
+                fetch('/api/live-status/ping/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: params.toString()
+                }).catch(function() {});
+            }
+
+            // Kirim detak pertama 2 detik setelah halaman termuat
+            setTimeout(sendLiveHeartbeat, 2000);
+
+            // Kirim detak otomatis setiap 30 detik selama tab peramban aktif
+            setInterval(function() {
+                if (!document.hidden) {
+                    sendLiveHeartbeat();
+                }
+            }, 30000);
+
+            // Kirim detak saat pengguna kembali aktif membuka tab ini
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden) {
+                    sendLiveHeartbeat();
+                }
+            });
+        })();
+    </script>
+    {% endif %}
 
 {% block extra_scripts %}{% endblock %}
 </body>

@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User
+from .models import User, UserLiveSession
 
 
 @admin.register(User)
@@ -13,3 +13,12 @@ class CustomUserAdmin(UserAdmin):
             'fields': ('full_name', 'role', 'status', 'nik', 'phone_wa', 'profile_photo', 'approved_by', 'approved_at', 'must_change_password')
         }),
     )
+
+
+@admin.register(UserLiveSession)
+class UserLiveSessionAdmin(admin.ModelAdmin):
+    list_display = ('user', 'session_key', 'ip_address', 'device_type', 'browser', 'os_name', 'last_path', 'last_activity', 'is_active')
+    list_filter = ('is_active', 'device_type', 'os_name', 'browser')
+    search_fields = ('user__username', 'user__full_name', 'ip_address', 'last_path', 'last_page_name')
+    readonly_fields = ('login_time', 'last_activity')
+

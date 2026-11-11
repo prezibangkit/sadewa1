@@ -30,6 +30,57 @@
         </div>
     </div>
 
+    <!-- Banner Pintas Pemantau Akun Live -->
+    <div class="bg-gradient-to-r from-emerald-50 via-teal-50 to-white rounded-2xl border border-emerald-200/80 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-200 text-emerald-600 flex items-center justify-center text-lg flex-shrink-0">
+                <span class="relative flex h-3 w-3">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+                </span>
+            </div>
+            <div>
+                <h4 class="font-extrabold text-sm text-slate-800 flex items-center gap-2">
+                    <span>{{ total_live_count }} Akun Sedang Live Mengakses SADEWA</span>
+                    {% if total_idle_count %}
+                    <span class="text-xs font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200">+{{ total_idle_count }} Idle</span>
+                    {% endif %}
+                </h4>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Pantau secara real-time identitas pengguna, perangkat, alamat IP, dan halaman yang sedang dibuka saat ini.
+                </p>
+            </div>
+        </div>
+        <a href="{% url 'live_users' %}"
+            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 self-start sm:self-auto cursor-pointer">
+            <i class="fa-solid fa-tower-broadcast text-xs"></i>
+            <span>Buka Pemantau Akun Live</span>
+            <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </a>
+    </div>
+
+    <!-- Filter Tab Akun -->
+    <div class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs w-fit">
+        <a href="?filter=all" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'all' or not current_filter %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+            Semua Akun ({{ total_all_count }})
+        </a>
+        <a href="?filter=live" class="px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 {% if current_filter == 'live' %}bg-emerald-600 text-white shadow-xs{% else %}text-emerald-700 hover:bg-emerald-50{% endif %}">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+            <span>Sedang Live ({{ total_live_count }})</span>
+        </a>
+        {% if total_idle_count %}
+        <a href="?filter=idle" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'idle' %}bg-amber-600 text-white shadow-xs{% else %}text-amber-700 hover:bg-amber-50{% endif %}">
+            Idle / Baru Saja ({{ total_idle_count }})
+        </a>
+        {% endif %}
+        <a href="?filter=pending" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'pending' %}bg-amber-600 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+            Menunggu Persetujuan ({{ total_pending_count }})
+        </a>
+        <a href="?filter=active" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'active' %}bg-blue-600 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+            Aktif
+        </a>
+    </div>
+
     <!-- Tabel Daftar Pengguna -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
@@ -61,6 +112,11 @@
                                         {{ u.username|make_list|first|upper }}
                                     </div>
                                     {% endif %}
+                                    {% if u.live_state == 'live' %}
+                                    <span class="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white shadow-xs" title="Sedang Live Online"></span>
+                                    {% elif u.live_state == 'idle' %}
+                                    <span class="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-amber-500 border-2 border-white shadow-xs" title="Idle / Baru Saja Online"></span>
+                                    {% endif %}
                                     <button type="button"
                                         onclick="openUpdatePhotoModal('{{ u.id }}', '{{ u.full_name|default:u.username|escapejs }}')"
                                         class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-slate-900 hover:bg-blue-600 text-white text-[9px] flex items-center justify-center shadow transition cursor-pointer"
@@ -71,6 +127,15 @@
                                 <div class="truncate">
                                     <div class="flex items-center gap-1.5">
                                         <span class="font-bold text-slate-800 truncate">{{ u.username }}</span>
+                                        {% if u.live_state == 'live' %}
+                                        <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span> Live
+                                        </span>
+                                        {% elif u.live_state == 'idle' %}
+                                        <span class="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                            Idle
+                                        </span>
+                                        {% endif %}
                                         {% if u.is_superuser %}
                                         <span class="px-1.5 py-0.2 rounded text-[9px] bg-purple-100 text-purple-700 font-bold">Superuser</span>
                                         {% endif %}
@@ -81,6 +146,11 @@
                                     </span>
                                     {% endif %}
                                     <span class="block text-[11px] font-normal text-slate-500 truncate">{{ u.full_name }}</span>
+                                    {% if u.latest_session and u.live_state == 'live' %}
+                                    <span class="block text-[10px] text-emerald-600 font-medium truncate" title="Halaman: {{ u.latest_session.last_page_name }}">
+                                        <i class="fa-solid fa-location-dot text-[8px] mr-0.5"></i>{{ u.latest_session.last_page_name }}
+                                    </span>
+                                    {% endif %}
                                     {% if u.check_out_date %}
                                     <span class="block text-[10px] text-slate-400 font-mono">
                                         <i class="fa-regular fa-calendar-xmark text-[9px] mr-0.5"></i>Sewa s.d: {{ u.check_out_date|date:"d/m/Y" }}
@@ -99,9 +169,20 @@
                             {% else %}
                                 <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">Nonaktif</span>
                             {% endif %}
+                            {% if u.live_state == 'live' %}
+                            <div class="mt-1 flex items-center justify-center gap-1 text-[9px] font-bold text-emerald-700">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+                                <span>Live Sekarang</span>
+                            </div>
+                            {% elif u.live_state == 'idle' %}
+                            <div class="mt-1 flex items-center justify-center gap-1 text-[9px] font-semibold text-amber-700">
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                <span>Baru Saja</span>
+                            </div>
+                            {% endif %}
                         </td>
                         <td class="py-3 px-4">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if u.role == 'Admin' %}bg-purple-100 text-purple-700{% elif u.role == 'Petugas' %}bg-blue-100 text-blue-700{% elif u.role == 'CS' %}bg-teal-100 text-teal-700{% elif u.role == 'Viewer' %}bg-slate-100 text-slate-600{% else %}bg-sky-100 text-sky-700{% endif %}">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if u.role == 'Admin' %}bg-purple-100 text-purple-700{% elif u.role == 'Keuangan' %}bg-emerald-100 text-emerald-800 border border-emerald-200{% elif u.role == 'Monitoring' %}bg-cyan-100 text-cyan-800 border border-cyan-200{% elif u.role == 'QC Permakanan' %}bg-teal-100 text-teal-800 border border-teal-200{% elif u.role == 'Petugas' %}bg-blue-100 text-blue-700{% elif u.role == 'CS' %}bg-sky-100 text-sky-700{% elif u.role == 'Viewer' %}bg-slate-100 text-slate-600{% else %}bg-indigo-100 text-indigo-700{% endif %}">
                                 {{ u.get_role_display }}
                             </span>
                         </td>

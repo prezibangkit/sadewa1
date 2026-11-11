@@ -1,0 +1,86 @@
+import datetime
+from django.utils import timezone
+from .models import UserLiveSession
+from .utils import parse_user_agent, get_client_ip, get_friendly_page_name
+
+EXCLUDED_PREFIXES = (
+    '/static/',
+    '/media/',
+    '/api/live-status/',
+    '/api/display/live/',
+    '/favicon.ico',
+)
+
+
+class ActiveUserTrackingMiddleware:
+    """
+    Middleware pelacak aktivitas akun live secara waktu nyata (real-time).
+    Mencatat sesi aktif pengguna, URL terakhir yang diakses, perangkat, browser, OS, dan IP.
+    Dilengkapi mekanisme throttling untuk menjaga efisiensi database MySQL.
+    """
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        path = request.path or '/'
+        response = self.get_response(request)
+
+        user = getattr(request, 'user', None)
+        if user and user.is_authenticated:
+            # Lewati aset statis, media, dan polling internal live monitor
+            for prefix in EXCLUDED_PREFIXES:
+                if path.startswith(prefix):
+                    return response
+
+            # Pastikan session_key terinisialisasi
+            if not request.session.session_key:
+                try:
+                    request.session.save()
+                except Exception:
+                    pass
+
+            session_key = request.session.session_key
+            if session_key:
+                now = timezone.now()
+                last_db_sync = request.session.get('_live_last_sync')
+                last_db_path = request.session.get('_live_last_path')
+                should_sync = False
+
+                if not last_db_sync or last_db_path != path:
+                    should_sync = True
+                else:
+                    try:
+                        dt = datetime.datetime.fromisoformat(last_db_sync)
+                        if (now - dt).total_seconds() >= 20:
+                            should_sync = True
+                    except Exception:
+                        should_sync = True
+
+                if should_sync:
+                    try:
+                        ip = get_client_ip(request)
+                        ua = request.META.get('HTTP_USER_AGENT', '')
+                        device, os_name, browser = parse_user_agent(ua)
+                        page_name = get_friendly_page_name(path)
+
+                        UserLiveSession.objects.update_or_create(
+                            session_key=session_key,
+                            defaults={
+                                'user': user,
+                                'ip_address': ip,
+                                'user_agent': ua[:500],
+                                'device_type': device,
+                                'os_name': os_name,
+                                'browser': browser,
+                                'last_path': path[:255],
+                                'last_page_name': page_name[:150],
+                                'is_active': True,
+                                'last_activity': now,
+                            }
+                        )
+                        request.session['_live_last_sync'] = now.isoformat()
+                        request.session['_live_last_path'] = path
+                    except Exception:
+                        pass
+
+        return response

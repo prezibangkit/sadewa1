@@ -638,3 +638,330 @@ class RegistrationAndRoleAssignmentTest(TestCase):
         self.assertEqual(res_master.context['user'].username, 'target_petugas')
         self.assertTrue(self.client.session.get('is_impersonating'))
         self.assertEqual(self.client.session.get('impersonator_id'), self.superadmin.id)
+
+
+class UserLiveSessionTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username='admin_live_test',
+            password='password123',
+            role=User.ADMIN,
+            status=User.STATUS_ACTIVE
+        )
+        self.regular_user = User.objects.create_user(
+            username='petugas_live_test',
+            password='password123',
+            role=User.PETUGAS,
+            status=User.STATUS_ACTIVE
+        )
+
+    def test_user_activity_creates_live_session(self):
+        """
+        Pengguna yang terautentikasi otomatis dicatat sesi live-nya oleh middleware pelacak.
+        """
+        from accounts.models import UserLiveSession
+        self.client.login(username='petugas_live_test', password='password123')
+        res = self.client.get('/', HTTP_USER_AGENT='Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0')
+        self.assertEqual(res.status_code, 200)
+
+        session_obj = UserLiveSession.objects.filter(user=self.regular_user).first()
+        self.assertIsNotNone(session_obj)
+        self.assertTrue(session_obj.is_active)
+        self.assertEqual(session_obj.device_type, 'Desktop')
+        self.assertEqual(session_obj.os_name, 'Windows 10/11')
+        self.assertEqual(session_obj.browser, 'Google Chrome')
+        self.assertEqual(session_obj.last_path, '/')
+
+    def test_ping_api_updates_live_status(self):
+        """
+        Endpoint heartbeat /api/live-status/ping/ memperbarui posisi halaman dan status aktif pengguna.
+        """
+        from accounts.models import UserLiveSession
+        self.client.login(username='petugas_live_test', password='password123')
+        
+        # Kirim detak ping
+        res = self.client.post(reverse('api_live_user_ping'), {
+            'path': '/pemesanan/daftar/',
+            'title': 'Daftar Reservasi & Tamu - SADEWA'
+        })
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data.get('status'), 'ok')
+        self.assertTrue(data.get('is_live'))
+
+        session_obj = UserLiveSession.objects.filter(user=self.regular_user).first()
+        self.assertIsNotNone(session_obj)
+        self.assertEqual(session_obj.last_path, '/pemesanan/daftar/')
+        self.assertEqual(session_obj.last_page_name, 'Daftar Reservasi & Tamu')
+
+    def test_admin_can_view_live_users_page_and_api(self):
+        """
+        Super Admin dapat membuka halaman pemantau live dan API JSON-nya.
+        """
+        from accounts.models import UserLiveSession
+        self.client.login(username='admin_live_test', password='password123')
+
+        # 1. Halaman web pemantau live
+        res_page = self.client.get(reverse('live_users'))
+        self.assertEqual(res_page.status_code, 200)
+        self.assertContains(res_page, 'Pemantau Akun Sedang Live')
+
+        # 2. Endpoint API JSON live
+        res_api = self.client.get(reverse('api_live_users'))
+        self.assertEqual(res_api.status_code, 200)
+        data = res_api.json()
+        self.assertEqual(data.get('status'), 'ok')
+        self.assertIn('stats', data)
+        self.assertIn('sessions', data)
+
+    def test_non_admin_forbidden_from_live_monitor(self):
+        """
+        Pengguna non-admin ditolak saat mencoba mengakses pemantau akun live.
+        """
+        viewer = User.objects.create_user(
+            username='viewer_live_test',
+            password='password123',
+            role=User.VIEWER,
+            status=User.STATUS_ACTIVE
+        )
+        self.client.login(username='viewer_live_test', password='password123')
+
+        # Halaman ditolak (redirect ke dashboard dengan notifikasi pesan)
+        res_page = self.client.get(reverse('live_users'))
+        self.assertEqual(res_page.status_code, 302)
+
+        # API ditolak dengan status 403 Forbidden
+        res_api = self.client.get(reverse('api_live_users'))
+        self.assertEqual(res_api.status_code, 403)
+
+    def test_admin_terminate_session_force_logout(self):
+        """
+        Admin dapat memutuskan sesi pengguna aktif (Force Logout).
+        """
+        from accounts.models import UserLiveSession
+        from django.contrib.sessions.models import Session
+
+        # Buat sesi untuk regular user
+        self.client.login(username='petugas_live_test', password='password123')
+        self.client.get('/')
+        petugas_session_key = self.client.session.session_key
+        live_session = UserLiveSession.objects.filter(user=self.regular_user).first()
+        self.assertIsNotNone(live_session)
+        self.assertTrue(live_session.is_active)
+
+        # Login sebagai Admin untuk memutuskan sesi
+        self.client.login(username='admin_live_test', password='password123')
+        res_term = self.client.post(reverse('terminate_live_session', args=[live_session.id]), follow=True)
+        self.assertEqual(res_term.status_code, 200)
+
+        live_session.refresh_from_db()
+        self.assertFalse(live_session.is_active)
+        self.assertFalse(Session.objects.filter(session_key=petugas_session_key).exists())
+
+    def test_user_logout_deactivates_live_session(self):
+        """
+        Saat pengguna logout secara normal, sesi live otomatis ditandai tidak aktif.
+        """
+        from accounts.models import UserLiveSession
+        self.client.login(username='petugas_live_test', password='password123')
+        self.client.get('/')
+        live_session = UserLiveSession.objects.filter(user=self.regular_user).first()
+        self.assertIsNotNone(live_session)
+        self.assertTrue(live_session.is_active)
+
+        # Lakukan logout melalui endpoint logout
+        self.client.get(reverse('logout'))
+        live_session.refresh_from_db()
+        self.assertFalse(live_session.is_active)
+
+
+class RoleKeuanganTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username='admin_keuangan_test',
+            password='password123',
+            role=User.ADMIN,
+            status=User.STATUS_ACTIVE
+        )
+
+    def test_keuangan_role_choice_exists(self):
+        """
+        Memastikan konstanta role KEUANGAN dan pilihannya terdaftar di User.ROLE_CHOICES.
+        """
+        self.assertEqual(User.KEUANGAN, 'Keuangan')
+        role_codes = [c[0] for c in User.ROLE_CHOICES]
+        self.assertIn(User.KEUANGAN, role_codes)
+
+    def test_admin_assigns_keuangan_role(self):
+        """
+        Admin dapat menetapkan role Keuangan pada akun pengguna dari manajemen akun.
+        """
+        user = User.objects.create_user(
+            username='staf_keuangan',
+            password='password123',
+            role=User.VIEWER,
+            status=User.STATUS_PENDING
+        )
+        self.client.login(username='admin_keuangan_test', password='password123')
+        res = self.client.post(reverse('account_management'), {
+            'user_id': user.id,
+            'action': 'approve',
+            'role': User.KEUANGAN,
+        })
+        self.assertEqual(res.status_code, 302)
+
+        user.refresh_from_db()
+        self.assertEqual(user.role, User.KEUANGAN)
+        self.assertEqual(user.status, User.STATUS_ACTIVE)
+        self.assertEqual(user.get_role_display(), 'Keuangan')
+
+    def test_keuangan_role_permissions(self):
+        """
+        Role Keuangan secara bawaan memiliki akses ke Menubar Keuangan, Invoices, dan Rekap Sewa.
+        """
+        from access.permissions import can_view, can_do
+        keuangan_user = User.objects.create_user(
+            username='keuangan_user_test',
+            password='password123',
+            role=User.KEUANGAN,
+            status=User.STATUS_ACTIVE
+        )
+        self.assertTrue(can_view(keuangan_user, 'menubar_keuangan'))
+        self.assertTrue(can_view(keuangan_user, 'invoices'))
+        self.assertTrue(can_view(keuangan_user, 'rent_recap'))
+        self.assertTrue(can_view(keuangan_user, 'menubar_utama'))
+        self.assertTrue(can_view(keuangan_user, 'dashboard'))
+        self.assertTrue(can_do(keuangan_user, 'tbl_invoices', 'edit'))
+
+
+class RoleMonitoringAndQCTests(TestCase):
+    def setUp(self):
+        self.superadmin = User.objects.create_superuser(
+            username='admin_role_test',
+            password='password123',
+            role=User.ADMIN,
+            status=User.STATUS_ACTIVE
+        )
+
+    def test_monitoring_and_qc_role_choices_exist(self):
+        """
+        Memastikan konstanta role Monitoring dan QC Permakanan terdaftar pada User.ROLE_CHOICES.
+        """
+        self.assertEqual(User.MONITORING, 'Monitoring')
+        self.assertEqual(User.QC_MAKANAN, 'QC Permakanan')
+
+        role_codes = [c[0] for c in User.ROLE_CHOICES]
+        self.assertIn(User.MONITORING, role_codes)
+        self.assertIn(User.QC_MAKANAN, role_codes)
+
+    def test_admin_assigns_monitoring_and_qc_roles(self):
+        """
+        Admin dapat menetapkan role Monitoring dan QC Permakanan pada akun pengguna.
+        """
+        user_m = User.objects.create_user(
+            username='staf_monitoring',
+            password='password123',
+            role=User.VIEWER,
+            status=User.STATUS_PENDING
+        )
+        user_qc = User.objects.create_user(
+            username='staf_qc',
+            password='password123',
+            role=User.VIEWER,
+            status=User.STATUS_PENDING
+        )
+
+        self.client.login(username='admin_role_test', password='password123')
+
+        # Tetapkan role Monitoring
+        res_m = self.client.post(reverse('account_management'), {
+            'user_id': user_m.id,
+            'action': 'approve',
+            'role': User.MONITORING,
+        })
+        self.assertEqual(res_m.status_code, 302)
+        user_m.refresh_from_db()
+        self.assertEqual(user_m.role, User.MONITORING)
+        self.assertEqual(user_m.get_role_display(), 'Monitoring')
+
+        # Tetapkan role QC Permakanan
+        res_qc = self.client.post(reverse('account_management'), {
+            'user_id': user_qc.id,
+            'action': 'approve',
+            'role': User.QC_MAKANAN,
+        })
+        self.assertEqual(res_qc.status_code, 302)
+        user_qc.refresh_from_db()
+        self.assertEqual(user_qc.role, User.QC_MAKANAN)
+        self.assertEqual(user_qc.get_role_display(), 'QC Permakanan')
+
+    def test_monitoring_role_permissions(self):
+        """
+        Role Monitoring dapat melihat dashboard, okupansi kamar, pemesanan, presensi, dan QC permakanan.
+        Secara bawaan bersifat pemantauan (read-only / aksi ubah False).
+        """
+        from access.permissions import can_view, can_do
+        monitoring_user = User.objects.create_user(
+            username='monitor_agent',
+            password='password123',
+            role=User.MONITORING,
+            status=User.STATUS_ACTIVE
+        )
+        self.assertTrue(can_view(monitoring_user, 'menubar_utama'))
+        self.assertTrue(can_view(monitoring_user, 'dashboard'))
+        self.assertTrue(can_view(monitoring_user, 'mapping_room'))
+        self.assertTrue(can_view(monitoring_user, 'booking_list'))
+        self.assertTrue(can_view(monitoring_user, 'food_qc'))
+        self.assertTrue(can_view(monitoring_user, 'today_officers'))
+
+        # Monitoring bersifat memantau (aksi ubah secara bawaan False sebelum diizinkan admin)
+        self.assertFalse(can_do(monitoring_user, 'tbl_mapping_room', 'edit'))
+
+    def test_qc_permakanan_role_permissions(self):
+        """
+        Role QC Permakanan berfokus pada menubar konsumsi (QC Permakanan, Katalog Menu, Polling, Alergi).
+        Dapat melakukan aksi ubah/tambah inspeksi pada modul QC Permakanan.
+        """
+        from access.permissions import can_view, can_do
+        qc_user = User.objects.create_user(
+            username='petugas_qc_test',
+            password='password123',
+            role=User.QC_MAKANAN,
+            status=User.STATUS_ACTIVE
+        )
+        self.assertTrue(can_view(qc_user, 'menubar_konsumsi'))
+        self.assertTrue(can_view(qc_user, 'food_qc'))
+        self.assertTrue(can_view(qc_user, 'food_menu'))
+        self.assertTrue(can_view(qc_user, 'food_poll'))
+        self.assertTrue(can_view(qc_user, 'food_allergies'))
+        self.assertTrue(can_view(qc_user, 'dashboard'))
+
+        # Dapat melakukan inspeksi QC makanan
+        self.assertTrue(can_do(qc_user, 'food_qc', 'edit'))
+
+        # Tidak dapat mengakses modul di luar tupoksinya (misal: invoice keuangan)
+        self.assertFalse(can_view(qc_user, 'invoices'))
+
+    def test_monitoring_can_view_live_users_monitor(self):
+        """
+        Role Monitoring memiliki izin membuka halaman pemantau akun live dan endpoint JSON-nya.
+        """
+        monitoring_user = User.objects.create_user(
+            username='live_monitor_user',
+            password='password123',
+            role=User.MONITORING,
+            status=User.STATUS_ACTIVE
+        )
+        self.client.login(username='live_monitor_user', password='password123')
+
+        res_page = self.client.get(reverse('live_users'))
+        self.assertEqual(res_page.status_code, 200)
+        self.assertContains(res_page, 'Pemantau Akun Sedang Live')
+
+        res_api = self.client.get(reverse('api_live_users'))
+        self.assertEqual(res_api.status_code, 200)
+        data = res_api.json()
+        self.assertEqual(data.get('status'), 'ok')
+
+
+
