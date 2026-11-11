@@ -583,10 +583,11 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
         self.assertEqual(res_inv.status_code, 200)
-
-
-
-        self.assertIn('INVOICE SEWA KAMAR', res_inv.content.decode('utf-8'))
+        inv_html = res_inv.content.decode('utf-8')
+        self.assertIn('INVOICE SEWA KAMAR', inv_html)
+        self.assertIn('Informasi Pembayaran &amp; Check-In:', inv_html)
+        self.assertIn('Petugas Administrasi Asrama,', inv_html)
+        self.assertIn('ASRAMA BP3 CURUG', inv_html)
 
 
 

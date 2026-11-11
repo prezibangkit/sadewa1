@@ -9,4 +9,5 @@ urlpatterns = [
     # APIs
     path('api/tariffs/', views.TariffAPIView.as_view(), name='api_tariffs'),
     path('api/invoices/<int:pk>/meta/', views.InvoiceMetaAPIView.as_view(), name='api_invoice_meta'),
+    path('api/invoices/settings/', views.InvoiceSettingAPIView.as_view(), name='api_invoice_settings'),
 ]

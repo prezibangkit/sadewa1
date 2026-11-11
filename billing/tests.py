@@ -6,7 +6,8 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from decimal import Decimal
 
-from .models import RoomTariff, InvoiceMeta
+from django.core.files.uploadedfile import SimpleUploadedFile
+from .models import RoomTariff, InvoiceMeta, InvoiceSetting
 from .export_utils import (
     format_room_bed_from_rsv,
     format_currency,
@@ -210,3 +211,99 @@ class RentRecapTests(TestCase):
         self.assertContains(print_res, '25000')
         self.assertContains(print_res, '200000')
         self.assertContains(print_res, '875000')
+
+    def test_invoice_setting_api_get_and_update(self):
+        # 1. GET initial setting
+        url = reverse('api_invoice_settings')
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn('bank_name', data)
+        self.assertIn('sign_title', data)
+        self.assertIn('sign_name', data)
+
+        # 2. POST update bank account, QR code, TTD, and title texts
+        dummy_png = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82'
+        qr_file = SimpleUploadedFile('sample_qr.png', dummy_png, content_type='image/png')
+        sig_file = SimpleUploadedFile('sample_ttd.png', dummy_png, content_type='image/png')
+
+        post_data = {
+            'bank_name': 'Bank BNI 46',
+            'bank_account_number': '987-654-3210',
+            'bank_account_name': 'RPL 019 BLU BALAI DIKLAT PENERBANGAN CURUG',
+            'payment_instructions': 'Harap transfer sesuai nominal tepat dan konfirmasi via WA.',
+            'sign_title': 'Bendahara Penerima Asrama,',
+            'sign_name': 'BUDI SANTOSO, S.E.',
+            'sign_nip': '19850101 201012 1 001',
+            'sign_city': 'Curug Tangerang',
+            'qr_code_image': qr_file,
+            'signature_image': sig_file,
+        }
+
+        update_res = self.client.post(url, post_data, format='multipart')
+        self.assertEqual(update_res.status_code, 200)
+        updated_data = update_res.json()
+        self.assertEqual(updated_data['bank_name'], 'Bank BNI 46')
+        self.assertEqual(updated_data['bank_account_number'], '987-654-3210')
+        self.assertEqual(updated_data['sign_title'], 'Bendahara Penerima Asrama,')
+        self.assertEqual(updated_data['sign_name'], 'BUDI SANTOSO, S.E.')
+        self.assertEqual(updated_data['sign_nip'], '19850101 201012 1 001')
+        self.assertIsNotNone(updated_data['qr_code_url'])
+        self.assertIsNotNone(updated_data['signature_url'])
+
+        # Verify on database
+        setting = InvoiceSetting.get_setting()
+        self.assertEqual(setting.bank_account_number, '987-654-3210')
+        self.assertEqual(setting.sign_title, 'Bendahara Penerima Asrama,')
+        self.assertEqual(setting.sign_name, 'BUDI SANTOSO, S.E.')
+        self.assertEqual(setting.sign_nip, '19850101 201012 1 001')
+
+        # 3. Test update TTD via base64 data and clear QR code
+        base64_sig = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+        post_data2 = {
+            'signature_data': base64_sig,
+            'clear_qr_code': '1',
+        }
+        update_res2 = self.client.post(url, post_data2)
+        self.assertEqual(update_res2.status_code, 200)
+        setting.refresh_from_db()
+        self.assertFalse(bool(setting.qr_code_image))
+        self.assertEqual(setting.signature_data, base64_sig)
+
+    def test_invoice_setting_reflected_on_print_and_list(self):
+        setting = InvoiceSetting.get_setting()
+        setting.bank_name = 'Bank Mandiri Syariah'
+        setting.bank_account_number = '1234-5678-9999'
+        setting.bank_account_name = 'KAS BLU BP3 CURUG'
+        setting.sign_title = 'Kepala Urusan Asrama,'
+        setting.sign_name = 'KAPUSDIKLAT BP3 CURUG'
+        setting.sign_nip = '19790505 200212 1 003'
+        setting.signature_data = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+        setting.save()
+
+        # Check invoice_detail_print_view
+        print_res = self.client.get(reverse('invoice_print', args=[self.invoice.id]))
+        self.assertEqual(print_res.status_code, 200)
+        self.assertContains(print_res, 'Bank Mandiri Syariah: 1234-5678-9999')
+        self.assertContains(print_res, 'KAS BLU BP3 CURUG')
+        self.assertContains(print_res, 'Kepala Urusan Asrama,')
+        self.assertContains(print_res, 'KAPUSDIKLAT BP3 CURUG')
+        self.assertContains(print_res, 'NIP. 19790505 200212 1 003')
+        self.assertContains(print_res, 'data:image/png;base64')
+
+        # Check invoice_list_view
+        list_res = self.client.get(reverse('invoices'))
+        self.assertEqual(list_res.status_code, 200)
+        self.assertContains(list_res, 'Atur Rekening, QR &amp; TTD')
+
+    def test_invoice_setting_unauthorized(self):
+        viewer = User.objects.create_user(
+            username='viewer_only',
+            email='viewer@sadewa.test',
+            password='password123',
+            role='Viewer',
+        )
+        self.client.force_login(viewer)
+        url = reverse('api_invoice_settings')
+        res = self.client.post(url, {'bank_name': 'Hacker Bank'})
+        self.assertEqual(res.status_code, 403)

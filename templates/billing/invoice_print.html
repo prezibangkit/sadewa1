@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Invoice {{ invoice.invoice_number }} - BP3 Curug</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         @media print {
             .no-print { display: none !important; }
@@ -15,9 +16,16 @@
 <body class="bg-slate-100 py-8 px-4 font-sans text-slate-800">
     <div class="max-w-2xl mx-auto bg-white p-8 rounded-xl shadow-lg border border-slate-200">
         <!-- Action Buttons -->
-        <div class="no-print flex justify-end space-x-2 mb-6">
-            <button onclick="window.print()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold">
-                Cetak Dokumen
+        <div class="no-print flex justify-end items-center space-x-2 mb-6">
+            {% if can_edit_setting %}
+            <button type="button" onclick="openInvoiceSettingModal()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1.5 shadow-xs transition" title="Ubah Nomor Rekening, QR Code, dan Tanda Tangan Digital">
+                <i class="fa-solid fa-stamp text-indigo-400"></i>
+                <span>Ubah Rekening, QR &amp; TTD</span>
+            </button>
+            {% endif %}
+            <button onclick="window.print()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold flex items-center gap-1">
+                <i class="fa-solid fa-print"></i>
+                <span>Cetak Dokumen</span>
             </button>
             <button onclick="window.close()" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-xs">
                 Tutup
@@ -115,21 +123,72 @@
         </table>
 
         <!-- Signature Box & Footnote (F-IV-2) -->
-        <div class="grid grid-cols-2 gap-4 text-xs mt-12 pt-6 border-t border-slate-200">
-            <div class="text-slate-500 text-[10px]">
-                <p class="font-bold text-slate-700 mb-1">Catatan Pembayaran:</p>
-                <p>Pembayaran dapat ditransfer ke rekening resmi BP3 Curug atau melalui QRIS resmi.</p>
-                <p class="mt-2 text-slate-400">Dicetak secara digital oleh Sistem Administrasi SADEWA.</p>
-            </div>
-            <div class="text-center ml-auto w-48">
-                <p class="text-slate-500">Tangerang, {{ invoice.created_at|date:"d F Y" }}</p>
-                <p class="font-semibold text-slate-700 mt-1">Petugas Administrasi Asrama,</p>
-                <div class="h-16 flex items-center justify-center">
-                    <span class="text-slate-300 font-serif italic text-xs">[ Tanda Tangan Digital ]</span>
+        <div class="grid grid-cols-12 gap-4 text-xs mt-10 pt-6 border-t border-slate-200">
+            <!-- Informasi Rekening & QR Code (7 Kolom) -->
+            <div class="col-span-7 flex flex-col justify-between">
+                <div class="space-y-2">
+                    <p class="font-bold text-slate-800 text-[11px] uppercase tracking-wide flex items-center gap-1.5">
+                        <i class="fa-solid fa-building-columns text-blue-600"></i>
+                        <span>Informasi Pembayaran Resmi:</span>
+                    </p>
+                    
+                    <div class="flex items-start gap-3 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                        {% if invoice_setting.qr_code_image %}
+                        <div class="flex-shrink-0 text-center">
+                            <img src="{{ invoice_setting.qr_code_image.url }}" alt="QR Code Pembayaran" class="w-20 h-20 object-contain border border-slate-300 rounded bg-white p-1 shadow-2xs">
+                            <span class="block text-[9px] font-bold text-slate-600 mt-0.5">Scan QRIS</span>
+                        </div>
+                        {% endif %}
+                        <div class="text-[11px] space-y-1">
+                            {% if invoice_setting.bank_account_number %}
+                            <div>
+                                <span class="text-slate-400 text-[10px] block font-semibold uppercase">Rekening Resmi:</span>
+                                <span class="font-bold text-slate-900 text-xs font-mono">{{ invoice_setting.bank_name }}: {{ invoice_setting.bank_account_number }}</span>
+                                {% if invoice_setting.bank_account_name %}
+                                <span class="block text-[10px] text-slate-600">a.n. {{ invoice_setting.bank_account_name }}</span>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                            <p class="text-slate-600 text-[10px] leading-relaxed">
+                                {{ invoice_setting.payment_instructions|default:"Pembayaran dapat ditransfer ke rekening resmi BP3 Curug atau melalui scan QRIS resmi. Tunjukkan bukti transfer saat Check-In." }}
+                            </p>
+                        </div>
+                    </div>
                 </div>
-                <p class="font-bold text-slate-900 border-t border-slate-400 pt-1">BP3 CURUG</p>
+                <p class="text-[9px] text-slate-400 mt-2">Dicetak secara digital oleh Sistem Administrasi SADEWA.</p>
+            </div>
+
+            <!-- Tanda Tangan (5 Kolom) -->
+            <div class="col-span-5 text-center ml-auto w-48 flex flex-col justify-between">
+                <div>
+                    <p class="text-slate-500 text-[11px]">{{ invoice_setting.sign_city|default:"Tangerang" }}, {{ invoice.created_at|date:"d F Y" }}</p>
+                    <p class="font-semibold text-slate-700 text-xs mt-0.5">{{ invoice_setting.sign_title|default:"Petugas Administrasi Asrama," }}</p>
+                </div>
+                
+                <div class="h-16 my-1 flex items-center justify-center">
+                    {% if invoice_setting.signature_url %}
+                    <img src="{{ invoice_setting.signature_url }}" alt="Tanda Tangan" class="max-h-16 max-w-[170px] object-contain">
+                    {% else %}
+                    <span class="text-slate-300 font-serif italic text-xs">[ Tanda Tangan Digital ]</span>
+                    {% endif %}
+                </div>
+
+                <div>
+                    <!-- Nama Penanda Tangan (di ATAS Garis) -->
+                    <p class="font-bold text-slate-900 border-b border-slate-800 pb-0.5 text-xs uppercase inline-block min-w-[140px]">
+                        {{ invoice_setting.sign_name|default:"BP3 CURUG" }}
+                    </p>
+                    <!-- NIP Penanda Tangan (di BAWAH Garis) -->
+                    {% if invoice_setting.sign_nip %}
+                    <p class="text-[10px] text-slate-700 font-mono mt-0.5">
+                        {% if 'nip' in invoice_setting.sign_nip|lower %}{{ invoice_setting.sign_nip }}{% else %}NIP. {{ invoice_setting.sign_nip }}{% endif %}
+                    </p>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>
+
+    {% include 'billing/modal_invoice_setting.html' %}
 </body>
 </html>

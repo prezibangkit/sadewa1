@@ -12,7 +12,15 @@
                 <h3 class="font-bold text-sm text-slate-800">Daftar Tagihan &amp; Invoice Kamar</h3>
                 <p class="text-xs text-slate-500">Kelola rincian biaya sewa, uang muka (deposit), extra bed, biaya admin, dan pelunasan</p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                {% if can_edit_invoice %}
+                <button type="button" onclick="openInvoiceSettingModal()"
+                    class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold shadow-xs transition flex items-center gap-1.5"
+                    title="Atur Nomor Rekening Resmi, QR Code / QRIS, dan TTD Invoice">
+                    <i class="fa-solid fa-stamp text-indigo-400"></i>
+                    <span>Atur Rekening, QR &amp; TTD</span>
+                </button>
+                {% endif %}
                 <div class="relative">
                     <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
                     <input type="text" id="invoiceSearchInput" oninput="filterInvoiceRows()" placeholder="Cari invoice / nama tamu / kamar..."
@@ -282,6 +290,8 @@
         </form>
     </div>
 </div>
+
+{% include 'billing/modal_invoice_setting.html' %}
 {% endblock %}
 
 {% block extra_scripts %}

@@ -23,10 +23,7 @@ class RoomOccupancySummaryAPIView(APIView):
             request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin'
         )
         include_hidden_param = request.query_params.get('include_hidden', '').strip().lower()
-        if include_hidden_param == '':
-            show_hidden = is_admin
-        else:
-            show_hidden = (include_hidden_param == 'true') and is_admin
+        show_hidden = (include_hidden_param == 'true') and is_admin
 
         buildings_qs = Building.objects.all().order_by('order', 'name')
         if not show_hidden:

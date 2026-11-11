@@ -126,3 +126,61 @@ class InvoiceDocument(models.Model):
         verbose_name = "Dokumen Invoice"
         verbose_name_plural = "Dokumen Invoice"
         ordering = ['-created_at']
+
+
+class InvoiceSetting(models.Model):
+    """
+    Pengaturan format resmi, rekening pembayaran, QR Code, dan tanda tangan invoice.
+    Dikelola oleh Admin / Staf Keuangan SADEWA.
+    """
+    bank_name = models.CharField(max_length=100, blank=True, default="Bank Mandiri", verbose_name="Nama Bank")
+    bank_account_number = models.CharField(max_length=100, blank=True, default="", verbose_name="Nomor Rekening")
+    bank_account_name = models.CharField(max_length=150, blank=True, default="BP3 CURUG", verbose_name="Atas Nama Rekening")
+    payment_instructions = models.TextField(
+        blank=True,
+        default="Pembayaran dapat ditransfer ke rekening resmi BP3 Curug atau melalui scan QRIS resmi. Tunjukkan bukti transfer saat Check-In.",
+        verbose_name="Petunjuk / Catatan Pembayaran"
+    )
+    qr_code_image = models.ImageField(upload_to='invoices/settings/', null=True, blank=True, verbose_name="Gambar QR Code / QRIS")
+    signature_image = models.ImageField(upload_to='invoices/settings/', null=True, blank=True, verbose_name="Berkas Gambar TTD")
+    signature_data = models.TextField(blank=True, default="", verbose_name="Tanda Tangan Digital (Base64)")
+    sign_title = models.CharField(max_length=150, default="Petugas Administrasi Asrama,", verbose_name="Tulisan Jabatan di Atas TTD")
+    sign_name = models.CharField(max_length=150, default="BP3 CURUG", verbose_name="Tulisan di Atas Garis TTD (Nama)")
+    sign_nip = models.CharField(max_length=50, blank=True, default="", verbose_name="NIP Penanda Tangan (di Bawah Garis)")
+    sign_city = models.CharField(max_length=100, default="Tangerang", verbose_name="Kota / Lokasi Dokumen")
+    show_signature = models.BooleanField(default=True, verbose_name="Tampilkan TTD")
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Diperbarui Oleh")
+
+    class Meta:
+        verbose_name = "Pengaturan Format Invoice"
+        verbose_name_plural = "Pengaturan Format Invoice"
+
+    def __str__(self):
+        return f"Pengaturan Invoice ({self.bank_name} - {self.bank_account_number})"
+
+    @property
+    def signature_url(self):
+        """Kembalikan URL berkas gambar TTD jika ada, atau data base64."""
+        if self.signature_image and hasattr(self.signature_image, 'url'):
+            return self.signature_image.url
+        if self.signature_data and self.signature_data.startswith('data:image'):
+            return self.signature_data
+        return None
+
+    @classmethod
+    def get_setting(cls):
+        obj = cls.objects.first()
+        if not obj:
+            obj = cls.objects.create(
+                bank_name="Bank Mandiri",
+                bank_account_number="",
+                bank_account_name="BP3 CURUG",
+                payment_instructions="Pembayaran dapat ditransfer ke rekening resmi BP3 Curug atau melalui scan QRIS resmi. Tunjukkan bukti transfer saat Check-In.",
+                sign_title="Petugas Administrasi Asrama,",
+                sign_name="BP3 CURUG",
+                sign_nip="",
+                sign_city="Tangerang",
+                show_signature=True,
+            )
+        return obj

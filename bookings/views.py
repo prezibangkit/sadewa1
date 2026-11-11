@@ -25,7 +25,7 @@ from .qr_generator import generate_qr_png_bytes
 from rooms.models import Room, Bed, Building, RoomHistory
 from rooms.views import refresh_room_occupancy
 from access.permissions import can_view, can_do
-from billing.models import InvoiceMeta, RoomTariff
+from billing.models import InvoiceMeta, RoomTariff, InvoiceSetting
 from display.models import ChangeStamp
 from notifications.models import InAppNotification
 from notifications.services import send_whatsapp_notification
@@ -1722,16 +1722,19 @@ def public_booking_invoice_view(request, code):
                 'notice': 'Pemesanan telah disetujui, alokasi nomor kamar sedang diproses oleh petugas.'
             })
 
+        invoice_setting = InvoiceSetting.get_setting()
         context = {
             'booking_data': data,
             'created_date': booking.updated_at or booking.created_at,
             'auto_download': request.GET.get('download') == '1',
+            'invoice_setting': invoice_setting,
         }
         return render(request, 'bookings/public_invoice.html', context)
 
     # 3. Cari berdasarkan Kode Reservasi (RSV-...)
     rsv = Reservation.objects.select_related('booking_request', 'room', 'bed', 'room__building').filter(code__iexact=code_clean).first()
     if rsv:
+        invoice_setting = InvoiceSetting.get_setting()
         if rsv.booking_request:
             if rsv.booking_request.status == BookingRequest.STATUS_KONFIRMASI:
                 data = _serialize_booking_status(rsv.booking_request)
@@ -1739,6 +1742,7 @@ def public_booking_invoice_view(request, code):
                     'booking_data': data,
                     'created_date': rsv.booking_request.updated_at or rsv.booking_request.created_at,
                     'auto_download': request.GET.get('download') == '1',
+                    'invoice_setting': invoice_setting,
                 })
             else:
                 return render(request, 'bookings/public_invoice_pending.html', {
@@ -1790,6 +1794,7 @@ def public_booking_invoice_view(request, code):
                 'booking_data': data,
                 'created_date': rsv.created_at,
                 'auto_download': request.GET.get('download') == '1',
+                'invoice_setting': invoice_setting,
             })
         else:
             dummy_booking = {

@@ -1004,7 +1004,11 @@ def get_role_action_permission(role, menu_key, action, cache=None):
         val = action_map.get((role, menu_key, norm_action))
         if val is not None:
             return val
-        return True
+        if norm_action == 'view':
+            return get_role_view_permission(role, menu_key, cache=cache)
+        if role in ('User', 'Viewer'):
+            return False
+        return get_role_view_permission(role, menu_key, cache=cache)
 
     action_perm = ActionPermission.objects.filter(
         role=role,
@@ -1014,8 +1018,12 @@ def get_role_action_permission(role, menu_key, action, cache=None):
     if action_perm is not None:
         return action_perm.allowed
 
-    # Bawaan: diizinkan jika role dapat melihat menu tersebut
-    return True
+    # Bawaan: aksi lihat mengikuti izin lihat, aksi ubah/tambah/hapus ditolak untuk User dan Viewer
+    if norm_action == 'view':
+        return get_role_view_permission(role, menu_key, cache=cache)
+    if role in ('User', 'Viewer'):
+        return False
+    return get_role_view_permission(role, menu_key, cache=cache)
 
 
 def can_view(user, menu_key, cache=None):

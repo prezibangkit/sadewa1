@@ -540,15 +540,119 @@
     <!-- ========================================================================= -->
     <!-- BAGIAN 5: RIWAYAT ARSIP LAPOR PA SAYA (TERISOLASI PER PEMILIK AKUN)       -->
     <!-- ========================================================================= -->
-    <div id="riwayatLaporSection" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+    <div id="riwayatLaporSection" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden scroll-mt-6">
+        <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h3 class="font-bold text-sm text-slate-800">Riwayat Berkas LAPOR PA Saya</h3>
+                <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-box-archive text-indigo-600"></i>
+                    <span>Riwayat Berkas LAPOR PA Saya</span>
+                </h3>
                 <p class="text-xs text-slate-500">Hanya dapat diakses dan dilihat oleh pemilik akun Anda.</p>
             </div>
-            <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                {{ my_reports|length }} Dokumen Tersimpan
-            </span>
+            <div class="flex items-center gap-2">
+                {% if is_filtered %}
+                <span class="text-xs font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1.5 shadow-2xs">
+                    <i class="fa-solid fa-filter text-[11px] text-amber-600"></i>
+                    <span>Menampilkan {{ my_reports|length }} dari {{ total_my_reports }} Dokumen</span>
+                </span>
+                {% else %}
+                <span class="text-xs font-bold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center gap-1.5 shadow-2xs">
+                    <i class="fa-regular fa-folder-closed text-[11px] text-indigo-600"></i>
+                    <span>{{ my_reports|length }} Dokumen Tersimpan</span>
+                </span>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Filter Form Periode Tanggal -->
+        <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/60">
+            <form id="riwayatFilterForm" method="GET" action="#riwayatLaporSection" class="space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 text-xs items-end">
+                    <!-- Dari Tanggal -->
+                    <div class="lg:col-span-4">
+                        <label for="riwayatStartDate" class="block font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                            <i class="fa-regular fa-calendar text-indigo-600"></i>
+                            <span>Dari Tanggal</span>
+                        </label>
+                        <input type="date" name="start_date" id="riwayatStartDate" value="{{ start_date }}"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:outline-none text-xs text-slate-800 shadow-2xs">
+                    </div>
+
+                    <!-- Sampai Tanggal -->
+                    <div class="lg:col-span-4">
+                        <label for="riwayatEndDate" class="block font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                            <i class="fa-regular fa-calendar-check text-indigo-600"></i>
+                            <span>Sampai Tanggal</span>
+                        </label>
+                        <input type="date" name="end_date" id="riwayatEndDate" value="{{ end_date }}"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:outline-none text-xs text-slate-800 shadow-2xs">
+                    </div>
+
+                    <!-- Tombol Aksi Filter -->
+                    <div class="lg:col-span-4 flex items-center gap-2">
+                        <button type="submit"
+                            class="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-filter"></i>
+                            <span>Terapkan Filter</span>
+                        </button>
+                        {% if is_filtered %}
+                        <a href="{% url 'workorders' %}#riwayatLaporSection"
+                            class="px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl transition font-semibold flex items-center justify-center gap-1.5 text-xs border border-slate-200 shadow-2xs"
+                            title="Reset Filter Tanggal">
+                            <i class="fa-solid fa-rotate-left text-slate-500"></i>
+                            <span>Reset</span>
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Preset Cepat Periode Tanggal -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60 text-xs">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-slate-500 font-semibold text-[11px] mr-1 flex items-center gap-1">
+                            <i class="fa-regular fa-clock text-slate-400"></i>
+                            <span>Preset Cepat:</span>
+                        </span>
+                        <button type="button" onclick="setRiwayatDatePreset('today')"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300 text-slate-600 font-medium transition text-[11px] shadow-2xs">
+                            Hari Ini
+                        </button>
+                        <button type="button" onclick="setRiwayatDatePreset('7days')"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300 text-slate-600 font-medium transition text-[11px] shadow-2xs">
+                            7 Hari Terakhir
+                        </button>
+                        <button type="button" onclick="setRiwayatDatePreset('30days')"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300 text-slate-600 font-medium transition text-[11px] shadow-2xs">
+                            30 Hari Terakhir
+                        </button>
+                        <button type="button" onclick="setRiwayatDatePreset('this_month')"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300 text-slate-600 font-medium transition text-[11px] shadow-2xs">
+                            Bulan Ini
+                        </button>
+                        {% if is_filtered %}
+                        <button type="button" onclick="setRiwayatDatePreset('all')"
+                            class="px-2.5 py-1 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 font-medium transition text-[11px] shadow-2xs">
+                            <i class="fa-solid fa-xmark mr-1"></i>Hapus Filter
+                        </button>
+                        {% endif %}
+                    </div>
+
+                    {% if is_filtered %}
+                    <div class="text-[11px] text-slate-600 font-medium flex items-center gap-1.5 bg-amber-50/80 px-2.5 py-0.5 rounded-lg border border-amber-200/80">
+                        <span class="text-amber-700 font-semibold"><i class="fa-solid fa-calendar-days mr-1"></i>Periode:</span>
+                        <span class="font-bold text-slate-800">
+                            {% if start_date_obj and end_date_obj %}
+                                {{ start_date_obj|date:"d M Y" }} &mdash; {{ end_date_obj|date:"d M Y" }}
+                            {% elif start_date_obj %}
+                                Mulai {{ start_date_obj|date:"d M Y" }}
+                            {% elif end_date_obj %}
+                                Sampai {{ end_date_obj|date:"d M Y" }}
+                            {% endif %}
+                        </span>
+                    </div>
+                    {% endif %}
+                </div>
+            </form>
         </div>
 
         <div class="overflow-x-auto">
@@ -596,8 +700,28 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center py-8 text-slate-400">
-                            Belum ada riwayat berkas LAPOR PA sebelumnya.
+                        <td colspan="6" class="text-center py-10 text-slate-400">
+                            {% if is_filtered %}
+                            <div class="flex flex-col items-center justify-center space-y-2">
+                                <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 text-lg">
+                                    <i class="fa-regular fa-calendar-xmark"></i>
+                                </div>
+                                <p class="font-semibold text-slate-700 text-xs">Tidak ada riwayat berkas LAPOR PA pada periode tanggal yang dipilih.</p>
+                                <p class="text-[11px] text-slate-400">Silakan ubah rentang tanggal atau bersihkan filter pencarian.</p>
+                                <a href="{% url 'workorders' %}#riwayatLaporSection"
+                                    class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs transition border border-indigo-200 shadow-2xs">
+                                    <i class="fa-solid fa-rotate-left"></i>
+                                    <span>Reset Filter Tanggal</span>
+                                </a>
+                            </div>
+                            {% else %}
+                            <div class="flex flex-col items-center justify-center space-y-2">
+                                <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 text-lg">
+                                    <i class="fa-regular fa-folder-open"></i>
+                                </div>
+                                <p class="font-medium text-slate-500 text-xs">Belum ada riwayat berkas LAPOR PA sebelumnya.</p>
+                            </div>
+                            {% endif %}
                         </td>
                     </tr>
                     {% endfor %}
@@ -921,6 +1045,49 @@
         if (clearBtn) {
             clearBtn.classList.add('hidden');
         }
+    }
+
+    // =========================================================================
+    // PRESET FILTER PERIODE TANGGAL RIWAYAT LAPOR PA
+    // =========================================================================
+    function setRiwayatDatePreset(preset) {
+        const startInput = document.getElementById('riwayatStartDate');
+        const endInput = document.getElementById('riwayatEndDate');
+        const form = document.getElementById('riwayatFilterForm');
+        if (!startInput || !endInput || !form) return;
+
+        const today = new Date();
+        function formatDate(d) {
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        if (preset === 'today') {
+            const todayStr = formatDate(today);
+            startInput.value = todayStr;
+            endInput.value = todayStr;
+        } else if (preset === '7days') {
+            const prior = new Date();
+            prior.setDate(today.getDate() - 6);
+            startInput.value = formatDate(prior);
+            endInput.value = formatDate(today);
+        } else if (preset === '30days') {
+            const prior = new Date();
+            prior.setDate(today.getDate() - 29);
+            startInput.value = formatDate(prior);
+            endInput.value = formatDate(today);
+        } else if (preset === 'this_month') {
+            const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+            startInput.value = formatDate(firstDay);
+            endInput.value = formatDate(today);
+        } else if (preset === 'all') {
+            startInput.value = '';
+            endInput.value = '';
+        }
+
+        form.submit();
     }
 </script>
 {% endblock %}

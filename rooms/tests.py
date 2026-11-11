@@ -341,7 +341,6 @@ class RoomAndBedCreationAPITest(TestCase):
         """
 
         self.client.login(username='admin_rooms', password='password123')
-Putra Bangkit W
         building = Building.objects.create(name='Arjuna', room_type=Building.TYPE_EXECUTIVE)
 
         room = Room.objects.create(building=building, number='201', key='Arjuna-201', status=Room.STATUS_TERISI)
@@ -993,17 +992,36 @@ Putra Bangkit W
 
 
         # Totals hanya menghitung gedung aktif (Kresna saja, bukan Bima yang tersembunyi)
-
         # Bima (1 kamar, 2 bed) tidak boleh terhitung
-
         self.assertEqual(data['totals']['tersedia'], 1)  # 1 kamar r_active (Kresna-101)
-
         self.assertEqual(data['totals']['total_bed'], 2)  # 2 bed r_active (A & B)
 
+        # Test API Summary untuk Admin: secara bawaan (tanpa include_hidden atau include_hidden=false)
+        # gedung tersembunyi TIDAK disertakan otomatis
+        self.client.login(username='admin_rooms', password='password123')
+        res_admin_default = self.client.get('/api/rooms/summary/')
+        self.assertEqual(res_admin_default.status_code, 200)
+        admin_data_default = res_admin_default.json()
+        bldg_names_admin_default = [b['gedung'] for b in admin_data_default['buildings']]
+        self.assertIn('Kresna', bldg_names_admin_default)
+        self.assertNotIn('Bima', bldg_names_admin_default)
 
+        # Ketika Admin secara eksplisit mencentang sertakan gedung tersembunyi (?include_hidden=true)
+        res_admin_hidden = self.client.get('/api/rooms/summary/?include_hidden=true')
+        self.assertEqual(res_admin_hidden.status_code, 200)
+        admin_data_hidden = res_admin_hidden.json()
+        bldg_names_admin_hidden = [b['gedung'] for b in admin_data_hidden['buildings']]
+        self.assertIn('Kresna', bldg_names_admin_hidden)
+        self.assertIn('Bima', bldg_names_admin_hidden)
+
+        # Verifikasi halaman Dashboard tidak memiliki atribut 'checked' pada checkbox toggleHiddenBuildings
+        res_dashboard = self.client.get('/')
+        self.assertEqual(res_dashboard.status_code, 200)
+        html_content = res_dashboard.content.decode('utf-8')
+        self.assertIn('id="toggleHiddenBuildings"', html_content)
+        self.assertNotIn('id="toggleHiddenBuildings" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" checked', html_content)
 
         # Test Mapping Room
-
         res_mapping = self.client.get('/kamar/mapping/')
 
         self.assertEqual(res_mapping.status_code, 200)

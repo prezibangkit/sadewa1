@@ -205,3 +205,77 @@ class LaporPATestCase(TestCase):
 
         # Report should be automatically created upon login
         self.assertTrue(LaporPAReport.objects.filter(officer=test_officer, report_date=today).exists())
+
+    def test_riwayat_berkas_date_filter(self):
+        today = timezone.localdate()
+        date_yesterday = today - timedelta(days=1)
+        date_5days_ago = today - timedelta(days=5)
+        date_20days_ago = today - timedelta(days=20)
+
+        # Buat beberapa laporan untuk user_officer
+        r_today = get_or_create_daily_lapor_pa(self.user_officer, report_date=today)
+        r_yest = LaporPAReport.objects.create(officer=self.user_officer, report_date=date_yesterday)
+        r_5days = LaporPAReport.objects.create(officer=self.user_officer, report_date=date_5days_ago)
+        r_20days = LaporPAReport.objects.create(officer=self.user_officer, report_date=date_20days_ago)
+
+        # Buat laporan untuk petugas lain (harus terisolasi, tidak boleh muncul)
+        r_other = LaporPAReport.objects.create(officer=self.other_officer, report_date=today)
+
+        client = Client()
+        client.login(username='petugas1', password='password123')
+
+        # 1. Tanpa filter: menampilkan semua 4 dokumen milik user_officer
+        resp = client.get(reverse('workorders'))
+        self.assertEqual(resp.status_code, 200)
+        reports = list(resp.context['my_reports'])
+        self.assertEqual(len(reports), 4)
+        self.assertNotIn(r_other, reports)
+        self.assertFalse(resp.context['is_filtered'])
+        self.assertEqual(resp.context['total_my_reports'], 4)
+
+        # 2. Filter periode 7 hari terakhir (5days_ago s.d. today)
+        resp = client.get(reverse('workorders'), {
+            'start_date': str(date_5days_ago),
+            'end_date': str(today)
+        })
+        self.assertEqual(resp.status_code, 200)
+        reports = list(resp.context['my_reports'])
+        self.assertEqual(len(reports), 3)  # today, yest, 5days
+        self.assertIn(r_today, reports)
+        self.assertIn(r_yest, reports)
+        self.assertIn(r_5days, reports)
+        self.assertNotIn(r_20days, reports)
+        self.assertTrue(resp.context['is_filtered'])
+        self.assertEqual(resp.context['start_date'], str(date_5days_ago))
+        self.assertEqual(resp.context['end_date'], str(today))
+
+        # 3. Filter hanya start_date
+        resp = client.get(reverse('workorders'), {
+            'start_date': str(date_yesterday)
+        })
+        self.assertEqual(resp.status_code, 200)
+        reports = list(resp.context['my_reports'])
+        self.assertEqual(len(reports), 2)  # today, yest
+        self.assertIn(r_today, reports)
+        self.assertIn(r_yest, reports)
+        self.assertNotIn(r_5days, reports)
+
+        # 4. Filter hanya end_date
+        resp = client.get(reverse('workorders'), {
+            'end_date': str(date_5days_ago)
+        })
+        self.assertEqual(resp.status_code, 200)
+        reports = list(resp.context['my_reports'])
+        self.assertEqual(len(reports), 2)  # 5days, 20days
+        self.assertIn(r_5days, reports)
+        self.assertIn(r_20days, reports)
+        self.assertNotIn(r_today, reports)
+
+        # 5. Filter tanggal terbalik (otomatis dirapikan)
+        resp = client.get(reverse('workorders'), {
+            'start_date': str(today),
+            'end_date': str(date_5days_ago)
+        })
+        self.assertEqual(resp.status_code, 200)
+        reports = list(resp.context['my_reports'])
+        self.assertEqual(len(reports), 3)  # today, yest, 5days

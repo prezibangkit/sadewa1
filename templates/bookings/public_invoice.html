@@ -132,20 +132,65 @@
         </table>
 
         <!-- Catatan & Tanda Tangan Digital -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs mt-10 pt-6 border-t border-slate-200">
-            <div class="text-slate-500 text-[11px] space-y-1">
-                <p class="font-bold text-slate-700">Keterangan Pembayaran & Check-In:</p>
-                <p>1. Simpan dokumen Invoice ini sebagai bukti konfirmasi pemesanan kamar resmi.</p>
-                <p>2. Tunjukkan Kode Pemesanan / Invoice ini kepada petugas resepsionis saat Check-In.</p>
-                <p class="text-[10px] text-slate-400 pt-1">Diterbitkan secara elektronik oleh Sistem Administrasi SADEWA BP3 Curug.</p>
-            </div>
-            <div class="text-center md:ml-auto w-52">
-                <p class="text-slate-500">Tangerang, {{ created_date|date:"d F Y" }}</p>
-                <p class="font-semibold text-slate-700 mt-1">Petugas Administrasi Asrama,</p>
-                <div class="h-14 flex items-center justify-center">
-                    <span class="text-slate-400 font-serif italic text-xs">[ Terverifikasi Sistem SADEWA ]</span>
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-6 text-xs mt-10 pt-6 border-t border-slate-200">
+            <!-- Keterangan Pembayaran & QR Code (7 Kolom) -->
+            <div class="md:col-span-7 flex flex-col justify-between">
+                <div class="space-y-2">
+                    <p class="font-bold text-slate-800 text-xs uppercase tracking-wide flex items-center gap-1.5">
+                        <i class="fa-solid fa-building-columns text-blue-600"></i>
+                        <span>Informasi Pembayaran &amp; Check-In:</span>
+                    </p>
+                    <div class="flex items-start gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                        {% if invoice_setting.qr_code_image %}
+                        <div class="flex-shrink-0 text-center">
+                            <img src="{{ invoice_setting.qr_code_image.url }}" alt="QR Code Pembayaran" class="w-24 h-24 object-contain border border-slate-300 rounded-lg bg-white p-1 shadow-2xs">
+                            <span class="block text-[10px] font-bold text-slate-600 mt-1">Scan QRIS</span>
+                        </div>
+                        {% endif %}
+                        <div class="text-xs space-y-1.5 flex-1">
+                            {% if invoice_setting.bank_account_number %}
+                            <div>
+                                <span class="text-slate-400 text-[10px] font-semibold uppercase block">No. Rekening Resmi:</span>
+                                <span class="font-bold text-slate-900 font-mono text-sm">{{ invoice_setting.bank_name }}: {{ invoice_setting.bank_account_number }}</span>
+                                {% if invoice_setting.bank_account_name %}
+                                <span class="block text-[11px] text-slate-600">a.n. {{ invoice_setting.bank_account_name }}</span>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                            <p class="text-slate-600 text-[11px] leading-relaxed">
+                                {{ invoice_setting.payment_instructions|default:"1. Simpan dokumen Invoice ini sebagai bukti konfirmasi pemesanan resmi. 2. Tunjukkan Kode Pemesanan / Invoice ini kepada petugas resepsionis saat Check-In." }}
+                            </p>
+                        </div>
+                    </div>
                 </div>
-                <p class="font-bold text-slate-900 border-t border-slate-400 pt-1">ASRAMA BP3 CURUG</p>
+                <p class="text-[10px] text-slate-400 mt-2">Diterbitkan secara elektronik oleh Sistem Administrasi SADEWA BP3 Curug.</p>
+            </div>
+
+            <!-- Tanda Tangan (5 Kolom) -->
+            <div class="md:col-span-5 text-center md:ml-auto w-52 flex flex-col justify-between">
+                <div>
+                    <p class="text-slate-500 text-xs">{{ invoice_setting.sign_city|default:"Tangerang" }}, {{ created_date|date:"d F Y" }}</p>
+                    <p class="font-semibold text-slate-700 text-xs mt-0.5">{{ invoice_setting.sign_title|default:"Petugas Administrasi Asrama," }}</p>
+                </div>
+                <div class="h-16 my-1 flex items-center justify-center">
+                    {% if invoice_setting.signature_url %}
+                    <img src="{{ invoice_setting.signature_url }}" alt="Tanda Tangan" class="max-h-16 max-w-[180px] object-contain">
+                    {% else %}
+                    <span class="text-slate-400 font-serif italic text-xs">[ Terverifikasi Sistem SADEWA ]</span>
+                    {% endif %}
+                </div>
+                <div>
+                    <!-- Nama Penanda Tangan (di ATAS Garis) -->
+                    <p class="font-bold text-slate-900 border-b border-slate-800 pb-0.5 text-xs uppercase inline-block min-w-[140px]">
+                        {{ invoice_setting.sign_name|default:"ASRAMA BP3 CURUG" }}
+                    </p>
+                    <!-- NIP Penanda Tangan (di BAWAH Garis) -->
+                    {% if invoice_setting.sign_nip %}
+                    <p class="text-[10px] text-slate-700 font-mono mt-0.5">
+                        {% if 'nip' in invoice_setting.sign_nip|lower %}{{ invoice_setting.sign_nip }}{% else %}NIP. {{ invoice_setting.sign_nip }}{% endif %}
+                    </p>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>

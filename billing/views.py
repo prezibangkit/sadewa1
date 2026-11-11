@@ -1,3 +1,4 @@
+import os
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -10,7 +11,7 @@ from django.utils import timezone
 from django.db.models import Q
 from decimal import Decimal, InvalidOperation
 from datetime import datetime
-from .models import RoomTariff, InvoiceMeta, InvoiceDocument
+from .models import RoomTariff, InvoiceMeta, InvoiceDocument, InvoiceSetting
 from .export_utils import (
     generate_rent_recap_excel,
     generate_rent_recap_pdf,
@@ -141,6 +142,149 @@ class InvoiceMetaAPIView(APIView):
         })
 
 
+class InvoiceSettingAPIView(APIView):
+    """
+    Mengambil dan mengubah Pengaturan Format Invoice:
+    - No Rekening Resmi (Bank, No. Rekening, Atas Nama, Petunjuk Pembayaran)
+    - QR Code / QRIS
+    - TTD Digital (unggah gambar atau kanvas base64)
+    - Tulisan di atas TTD (Jabatan, misal "Petugas Administrasi Asrama,")
+    - Tulisan di bawah TTD (misal "BP3 CURUG")
+    - Kota Dokumen
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        setting = InvoiceSetting.get_setting()
+        return Response({
+            'bank_name': setting.bank_name,
+            'bank_account_number': setting.bank_account_number,
+            'bank_account_name': setting.bank_account_name,
+            'payment_instructions': setting.payment_instructions,
+            'qr_code_url': setting.qr_code_image.url if setting.qr_code_image else None,
+            'signature_url': setting.signature_url,
+            'sign_title': setting.sign_title,
+            'sign_name': setting.sign_name,
+            'sign_nip': setting.sign_nip,
+            'sign_city': setting.sign_city,
+            'show_signature': setting.show_signature,
+        })
+
+    def post(self, request):
+        if not (
+            request.user.is_superuser
+            or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU')
+            or can_do(request.user, 'tbl_invoices', 'edit')
+        ):
+            return Response({'error': 'Anda tidak memiliki hak akses untuk mengubah pengaturan format invoice.'}, status=status.HTTP_403_FORBIDDEN)
+
+        setting = InvoiceSetting.get_setting()
+
+        if 'bank_name' in request.data:
+            setting.bank_name = str(request.data.get('bank_name') or '').strip()
+        if 'bank_account_number' in request.data:
+            setting.bank_account_number = str(request.data.get('bank_account_number') or '').strip()
+        if 'bank_account_name' in request.data:
+            setting.bank_account_name = str(request.data.get('bank_account_name') or '').strip()
+        if 'payment_instructions' in request.data:
+            setting.payment_instructions = str(request.data.get('payment_instructions') or '').strip()
+
+        if 'sign_title' in request.data:
+            val = str(request.data.get('sign_title') or '').strip()
+            if val:
+                setting.sign_title = val
+        if 'sign_name' in request.data:
+            val = str(request.data.get('sign_name') or '').strip()
+            if val:
+                setting.sign_name = val
+        if 'sign_nip' in request.data:
+            setting.sign_nip = str(request.data.get('sign_nip') or '').strip()
+        if 'sign_city' in request.data:
+            val = str(request.data.get('sign_city') or '').strip()
+            if val:
+                setting.sign_city = val
+        if 'show_signature' in request.data:
+            val = request.data.get('show_signature')
+            setting.show_signature = str(val).lower() in ('1', 'true', 'on', 'yes')
+
+        # QR Code: Upload file baru atau Hapus
+        clear_qr = request.data.get('clear_qr_code')
+        if str(clear_qr).lower() in ('1', 'true', 'yes'):
+            if setting.qr_code_image:
+                try:
+                    setting.qr_code_image.delete(save=False)
+                except Exception:
+                    pass
+            setting.qr_code_image = None
+
+        qr_file = request.FILES.get('qr_code_image')
+        if qr_file:
+            ext = os.path.splitext(qr_file.name)[1].lower()
+            if ext in ['.jpg', '.jpeg', '.png', '.webp', '.svg']:
+                if setting.qr_code_image:
+                    try:
+                        setting.qr_code_image.delete(save=False)
+                    except Exception:
+                        pass
+                setting.qr_code_image = qr_file
+
+        # Tanda Tangan: Upload gambar, Base64 Kanvas, atau Hapus
+        clear_sig = request.data.get('clear_signature')
+        if str(clear_sig).lower() in ('1', 'true', 'yes'):
+            if setting.signature_image:
+                try:
+                    setting.signature_image.delete(save=False)
+                except Exception:
+                    pass
+            setting.signature_image = None
+            setting.signature_data = ''
+
+        sig_file = request.FILES.get('signature_image')
+        if sig_file:
+            ext = os.path.splitext(sig_file.name)[1].lower()
+            if ext in ['.jpg', '.jpeg', '.png', '.webp', '.svg']:
+                if setting.signature_image:
+                    try:
+                        setting.signature_image.delete(save=False)
+                    except Exception:
+                        pass
+                setting.signature_image = sig_file
+                setting.signature_data = ''
+        elif 'signature_data' in request.data:
+            sig_data = str(request.data.get('signature_data') or '').strip()
+            if sig_data.startswith('data:image'):
+                setting.signature_data = sig_data
+                if setting.signature_image:
+                    try:
+                        setting.signature_image.delete(save=False)
+                    except Exception:
+                        pass
+                    setting.signature_image = None
+
+        setting.updated_by = request.user
+        setting.save()
+
+        try:
+            ChangeStamp.bump('analytics')
+        except Exception:
+            pass
+
+        return Response({
+            'message': 'Pengaturan format invoice berhasil diperbarui.',
+            'bank_name': setting.bank_name,
+            'bank_account_number': setting.bank_account_number,
+            'bank_account_name': setting.bank_account_name,
+            'payment_instructions': setting.payment_instructions,
+            'qr_code_url': setting.qr_code_image.url if setting.qr_code_image else None,
+            'signature_url': setting.signature_url,
+            'sign_title': setting.sign_title,
+            'sign_name': setting.sign_name,
+            'sign_nip': setting.sign_nip,
+            'sign_city': setting.sign_city,
+            'show_signature': setting.show_signature,
+        })
+
+
 def _ensure_invoices_for_reservations():
     """
     Pastikan setiap reservasi berstatus Sudah Dikonfirmasi / Selesai memiliki InvoiceMeta.
@@ -188,10 +332,12 @@ def invoice_list_view(request):
         or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU')
         or can_do(request.user, 'tbl_invoices', 'edit')
     )
+    invoice_setting = InvoiceSetting.get_setting()
     return render(request, 'billing/invoices.html', {
         'invoices': invoices,
         'tariff': tariff,
         'can_edit_invoice': can_edit_invoice,
+        'invoice_setting': invoice_setting,
     })
 
 
@@ -204,7 +350,17 @@ def invoice_detail_print_view(request, pk):
         InvoiceMeta.objects.select_related('reservation', 'reservation__room', 'reservation__bed'),
         pk=pk
     )
-    return render(request, 'billing/invoice_print.html', {'invoice': invoice})
+    invoice_setting = InvoiceSetting.get_setting()
+    can_edit_setting = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU')
+        or can_do(request.user, 'tbl_invoices', 'edit')
+    )
+    return render(request, 'billing/invoice_print.html', {
+        'invoice': invoice,
+        'invoice_setting': invoice_setting,
+        'can_edit_setting': can_edit_setting,
+    })
 
 
 def _prepare_invoice_dict(inv, today=None):

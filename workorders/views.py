@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import HttpResponse, HttpResponseForbidden, FileResponse, JsonResponse
 from django.utils import timezone
+from datetime import datetime
 from .models import LaporPAReport, WorkEntry, LaporPASetting
 from .services import get_or_create_daily_lapor_pa
 from .pdf_generator import save_lapor_pa_pdf_file
@@ -118,7 +119,39 @@ def workorders_view(request):
     buildings = Building.objects.filter(visible=True).prefetch_related('rooms').order_by('name')
 
     # Riwayat Lapor PA milik petugas yang login (File hanya dapat dilihat oleh pemilik akun)
-    my_reports = LaporPAReport.objects.filter(officer=request.user).order_by('-report_date')
+    reports_qs = LaporPAReport.objects.filter(officer=request.user)
+    total_my_reports = reports_qs.count()
+
+    # Filter periode rentang tanggal (start_date, end_date)
+    start_date_str = request.GET.get('start_date', '').strip()
+    end_date_str = request.GET.get('end_date', '').strip()
+
+    start_date_obj = None
+    end_date_obj = None
+
+    if start_date_str:
+        try:
+            start_date_obj = datetime.strptime(start_date_str, '%Y-%m-%d').date()
+        except ValueError:
+            start_date_str = ''
+
+    if end_date_str:
+        try:
+            end_date_obj = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+        except ValueError:
+            end_date_str = ''
+
+    # Otomatis rapikan jika input tanggal terbalik
+    if start_date_obj and end_date_obj and start_date_obj > end_date_obj:
+        start_date_obj, end_date_obj = end_date_obj, start_date_obj
+        start_date_str, end_date_str = str(start_date_obj), str(end_date_obj)
+
+    if start_date_obj:
+        reports_qs = reports_qs.filter(report_date__gte=start_date_obj)
+    if end_date_obj:
+        reports_qs = reports_qs.filter(report_date__lte=end_date_obj)
+
+    my_reports = reports_qs.order_by('-report_date')
 
     is_admin = request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
     kanit_setting = LaporPASetting.get_setting()
@@ -128,6 +161,12 @@ def workorders_view(request):
         'report': today_report,
         'buildings': buildings,
         'my_reports': my_reports,
+        'total_my_reports': total_my_reports,
+        'start_date': start_date_str,
+        'end_date': end_date_str,
+        'start_date_obj': start_date_obj,
+        'end_date_obj': end_date_obj,
+        'is_filtered': bool(start_date_str or end_date_str),
         'is_admin': is_admin,
         'kanit_setting': kanit_setting,
     })

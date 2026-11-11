@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import RoomTariff, InvoiceMeta, InvoiceDocument
+from .models import RoomTariff, InvoiceMeta, InvoiceDocument, InvoiceSetting
 
 
 @admin.register(RoomTariff)
@@ -18,3 +18,8 @@ class InvoiceMetaAdmin(admin.ModelAdmin):
 @admin.register(InvoiceDocument)
 class InvoiceDocumentAdmin(admin.ModelAdmin):
     list_display = ('invoice_meta', 'file', 'generated_by', 'created_at')
+
+
+@admin.register(InvoiceSetting)
+class InvoiceSettingAdmin(admin.ModelAdmin):
+    list_display = ('bank_name', 'bank_account_number', 'bank_account_name', 'sign_title', 'sign_name', 'sign_nip', 'updated_at')
