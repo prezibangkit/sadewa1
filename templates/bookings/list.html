@@ -68,6 +68,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for req in requests %}
+                    {% if req.status != 'Sudah Dikonfirmasi' %}
                     <tr class="hover:bg-slate-50 transition booking-table-row" id="bookingRow-{{ req.id }}">
                         {% if is_admin_or_petugas %}
                         <td class="py-3 px-3 text-center">
@@ -89,23 +90,6 @@
                             <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-xs">
                                 {{ req.rooms_requested }} Kamar
                             </span>
-                            {% if req.status == 'Sudah Dikonfirmasi' and req.reservations.all %}
-                            <div class="mt-1.5 flex flex-wrap gap-1 justify-center">
-                                {% for r in req.reservations.all %}
-                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-semibold" title="Kamar & Bed Terpilih">
-                                    <span>{{ r.room.key }} (Bed {{ r.bed.code }})</span>
-                                    {% if is_admin_or_petugas and r.status == 'Sudah Dikonfirmasi' %}
-                                    <button type="button"
-                                        onclick="openChangeRoomModal({{ r.id }}, '{{ r.code|escapejs }}', '{{ r.guest_name|escapejs }}', '{{ r.room.key|escapejs }}', '{{ r.bed.code|escapejs }}', '{{ r.bed.id }}', '{{ r.check_in|date:'d/m/Y' }}', '{{ r.check_out|date:'d/m/Y' }}')"
-                                        class="text-indigo-600 hover:text-indigo-900 ml-0.5 cursor-pointer"
-                                        title="Ubah kamar & bed">
-                                        <i class="fa-solid fa-pen text-[9px]"></i>
-                                    </button>
-                                    {% endif %}
-                                </span>
-                                {% endfor %}
-                            </div>
-                            {% endif %}
                         </td>
                         <td class="py-3 px-4">
                             <span class="px-2 py-0.5 rounded text-[10px] {% if req.room_type_preference == 'Executive' %}bg-purple-100 text-purple-700 font-semibold{% else %}bg-slate-100 text-slate-700 font-semibold{% endif %}">
@@ -145,6 +129,7 @@
                             </div>
                         </td>
                     </tr>
+                    {% endif %}
                     {% empty %}
                     <tr>
                         <td colspan="{% if is_admin_or_petugas %}10{% else %}9{% endif %}" class="text-center py-6 text-slate-400">Tidak ada permohonan pemesanan kamar baru saat ini.</td>
@@ -188,6 +173,19 @@
                     <span id="selectedRsvDeleteBadge" class="hidden px-1.5 py-0.5 rounded-full bg-white text-rose-800 text-[10px] font-extrabold">0</span>
                 </button>
                 {% endif %}
+                <!-- Tombol Export Excel & PDF Reservasi Kamar (Sama seperti Menu TO) -->
+                <button type="button" onclick="openReservationExportModal('excel')"
+                    class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Export data reservasi kamar terpilih ke Excel (.xlsx)">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Export Excel</span>
+                </button>
+                <button type="button" onclick="openReservationExportModal('pdf')"
+                    class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer"
+                    title="Export data reservasi kamar terpilih ke PDF">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Export PDF</span>
+                </button>
             </div>
         </div>
 
@@ -195,13 +193,11 @@
             <table class="w-full text-left text-xs text-slate-600">
                 <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
-                        {% if is_admin_or_petugas %}
                         <th class="py-3 px-3 w-10 text-center">
                             <input type="checkbox" id="checkAllRsv" onchange="toggleSelectAllRsv(this)"
-                                class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                                title="Pilih Semua Reservasi untuk Check Out atau Hapus">
+                                class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                title="Pilih Semua Reservasi">
                         </th>
-                        {% endif %}
                         <th class="py-3 px-4">ID Reservasi</th>
                         <th class="py-3 px-4">Nama Tamu</th>
                         <th class="py-3 px-4">Kamar & Bed</th>
@@ -216,17 +212,33 @@
                 <tbody class="divide-y divide-slate-100">
                     {% for rsv in reservations %}
                     <tr class="hover:bg-slate-50 transition rsv-table-row" id="rsvRow-{{ rsv.id }}">
-                        {% if is_admin_or_petugas %}
                         <td class="py-3 px-3 text-center">
-                            <input type="checkbox" class="rsv-row-chk rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                            <input type="checkbox" class="rsv-row-chk rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                                 value="{{ rsv.id }}" data-code="{{ rsv.code }}" data-name="{{ rsv.guest_name|escapejs }}"
                                 data-room="{{ rsv.room.key|default:'-' }} (Bed {{ rsv.bed.code|default:'-' }})"
                                 data-status="{{ rsv.status }}"
                                 onchange="updateSelectedRsvCounter()">
                         </td>
-                        {% endif %}
-                        <td class="py-3 px-4 font-mono font-bold text-slate-800">{{ rsv.code }}</td>
-                        <td class="py-3 px-4 font-semibold text-slate-800">{{ rsv.guest_name }}</td>
+                        <td class="py-3 px-4 font-mono font-bold text-slate-800">
+                            <div>{{ rsv.code }}</div>
+                            {% if rsv.booking_request %}
+                            <div class="mt-0.5">
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-sans font-medium" title="Berasal dari Permohonan Masuk: {{ rsv.booking_request.code }}">
+                                    <i class="fa-solid fa-link text-[8px]"></i>
+                                    <span>{{ rsv.booking_request.code }}</span>
+                                </span>
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4">
+                            <div class="font-semibold text-slate-800">{{ rsv.guest_name }}</div>
+                            {% if rsv.institution %}
+                            <div class="text-[10px] text-slate-500 font-normal">{{ rsv.institution }}</div>
+                            {% endif %}
+                            {% if rsv.guest_wa %}
+                            <div class="text-[10px] text-slate-400 font-mono">{{ rsv.guest_wa }}</div>
+                            {% endif %}
+                        </td>
                         <td class="py-3 px-4">
                             <div class="flex items-center space-x-1.5">
                                 <span class="font-bold text-blue-600">{{ rsv.room.key }}</span>
@@ -289,7 +301,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="{% if is_admin_or_petugas %}10{% else %}9{% endif %}" class="text-center py-6 text-slate-400">Belum ada reservasi aktif.</td>
+                        <td colspan="10" class="text-center py-6 text-slate-400">Belum ada reservasi aktif.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -738,6 +750,162 @@
             <button type="button" onclick="closePublicFormPhotosModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg cursor-pointer">
                 Tutup
             </button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL EXPORT DAFTAR RESERVASI KAMAR (SAMA SEPERTI MENU TO)                 -->
+<!-- ========================================================================= -->
+<div id="reservationExportModal"
+    class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+        <!-- Header Modal -->
+        <div class="flex items-start justify-between border-b border-slate-200 pb-3">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-base shadow">
+                    <i class="fa-solid fa-file-export"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Export Daftar Reservasi Kamar</h3>
+                    <p class="text-xs text-indigo-700 font-semibold mt-0.5">Format standar SADEWA persis seperti menu TO (A4 Landscape, Full Colour)</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeReservationExportModal()"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center text-lg leading-none cursor-pointer">&times;</button>
+        </div>
+
+        <!-- Section 1: Ubah / Ganti Judul Dokumen Export -->
+        <div class="space-y-1.5">
+            <label for="rsvExportTitleInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wide">
+                1. Judul Dokumen &amp; Tabel Export:
+            </label>
+            <input type="text" id="rsvExportTitleInput" value="DAFTAR RESERVASI KAMAR"
+                class="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+                placeholder="Masukkan judul yang diinginkan (Contoh: DAFTAR RESERVASI KAMAR AKTIF)">
+            <p class="text-[11px] text-slate-500">Judul ini akan tercetak sebagai header dokumen Excel &amp; PDF serta menjadi nama file unduhan.</p>
+        </div>
+
+        <!-- Section 2: Checklist Kolom -->
+        <div class="space-y-2">
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide">
+                2. Pilih Kolom yang Akan Diexport:
+            </label>
+            <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_no" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>No (Nomor Urut)</span>
+                </label>
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_name" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>Nama Tamu / Penghuni</span>
+                </label>
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_gender" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>Jenis Kelamin</span>
+                </label>
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_institution" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>Unit Kerja / Alamat</span>
+                </label>
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_wa" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>No. HP / WA</span>
+                </label>
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_room" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>Gedung &amp; Nomor Kamar</span>
+                </label>
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_check_in" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>Check-In</span>
+                </label>
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_check_out" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>Check-Out</span>
+                </label>
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_code" class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>ID Reservasi</span>
+                </label>
+                <label class="flex items-center space-x-2 font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_status" class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span>Status</span>
+                </label>
+            </div>
+
+            <!-- Opsi Tambahan: Kolom TTD pada Akhir Kolom -->
+            <div class="p-3 bg-amber-50 rounded-xl border border-amber-200">
+                <label class="flex items-center space-x-2.5 font-bold text-xs text-amber-900 cursor-pointer">
+                    <input type="checkbox" id="rsvExpCol_ttd" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
+                    <div class="flex-1">
+                        <span class="flex items-center gap-1.5">
+                            <i class="fa-solid fa-signature text-amber-600"></i>
+                            <span>Tambahkan Kolom Tanda Tangan (TTD) pada Akhir Kolom</span>
+                        </span>
+                        <p class="text-[11px] font-normal text-amber-700 mt-0.5">Membuat kolom tanda tangan kosong rapi untuk lembar presensi / absensi tamu.</p>
+                    </div>
+                </label>
+            </div>
+        </div>
+
+        <!-- Section 3: Pemilihan Baris -->
+        <div class="space-y-2">
+            <div class="flex items-center justify-between">
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide">
+                    3. Baris Reservasi Terpilih:
+                </label>
+                <div class="space-x-2 text-[11px]">
+                    <button type="button" onclick="selectAllRsvExportRows(true)"
+                        class="text-indigo-600 hover:text-indigo-800 font-bold underline cursor-pointer">Pilih Semua</button>
+                    <span class="text-slate-300">|</span>
+                    <button type="button" onclick="selectAllRsvExportRows(false)"
+                        class="text-slate-500 hover:text-slate-700 font-bold underline cursor-pointer">Hapus Pilihan</button>
+                </div>
+            </div>
+            <div class="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 flex items-center justify-between text-xs">
+                <span class="text-slate-700 font-medium">
+                    Jumlah reservasi yang akan diexport:
+                </span>
+                <span id="rsvExportModalCountBadge"
+                    class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-extrabold text-xs">
+                    0 Reservasi Terpilih
+                </span>
+            </div>
+        </div>
+
+        <!-- Section 4: Informasi Ketentuan Styling Sama Seperti Menu TO -->
+        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-600 space-y-1">
+            <div class="font-bold text-slate-700 flex items-center space-x-1.5 mb-1">
+                <i class="fa-solid fa-palette text-indigo-600"></i>
+                <span>Format Standar Export SADEWA (Sama seperti Menu TO):</span>
+            </div>
+            <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
+                <div>&bull; <strong>Format Kertas:</strong> Default A4 Landscape</div>
+                <div>&bull; <strong>Kapasitas Tabel:</strong> 20 Baris per Lembar</div>
+                <div>&bull; <strong>Header:</strong> Navy Full Colour (#1E3A8A)</div>
+                <div>&bull; <strong>Shading:</strong> Biru Muda Lembut (#DBEAFE)</div>
+            </div>
+        </div>
+
+        <!-- Footer Tombol Aksi -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+            <button type="button" onclick="closeReservationExportModal()"
+                class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                Batal
+            </button>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="triggerReservationExport('excel')"
+                    class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Export Excel (.xlsx)</span>
+                </button>
+                <button type="button" onclick="triggerReservationExport('pdf')"
+                    class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Export PDF</span>
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -1267,6 +1435,8 @@
                 masterChk.indeterminate = false;
             }
         }
+
+        updateRsvExportModalCountBadge();
     }
 
     async function bulkCheckoutReservations() {
@@ -1393,6 +1563,113 @@
         } finally {
             if (btn) btn.disabled = false;
         }
+    }
+
+    // =========================================================================
+    // FITUR EXPORT DAFTAR RESERVASI KAMAR (SAMA SEPERTI MENU TO)
+    // =========================================================================
+    let currentRsvExportFormat = 'excel';
+
+    function openReservationExportModal(initialFormat) {
+        currentRsvExportFormat = initialFormat || 'excel';
+
+        const chks = document.querySelectorAll('.rsv-row-chk');
+        const checked = document.querySelectorAll('.rsv-row-chk:checked');
+        // Jika belum ada baris yang dicentang saat tombol export diklik, otomatis centang semua baris
+        if (checked.length === 0 && chks.length > 0) {
+            chks.forEach(c => c.checked = true);
+            const masterChk = document.getElementById('checkAllRsv');
+            if (masterChk) masterChk.checked = true;
+            updateSelectedRsvCounter();
+        }
+
+        updateRsvExportModalCountBadge();
+
+        const modal = document.getElementById('reservationExportModal');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeReservationExportModal() {
+        const modal = document.getElementById('reservationExportModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function updateRsvExportModalCountBadge() {
+        const badge = document.getElementById('rsvExportModalCountBadge');
+        if (!badge) return;
+        const total = document.querySelectorAll('.rsv-row-chk').length;
+        const selected = document.querySelectorAll('.rsv-row-chk:checked').length;
+        badge.innerText = `${selected} dari ${total} Reservasi Terpilih`;
+    }
+
+    function selectAllRsvExportRows(checkState) {
+        const chks = document.querySelectorAll('.rsv-row-chk');
+        chks.forEach(c => c.checked = checkState);
+        const masterChk = document.getElementById('checkAllRsv');
+        if (masterChk) masterChk.checked = checkState;
+        updateSelectedRsvCounter();
+        updateRsvExportModalCountBadge();
+    }
+
+    function triggerReservationExport(format) {
+        format = format || currentRsvExportFormat || 'excel';
+
+        // 1. Ambil judul yang disesuaikan pengguna
+        const titleInput = document.getElementById('rsvExportTitleInput');
+        const customTitle = (titleInput ? titleInput.value.trim() : '') || 'DAFTAR RESERVASI KAMAR';
+
+        // 2. Kumpulkan kolom yang dicentang
+        const cols = [];
+        if (document.getElementById('rsvExpCol_no')?.checked) cols.push('no');
+        if (document.getElementById('rsvExpCol_name')?.checked) cols.push('name');
+        if (document.getElementById('rsvExpCol_gender')?.checked) cols.push('gender');
+        if (document.getElementById('rsvExpCol_institution')?.checked) cols.push('institution');
+        if (document.getElementById('rsvExpCol_wa')?.checked) cols.push('wa');
+        if (document.getElementById('rsvExpCol_room')?.checked) cols.push('room');
+        if (document.getElementById('rsvExpCol_check_in')?.checked) cols.push('check_in');
+        if (document.getElementById('rsvExpCol_check_out')?.checked) cols.push('check_out');
+        if (document.getElementById('rsvExpCol_code')?.checked) cols.push('code');
+        if (document.getElementById('rsvExpCol_status')?.checked) cols.push('status');
+
+        const includeTtd = document.getElementById('rsvExpCol_ttd')?.checked ? '1' : '0';
+
+        // 3. Kumpulkan baris yang dicentang
+        const selectedIds = [];
+        const chks = document.querySelectorAll('.rsv-row-chk:checked');
+        chks.forEach(c => {
+            if (c.value) selectedIds.push(c.value);
+        });
+
+        if (selectedIds.length === 0) {
+            alert('Silakan checklist minimal satu baris reservasi yang ingin diexport.');
+            return;
+        }
+
+        // 4. Buat form POST dinamis untuk men-download file
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/pemesanan/reservasi/export/';
+
+        function addHiddenField(name, value) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        }
+
+        addHiddenField('csrfmiddlewaretoken', getCookie('csrftoken'));
+        addHiddenField('format', format);
+        addHiddenField('title', customTitle);
+        addHiddenField('columns', cols.join(','));
+        addHiddenField('include_ttd', includeTtd);
+        addHiddenField('selected_ids', selectedIds.join(','));
+
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+
+        closeReservationExportModal();
     }
 
     // =========================================================================
@@ -1885,6 +2162,10 @@
     window.closeBookingSettingsModal = closeBookingSettingsModal;
     window.saveBookingSettings = saveBookingSettings;
     window.triggerAutoSyncNow = triggerAutoSyncNow;
+    window.openReservationExportModal = openReservationExportModal;
+    window.closeReservationExportModal = closeReservationExportModal;
+    window.selectAllRsvExportRows = selectAllRsvExportRows;
+    window.triggerReservationExport = triggerReservationExport;
 
     // ==================== KELOLA FOTO SAMPING FORM PEMESANAN (KIRI & KANAN) ====================
     let pfPhotosState = {{ showcase_photos_json|default:"[]"|safe }};

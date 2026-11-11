@@ -29,7 +29,13 @@ from billing.models import InvoiceMeta, RoomTariff, InvoiceSetting
 from display.models import ChangeStamp
 from notifications.models import InAppNotification
 from notifications.services import send_whatsapp_notification
-from .export_utils import generate_to_participants_excel, generate_to_participants_pdf, clean_filename
+from .export_utils import (
+    generate_to_participants_excel,
+    generate_to_participants_pdf,
+    clean_filename,
+    generate_reservations_excel,
+    generate_reservations_pdf,
+)
 
 
 def _get_or_create_active_tariff():
@@ -1831,9 +1837,9 @@ def booking_list_view(request):
 
     requests_list = BookingRequest.objects.prefetch_related(
         'reservations', 'reservations__room', 'reservations__bed', 'reservations__room__building'
-    ).all()[:100]
+    ).exclude(status=BookingRequest.STATUS_KONFIRMASI).order_by('-created_at')[:100]
     reservations = list(
-        Reservation.objects.select_related('room', 'bed', 'room__building', 'to_assignment').filter(
+        Reservation.objects.select_related('room', 'bed', 'room__building', 'to_assignment', 'booking_request').filter(
             Q(room__isnull=True) | Q(room__building__visible=True)
         ).order_by(
             models.Case(
@@ -2175,18 +2181,144 @@ def to_export_participants_view(request):
     else:
         participants = list(all_participants)
 
-    safe_training = clean_filename(to_req.training_name or 'Diklat')
+    custom_title = (request.GET.get('title') or request.POST.get('title') or '').strip()
+    safe_training = clean_filename(custom_title or to_req.training_name or 'Diklat')
     date_str = timezone.localdate().strftime('%Y%m%d')
 
     if export_format == 'pdf':
-        pdf_bytes = generate_to_participants_pdf(to_req, participants, selected_columns, include_ttd)
+        pdf_bytes = generate_to_participants_pdf(to_req, participants, selected_columns, include_ttd, title=custom_title or None)
         filename = f"{safe_training}_Daftar_Peserta_{date_str}.pdf"
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
     else:
-        excel_bytes = generate_to_participants_excel(to_req, participants, selected_columns, include_ttd)
+        excel_bytes = generate_to_participants_excel(to_req, participants, selected_columns, include_ttd, title=custom_title or None)
         filename = f"{safe_training}_Daftar_Peserta_{date_str}.xlsx"
+        response = HttpResponse(excel_bytes, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+
+
+def reservation_export_view(request):
+    """
+    Endpoint export data Daftar Reservasi Kamar ke Excel (.xlsx) dan PDF (A4 Landscape):
+    - Memilih baris reservasi (selected_ids)
+    - Memilih kolom yang diexport (columns)
+    - Kustomisasi judul dokumen export (title)
+    - Opsi kolom tanda tangan (ttd)
+    - Tampilan persis sama seperti menu TO (Navy header full colour, A4 landscape, 20 baris per lembar, dll)
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse("Akses ditolak. Silakan login terlebih dahulu.", status=403)
+
+    user_role = str(getattr(request.user, 'role', '')).lower()
+    if not (request.user.is_superuser or user_role in ('admin', 'petugas', 'upu') or can_view(request.user, 'booking_list')):
+        return HttpResponse("Akses ditolak untuk akun Anda.", status=403)
+
+    export_format = (request.GET.get('format') or request.POST.get('format') or 'excel').lower()
+    include_ttd_raw = request.GET.get('include_ttd') or request.POST.get('include_ttd') or ''
+    include_ttd = str(include_ttd_raw).lower() in ('1', 'true', 'yes', 'on')
+
+    # Judul dokumen kustom
+    custom_title = (request.GET.get('title') or request.POST.get('title') or '').strip()
+    doc_title = custom_title if custom_title else "DAFTAR RESERVASI KAMAR"
+
+    # Kolom terpilih
+    columns_raw = request.GET.get('columns') or request.POST.get('columns')
+    selected_columns = None
+    if columns_raw:
+        if isinstance(columns_raw, str):
+            selected_columns = [c.strip().lower() for c in columns_raw.split(',') if c.strip()]
+        elif isinstance(columns_raw, list):
+            selected_columns = [str(c).strip().lower() for c in columns_raw if str(c).strip()]
+
+    # Baris reservasi terpilih
+    selected_ids_raw = request.GET.get('selected_ids') or request.POST.get('selected_ids') or request.GET.get('selected_rsv_ids') or request.POST.get('selected_rsv_ids')
+    selected_ids = []
+    if selected_ids_raw:
+        if isinstance(selected_ids_raw, str):
+            parts = [s.strip() for s in selected_ids_raw.split(',') if s.strip()]
+        elif isinstance(selected_ids_raw, list):
+            parts = [str(s).strip() for s in selected_ids_raw if str(s).strip()]
+        else:
+            parts = []
+        for p in parts:
+            try:
+                selected_ids.append(int(p))
+            except ValueError:
+                pass
+
+    qs = Reservation.objects.select_related('room', 'bed', 'room__building', 'to_assignment')
+    if selected_ids:
+        qs = qs.filter(id__in=selected_ids)
+    else:
+        qs = qs.filter(
+            Q(room__isnull=True) | Q(room__building__visible=True)
+        )
+
+    # Urutkan berdasarkan gedung, kamar, bed, dan check-in agar tamu sekamar berdampingan
+    reservations = list(qs.order_by(
+        'room__building__name',
+        'room__number',
+        'bed__code',
+        '-check_in'
+    )[:500])
+
+    reservations_data = []
+    for rsv in reservations:
+        room = rsv.room
+        bed = rsv.bed
+        bldg = room.building if room else None
+
+        reservations_data.append({
+            'rsv_id': rsv.id,
+            'rsv_code': rsv.code,
+            'code': rsv.code,
+            'guest_name': rsv.guest_name,
+            'gender': rsv.gender or '-',
+            'institution': rsv.institution or '-',
+            'guest_wa': rsv.guest_wa or '-',
+            'room_id': room.id if room else None,
+            'room_key': room.key if room else '',
+            'room_number': room.number if room else '',
+            'building_name': bldg.name if bldg else '',
+            'room_type': bldg.room_type if bldg else getattr(rsv, 'room_type', ''),
+            'bed_id': bed.id if bed else None,
+            'bed_code': bed.code if bed else '',
+            'check_in': rsv.check_in.strftime('%d/%m/%Y') if rsv.check_in else '-',
+            'check_out': rsv.check_out.strftime('%d/%m/%Y') if rsv.check_out else '-',
+            'status': rsv.status or '-',
+            'extra_bed': getattr(rsv, 'extra_bed', False),
+        })
+
+    meta_info = {
+        'printed_by': getattr(request.user, 'full_name', '') or getattr(request.user, 'username', 'Petugas'),
+    }
+
+    safe_title = clean_filename(doc_title)
+    date_str = timezone.localdate().strftime('%Y%m%d')
+
+    if export_format == 'pdf':
+        pdf_bytes = generate_reservations_pdf(
+            reservations_data=reservations_data,
+            title=doc_title,
+            meta_info=meta_info,
+            selected_columns=selected_columns,
+            include_ttd=include_ttd
+        )
+        filename = f"{safe_title}_{date_str}.pdf"
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+    else:
+        excel_bytes = generate_reservations_excel(
+            reservations_data=reservations_data,
+            title=doc_title,
+            meta_info=meta_info,
+            selected_columns=selected_columns,
+            include_ttd=include_ttd
+        )
+        filename = f"{safe_title}_{date_str}.xlsx"
         response = HttpResponse(excel_bytes, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response

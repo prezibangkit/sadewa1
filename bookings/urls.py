@@ -8,6 +8,7 @@ urlpatterns = [
     path('pemesanan/checkin-massal/', views.bulk_checkin_view, name='bulk_checkin'),
     path('pemesanan/diklat-to/', views.to_quota_list_view, name='to_quota_list'),
     path('pemesanan/checkout-aktual/', views.actual_checkout_view, name='actual_checkout'),
+    path('pemesanan/reservasi/export/', views.reservation_export_view, name='reservation_export'),
     path('diklat/export/', views.to_export_participants_view, name='to_export_participants'),
     path('diklat/<str:token>/', views.to_shared_form_view, name='to_shared_form'),
     path('diklat/<str:token>/qr.png', views.to_shared_qr_image_view, name='to_shared_qr_image'),

@@ -2105,11 +2105,127 @@ class BookingCollisionAndStatusTest(TestCase):
 
         self.assertIn(b'/Count 1', pdf_10) # 10 peserta pas dalam 1 lembar penuh (full page)
 
+    def test_reservation_export_excel_with_custom_title_and_row_selection(self):
+        """
+        Uji export Daftar Reservasi Kamar ke Excel:
+        - Pemilihan baris yang diinginkan (checklist / selected_ids)
+        - Kustomisasi judul dokumen export (dapat mengganti judul)
+        - Pemilihan kolom dan kolom TTD
+        - Hasil export sama seperti menu TO (A4 Landscape, 1:4 title rows, full colour, bottom margin 1.5 cm)
+        """
+        self.client.force_login(self.admin)
 
+        rsv1 = Reservation.objects.create(
+            guest_name='Budi Santoso',
+            gender='Laki-laki',
+            institution='Kemenhub',
+            guest_wa='0811111111',
+            room=self.room,
+            bed=self.bed,
+            check_in=date(2026, 11, 10),
+            check_out=date(2026, 11, 15),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        rsv2 = Reservation.objects.create(
+            guest_name='Siti Rahma',
+            gender='Perempuan',
+            institution='BP3 Curug',
+            guest_wa='0822222222',
+            room=self.room,
+            bed=self.bed_b,
+            check_in=date(2026, 11, 10),
+            check_out=date(2026, 11, 15),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        rsv3 = Reservation.objects.create(
+            guest_name='Tamu Tidak Terpilih',
+            gender='Laki-laki',
+            institution='Swasta',
+            guest_wa='0833333333',
+            room=self.room2,
+            bed=self.bed_r2,
+            check_in=date(2026, 11, 10),
+            check_out=date(2026, 11, 15),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
 
+        custom_title = "DAFTAR TAMU VIP GUEST HOUSE CURUG"
 
+        res = self.client.post('/pemesanan/reservasi/export/', {
+            'format': 'excel',
+            'title': custom_title,
+            'selected_ids': f"{rsv1.id},{rsv2.id}",
+            'columns': 'no,name,gender,institution,wa,room,check_in,check_out',
+            'include_ttd': '1',
+        })
 
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        self.assertIn('DAFTAR_TAMU_VIP_GUEST_HOUSE_CURUG', res['Content-Disposition'])
 
+        import openpyxl, io
+        wb = openpyxl.load_workbook(io.BytesIO(res.content))
+        ws = wb.active
+
+        self.assertEqual(str(ws.page_setup.paperSize), str(ws.PAPERSIZE_A4))
+        self.assertEqual(ws.page_setup.orientation, ws.ORIENTATION_LANDSCAPE)
+        self.assertEqual(ws.print_title_rows.replace('$', ''), '1:4')
+        self.assertEqual(round(ws.page_margins.bottom, 2), 0.59) # Margin bawah 1.5 cm
+
+        # Judul dokumen pada cell A1 sesuai judul kustom yang diinputkan pengguna
+        self.assertEqual(ws.cell(row=1, column=1).value, custom_title)
+
+        # Baris tamu terpilih rsv1 dan rsv2 ada, tetapi rsv3 tidak ada
+        guest_names = [ws.cell(row=r, column=2).value for r in range(5, 7)]
+        self.assertIn('Budi Santoso', guest_names)
+        self.assertIn('Siti Rahma', guest_names)
+        self.assertNotIn('Tamu Tidak Terpilih', [ws.cell(row=r, column=2).value for r in range(5, 10) if ws.cell(row=r, column=2).value])
+
+        # Kolom TTD ada di akhir kolom (kolom ke-9) dan bernilai kosong
+        self.assertIn(ws.cell(row=5, column=9).value, (None, ''))
+
+    def test_reservation_export_pdf_with_custom_title_and_row_selection(self):
+        """
+        Uji export Daftar Reservasi Kamar ke PDF:
+        - Pemilihan baris yang diinginkan
+        - Kustomisasi judul dokumen export
+        - Content-Type application/pdf dan Content-Disposition
+        """
+        self.client.force_login(self.admin)
+
+        rsv1 = Reservation.objects.create(
+            guest_name='Ahmad Dahlan',
+            gender='Laki-laki',
+            institution='Kemenhub',
+            room=self.room,
+            bed=self.bed,
+            check_in=date(2026, 11, 10),
+            check_out=date(2026, 11, 15),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+
+        custom_title = "DAFTAR TAMU VIP ASRAMA ARJUNA"
+
+        res = self.client.post('/pemesanan/reservasi/export/', {
+            'format': 'pdf',
+            'title': custom_title,
+            'selected_ids': str(rsv1.id),
+            'columns': 'no,name,gender,room',
+            'include_ttd': '0',
+        })
+
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res['Content-Type'], 'application/pdf')
+        self.assertIn('DAFTAR_TAMU_VIP_ASRAMA_ARJUNA', res['Content-Disposition'])
+        self.assertTrue(len(res.content) > 1000)
+
+    def test_reservation_export_unauthorized(self):
+        """
+        Pengguna belum login atau tanpa izin dilarang mengakses export reservasi kamar.
+        """
+        self.client.logout()
+        res = self.client.get('/pemesanan/reservasi/export/', {'format': 'excel'})
+        self.assertEqual(res.status_code, 403)
 
     def test_to_quota_delete_api_by_admin_and_permission(self):
 
@@ -3666,11 +3782,55 @@ class BookingCollisionAndStatusTest(TestCase):
 
         self.assertIn('to_requests', res.context)
 
+    def test_confirmed_booking_moves_to_reservations_and_hidden_from_requests(self):
+        """
+        Memastikan jika permohonan pemesanan sudah dikonfirmasi:
+        - Data otomatis muncul di Daftar Reservasi Kamar (reservations).
+        - Data TIDAK dimunculkan lagi di tabel Permohonan Pemesanan Masuk (requests).
+        """
+        self.client.login(username='admin_booking', password='password123')
 
+        # 1. Buat permohonan pemesanan baru berstatus 'Menunggu'
+        booking = BookingRequest.objects.create(
+            code='REQ-TEST-MOVE',
+            requester_name='Tamu Pengujian Pindah',
+            requester_wa='0899999999',
+            requester_nik='3603000000000099',
+            institution_address='Kemenhub Udara',
+            rooms_requested=1,
+            check_in=date(2026, 12, 1),
+            check_out=date(2026, 12, 5),
+            status=BookingRequest.STATUS_MENUNGGU,
+        )
 
+        # Halaman sebelum konfirmasi: booking ada di requests_list, belum ada di reservations
+        res_before = self.client.get('/pemesanan/daftar/')
+        self.assertEqual(res_before.status_code, 200)
+        req_ids_before = [r.id for r in res_before.context['requests']]
+        self.assertIn(booking.id, req_ids_before)
 
+        # 2. Konfirmasi permohonan pemesanan dengan alokasi kamar/bed
+        confirm_res = self.client.post(f'/api/bookings/{booking.id}/confirm/', {
+            'bed_id': self.bed.id,
+            'extra_bed': False,
+        }, content_type='application/json')
+        self.assertEqual(confirm_res.status_code, 200)
 
+        # Reload booking dari database
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingRequest.STATUS_KONFIRMASI)
 
+        # 3. Halaman setelah konfirmasi:
+        # - Permohonan TIDAK LAGI muncul di requests (Permohonan Pemesanan Masuk)
+        # - Reservasi kamar muncul di reservations (Daftar Reservasi Kamar)
+        res_after = self.client.get('/pemesanan/daftar/')
+        self.assertEqual(res_after.status_code, 200)
+
+        req_ids_after = [r.id for r in res_after.context['requests']]
+        self.assertNotIn(booking.id, req_ids_after)
+
+        rsv_booking_ids_after = [r.booking_request_id for r in res_after.context['reservations']]
+        self.assertIn(booking.id, rsv_booking_ids_after)
 
     def test_auto_checkout_when_lease_expired_and_settings_api(self):
 
