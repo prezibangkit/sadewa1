@@ -1299,25 +1299,125 @@ def overtime_view(request):
 def need_report_view(request):
     """
     Laporan Kebutuhan Pengadaan Sarana & Prasarana.
+    Mendukung multiple usulan barang/kebutuhan dalam satu formulir,
+    pencarian cepat, filter tingkat urgensi, KPI summary, serta edit dan hapus data usulan.
     """
-    if request.method == 'POST':
-        name = request.POST.get('item_name')
-        qty = request.POST.get('quantity', 1)
-        urgency = request.POST.get('urgency', 'Biasa')
-        reason = request.POST.get('reason')
+    is_admin = request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
 
-        NeedReport.objects.create(
-            officer=request.user,
-            item_name=name,
-            quantity=qty,
-            urgency=urgency,
-            reason=reason
-        )
-        messages.success(request, 'Laporan kebutuhan berhasil dikirim!')
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        # 1. Hapus usulan barang
+        if action == 'delete':
+            report_id = request.POST.get('report_id')
+            report = get_object_or_404(NeedReport, id=report_id)
+            if is_admin or report.officer == request.user:
+                deleted_name = report.item_name
+                report.delete()
+                messages.success(request, f'Usulan kebutuhan "{deleted_name}" berhasil dihapus.')
+            else:
+                messages.error(request, 'Anda tidak memiliki hak untuk menghapus usulan ini.')
+            return redirect('need_reports')
+
+        # 2. Edit usulan barang
+        if action == 'edit':
+            report_id = request.POST.get('report_id')
+            report = get_object_or_404(NeedReport, id=report_id)
+            if is_admin or report.officer == request.user:
+                item_name = request.POST.get('item_name', '').strip()
+                if item_name:
+                    report.item_name = item_name
+                    try:
+                        report.quantity = max(1, int(request.POST.get('quantity', 1)))
+                    except (ValueError, TypeError):
+                        pass
+                    urgency = request.POST.get('urgency', 'Biasa')
+                    if urgency in ['Biasa', 'Penting', 'Darurat']:
+                        report.urgency = urgency
+                    report.reason = request.POST.get('reason', '').strip() or report.reason
+                    report.save()
+                    messages.success(request, f'Usulan kebutuhan "{report.item_name}" berhasil diperbarui!')
+                else:
+                    messages.error(request, 'Nama barang tidak boleh kosong.')
+            else:
+                messages.error(request, 'Anda tidak memiliki hak untuk mengubah usulan ini.')
+            return redirect('need_reports')
+
+        # 3. Tambah usulan (Mendukung Multiple Usulan Barang / Kebutuhan)
+        names = request.POST.getlist('item_name[]') or request.POST.getlist('item_name')
+        qtys = request.POST.getlist('quantity[]') or request.POST.getlist('quantity')
+        urgencies = request.POST.getlist('urgency[]') or request.POST.getlist('urgency')
+        reasons = request.POST.getlist('reason[]') or request.POST.getlist('reason')
+        general_reason = request.POST.get('general_reason', '').strip()
+
+        items_to_create = []
+        for idx, raw_name in enumerate(names):
+            nm = str(raw_name or '').strip()
+            if not nm:
+                continue
+            raw_qty = qtys[idx] if idx < len(qtys) else 1
+            try:
+                qty = max(1, int(raw_qty or 1))
+            except (ValueError, TypeError):
+                qty = 1
+
+            urg = urgencies[idx] if idx < len(urgencies) else 'Biasa'
+            if urg not in ['Biasa', 'Penting', 'Darurat']:
+                urg = 'Biasa'
+
+            rsn = reasons[idx].strip() if idx < len(reasons) and reasons[idx] else ''
+            if not rsn:
+                rsn = general_reason or 'Kebutuhan sarana/prasarana fasilitas operasional.'
+
+            items_to_create.append(
+                NeedReport(
+                    officer=request.user,
+                    item_name=nm,
+                    quantity=qty,
+                    urgency=urg,
+                    reason=rsn
+                )
+            )
+
+        if items_to_create:
+            with transaction.atomic():
+                NeedReport.objects.bulk_create(items_to_create)
+            count = len(items_to_create)
+            if count == 1:
+                messages.success(request, f'Usulan kebutuhan "{items_to_create[0].item_name}" berhasil dikirim!')
+            else:
+                messages.success(request, f'Berhasil mengirim {count} usulan barang / kebutuhan fasilitas!')
+        else:
+            messages.warning(request, 'Tidak ada usulan barang yang dikirim. Pastikan minimal satu nama barang diisi.')
+
         return redirect('need_reports')
 
-    reports = NeedReport.objects.all()
-    return render(request, 'info/needs.html', {'reports': reports})
+    reports = NeedReport.objects.select_related('officer').all().order_by('-created_at')
+
+    # Summary KPI
+    total_reports = reports.count()
+    total_units = sum(r.quantity for r in reports)
+    darurat_count = sum(1 for r in reports if r.urgency == 'Darurat')
+    penting_count = sum(1 for r in reports if r.urgency == 'Penting')
+    biasa_count = sum(1 for r in reports if r.urgency == 'Biasa')
+
+    # Auto-suggestions barang dari inventaris, barang RT, dan riwayat usulan
+    inv_names = list(InventoryItem.objects.values_list('item_name', flat=True).distinct())
+    hh_names = list(HouseholdItem.objects.values_list('name', flat=True).distinct())
+    prev_names = list(NeedReport.objects.values_list('item_name', flat=True).distinct())
+    item_suggestions = sorted(set([n.strip() for n in (inv_names + hh_names + prev_names) if n and n.strip()]))
+
+    context = {
+        'reports': reports,
+        'total_reports': total_reports,
+        'total_units': total_units,
+        'darurat_count': darurat_count,
+        'penting_count': penting_count,
+        'biasa_count': biasa_count,
+        'item_suggestions': item_suggestions,
+        'is_admin': is_admin,
+    }
+    return render(request, 'info/needs.html', context)
 
 
 

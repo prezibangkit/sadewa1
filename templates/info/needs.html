@@ -1,35 +1,336 @@
 {% extends 'base.html' %}
 
-{% block title %}Laporan Kebutuhan - SADEWA{% endblock %}
+{% block title %}Laporan Usulan Pengadaan & Kebutuhan - SADEWA{% endblock %}
 {% block header_title %}Laporan Usulan Pengadaan & Kebutuhan Fasilitas{% endblock %}
 
 {% block content %}
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="space-y-6">
 
-    <!-- Form Usulan Kebutuhan -->
-    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
-        <div>
-            <h3 class="font-bold text-sm text-slate-800">Usulan Barang / Kebutuhan</h3>
-            <p class="text-xs text-slate-500">Kebutuhan logistik kamar dan fasilitas operasional</p>
+    <!-- KPI Summary Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Total Usulan -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Total Usulan</p>
+                <p class="text-2xl font-bold text-slate-800 mt-0.5">{{ total_reports }} <span class="text-xs font-normal text-slate-500">item</span></p>
+                <p class="text-[10px] text-slate-400 mt-0.5">Total {{ total_units }} unit diajukan</p>
+            </div>
+            <div class="w-11 h-11 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-lg shadow-xs">
+                <i class="fa-solid fa-boxes-stacked"></i>
+            </div>
         </div>
 
-        <form method="POST" class="space-y-4 text-xs">
-            {% csrf_token %}
+        <!-- Urgensi Darurat -->
+        <div class="bg-white p-4 rounded-xl border border-rose-200 bg-gradient-to-br from-white to-rose-50/40 shadow-sm flex items-center justify-between">
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Nama Barang / Pengadaan *</label>
-                <input type="text" name="item_name" required placeholder="Misal: Sprei Standar, Lampu LED 15W, Sapu Lantai"
-                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                <p class="text-[11px] font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+                    <span>Urgensi Darurat</span>
+                </p>
+                <p class="text-2xl font-extrabold text-rose-700 mt-0.5">{{ darurat_count }} <span class="text-xs font-normal text-slate-500">item</span></p>
+                <p class="text-[10px] text-rose-600/80 mt-0.5">Perlu penanganan segera</p>
+            </div>
+            <div class="w-11 h-11 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center text-lg shadow-xs">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+        </div>
+
+        <!-- Urgensi Penting -->
+        <div class="bg-white p-4 rounded-xl border border-amber-200 bg-gradient-to-br from-white to-amber-50/40 shadow-sm flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Urgensi Penting</p>
+                <p class="text-2xl font-extrabold text-amber-700 mt-0.5">{{ penting_count }} <span class="text-xs font-normal text-slate-500">item</span></p>
+                <p class="text-[10px] text-amber-600/80 mt-0.5">Prioritas pengadaan tinggi</p>
+            </div>
+            <div class="w-11 h-11 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center text-lg shadow-xs">
+                <i class="fa-solid fa-circle-exclamation"></i>
+            </div>
+        </div>
+
+        <!-- Urgensi Biasa -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Urgensi Biasa</p>
+                <p class="text-2xl font-bold text-slate-800 mt-0.5">{{ biasa_count }} <span class="text-xs font-normal text-slate-500">item</span></p>
+                <p class="text-[10px] text-slate-400 mt-0.5">Pengadaan logistik reguler</p>
+            </div>
+            <div class="w-11 h-11 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center text-lg shadow-xs">
+                <i class="fa-solid fa-clipboard-check"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Grid: Form Multiple Usulan (Kiri) & Daftar Usulan (Kanan) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+        <!-- FORM MULTI-ITEM USULAN KEBUTUHAN -->
+        <div class="xl:col-span-5 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+            <!-- Header Form -->
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-base shadow-xs">
+                        <i class="fa-solid fa-cart-flatbed"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-800">Form Usulan Barang / Kebutuhan</h3>
+                        <p class="text-xs text-slate-500">Input multiple usulan pengadaan &amp; fasilitas sekaligus</p>
+                    </div>
+                </div>
+                <span id="formItemCountBadge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                    <i class="fa-solid fa-list-check mr-1"></i><span id="badgeItemCount">1</span> Barang
+                </span>
+            </div>
+
+            <!-- Form -->
+            <form method="POST" id="needReportForm" class="space-y-4 text-xs">
+                {% csrf_token %}
+
+                <!-- Info Catatan / Alasan Umum (Opsional) -->
+                <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label class="font-bold text-slate-700 text-[11px] flex items-center gap-1.5">
+                            <i class="fa-solid fa-info-circle text-blue-500"></i>
+                            <span>Alasan Umum / Dasar Pengajuan <span class="font-normal text-slate-400">(Opsional)</span></span>
+                        </label>
+                    </div>
+                    <input type="text" name="general_reason" id="generalReasonInput"
+                        placeholder="Contoh: Kebutuhan operasional & peremajaan sarana asrama"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-xs">
+                    <p class="text-[10px] text-slate-400">Jika alasan spesifik pada baris barang dikosongkan, alasan umum ini akan digunakan secara otomatis.</p>
+                </div>
+
+                <!-- Container Baris Barang Dinamis (Multi-Item) -->
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-slate-700 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                            <i class="fa-solid fa-boxes-packing text-slate-500"></i>
+                            <span>Daftar Usulan Barang:</span>
+                        </span>
+                        <span class="text-[11px] text-slate-500">Mendukung banyak barang sekaligus</span>
+                    </div>
+
+                    <div id="needItemsContainer" class="space-y-3">
+                        <!-- Baris barang pertama di-render di sini oleh HTML / JS -->
+                    </div>
+                </div>
+
+                <!-- Tombol Tambah Barang Lain -->
+                <button type="button" onclick="addNeedItem()"
+                    class="w-full py-2.5 border-2 border-dashed border-blue-300 hover:border-blue-500 hover:bg-blue-50/60 text-blue-600 font-bold rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-2xs">
+                    <i class="fa-solid fa-circle-plus text-sm"></i>
+                    <span>+ Tambah Barang / Kebutuhan Lain</span>
+                </button>
+
+                <!-- Tombol Kirim -->
+                <div class="pt-2 border-t border-slate-100">
+                    <button type="submit" id="submitBtn"
+                        class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span id="submitBtnText">Kirim 1 Usulan Kebutuhan</span>
+                    </button>
+                    <p class="text-[10px] text-center text-slate-400 mt-2">Semua usulan barang yang diisi akan disimpan dan masuk ke daftar usulan sarana.</p>
+                </div>
+            </form>
+        </div>
+
+        <!-- DAFTAR USULAN KEBUTUHAN SARANA -->
+        <div class="xl:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <!-- Header Card & Search Filter Bar -->
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center text-sm shadow-xs">
+                            <i class="fa-solid fa-clipboard-list"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-800">Daftar Usulan Kebutuhan Sarana</h3>
+                            <p class="text-[11px] text-slate-500">Riwayat pengajuan pengadaan barang logistik &amp; fasilitas</p>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 shadow-2xs">
+                        Total {{ total_reports }} Usulan
+                    </span>
+                </div>
+
+                <!-- Toolbar Pencarian & Filter Urgensi -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1">
+                    <!-- Input Pencarian -->
+                    <div class="sm:col-span-7 relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="tableSearchInput" onkeyup="filterNeedTable()"
+                            placeholder="Cari nama barang, alasan, atau pengusul..."
+                            class="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 shadow-2xs">
+                    </div>
+
+                    <!-- Filter Urgensi Tabs -->
+                    <div class="sm:col-span-5 flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200 shadow-2xs text-[11px]">
+                        <button type="button" onclick="setUrgencyFilter('all')" id="filterTab-all"
+                            class="flex-1 py-1 px-1.5 rounded font-bold text-center transition bg-blue-600 text-white">
+                            Semua
+                        </button>
+                        <button type="button" onclick="setUrgencyFilter('Darurat')" id="filterTab-Darurat"
+                            class="flex-1 py-1 px-1.5 rounded font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 text-center transition">
+                            Darurat
+                        </button>
+                        <button type="button" onclick="setUrgencyFilter('Penting')" id="filterTab-Penting"
+                            class="flex-1 py-1 px-1.5 rounded font-medium text-slate-600 hover:text-amber-600 hover:bg-amber-50 text-center transition">
+                            Penting
+                        </button>
+                        <button type="button" onclick="setUrgencyFilter('Biasa')" id="filterTab-Biasa"
+                            class="flex-1 py-1 px-1.5 rounded font-medium text-slate-600 hover:text-blue-600 hover:bg-blue-50 text-center transition">
+                            Biasa
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Table -->
+            <div class="overflow-x-auto flex-1 min-h-[300px]">
+                <table class="w-full text-left text-xs text-slate-600" id="needReportsTable">
+                    <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                        <tr>
+                            <th class="py-3 px-3.5 text-center w-12">No</th>
+                            <th class="py-3 px-4">Nama Barang / Pengadaan</th>
+                            <th class="py-3 px-3 text-center">Jumlah</th>
+                            <th class="py-3 px-3 text-center">Urgensi</th>
+                            <th class="py-3 px-4">Alasan Kebutuhan</th>
+                            <th class="py-3 px-3.5">Pengusul &amp; Tanggal</th>
+                            <th class="py-3 px-3 text-center w-20">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100" id="needReportsTableBody">
+                        {% for n in reports %}
+                        <tr class="hover:bg-blue-50/30 transition need-report-row"
+                            data-urgency="{{ n.urgency }}"
+                            data-search="{{ n.item_name|lower }} {{ n.reason|lower }} {{ n.officer.username|lower }} {{ n.officer.get_full_name|lower }}">
+                            <td class="py-3 px-3.5 text-center font-mono text-slate-400 text-[11px] row-number-cell">
+                                {{ forloop.counter }}
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="font-bold text-slate-800 text-xs sm:text-sm">{{ n.item_name }}</div>
+                            </td>
+                            <td class="py-3 px-3 text-center whitespace-nowrap">
+                                <span class="px-2.5 py-0.5 rounded-full font-bold text-xs bg-slate-100 text-slate-800 border border-slate-200">
+                                    {{ n.quantity }} unit
+                                </span>
+                            </td>
+                            <td class="py-3 px-3 text-center whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold inline-flex items-center gap-1 {% if n.urgency == 'Darurat' %}bg-rose-100 text-rose-700 border border-rose-200{% elif n.urgency == 'Penting' %}bg-amber-100 text-amber-700 border border-amber-200{% else %}bg-slate-100 text-slate-700 border border-slate-200{% endif %}">
+                                    {% if n.urgency == 'Darurat' %}<i class="fa-solid fa-triangle-exclamation text-[9px]"></i>{% elif n.urgency == 'Penting' %}<i class="fa-solid fa-circle-exclamation text-[9px]"></i>{% endif %}
+                                    {{ n.urgency }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 text-slate-600 max-w-xs">
+                                <p class="line-clamp-2 hover:line-clamp-none transition" title="{{ n.reason }}">{{ n.reason }}</p>
+                            </td>
+                            <td class="py-3 px-3.5 whitespace-nowrap">
+                                <div class="font-semibold text-slate-700 text-xs flex items-center gap-1">
+                                    <i class="fa-solid fa-user-circle text-slate-400 text-[11px]"></i>
+                                    <span>{{ n.officer.get_full_name|default:n.officer.username }}</span>
+                                </div>
+                                <div class="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1 font-mono">
+                                    <i class="fa-regular fa-clock text-[9px]"></i>
+                                    <span>{{ n.created_at|date:"d M Y, H:i" }}</span>
+                                </div>
+                            </td>
+                            <td class="py-3 px-3 text-center whitespace-nowrap">
+                                <div class="flex items-center justify-center gap-1">
+                                    {% if is_admin or n.officer == request.user %}
+                                    <button type="button"
+                                        onclick="openEditNeedModal('{{ n.id }}', '{{ n.item_name|escapejs }}', '{{ n.quantity }}', '{{ n.urgency|escapejs }}', '{{ n.reason|escapejs }}')"
+                                        class="w-7 h-7 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 flex items-center justify-center transition cursor-pointer"
+                                        title="Ubah Usulan Ini">
+                                        <i class="fa-solid fa-pencil text-[11px]"></i>
+                                    </button>
+                                    <button type="button"
+                                        onclick="openDeleteNeedModal('{{ n.id }}', '{{ n.item_name|escapejs }}')"
+                                        class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition cursor-pointer"
+                                        title="Hapus Usulan Ini">
+                                        <i class="fa-solid fa-trash-can text-[11px]"></i>
+                                    </button>
+                                    {% else %}
+                                    <span class="text-slate-300 text-[11px]">-</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr id="emptyTableMessage">
+                            <td colspan="7" class="text-center py-12 text-slate-400">
+                                <div class="flex flex-col items-center justify-center space-y-2">
+                                    <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-300 text-xl">
+                                        <i class="fa-solid fa-inbox"></i>
+                                    </div>
+                                    <p class="font-medium text-slate-500">Belum ada usulan kebutuhan fasilitas.</p>
+                                    <p class="text-xs text-slate-400">Gunakan formulir di sebelah kiri untuk mengajukan barang/kebutuhan baru.</p>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        <tr id="noSearchResultRow" class="hidden">
+                            <td colspan="7" class="text-center py-10 text-slate-400">
+                                <i class="fa-solid fa-magnifying-glass text-slate-300 text-lg mb-1 block"></i>
+                                Tidak ditemukan usulan yang sesuai dengan kriteria pencarian/filter.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Footer Card -->
+            <div class="p-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span id="filteredCountInfo">Menampilkan {{ total_reports }} usulan</span>
+                <span class="text-slate-400">Sistem SADEWA BP3 Curug</span>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<!-- DATALIST SUGGESTIONS AUTOCOMPLETE -->
+<datalist id="inventory_item_suggestions">
+    {% for s in item_suggestions %}
+    <option value="{{ s }}"></option>
+    {% endfor %}
+</datalist>
+
+<!-- ================================================================= -->
+<!-- MODAL EDIT USULAN KEBUTUHAN                                       -->
+<!-- ================================================================= -->
+<div id="editNeedModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 bg-gradient-to-r from-slate-900 to-blue-950 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-pencil text-blue-400"></i>
+                <h4 class="font-bold text-sm">Ubah Usulan Kebutuhan</h4>
+            </div>
+            <button type="button" onclick="closeEditNeedModal()" class="text-slate-300 hover:text-white transition cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form method="POST" class="p-5 space-y-4 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="edit">
+            <input type="hidden" name="report_id" id="edit_report_id">
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Nama Barang / Pengadaan <span class="text-rose-500">*</span></label>
+                <input type="text" name="item_name" id="edit_item_name" list="inventory_item_suggestions" required
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block font-medium text-slate-700 mb-1">Jumlah *</label>
-                    <input type="number" name="quantity" min="1" value="1" required
-                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    <label class="block font-bold text-slate-700 mb-1">Jumlah <span class="text-rose-500">*</span></label>
+                    <input type="number" name="quantity" id="edit_quantity" min="1" required
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold">
                 </div>
                 <div>
-                    <label class="block font-medium text-slate-700 mb-1">Tingkat Urgensi</label>
-                    <select name="urgency" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500">
+                    <label class="block font-bold text-slate-700 mb-1">Tingkat Urgensi</label>
+                    <select name="urgency" id="edit_urgency"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium">
                         <option value="Biasa">Biasa</option>
                         <option value="Penting">Penting</option>
                         <option value="Darurat">Darurat</option>
@@ -38,56 +339,308 @@
             </div>
 
             <div>
-                <label class="block font-medium text-slate-700 mb-1">Alasan Kebutuhan *</label>
-                <textarea name="reason" rows="3" required placeholder="Jelaskan dasar kebutuhan..."
-                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-blue-500"></textarea>
+                <label class="block font-bold text-slate-700 mb-1">Alasan Kebutuhan <span class="text-rose-500">*</span></label>
+                <textarea name="reason" id="edit_reason" rows="3" required
+                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
             </div>
 
-            <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm transition">
-                <i class="fa-solid fa-plus mr-1"></i> Kirim Usulan Kebutuhan
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeEditNeedModal()"
+                    class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ================================================================= -->
+<!-- MODAL HAPUS USULAN KEBUTUHAN                                      -->
+<!-- ================================================================= -->
+<div id="deleteNeedModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
+        <div class="p-5 text-center space-y-3">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-xl shadow-xs">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+            <div>
+                <h4 class="font-bold text-base text-slate-800">Hapus Usulan Kebutuhan?</h4>
+                <p class="text-xs text-slate-500 mt-1">
+                    Apakah Anda yakin ingin menghapus usulan barang <span id="delete_item_name_label" class="font-bold text-slate-800"></span>?
+                </p>
+                <p class="text-[11px] text-rose-500 mt-1">Tindakan ini tidak dapat dibatalkan.</p>
+            </div>
+        </div>
+
+        <form method="POST" class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="report_id" id="delete_report_id">
+
+            <button type="button" onclick="closeDeleteNeedModal()"
+                class="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-lg transition cursor-pointer">
+                Batal
+            </button>
+            <button type="submit"
+                class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-trash-can"></i>
+                <span>Ya, Hapus</span>
             </button>
         </form>
     </div>
-
-    <!-- Daftar Usulan Kebutuhan -->
-    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 bg-slate-50">
-            <h3 class="font-bold text-sm text-slate-800">Daftar Usulan Kebutuhan Sarana</h3>
-        </div>
-
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-600">
-                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
-                    <tr>
-                        <th class="py-3 px-4">Nama Barang</th>
-                        <th class="py-3 px-4 text-center">Jumlah</th>
-                        <th class="py-3 px-4 text-center">Urgensi</th>
-                        <th class="py-3 px-4">Alasan</th>
-                        <th class="py-3 px-4">Pengusul</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for n in reports %}
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="py-3 px-4 font-bold text-slate-800">{{ n.item_name }}</td>
-                        <td class="py-3 px-4 text-center font-semibold">{{ n.quantity }} unit</td>
-                        <td class="py-3 px-4 text-center">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if n.urgency == 'Darurat' %}bg-rose-100 text-rose-700{% elif n.urgency == 'Penting' %}bg-amber-100 text-amber-700{% else %}bg-slate-100 text-slate-700{% endif %}">
-                                {{ n.urgency }}
-                            </span>
-                        </td>
-                        <td class="py-3 px-4 text-slate-600">{{ n.reason }}</td>
-                        <td class="py-3 px-4 text-slate-500">{{ n.officer.username }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="5" class="text-center py-6 text-slate-400">Belum ada usulan kebutuhan.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-
 </div>
+
+<!-- ================================================================= -->
+<!-- JAVASCRIPT: MULTI-ITEM DYNAMIC FORM & TABLE SEARCH/FILTER         -->
+<!-- ================================================================= -->
+<script>
+    // --- 1. MULTIPLE USULAN BARANG / KEBUTUHAN DYNAMIC FORM ---
+    let itemCount = 0;
+
+    function createItemRowHtml(index, name = '', qty = 1, urgency = 'Biasa', reason = '') {
+        const safeName = String(name || '').replace(/"/g, '&quot;');
+        const safeReason = String(reason || '').replace(/"/g, '&quot;');
+        const safeQty = parseInt(qty || 1, 10) || 1;
+
+        return `
+            <div class="need-item-card p-3.5 bg-slate-50 hover:bg-slate-50/90 border border-slate-200 rounded-xl space-y-3 transition shadow-2xs relative">
+                <!-- Header Baris: Nomor Item & Tombol Hapus -->
+                <div class="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                    <span class="item-index-badge text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 border border-blue-200/60 flex items-center gap-1">
+                        <i class="fa-solid fa-tag text-[9px]"></i>
+                        <span>Barang #${index}</span>
+                    </span>
+                    <button type="button" onclick="removeNeedItem(this)"
+                        class="btn-remove-row text-[11px] font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2 py-0.5 rounded transition cursor-pointer flex items-center gap-1"
+                        title="Hapus baris barang ini">
+                        <i class="fa-solid fa-trash-can text-[10px]"></i>
+                        <span>Hapus</span>
+                    </button>
+                </div>
+
+                <!-- Input Nama Barang -->
+                <div>
+                    <label class="block font-medium text-slate-700 text-[11px] mb-1">
+                        Nama Barang / Pengadaan <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" name="item_name[]" value="${safeName}" required list="inventory_item_suggestions"
+                        placeholder="Misal: Sprei Standar, Lampu LED 15W, Cat Tembok, Pompa Air..."
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-xs">
+                </div>
+
+                <!-- Grid Jumlah & Urgensi -->
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-medium text-slate-700 text-[11px] mb-1">
+                            Jumlah (Unit) <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="number" name="quantity[]" min="1" value="${safeQty}" required
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-bold text-xs">
+                    </div>
+                    <div>
+                        <label class="block font-medium text-slate-700 text-[11px] mb-1">
+                            Tingkat Urgensi
+                        </label>
+                        <select name="urgency[]"
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-xs font-medium">
+                            <option value="Biasa" ${urgency === 'Biasa' ? 'selected' : ''}>Biasa</option>
+                            <option value="Penting" ${urgency === 'Penting' ? 'selected' : ''}>Penting</option>
+                            <option value="Darurat" ${urgency === 'Darurat' ? 'selected' : ''}>Darurat</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Alasan Kebutuhan Barang Ini -->
+                <div>
+                    <label class="block font-medium text-slate-700 text-[11px] mb-1">
+                        Alasan Kebutuhan <span class="text-slate-400 font-normal">(Opsional bila alasan umum diisi)</span>
+                    </label>
+                    <textarea name="reason[]" rows="2"
+                        placeholder="Jelaskan kebutuhan spesifik barang ini (contoh: penggantian lampu Asrama Gatotkaca 101)..."
+                        class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-xs">${safeReason}</textarea>
+                </div>
+            </div>
+        `;
+    }
+
+    function addNeedItem(name = '', qty = 1, urgency = 'Biasa', reason = '') {
+        const container = document.getElementById('needItemsContainer');
+        const currentTotal = container.querySelectorAll('.need-item-card').length;
+        const newIndex = currentTotal + 1;
+
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = createItemRowHtml(newIndex, name, qty, urgency, reason).trim();
+        const newCard = tempDiv.firstElementChild;
+
+        container.appendChild(newCard);
+        refreshNeedItemCounters();
+
+        // Focus on the new item name input if added by user
+        if (!name && newIndex > 1) {
+            const input = newCard.querySelector('input[name="item_name[]"]');
+            if (input) input.focus();
+        }
+    }
+
+    function removeNeedItem(button) {
+        const card = button.closest('.need-item-card');
+        const container = document.getElementById('needItemsContainer');
+        const totalCards = container.querySelectorAll('.need-item-card').length;
+
+        if (totalCards <= 1) {
+            alert('Minimal harus ada 1 usulan barang.');
+            return;
+        }
+
+        if (card) {
+            card.remove();
+            refreshNeedItemCounters();
+        }
+    }
+
+    function refreshNeedItemCounters() {
+        const container = document.getElementById('needItemsContainer');
+        const cards = container.querySelectorAll('.need-item-card');
+        const total = cards.length;
+
+        cards.forEach((card, idx) => {
+            const number = idx + 1;
+            const badge = card.querySelector('.item-index-badge span');
+            if (badge) badge.textContent = `Barang #${number}`;
+
+            // Sembunyikan tombol hapus jika hanya ada 1 baris
+            const removeBtn = card.querySelector('.btn-remove-row');
+            if (removeBtn) {
+                if (total <= 1) {
+                    removeBtn.classList.add('hidden');
+                } else {
+                    removeBtn.classList.remove('hidden');
+                }
+            }
+        });
+
+        // Update badge total barang & submit button text
+        const badgeCount = document.getElementById('badgeItemCount');
+        if (badgeCount) badgeCount.textContent = total;
+
+        const submitText = document.getElementById('submitBtnText');
+        if (submitText) {
+            submitText.textContent = total > 1 ? `Kirim ${total} Usulan Kebutuhan Sekaligus` : `Kirim Usulan Kebutuhan`;
+        }
+    }
+
+    // Inisialisasi baris pertama saat halaman dimuat
+    document.addEventListener('DOMContentLoaded', function() {
+        const container = document.getElementById('needItemsContainer');
+        if (container && container.children.length === 0) {
+            addNeedItem();
+        }
+    });
+
+    // --- 2. PENCARIAN & FILTER TABEL USULAN ---
+    let currentUrgencyFilter = 'all';
+
+    function setUrgencyFilter(filter) {
+        currentUrgencyFilter = filter;
+
+        // Update active class on filter buttons
+        const tabs = ['all', 'Darurat', 'Penting', 'Biasa'];
+        tabs.forEach(t => {
+            const btn = document.getElementById(`filterTab-${t}`);
+            if (btn) {
+                if (t === filter) {
+                    btn.className = "flex-1 py-1 px-1.5 rounded font-bold text-center transition bg-blue-600 text-white shadow-2xs";
+                } else {
+                    btn.className = "flex-1 py-1 px-1.5 rounded font-medium text-slate-600 hover:text-blue-600 hover:bg-slate-100 text-center transition";
+                }
+            }
+        });
+
+        filterNeedTable();
+    }
+
+    function filterNeedTable() {
+        const searchInput = document.getElementById('tableSearchInput');
+        const query = (searchInput ? searchInput.value : '').toLowerCase().trim();
+        const rows = document.querySelectorAll('.need-report-row');
+        const emptyMsg = document.getElementById('emptyTableMessage');
+        const noResultRow = document.getElementById('noSearchResultRow');
+        const countInfo = document.getElementById('filteredCountInfo');
+
+        let visibleCount = 0;
+
+        rows.forEach(row => {
+            const urgency = row.getAttribute('data-urgency') || '';
+            const searchData = row.getAttribute('data-search') || '';
+
+            const matchesUrgency = (currentUrgencyFilter === 'all') || (urgency === currentUrgencyFilter);
+            const matchesSearch = !query || searchData.includes(query);
+
+            if (matchesUrgency && matchesSearch) {
+                row.classList.remove('hidden');
+                visibleCount++;
+                // Update row number visually
+                const numCell = row.querySelector('.row-number-cell');
+                if (numCell) numCell.textContent = visibleCount;
+            } else {
+                row.classList.add('hidden');
+            }
+        });
+
+        if (countInfo) {
+            countInfo.textContent = `Menampilkan ${visibleCount} dari {{ total_reports }} usulan`;
+        }
+
+        if (noResultRow) {
+            if (visibleCount === 0 && rows.length > 0) {
+                noResultRow.classList.remove('hidden');
+            } else {
+                noResultRow.classList.add('hidden');
+            }
+        }
+    }
+
+    // --- 3. MODAL EDIT & HAPUS USULAN ---
+    function openEditNeedModal(id, name, qty, urgency, reason) {
+        document.getElementById('edit_report_id').value = id;
+        document.getElementById('edit_item_name').value = name;
+        document.getElementById('edit_quantity').value = qty;
+        document.getElementById('edit_urgency').value = urgency;
+        document.getElementById('edit_reason').value = reason;
+
+        const modal = document.getElementById('editNeedModal');
+        modal.classList.remove('hidden');
+    }
+
+    function closeEditNeedModal() {
+        const modal = document.getElementById('editNeedModal');
+        modal.classList.add('hidden');
+    }
+
+    function openDeleteNeedModal(id, name) {
+        document.getElementById('delete_report_id').value = id;
+        document.getElementById('delete_item_name_label').textContent = `"${name}"`;
+
+        const modal = document.getElementById('deleteNeedModal');
+        modal.classList.remove('hidden');
+    }
+
+    function closeDeleteNeedModal() {
+        const modal = document.getElementById('deleteNeedModal');
+        modal.classList.add('hidden');
+    }
+
+    // Close modals on Escape key
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeEditNeedModal();
+            closeDeleteNeedModal();
+        }
+    });
+</script>
 {% endblock %}

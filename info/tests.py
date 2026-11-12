@@ -1089,3 +1089,110 @@ class ItemLoanTests(TestCase):
         items_after_final = loan.items_list
         self.assertTrue(all(it['returned'] for it in items_after_final))
 
+
+class NeedReportTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='admin_test',
+            password='password123',
+            role='Admin'
+        )
+        self.client = Client()
+        self.client.login(username='admin_test', password='password123')
+
+    def test_get_need_reports_page(self):
+        response = self.client.get(reverse('need_reports'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Laporan Usulan Pengadaan & Kebutuhan Fasilitas')
+        self.assertContains(response, 'Form Usulan Barang / Kebutuhan')
+
+    def test_post_multiple_need_reports(self):
+        # Submit 3 items in a single request
+        response = self.client.post(reverse('need_reports'), {
+            'item_name[]': ['Sprei Single Putih', 'Lampu LED 18 Watt', 'Kran Air Wastafel'],
+            'quantity[]': ['10', '5', '3'],
+            'urgency[]': ['Biasa', 'Darurat', 'Penting'],
+            'reason[]': ['Peremajaan sprei wisma A', 'Lampu padam di lorong', ''],
+            'general_reason': 'Kebutuhan sarana operasional bulanan',
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Berhasil mengirim 3 usulan barang')
+
+        # Check in database
+        from .models import NeedReport
+        reports = NeedReport.objects.filter(officer=self.user).order_by('id')
+        self.assertEqual(reports.count(), 3)
+
+        self.assertEqual(reports[0].item_name, 'Sprei Single Putih')
+        self.assertEqual(reports[0].quantity, 10)
+        self.assertEqual(reports[0].urgency, 'Biasa')
+        self.assertEqual(reports[0].reason, 'Peremajaan sprei wisma A')
+
+        self.assertEqual(reports[1].item_name, 'Lampu LED 18 Watt')
+        self.assertEqual(reports[1].quantity, 5)
+        self.assertEqual(reports[1].urgency, 'Darurat')
+        self.assertEqual(reports[1].reason, 'Lampu padam di lorong')
+
+        # Item 3 had empty reason, so it should fall back to general_reason
+        self.assertEqual(reports[2].item_name, 'Kran Air Wastafel')
+        self.assertEqual(reports[2].quantity, 3)
+        self.assertEqual(reports[2].urgency, 'Penting')
+        self.assertEqual(reports[2].reason, 'Kebutuhan sarana operasional bulanan')
+
+    def test_post_single_item_backward_compatibility(self):
+        from .models import NeedReport
+        response = self.client.post(reverse('need_reports'), {
+            'item_name': 'Sapu Lantai Ijuk',
+            'quantity': '2',
+            'urgency': 'Biasa',
+            'reason': 'Sapu ruang piket rusak',
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(NeedReport.objects.filter(item_name='Sapu Lantai Ijuk', quantity=2).exists())
+
+    def test_edit_need_report(self):
+        from .models import NeedReport
+        report = NeedReport.objects.create(
+            officer=self.user,
+            item_name='Bantal Busa',
+            quantity=5,
+            urgency='Biasa',
+            reason='Kurang bantal'
+        )
+
+        response = self.client.post(reverse('need_reports'), {
+            'action': 'edit',
+            'report_id': report.id,
+            'item_name': 'Bantal Busa Deluxe',
+            'quantity': '8',
+            'urgency': 'Penting',
+            'reason': 'Kebutuhan mendesak wisma Janoko',
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        report.refresh_from_db()
+        self.assertEqual(report.item_name, 'Bantal Busa Deluxe')
+        self.assertEqual(report.quantity, 8)
+        self.assertEqual(report.urgency, 'Penting')
+
+    def test_delete_need_report(self):
+        from .models import NeedReport
+        report = NeedReport.objects.create(
+            officer=self.user,
+            item_name='Ember Plastik',
+            quantity=2,
+            urgency='Biasa',
+            reason='Pembersihan lantai'
+        )
+
+        response = self.client.post(reverse('need_reports'), {
+            'action': 'delete',
+            'report_id': report.id,
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(NeedReport.objects.filter(id=report.id).exists())
+
+
