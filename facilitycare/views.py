@@ -96,34 +96,87 @@ def facilitycare_view(request):
         if building_id:
             building = Building.objects.filter(id=building_id).first()
 
-        report = FacilityMaintenanceReport.objects.create(
-            officer=request.user,
+        # Cek apakah sudah ada data laporan tersimpan untuk submenu yang sama pada hari yang sama
+        existing_report = FacilityMaintenanceReport.objects.filter(
             category=category,
-            check_date=check_date,
-            building=building,
-            rooms=rooms,
-            location_manual=location_manual,
-            bagian_lain=bagian_lain,
-            is_routine_maintenance=is_routine_maintenance,
-            routine_checklist=routine_checklist,
-            next_maintenance_date=next_maintenance_date,
-            is_repair_replace=is_repair_replace,
-            repair_detail=repair_detail,
-            is_uninstall=is_uninstall,
-            uninstall_detail=uninstall_detail,
-            is_install=is_install,
-            install_detail=install_detail,
-            status=status,
-            notes=notes,
-            photo=photo,
-            officer_signature=officer_signature,
-        )
+            check_date=check_date
+        ).first()
 
-        # Otomatis buat berkas PDF resmi
+        if existing_report:
+            report = existing_report
+            report.officer = request.user
+            if building:
+                report.building = building
+            elif building_id == '':
+                report.building = None
+
+            # Kamar yang diceklist
+            report.rooms = rooms
+
+            if location_manual:
+                report.location_manual = location_manual
+            report.bagian_lain = bagian_lain
+
+            # Kegiatan 1: Perawatan Rutin
+            report.is_routine_maintenance = is_routine_maintenance
+            report.routine_checklist = routine_checklist
+            report.next_maintenance_date = next_maintenance_date
+
+            # Kegiatan 2: Perbaikan / Sparepart
+            report.is_repair_replace = is_repair_replace
+            report.repair_detail = repair_detail
+
+            # Kegiatan 3: Melepas Unit
+            report.is_uninstall = is_uninstall
+            report.uninstall_detail = uninstall_detail
+
+            # Kegiatan 4: Pemasangan Baru
+            report.is_install = is_install
+            report.install_detail = install_detail
+
+            report.status = status
+            report.notes = notes
+
+            # Hanya timpa foto bila ada unggahan foto baru
+            if photo:
+                report.photo = photo
+
+            # Hanya timpa tanda tangan bila ada tanda tangan baru
+            if officer_signature:
+                report.officer_signature = officer_signature
+
+            report.save()
+            is_updated = True
+        else:
+            report = FacilityMaintenanceReport.objects.create(
+                officer=request.user,
+                category=category,
+                check_date=check_date,
+                building=building,
+                rooms=rooms,
+                location_manual=location_manual,
+                bagian_lain=bagian_lain,
+                is_routine_maintenance=is_routine_maintenance,
+                routine_checklist=routine_checklist,
+                next_maintenance_date=next_maintenance_date,
+                is_repair_replace=is_repair_replace,
+                repair_detail=repair_detail,
+                is_uninstall=is_uninstall,
+                uninstall_detail=uninstall_detail,
+                is_install=is_install,
+                install_detail=install_detail,
+                status=status,
+                notes=notes,
+                photo=photo,
+                officer_signature=officer_signature,
+            )
+            is_updated = False
+
+        # Otomatis buat / timpa (overwrite) berkas PDF resmi
         try:
             save_facility_care_pdf_file(report)
         except Exception as e:
-            print("Gagal generate PDF Perawatan Fasilitas:", e)
+            print("Gagal generate/overwrite PDF Perawatan Fasilitas:", e)
 
         # Sinkronkan ke CareReport (untuk kompatibilitas Live Display)
         try:
@@ -156,11 +209,17 @@ def facilitycare_view(request):
         elif category == 'Listrik':
             cat_slug = 'listrik'
 
-        messages.success(
-            request,
-            f"Laporan Pemeriksaan & Perawatan {category} berhasil disimpan! Berkas laporan PDF resmi telah diterbitkan."
-        )
-        return redirect(f"/pemeliharaan/perawatan-fasilitas/?tab=riwayat&highlight={report.id}")
+        if is_updated:
+            messages.success(
+                request,
+                f"Laporan {category} hari ini berhasil diperbarui! Seluruh data kegiatan tersimpan dan berkas PDF resmi telah ditimpa (overwritten)."
+            )
+        else:
+            messages.success(
+                request,
+                f"Laporan Pemeriksaan & Perawatan {category} berhasil disimpan! Berkas laporan PDF resmi telah diterbitkan."
+            )
+        return redirect(f"/pemeliharaan/perawatan-fasilitas/?tab={cat_slug}&highlight={report.id}")
 
     # =========================================================================
     # GET REQUEST: Persiapan Data & Filter
@@ -243,10 +302,18 @@ def facilitycare_view(request):
 
     is_admin = request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
 
+    # Ambil data tersimpan hari ini untuk masing-masing submenu (jika ada)
+    today_ac = FacilityMaintenanceReport.objects.filter(category='AC', check_date=today).first()
+    today_pompa = FacilityMaintenanceReport.objects.filter(category='Pompa Air', check_date=today).first()
+    today_listrik = FacilityMaintenanceReport.objects.filter(category='Listrik', check_date=today).first()
+
     return render(request, 'facilitycare/list.html', {
         'today': today,
         'active_tab': active_tab,
         'buildings': buildings,
+        'today_ac': today_ac,
+        'today_pompa': today_pompa,
+        'today_listrik': today_listrik,
         'reports': all_reports,
         'upcoming_schedules': upcoming_schedules,
         'default_ac_next_date': default_ac_next_date,

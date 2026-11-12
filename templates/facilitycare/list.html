@@ -17,7 +17,7 @@
                 </div>
                 <h2 class="text-xl sm:text-2xl font-black tracking-tight">Pemeriksaan &amp; Perawatan Fasilitas Asrama</h2>
                 <p class="text-xs text-blue-100 max-w-2xl">
-                    Balai Pendidikan dan Pelatihan Penerbangan Curug. Kelola inspeksi berkala AC, Pompa Air, dan Kelistrikan dengan jadwal pemeliharaan otomatis serta penerbitan laporan format resmi Lapor PA.
+                    Balai Pendidikan dan Pelatihan Penerbangan Curug. Laporan harian per sub menu tersimpan dalam format PDF dan otomatis menimpa (overwrite) file di hari berjalan bila terdapat perubahan data.
                 </p>
             </div>
 
@@ -35,24 +35,24 @@
         <div class="mt-5 pt-4 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div class="bg-white/5 rounded-lg p-2.5 border border-white/10">
                 <span class="text-blue-300 text-[11px] block flex items-center gap-1.5">
-                    <i class="fa-solid fa-snowflake text-sky-400"></i> Total Perawatan AC:
+                    <i class="fa-solid fa-snowflake text-sky-400"></i> Total Laporan AC:
                 </span>
                 <span class="text-base font-extrabold text-white">{{ total_ac }}</span>
-                <span class="text-[10px] text-blue-200 block">Unit Terdata</span>
+                <span class="text-[10px] text-blue-200 block">{% if today_ac %}<span class="text-emerald-300 font-bold">&#10003; Hari Ini Tersimpan</span>{% else %}Belum ada hari ini{% endif %}</span>
             </div>
             <div class="bg-white/5 rounded-lg p-2.5 border border-white/10">
                 <span class="text-blue-300 text-[11px] block flex items-center gap-1.5">
                     <i class="fa-solid fa-water text-cyan-400"></i> Total Pompa Air:
                 </span>
                 <span class="text-base font-extrabold text-white">{{ total_pompa }}</span>
-                <span class="text-[10px] text-blue-200 block">Inspeksi Teknis</span>
+                <span class="text-[10px] text-blue-200 block">{% if today_pompa %}<span class="text-emerald-300 font-bold">&#10003; Hari Ini Tersimpan</span>{% else %}Belum ada hari ini{% endif %}</span>
             </div>
             <div class="bg-white/5 rounded-lg p-2.5 border border-white/10">
                 <span class="text-blue-300 text-[11px] block flex items-center gap-1.5">
                     <i class="fa-solid fa-bolt text-amber-400"></i> Total Kelistrikan:
                 </span>
                 <span class="text-base font-extrabold text-white">{{ total_listrik }}</span>
-                <span class="text-[10px] text-blue-200 block">Titik Panel &amp; Kamar</span>
+                <span class="text-[10px] text-blue-200 block">{% if today_listrik %}<span class="text-emerald-300 font-bold">&#10003; Hari Ini Tersimpan</span>{% else %}Belum ada hari ini{% endif %}</span>
             </div>
             <div class="bg-white/5 rounded-lg p-2.5 border border-white/10">
                 <span class="text-blue-300 text-[11px] block flex items-center gap-1.5">
@@ -69,12 +69,12 @@
     <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs flex items-center justify-between shadow-sm animate-pulse">
         <div class="flex items-center space-x-2">
             <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
-            <span><strong>Laporan Baru Berhasil Diterbitkan!</strong> Anda dapat langsung mencetak atau melihat file PDF resmi.</span>
+            <span><strong>Laporan Berhasil Disimpan &amp; File PDF Telah Diperbarui!</strong> Data pada hari yang sama otomatis ditimpa (overwritten).</span>
         </div>
         <a href="{% url 'facility_care_pdf' highlight_id %}" target="_blank"
             class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition flex items-center space-x-1.5 text-xs shadow-sm">
             <i class="fa-solid fa-file-pdf"></i>
-            <span>Buka PDF Laporan #{{ highlight_id }}</span>
+            <span>Buka PDF Terkini</span>
         </a>
     </div>
     {% endif %}
@@ -89,7 +89,9 @@
                 class="sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap {% if active_tab == 'ac' %}border-blue-600 text-blue-600 bg-blue-50/50 rounded-t-lg{% else %}border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300{% endif %}">
                 <i class="fa-solid fa-snowflake text-sky-500 text-sm"></i>
                 <span>Sub Menu: AC</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] bg-sky-100 text-sky-700">{{ total_ac }}</span>
+                {% if today_ac %}
+                <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-emerald-100 text-emerald-800 font-extrabold" title="Laporan hari ini sudah terisi">&#10003; Aktif</span>
+                {% endif %}
             </button>
 
             <!-- Sub Menu 2: Pompa Air -->
@@ -97,7 +99,9 @@
                 class="sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap {% if active_tab == 'pompa' %}border-blue-600 text-blue-600 bg-blue-50/50 rounded-t-lg{% else %}border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300{% endif %}">
                 <i class="fa-solid fa-water text-cyan-500 text-sm"></i>
                 <span>Sub Menu: Pompa Air</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] bg-cyan-100 text-cyan-700">{{ total_pompa }}</span>
+                {% if today_pompa %}
+                <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-emerald-100 text-emerald-800 font-extrabold" title="Laporan hari ini sudah terisi">&#10003; Aktif</span>
+                {% endif %}
             </button>
 
             <!-- Sub Menu 3: Listrik -->
@@ -105,7 +109,9 @@
                 class="sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap {% if active_tab == 'listrik' %}border-blue-600 text-blue-600 bg-blue-50/50 rounded-t-lg{% else %}border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300{% endif %}">
                 <i class="fa-solid fa-bolt text-amber-500 text-sm"></i>
                 <span>Sub Menu: Listrik</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-700">{{ total_listrik }}</span>
+                {% if today_listrik %}
+                <span class="px-1.5 py-0.5 rounded-full text-[9px] bg-emerald-100 text-emerald-800 font-extrabold" title="Laporan hari ini sudah terisi">&#10003; Aktif</span>
+                {% endif %}
             </button>
 
             <!-- Sub Menu 4: Riwayat & Jadwal -->
@@ -125,7 +131,7 @@
         <form method="POST" enctype="multipart/form-data" class="space-y-6" id="form_ac">
             {% csrf_token %}
             <input type="hidden" name="category" value="AC">
-            <input type="hidden" name="officer_signature" id="sig_input_ac" value="">
+            <input type="hidden" name="officer_signature" id="sig_input_ac" value="{{ today_ac.officer_signature|default:'' }}">
 
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                 <!-- Card Header -->
@@ -139,10 +145,34 @@
                             <p class="text-xs text-slate-500">Pilih lokasi gedung asrama, checklist nomor kamar, dan tentukan tindakan teknis AC.</p>
                         </div>
                     </div>
-                    <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-200 self-start sm:self-auto">
-                        Sub Menu: AC
-                    </span>
+                    <div class="flex items-center gap-2">
+                        {% if today_ac and today_ac.pdf_file %}
+                        <a href="{% url 'facility_care_pdf' today_ac.id %}" target="_blank"
+                            class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span>PDF Hari Ini</span>
+                        </a>
+                        {% endif %}
+                        <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
+                            Sub Menu: AC
+                        </span>
+                    </div>
                 </div>
+
+                <!-- Banner Informasi Status Laporan Hari Ini -->
+                {% if today_ac %}
+                <div class="mx-6 mt-6 p-4 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+                    <div class="flex items-center space-x-2.5">
+                        <span class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                            <i class="fa-solid fa-rotate"></i>
+                        </span>
+                        <div>
+                            <span class="font-bold text-blue-950 block">Laporan AC Hari Ini Sudah Tersimpan ({{ today_ac.updated_at|date:"H:i" }} WIB)</span>
+                            <span class="text-[11px] text-blue-800">Kegiatan dan kamar sebelumnya tetap tercentang. Setiap penyimpanan baru akan <strong>menimpa (overwrite) file PDF hari ini</strong> secara otomatis.</span>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
 
                 <div class="p-6 space-y-6 text-xs">
                     <!-- 1. Lokasi: Gedung & Ceklist Nomor Kamar -->
@@ -160,17 +190,20 @@
                                     class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
                                     <option value="">-- Pilih Lokasi Gedung Asrama --</option>
                                     {% for b in buildings %}
-                                    <option value="{{ b.id }}">Gedung {{ b.name }} ({{ b.room_type }} - {{ b.rooms.count }} Kamar)</option>
+                                    <option value="{{ b.id }}" {% if today_ac and today_ac.building_id == b.id %}selected{% endif %}>
+                                        Gedung {{ b.name }} ({{ b.room_type }} - {{ b.rooms.count }} Kamar)
+                                    </option>
                                     {% endfor %}
                                 </select>
-                                <p class="text-[11px] text-slate-400 mt-1">Pilih salah satu gedung asrama untuk menampilkan daftar nomor kamar.</p>
+                                <p class="text-[11px] text-slate-400 mt-1">Pilih gedung asrama untuk menampilkan nomor kamar.</p>
                             </div>
 
                             <div>
                                 <label class="block font-bold text-slate-700 mb-1.5">
                                     Kolom "Bagian Lain" <span class="text-slate-400 font-normal">(Fasilitas Lain di Luar Kamar)</span>
                                 </label>
-                                <input type="text" name="bagian_lain" placeholder="Contoh: AC Ruang Pengawas, Lobby Utama Lt. 1, Ruang Rapat, Exhaust Fan Koridor..."
+                                <input type="text" name="bagian_lain" value="{{ today_ac.bagian_lain|default:'' }}"
+                                    placeholder="Contoh: AC Ruang Pengawas, Lobby Utama Lt. 1, Ruang Rapat, Exhaust Fan Koridor..."
                                     class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
                                 <p class="text-[11px] text-slate-400 mt-1">Dapat diisi untuk area AC di luar nomor kamar biasa.</p>
                             </div>
@@ -186,7 +219,7 @@
                                         0 Kamar Dipilih
                                     </span>
                                 </label>
-                                <div id="ac_room_toggle_wrapper" class="hidden">
+                                <div id="ac_room_toggle_wrapper" class="{% if not today_ac or not today_ac.building_id %}hidden{% endif %}">
                                     <button type="button" onclick="toggleAllRoomsForActiveBuilding('ac')"
                                         class="px-2.5 py-1 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-800 text-[11px] font-bold transition">
                                         <i class="fa-solid fa-check-double mr-1"></i> Pilih Semua / Batal
@@ -194,22 +227,30 @@
                                 </div>
                             </div>
 
+                            <!-- Chips Ringkasan Kamar Terpilih (Bisa Dihapus Langsung) -->
+                            <div class="pt-1 pb-2 border-b border-slate-200">
+                                <span class="text-[10px] text-slate-400 font-semibold block mb-1">Kamar yang Telah Terceklist (Klik &times; untuk unchecklist):</span>
+                                <div id="ac_selected_chips" class="flex flex-wrap gap-1"></div>
+                            </div>
+
                             <!-- Pesan awal bila belum memilih gedung -->
-                            <div id="ac_room_empty_hint" class="py-6 text-center text-slate-400 italic text-[11px]">
+                            <div id="ac_room_empty_hint" class="{% if today_ac and today_ac.building_id %}hidden{% endif %} py-4 text-center text-slate-400 italic text-[11px]">
                                 <i class="fa-solid fa-hand-pointer text-slate-300 text-base mb-1 block"></i>
                                 Silakan pilih gedung asrama di atas untuk membuka daftar checklist nomor kamar.
                             </div>
 
                             <!-- Daftar Kamar per Gedung -->
                             {% for b in buildings %}
-                            <div id="ac_bldg_{{ b.id }}" class="ac-bldg-rooms hidden space-y-2">
+                            <div id="ac_bldg_{{ b.id }}" class="ac-bldg-rooms {% if today_ac and today_ac.building_id == b.id %}{% else %}hidden{% endif %} space-y-2">
                                 <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
                                     {% for r in b.rooms.all %}
                                     <label class="flex items-center justify-center gap-1.5 p-2 rounded-lg border border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/50 cursor-pointer select-none transition text-center shadow-xs">
                                         <input type="checkbox" name="rooms" value="{{ r.key }}"
                                             data-category="ac" data-bldg="{{ b.id }}"
+                                            data-room-number="{{ r.number }}" data-bldg-name="Gedung {{ b.name }}"
+                                            {% if today_ac and r.key in today_ac.rooms or today_ac and r.number in today_ac.rooms %}checked{% endif %}
                                             onchange="updateSelectedRoomCount('ac')"
-                                            class="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                                            class="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
                                         <span class="font-bold text-slate-700 text-[11px]">{{ r.number }}</span>
                                     </label>
                                     {% empty %}
@@ -232,7 +273,8 @@
                         <div class="p-4 rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50/60 to-white space-y-3">
                             <div class="flex items-start justify-between">
                                 <label class="flex items-center space-x-2.5 cursor-pointer">
-                                    <input type="checkbox" name="is_routine_maintenance" id="ac_is_routine" value="1" checked
+                                    <input type="checkbox" name="is_routine_maintenance" id="ac_is_routine" value="1"
+                                        {% if today_ac %}{% if today_ac.is_routine_maintenance %}checked{% endif %}{% else %}checked{% endif %}
                                         onchange="toggleRoutineBox('ac')"
                                         class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
                                     <span class="font-extrabold text-slate-900 text-xs">
@@ -244,27 +286,37 @@
                                 </span>
                             </div>
 
-                            <div id="ac_routine_sub_box" class="space-y-3 pl-6">
+                            <div id="ac_routine_sub_box" class="space-y-3 pl-6 {% if today_ac and not today_ac.is_routine_maintenance %}hidden{% endif %}">
                                 <p class="text-[11px] text-slate-600 font-semibold">Tindakan perawatan rutin yang dilakukan:</p>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="bersihkan_filter_evaporator" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="bersihkan_filter_evaporator"
+                                            {% if today_ac %}{% if 'bersihkan_filter_evaporator' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-blue-600 rounded">
                                         <span class="text-slate-800 font-medium">Bersihkan filter &amp; evaporator</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="cek_freon" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="cek_freon"
+                                            {% if today_ac %}{% if 'cek_freon' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-blue-600 rounded">
                                         <span class="text-slate-800 font-medium">Cek freon / tekanan refrigeran</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="saluran_drain" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="saluran_drain"
+                                            {% if today_ac %}{% if 'saluran_drain' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-blue-600 rounded">
                                         <span class="text-slate-800 font-medium">Saluran drain / pembuangan air</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="kelistrikan" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="kelistrikan"
+                                            {% if today_ac %}{% if 'kelistrikan' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-blue-600 rounded">
                                         <span class="text-slate-800 font-medium">Kelistrikan &amp; koneksi kabel</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="kebisingan" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="kebisingan"
+                                            {% if today_ac %}{% if 'kebisingan' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-blue-600 rounded">
                                         <span class="text-slate-800 font-medium">Tingkat kebisingan &amp; getaran</span>
                                     </label>
                                 </div>
@@ -292,7 +344,8 @@
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-3">
-                                        <input type="date" name="next_maintenance_date" id="ac_next_date" value="{{ default_ac_next_date }}"
+                                        <input type="date" name="next_maintenance_date" id="ac_next_date"
+                                            value="{% if today_ac and today_ac.next_maintenance_date %}{{ today_ac.next_maintenance_date|date:'Y-m-d' }}{% else %}{{ default_ac_next_date }}{% endif %}"
                                             class="px-3 py-2 bg-white border border-blue-400 rounded-lg text-slate-900 font-bold text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
                                         <span class="text-[11px] text-blue-900">
                                             <i class="fa-solid fa-circle-info mr-1 text-blue-600"></i>
@@ -307,15 +360,16 @@
                         <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
                             <label class="flex items-center space-x-2.5 cursor-pointer">
                                 <input type="checkbox" name="is_repair_replace" id="ac_is_repair" value="1"
+                                    {% if today_ac and today_ac.is_repair_replace %}checked{% endif %}
                                     onchange="toggleDetailInput('ac_repair_box', this.checked)"
                                     class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
                                 <span class="font-extrabold text-slate-900 text-xs">
                                     2. Perbaikan / Penggantian Sparepart / Pengisian Freon
                                 </span>
                             </label>
-                            <div id="ac_repair_box" class="hidden pl-6 space-y-1">
+                            <div id="ac_repair_box" class="{% if not today_ac or not today_ac.is_repair_replace %}hidden{% endif %} pl-6 space-y-1">
                                 <textarea name="repair_detail" rows="2" placeholder="Tuliskan rincian suku cadang yang diganti (misal: ganti kapasitor 35uF), penambahan freon R32 (psi), atau perbaikan modul..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">{% if today_ac %}{{ today_ac.repair_detail }}{% endif %}</textarea>
                             </div>
                         </div>
 
@@ -323,15 +377,16 @@
                         <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
                             <label class="flex items-center space-x-2.5 cursor-pointer">
                                 <input type="checkbox" name="is_uninstall" id="ac_is_uninstall" value="1"
+                                    {% if today_ac and today_ac.is_uninstall %}checked{% endif %}
                                     onchange="toggleDetailInput('ac_uninstall_box', this.checked)"
                                     class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
                                 <span class="font-extrabold text-slate-900 text-xs">
                                     3. Melepas Unit Lama (Bongkar Unit Rusak / Afkir)
                                 </span>
                             </label>
-                            <div id="ac_uninstall_box" class="hidden pl-6 space-y-1">
+                            <div id="ac_uninstall_box" class="{% if not today_ac or not today_ac.is_uninstall %}hidden{% endif %} pl-6 space-y-1">
                                 <textarea name="uninstall_detail" rows="2" placeholder="Tuliskan alasan pelepasan, merk, tipe unit lama yang dibongkar, dan kondisi unit saat ini..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">{% if today_ac %}{{ today_ac.uninstall_detail }}{% endif %}</textarea>
                             </div>
                         </div>
 
@@ -339,15 +394,16 @@
                         <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
                             <label class="flex items-center space-x-2.5 cursor-pointer">
                                 <input type="checkbox" name="is_install" id="ac_is_install" value="1"
+                                    {% if today_ac and today_ac.is_install %}checked{% endif %}
                                     onchange="toggleDetailInput('ac_install_box', this.checked)"
                                     class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
                                 <span class="font-extrabold text-slate-900 text-xs">
                                     4. Pemasangan Unit Baru
                                 </span>
                             </label>
-                            <div id="ac_install_box" class="hidden pl-6 space-y-1">
+                            <div id="ac_install_box" class="{% if not today_ac or not today_ac.is_install %}hidden{% endif %} pl-6 space-y-1">
                                 <textarea name="install_detail" rows="2" placeholder="Tuliskan merk, kapasitas PK (misal: 1 PK Inverter), nomor seri, serta hasil pengetesan awal unit baru..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">{% if today_ac %}{{ today_ac.install_detail }}{% endif %}</textarea>
                             </div>
                         </div>
                     </div>
@@ -357,9 +413,9 @@
                         <div>
                             <label class="block font-bold text-slate-700 mb-1">Kondisi Hasil Pemeriksaan *</label>
                             <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <option value="Baik" class="text-emerald-700">Normal / Berfungsi Baik (Dingin Optimal)</option>
-                                <option value="Perlu Perbaikan" class="text-amber-700">Perlu Pemantauan / Perbaikan Lanjutan</option>
-                                <option value="Rusak" class="text-rose-700">Rusak / Menunggu Unit Baru</option>
+                                <option value="Baik" class="text-emerald-700" {% if today_ac and today_ac.status == 'Baik' %}selected{% endif %}>Normal / Berfungsi Baik (Dingin Optimal)</option>
+                                <option value="Perlu Perbaikan" class="text-amber-700" {% if today_ac and today_ac.status == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Pemantauan / Perbaikan Lanjutan</option>
+                                <option value="Rusak" class="text-rose-700" {% if today_ac and today_ac.status == 'Rusak' %}selected{% endif %}>Rusak / Menunggu Unit Baru</option>
                             </select>
                         </div>
                         <div>
@@ -371,22 +427,27 @@
                             <label class="block font-bold text-slate-700 mb-1">Foto Dokumentasi Hasil Kerja</label>
                             <input type="file" name="photo" accept="image/*"
                                 class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                            {% if today_ac and today_ac.photo %}
+                            <span class="text-[10px] text-blue-600 block mt-1">
+                                <i class="fa-solid fa-image mr-0.5"></i> Foto saat ini tersimpan: <a href="{{ today_ac.photo.url }}" target="_blank" class="underline">Lihat Foto</a>
+                            </span>
+                            {% endif %}
                         </div>
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Catatan Tambahan / Uraian Temuan Teknis</label>
                         <textarea name="notes" rows="2" placeholder="Catatan khusus teknisi mengenai temperatur, kondisi fisik outdoor/indoor, atau rekomendasi..."
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">{% if today_ac %}{{ today_ac.notes }}{% endif %}</textarea>
                     </div>
 
                     <!-- Area Tanda Tangan Teknisi -->
-                    {% include 'facilitycare/inc_signature_block.html' with category_key="ac" %}
+                    {% include 'facilitycare/inc_signature_block.html' with category_key="ac" existing_sig=today_ac.officer_signature %}
 
                     <div class="pt-2">
                         <button type="submit" class="w-full py-3 bg-blue-700 hover:bg-blue-800 text-white font-extrabold rounded-xl shadow-md transition flex items-center justify-center space-x-2 text-sm">
                             <i class="fa-solid fa-file-circle-check"></i>
-                            <span>Simpan Pemeriksaan AC &amp; Terbitkan PDF Lapor PA</span>
+                            <span>{% if today_ac %}Perbarui Pemeriksaan AC &amp; Timpa (Overwrite) PDF Laporan{% else %}Simpan Pemeriksaan AC &amp; Terbitkan PDF Lapor PA{% endif %}</span>
                         </button>
                     </div>
                 </div>
@@ -401,7 +462,7 @@
         <form method="POST" enctype="multipart/form-data" class="space-y-6" id="form_pompa">
             {% csrf_token %}
             <input type="hidden" name="category" value="Pompa Air">
-            <input type="hidden" name="officer_signature" id="sig_input_pompa" value="">
+            <input type="hidden" name="officer_signature" id="sig_input_pompa" value="{{ today_pompa.officer_signature|default:'' }}">
 
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                 <!-- Card Header -->
@@ -415,10 +476,34 @@
                             <p class="text-xs text-slate-500">Lokasi diisi manual, tentukan kegiatan pembersihan filter, tekanan air, kelistrikan, dan suku cadang.</p>
                         </div>
                     </div>
-                    <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-cyan-100 text-cyan-800 border border-cyan-200 self-start sm:self-auto">
-                        Sub Menu: Pompa Air (Lokasi Manual)
-                    </span>
+                    <div class="flex items-center gap-2">
+                        {% if today_pompa and today_pompa.pdf_file %}
+                        <a href="{% url 'facility_care_pdf' today_pompa.id %}" target="_blank"
+                            class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span>PDF Hari Ini</span>
+                        </a>
+                        {% endif %}
+                        <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-cyan-100 text-cyan-800 border border-cyan-200">
+                            Sub Menu: Pompa Air (Lokasi Manual)
+                        </span>
+                    </div>
                 </div>
+
+                <!-- Banner Informasi Status Laporan Hari Ini -->
+                {% if today_pompa %}
+                <div class="mx-6 mt-6 p-4 rounded-xl bg-cyan-50/80 border border-cyan-200 text-cyan-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+                    <div class="flex items-center space-x-2.5">
+                        <span class="w-7 h-7 rounded-lg bg-cyan-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                            <i class="fa-solid fa-rotate"></i>
+                        </span>
+                        <div>
+                            <span class="font-bold text-cyan-950 block">Laporan Pompa Air Hari Ini Sudah Tersimpan ({{ today_pompa.updated_at|date:"H:i" }} WIB)</span>
+                            <span class="text-[11px] text-cyan-800">Data dan kegiatan sebelumnya tetap dipertahankan. Setiap penyimpanan akan <strong>menimpa (overwrite) file PDF hari ini</strong>.</span>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
 
                 <div class="p-6 space-y-6 text-xs">
                     <!-- 1. Lokasi Pompa Air (Manual) & Bagian Lain -->
@@ -431,7 +516,9 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <label class="block font-bold text-slate-700 mb-1.5">Lokasi Pompa Air (Isi Manual) *</label>
-                                <input type="text" name="location_manual" required placeholder="Contoh: Ruang Pompa Groundtank Gedung Arjuna, Pompa Booster Tower Barat, Sumur Submersible Utama..."
+                                <input type="text" name="location_manual" required
+                                    value="{{ today_pompa.location_manual|default:'' }}"
+                                    placeholder="Contoh: Ruang Pompa Groundtank Gedung Arjuna, Pompa Booster Tower Barat, Sumur Submersible Utama..."
                                     class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:bg-white transition">
                                 <p class="text-[11px] text-slate-400 mt-1">Sebutkan lokasi spesifik titik pompa air yang diperiksa.</p>
                             </div>
@@ -440,7 +527,9 @@
                                 <label class="block font-bold text-slate-700 mb-1.5">
                                     Kolom "Bagian Lain" <span class="text-slate-400 font-normal">(Fasilitas Lain / Pemipaan)</span>
                                 </label>
-                                <input type="text" name="bagian_lain" placeholder="Contoh: Jalur pipa distribusi utama, valve toren atas, radar pelampung otomatis, check valve..."
+                                <input type="text" name="bagian_lain"
+                                    value="{{ today_pompa.bagian_lain|default:'' }}"
+                                    placeholder="Contoh: Jalur pipa distribusi utama, valve toren atas, radar pelampung otomatis, check valve..."
                                     class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:bg-white transition">
                                 <p class="text-[11px] text-slate-400 mt-1">Dapat diisi komponen instalasi air pendukung lainnya.</p>
                             </div>
@@ -458,7 +547,8 @@
                         <div class="p-4 rounded-xl border border-cyan-200 bg-gradient-to-br from-cyan-50/60 to-white space-y-3">
                             <div class="flex items-start justify-between">
                                 <label class="flex items-center space-x-2.5 cursor-pointer">
-                                    <input type="checkbox" name="is_routine_maintenance" id="pompa_is_routine" value="1" checked
+                                    <input type="checkbox" name="is_routine_maintenance" id="pompa_is_routine" value="1"
+                                        {% if today_pompa %}{% if today_pompa.is_routine_maintenance %}checked{% endif %}{% else %}checked{% endif %}
                                         onchange="toggleRoutineBox('pompa')"
                                         class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
                                     <span class="font-extrabold text-slate-900 text-xs">
@@ -470,27 +560,37 @@
                                 </span>
                             </div>
 
-                            <div id="pompa_routine_sub_box" class="space-y-3 pl-6">
+                            <div id="pompa_routine_sub_box" class="space-y-3 pl-6 {% if today_pompa and not today_pompa.is_routine_maintenance %}hidden{% endif %}">
                                 <p class="text-[11px] text-slate-600 font-semibold">Tindakan perawatan rutin yang dilakukan:</p>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="strainer_filter" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="strainer_filter"
+                                            {% if today_pompa %}{% if 'strainer_filter' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
                                         <span class="text-slate-800 font-medium">Pembersihan strainer/filter saringan &amp; impeller</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="tekanan_air" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="tekanan_air"
+                                            {% if today_pompa %}{% if 'tekanan_air' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
                                         <span class="text-slate-800 font-medium">Cek tekanan air &amp; pressure switch</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="saluran_valve" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="saluran_valve"
+                                            {% if today_pompa %}{% if 'saluran_valve' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
                                         <span class="text-slate-800 font-medium">Pemeriksaan pemipaan &amp; cek kebocoran</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="kelistrikan_panel" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="kelistrikan_panel"
+                                            {% if today_pompa %}{% if 'kelistrikan_panel' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
                                         <span class="text-slate-800 font-medium">Kelistrikan, panel kontrol &amp; otomatis</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="bearing_pelumasan" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="bearing_pelumasan"
+                                            {% if today_pompa %}{% if 'bearing_pelumasan' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
                                         <span class="text-slate-800 font-medium">Pengecekan bearing, getaran &amp; pelumasan</span>
                                     </label>
                                 </div>
@@ -518,7 +618,8 @@
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-3">
-                                        <input type="date" name="next_maintenance_date" id="pompa_next_date" value="{{ default_pompa_next_date }}"
+                                        <input type="date" name="next_maintenance_date" id="pompa_next_date"
+                                            value="{% if today_pompa and today_pompa.next_maintenance_date %}{{ today_pompa.next_maintenance_date|date:'Y-m-d' }}{% else %}{{ default_pompa_next_date }}{% endif %}"
                                             class="px-3 py-2 bg-white border border-cyan-400 rounded-lg text-slate-900 font-bold text-xs focus:ring-2 focus:ring-cyan-500 focus:outline-none">
                                         <span class="text-[11px] text-cyan-900">
                                             <i class="fa-solid fa-circle-info mr-1 text-cyan-600"></i>
@@ -533,15 +634,16 @@
                         <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
                             <label class="flex items-center space-x-2.5 cursor-pointer">
                                 <input type="checkbox" name="is_repair_replace" id="pompa_is_repair" value="1"
+                                    {% if today_pompa and today_pompa.is_repair_replace %}checked{% endif %}
                                     onchange="toggleDetailInput('pompa_repair_box', this.checked)"
                                     class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
                                 <span class="font-extrabold text-slate-900 text-xs">
                                     2. Perbaikan / Penggantian Sparepart Pompa Air
                                 </span>
                             </label>
-                            <div id="pompa_repair_box" class="hidden pl-6 space-y-1">
+                            <div id="pompa_repair_box" class="{% if not today_pompa or not today_pompa.is_repair_replace %}hidden{% endif %} pl-6 space-y-1">
                                 <textarea name="repair_detail" rows="2" placeholder="Tuliskan sparepart yang diganti (misal: seal mekanik, pressure switch, kapasitor pompa, bearing baru), atau perbaikan kelistrikan..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500"></textarea>
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">{% if today_pompa %}{{ today_pompa.repair_detail }}{% endif %}</textarea>
                             </div>
                         </div>
 
@@ -549,15 +651,16 @@
                         <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
                             <label class="flex items-center space-x-2.5 cursor-pointer">
                                 <input type="checkbox" name="is_uninstall" id="pompa_is_uninstall" value="1"
+                                    {% if today_pompa and today_pompa.is_uninstall %}checked{% endif %}
                                     onchange="toggleDetailInput('pompa_uninstall_box', this.checked)"
                                     class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
                                 <span class="font-extrabold text-slate-900 text-xs">
                                     3. Melepas Unit Pompa Lama (Bongkar Unit Rusak)
                                 </span>
                             </label>
-                            <div id="pompa_uninstall_box" class="hidden pl-6 space-y-1">
+                            <div id="pompa_uninstall_box" class="{% if not today_pompa or not today_pompa.is_uninstall %}hidden{% endif %} pl-6 space-y-1">
                                 <textarea name="uninstall_detail" rows="2" placeholder="Tuliskan merk, daya watt/HP unit lama yang dibongkar, serta penyebab pembongkaran..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500"></textarea>
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">{% if today_pompa %}{{ today_pompa.uninstall_detail }}{% endif %}</textarea>
                             </div>
                         </div>
 
@@ -565,15 +668,16 @@
                         <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
                             <label class="flex items-center space-x-2.5 cursor-pointer">
                                 <input type="checkbox" name="is_install" id="pompa_is_install" value="1"
+                                    {% if today_pompa and today_pompa.is_install %}checked{% endif %}
                                     onchange="toggleDetailInput('pompa_install_box', this.checked)"
                                     class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
                                 <span class="font-extrabold text-slate-900 text-xs">
                                     4. Pemasangan Unit Pompa Baru
                                 </span>
                             </label>
-                            <div id="pompa_install_box" class="hidden pl-6 space-y-1">
+                            <div id="pompa_install_box" class="{% if not today_pompa or not today_pompa.is_install %}hidden{% endif %} pl-6 space-y-1">
                                 <textarea name="install_detail" rows="2" placeholder="Tuliskan merk pompa baru, tipe, daya, debit aliran air, serta hasil uji coba semburan air..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500"></textarea>
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">{% if today_pompa %}{{ today_pompa.install_detail }}{% endif %}</textarea>
                             </div>
                         </div>
                     </div>
@@ -583,9 +687,9 @@
                         <div>
                             <label class="block font-bold text-slate-700 mb-1">Kondisi Hasil Pemeriksaan *</label>
                             <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">
-                                <option value="Baik" class="text-emerald-700">Normal / Berfungsi Baik (Tekanan Optimal)</option>
-                                <option value="Perlu Perbaikan" class="text-amber-700">Perlu Pemantauan / Perbaikan Lanjutan</option>
-                                <option value="Rusak" class="text-rose-700">Rusak / Menunggu Pompa Baru</option>
+                                <option value="Baik" class="text-emerald-700" {% if today_pompa and today_pompa.status == 'Baik' %}selected{% endif %}>Normal / Berfungsi Baik (Tekanan Optimal)</option>
+                                <option value="Perlu Perbaikan" class="text-amber-700" {% if today_pompa and today_pompa.status == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Pemantauan / Perbaikan Lanjutan</option>
+                                <option value="Rusak" class="text-rose-700" {% if today_pompa and today_pompa.status == 'Rusak' %}selected{% endif %}>Rusak / Menunggu Pompa Baru</option>
                             </select>
                         </div>
                         <div>
@@ -597,22 +701,27 @@
                             <label class="block font-bold text-slate-700 mb-1">Foto Dokumentasi Hasil Kerja</label>
                             <input type="file" name="photo" accept="image/*"
                                 class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-cyan-50 file:text-cyan-700 hover:file:bg-cyan-100">
+                            {% if today_pompa and today_pompa.photo %}
+                            <span class="text-[10px] text-cyan-600 block mt-1">
+                                <i class="fa-solid fa-image mr-0.5"></i> Foto saat ini tersimpan: <a href="{{ today_pompa.photo.url }}" target="_blank" class="underline">Lihat Foto</a>
+                            </span>
+                            {% endif %}
                         </div>
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Catatan Tambahan / Uraian Temuan Teknis</label>
                         <textarea name="notes" rows="2" placeholder="Catatan kondisi suara pompa, kebocoran fisik, atau rekomendasi teknis..."
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500"></textarea>
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">{% if today_pompa %}{{ today_pompa.notes }}{% endif %}</textarea>
                     </div>
 
                     <!-- Area Tanda Tangan Teknisi -->
-                    {% include 'facilitycare/inc_signature_block.html' with category_key="pompa" %}
+                    {% include 'facilitycare/inc_signature_block.html' with category_key="pompa" existing_sig=today_pompa.officer_signature %}
 
                     <div class="pt-2">
                         <button type="submit" class="w-full py-3 bg-cyan-700 hover:bg-cyan-800 text-white font-extrabold rounded-xl shadow-md transition flex items-center justify-center space-x-2 text-sm">
                             <i class="fa-solid fa-file-circle-check"></i>
-                            <span>Simpan Pemeriksaan Pompa Air &amp; Terbitkan PDF Lapor PA</span>
+                            <span>{% if today_pompa %}Perbarui Pemeriksaan Pompa Air &amp; Timpa (Overwrite) PDF Laporan{% else %}Simpan Pemeriksaan Pompa Air &amp; Terbitkan PDF Lapor PA{% endif %}</span>
                         </button>
                     </div>
                 </div>
@@ -627,7 +736,7 @@
         <form method="POST" enctype="multipart/form-data" class="space-y-6" id="form_listrik">
             {% csrf_token %}
             <input type="hidden" name="category" value="Listrik">
-            <input type="hidden" name="officer_signature" id="sig_input_listrik" value="">
+            <input type="hidden" name="officer_signature" id="sig_input_listrik" value="{{ today_listrik.officer_signature|default:'' }}">
 
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                 <!-- Card Header -->
@@ -641,10 +750,34 @@
                             <p class="text-xs text-slate-500">Pilih lokasi gedung asrama, checklist nomor kamar, dan isi fasilitas lain (panel, instalasi, penerangan) pada bagian lain.</p>
                         </div>
                     </div>
-                    <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200 self-start sm:self-auto">
-                        Sub Menu: Listrik
-                    </span>
+                    <div class="flex items-center gap-2">
+                        {% if today_listrik and today_listrik.pdf_file %}
+                        <a href="{% url 'facility_care_pdf' today_listrik.id %}" target="_blank"
+                            class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span>PDF Hari Ini</span>
+                        </a>
+                        {% endif %}
+                        <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                            Sub Menu: Listrik
+                        </span>
+                    </div>
                 </div>
+
+                <!-- Banner Informasi Status Laporan Hari Ini -->
+                {% if today_listrik %}
+                <div class="mx-6 mt-6 p-4 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+                    <div class="flex items-center space-x-2.5">
+                        <span class="w-7 h-7 rounded-lg bg-amber-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                            <i class="fa-solid fa-rotate"></i>
+                        </span>
+                        <div>
+                            <span class="font-bold text-amber-950 block">Laporan Kelistrikan Hari Ini Sudah Tersimpan ({{ today_listrik.updated_at|date:"H:i" }} WIB)</span>
+                            <span class="text-[11px] text-amber-800">Kegiatan dan kamar sebelumnya tetap tercentang. Setiap penyimpanan baru akan <strong>menimpa (overwrite) file PDF hari ini</strong> secara otomatis.</span>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
 
                 <div class="p-6 space-y-6 text-xs">
                     <!-- 1. Lokasi: Gedung & Ceklist Nomor Kamar & Bagian Lain -->
@@ -662,7 +795,9 @@
                                     class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white transition">
                                     <option value="">-- Pilih Lokasi Gedung Asrama --</option>
                                     {% for b in buildings %}
-                                    <option value="{{ b.id }}">Gedung {{ b.name }} ({{ b.room_type }} - {{ b.rooms.count }} Kamar)</option>
+                                    <option value="{{ b.id }}" {% if today_listrik and today_listrik.building_id == b.id %}selected{% endif %}>
+                                        Gedung {{ b.name }} ({{ b.room_type }} - {{ b.rooms.count }} Kamar)
+                                    </option>
                                     {% endfor %}
                                 </select>
                                 <p class="text-[11px] text-slate-400 mt-1">Pilih gedung asrama untuk memilih nomor kamar yang diperiksa.</p>
@@ -672,7 +807,8 @@
                                 <label class="block font-bold text-slate-700 mb-1.5">
                                     Bagian Lain <span class="text-amber-700 font-bold">(Isi Manual)</span> *
                                 </label>
-                                <input type="text" name="bagian_lain" placeholder="Contoh: Panel Distribusi SDP Lt. 1, Lampu Koridor Timur, Saklar Utama Hall, Genset Asrama..."
+                                <input type="text" name="bagian_lain" value="{{ today_listrik.bagian_lain|default:'' }}"
+                                    placeholder="Contoh: Panel Distribusi SDP Lt. 1, Lampu Koridor Timur, Saklar Utama Hall, Genset Asrama..."
                                     class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white transition">
                                 <p class="text-[11px] text-slate-400 mt-1">Isi manual untuk titik panel, jalur stop kontak koridor, penerangan, dsb.</p>
                             </div>
@@ -688,7 +824,7 @@
                                         0 Kamar Dipilih
                                     </span>
                                 </label>
-                                <div id="listrik_room_toggle_wrapper" class="hidden">
+                                <div id="listrik_room_toggle_wrapper" class="{% if not today_listrik or not today_listrik.building_id %}hidden{% endif %}">
                                     <button type="button" onclick="toggleAllRoomsForActiveBuilding('listrik')"
                                         class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-[11px] font-bold transition">
                                         <i class="fa-solid fa-check-double mr-1"></i> Pilih Semua / Batal
@@ -696,22 +832,30 @@
                                 </div>
                             </div>
 
+                            <!-- Chips Ringkasan Kamar Terpilih (Bisa Dihapus Langsung) -->
+                            <div class="pt-1 pb-2 border-b border-slate-200">
+                                <span class="text-[10px] text-slate-400 font-semibold block mb-1">Kamar yang Telah Terceklist (Klik &times; untuk unchecklist):</span>
+                                <div id="listrik_selected_chips" class="flex flex-wrap gap-1"></div>
+                            </div>
+
                             <!-- Pesan awal bila belum memilih gedung -->
-                            <div id="listrik_room_empty_hint" class="py-6 text-center text-slate-400 italic text-[11px]">
+                            <div id="listrik_room_empty_hint" class="{% if today_listrik and today_listrik.building_id %}hidden{% endif %} py-4 text-center text-slate-400 italic text-[11px]">
                                 <i class="fa-solid fa-hand-pointer text-slate-300 text-base mb-1 block"></i>
                                 Silakan pilih gedung asrama di atas untuk membuka daftar checklist nomor kamar.
                             </div>
 
                             <!-- Daftar Kamar per Gedung -->
                             {% for b in buildings %}
-                            <div id="listrik_bldg_{{ b.id }}" class="listrik-bldg-rooms hidden space-y-2">
+                            <div id="listrik_bldg_{{ b.id }}" class="listrik-bldg-rooms {% if today_listrik and today_listrik.building_id == b.id %}{% else %}hidden{% endif %} space-y-2">
                                 <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
                                     {% for r in b.rooms.all %}
                                     <label class="flex items-center justify-center gap-1.5 p-2 rounded-lg border border-slate-200 bg-white hover:border-amber-400 hover:bg-amber-50/50 cursor-pointer select-none transition text-center shadow-xs">
                                         <input type="checkbox" name="rooms" value="{{ r.key }}"
                                             data-category="listrik" data-bldg="{{ b.id }}"
+                                            data-room-number="{{ r.number }}" data-bldg-name="Gedung {{ b.name }}"
+                                            {% if today_listrik and r.key in today_listrik.rooms or today_listrik and r.number in today_listrik.rooms %}checked{% endif %}
                                             onchange="updateSelectedRoomCount('listrik')"
-                                            class="w-3.5 h-3.5 text-amber-600 rounded border-slate-300 focus:ring-amber-500">
+                                            class="w-3.5 h-3.5 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
                                         <span class="font-bold text-slate-700 text-[11px]">{{ r.number }}</span>
                                     </label>
                                     {% empty %}
@@ -734,7 +878,8 @@
                         <div class="p-4 rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50/60 to-white space-y-3">
                             <div class="flex items-start justify-between">
                                 <label class="flex items-center space-x-2.5 cursor-pointer">
-                                    <input type="checkbox" name="is_routine_maintenance" id="listrik_is_routine" value="1" checked
+                                    <input type="checkbox" name="is_routine_maintenance" id="listrik_is_routine" value="1"
+                                        {% if today_listrik %}{% if today_listrik.is_routine_maintenance %}checked{% endif %}{% else %}checked{% endif %}
                                         onchange="toggleRoutineBox('listrik')"
                                         class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
                                     <span class="font-extrabold text-slate-900 text-xs">
@@ -746,27 +891,37 @@
                                 </span>
                             </div>
 
-                            <div id="listrik_routine_sub_box" class="space-y-3 pl-6">
+                            <div id="listrik_routine_sub_box" class="space-y-3 pl-6 {% if today_listrik and not today_listrik.is_routine_maintenance %}hidden{% endif %}">
                                 <p class="text-[11px] text-slate-600 font-semibold">Tindakan perawatan rutin kelistrikan:</p>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="panel_mcb" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="panel_mcb"
+                                            {% if today_listrik %}{% if 'panel_mcb' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-amber-600 rounded">
                                         <span class="text-slate-800 font-medium">Cek panel MCB &amp; baut terminal kabel</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="tegangan_beban" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="tegangan_beban"
+                                            {% if today_listrik %}{% if 'tegangan_beban' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-amber-600 rounded">
                                         <span class="text-slate-800 font-medium">Cek tegangan (Volt) &amp; beban fase</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="grounding" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="grounding"
+                                            {% if today_listrik %}{% if 'grounding' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-amber-600 rounded">
                                         <span class="text-slate-800 font-medium">Cek grounding &amp; sistem pentanahan</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="lampu_saklar_stopkontak" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="lampu_saklar_stopkontak"
+                                            {% if today_listrik %}{% if 'lampu_saklar_stopkontak' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-amber-600 rounded">
                                         <span class="text-slate-800 font-medium">Cek lampu, saklar &amp; stop kontak</span>
                                     </label>
                                     <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="pembersihan_panel" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <input type="checkbox" name="routine_checklist" value="pembersihan_panel"
+                                            {% if today_listrik %}{% if 'pembersihan_panel' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
+                                            class="w-3.5 h-3.5 text-amber-600 rounded">
                                         <span class="text-slate-800 font-medium">Pembersihan debu &amp; box panel</span>
                                     </label>
                                 </div>
@@ -794,7 +949,8 @@
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-3">
-                                        <input type="date" name="next_maintenance_date" id="listrik_next_date" value="{{ default_listrik_next_date }}"
+                                        <input type="date" name="next_maintenance_date" id="listrik_next_date"
+                                            value="{% if today_listrik and today_listrik.next_maintenance_date %}{{ today_listrik.next_maintenance_date|date:'Y-m-d' }}{% else %}{{ default_listrik_next_date }}{% endif %}"
                                             class="px-3 py-2 bg-white border border-amber-400 rounded-lg text-slate-900 font-bold text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none">
                                         <span class="text-[11px] text-amber-900">
                                             <i class="fa-solid fa-circle-info mr-1 text-amber-600"></i>
@@ -809,15 +965,16 @@
                         <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
                             <label class="flex items-center space-x-2.5 cursor-pointer">
                                 <input type="checkbox" name="is_repair_replace" id="listrik_is_repair" value="1"
+                                    {% if today_listrik and today_listrik.is_repair_replace %}checked{% endif %}
                                     onchange="toggleDetailInput('listrik_repair_box', this.checked)"
                                     class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
                                 <span class="font-extrabold text-slate-900 text-xs">
                                     2. Perbaikan / Penggantian Sparepart Kelistrikan
                                 </span>
                             </label>
-                            <div id="listrik_repair_box" class="hidden pl-6 space-y-1">
+                            <div id="listrik_repair_box" class="{% if not today_listrik or not today_listrik.is_repair_replace %}hidden{% endif %} pl-6 space-y-1">
                                 <textarea name="repair_detail" rows="2" placeholder="Tuliskan komponen yang diganti (misal: ganti MCB Schneider 16A, ganti saklar ganda, perbaikan kabel korsleting, ganti fitting & lampu LED)..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">{% if today_listrik %}{{ today_listrik.repair_detail }}{% endif %}</textarea>
                             </div>
                         </div>
 
@@ -825,15 +982,16 @@
                         <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
                             <label class="flex items-center space-x-2.5 cursor-pointer">
                                 <input type="checkbox" name="is_uninstall" id="listrik_is_uninstall" value="1"
+                                    {% if today_listrik and today_listrik.is_uninstall %}checked{% endif %}
                                     onchange="toggleDetailInput('listrik_uninstall_box', this.checked)"
                                     class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
                                 <span class="font-extrabold text-slate-900 text-xs">
                                     3. Melepas Unit / Komponen Lama (Bongkar Komponen Rusak)
                                 </span>
                             </label>
-                            <div id="listrik_uninstall_box" class="hidden pl-6 space-y-1">
+                            <div id="listrik_uninstall_box" class="{% if not today_listrik or not today_listrik.is_uninstall %}hidden{% endif %} pl-6 space-y-1">
                                 <textarea name="uninstall_detail" rows="2" placeholder="Tuliskan komponen instalasi yang dilepas/dibongkar dari panel atau kamar asrama..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">{% if today_listrik %}{{ today_listrik.uninstall_detail }}{% endif %}</textarea>
                             </div>
                         </div>
 
@@ -841,15 +999,16 @@
                         <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
                             <label class="flex items-center space-x-2.5 cursor-pointer">
                                 <input type="checkbox" name="is_install" id="listrik_is_install" value="1"
+                                    {% if today_listrik and today_listrik.is_install %}checked{% endif %}
                                     onchange="toggleDetailInput('listrik_install_box', this.checked)"
                                     class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
                                 <span class="font-extrabold text-slate-900 text-xs">
                                     4. Pemasangan Unit / Komponen Baru
                                 </span>
                             </label>
-                            <div id="listrik_install_box" class="hidden pl-6 space-y-1">
+                            <div id="listrik_install_box" class="{% if not today_listrik or not today_listrik.is_install %}hidden{% endif %} pl-6 space-y-1">
                                 <textarea name="install_detail" rows="2" placeholder="Tuliskan rincian jalur baru, merk MCB/saklar baru, tipe lampu, dan hasil uji beban..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">{% if today_listrik %}{{ today_listrik.install_detail }}{% endif %}</textarea>
                             </div>
                         </div>
                     </div>
@@ -859,9 +1018,9 @@
                         <div>
                             <label class="block font-bold text-slate-700 mb-1">Kondisi Hasil Pemeriksaan *</label>
                             <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
-                                <option value="Baik" class="text-emerald-700">Normal / Berfungsi Baik (Aman &amp; Terang)</option>
-                                <option value="Perlu Perbaikan" class="text-amber-700">Perlu Pemantauan / Perbaikan Lanjutan</option>
-                                <option value="Rusak" class="text-rose-700">Rusak / Bahaya / Menunggu Komponen</option>
+                                <option value="Baik" class="text-emerald-700" {% if today_listrik and today_listrik.status == 'Baik' %}selected{% endif %}>Normal / Berfungsi Baik (Aman &amp; Terang)</option>
+                                <option value="Perlu Perbaikan" class="text-amber-700" {% if today_listrik and today_listrik.status == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Pemantauan / Perbaikan Lanjutan</option>
+                                <option value="Rusak" class="text-rose-700" {% if today_listrik and today_listrik.status == 'Rusak' %}selected{% endif %}>Rusak / Bahaya / Menunggu Komponen</option>
                             </select>
                         </div>
                         <div>
@@ -873,22 +1032,27 @@
                             <label class="block font-bold text-slate-700 mb-1">Foto Dokumentasi Hasil Kerja</label>
                             <input type="file" name="photo" accept="image/*"
                                 class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100">
+                            {% if today_listrik and today_listrik.photo %}
+                            <span class="text-[10px] text-amber-600 block mt-1">
+                                <i class="fa-solid fa-image mr-0.5"></i> Foto saat ini tersimpan: <a href="{{ today_listrik.photo.url }}" target="_blank" class="underline">Lihat Foto</a>
+                            </span>
+                            {% endif %}
                         </div>
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Catatan Tambahan / Uraian Temuan Teknis</label>
                         <textarea name="notes" rows="2" placeholder="Catatan hasil pengukuran tegangan, kondisi kerapian kabel panel, atau rekomendasi..."
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">{% if today_listrik %}{{ today_listrik.notes }}{% endif %}</textarea>
                     </div>
 
                     <!-- Area Tanda Tangan Teknisi -->
-                    {% include 'facilitycare/inc_signature_block.html' with category_key="listrik" %}
+                    {% include 'facilitycare/inc_signature_block.html' with category_key="listrik" existing_sig=today_listrik.officer_signature %}
 
                     <div class="pt-2">
                         <button type="submit" class="w-full py-3 bg-amber-600 hover:bg-amber-700 text-white font-extrabold rounded-xl shadow-md transition flex items-center justify-center space-x-2 text-sm">
                             <i class="fa-solid fa-file-circle-check"></i>
-                            <span>Simpan Pemeriksaan Listrik &amp; Terbitkan PDF Lapor PA</span>
+                            <span>{% if today_listrik %}Perbarui Pemeriksaan Listrik &amp; Timpa (Overwrite) PDF Laporan{% else %}Simpan Pemeriksaan Listrik &amp; Terbitkan PDF Lapor PA{% endif %}</span>
                         </button>
                     </div>
                 </div>
@@ -1168,17 +1332,14 @@
 <script>
     // Tab Navigation
     function switchSubMenu(tabKey) {
-        // Update URL query string tanpa reload penuh
         const url = new URL(window.location);
         url.searchParams.set('tab', tabKey);
         window.history.replaceState({}, '', url);
 
-        // Switch panels
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
         const activePanel = document.getElementById(`tabPanel_${tabKey}`);
         if (activePanel) activePanel.classList.remove('hidden');
 
-        // Switch button styles
         document.querySelectorAll('.sub-menu-tab').forEach(btn => {
             btn.className = 'sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300';
         });
@@ -1190,7 +1351,6 @@
 
     // Toggle Tampilan Kamar Berdasarkan Gedung yang Dipilih
     function onBuildingChange(category, buildingId) {
-        // Sembunyikan semua kontainer kamar gedung untuk kategori ini
         const allBldgDivs = document.querySelectorAll(`.${category}-bldg-rooms`);
         allBldgDivs.forEach(div => div.classList.add('hidden'));
 
@@ -1229,12 +1389,45 @@
         updateSelectedRoomCount(category);
     }
 
-    // Hitung Jumlah Kamar yang Dipilih
+    // Hitung Jumlah Kamar yang Dipilih & Render Chips Kamar Aktif
     function updateSelectedRoomCount(category) {
         const checked = document.querySelectorAll(`input[type="checkbox"][data-category="${category}"]:checked`);
         const badge = document.getElementById(`${category}_room_count_badge`);
         if (badge) {
             badge.innerText = `${checked.length} Kamar Dipilih`;
+        }
+        renderSelectedRoomChips(category);
+    }
+
+    // Render Chips Kamar yang Telah Terceklist
+    function renderSelectedRoomChips(category) {
+        const container = document.getElementById(`${category}_selected_chips`);
+        if (!container) return;
+        const checked = document.querySelectorAll(`input[type="checkbox"][data-category="${category}"]:checked`);
+        if (checked.length === 0) {
+            container.innerHTML = '<span class="text-[11px] text-slate-400 italic">Belum ada kamar yang diceklist</span>';
+            return;
+        }
+        let html = '';
+        checked.forEach(cb => {
+            const val = cb.value;
+            const bldgName = cb.getAttribute('data-bldg-name') || '';
+            const roomNum = cb.getAttribute('data-room-number') || val;
+            const label = bldgName ? `${bldgName} • ${roomNum}` : val;
+            html += `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 text-[10px] font-bold border border-blue-200">
+                ${label}
+                <button type="button" onclick="uncheckSpecificRoom('${category}', '${val}')" class="text-blue-500 hover:text-rose-600 font-black ml-0.5 cursor-pointer text-xs" title="Hapus dari checklist">&times;</button>
+            </span>`;
+        });
+        container.innerHTML = html;
+    }
+
+    // Uncheck spesifik kamar melalui chip
+    function uncheckSpecificRoom(category, val) {
+        const cb = document.querySelector(`input[type="checkbox"][data-category="${category}"][value="${val}"]`);
+        if (cb) {
+            cb.checked = false;
+            updateSelectedRoomCount(category);
         }
     }
 
@@ -1426,5 +1619,11 @@
         if (hintEl) hintEl.classList.remove('hidden');
         if (clearBtn) clearBtn.classList.add('hidden');
     }
+
+    // Inisialisasi awal saat halaman selesai dimuat
+    document.addEventListener('DOMContentLoaded', function() {
+        updateSelectedRoomCount('ac');
+        updateSelectedRoomCount('listrik');
+    });
 </script>
 {% endblock %}

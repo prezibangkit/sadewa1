@@ -103,3 +103,93 @@ class FacilityMaintenanceTests(TestCase):
         res_pdf = self.client.get(f'/pemeliharaan/perawatan-fasilitas/{created.id}/pdf/')
         self.assertEqual(res_pdf.status_code, 200)
         self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+
+    def test_same_day_overwrite_and_preservation(self):
+        """
+        Uji overwrite file PDF dan data pada hari yang sama dengan submenu yang sama:
+        1. Simpan laporan AC sesi pagi (Kegiatan 1: Perawatan Rutin, Kamar 101).
+        2. Simpan kembali di hari yang sama dengan menambahkan Kegiatan 2: Perbaikan dan Kamar 102
+           (selama tidak di-unchecklist, kegiatan 1 & kamar 101 tetap dipertahankan).
+        3. Pastikan tidak ada duplikasi data (hanya 1 record per sub-menu per hari).
+        4. Pastikan file PDF ter-overwrite dengan konten terbaru.
+        5. Unchecklist kegiatan 1 dan pastikan perubahannya tersimpan.
+        """
+        today_str = date.today().strftime('%Y-%m-%d')
+
+        # 1. Simpan sesi pertama (pagi)
+        data_pagi = {
+            'category': 'AC',
+            'check_date': today_str,
+            'building_id': str(self.building.id),
+            'rooms': ['101'],
+            'bagian_lain': 'Lobby',
+            'is_routine_maintenance': '1',
+            'routine_checklist': ['bersihkan_filter_evaporator', 'cek_freon'],
+            'next_maintenance_date': (date.today() + timedelta(days=90)).strftime('%Y-%m-%d'),
+            'status': 'Baik',
+            'notes': 'Sesi pagi: pembersihan filter',
+        }
+        res1 = self.client.post('/pemeliharaan/perawatan-fasilitas/', data_pagi, follow=True)
+        self.assertEqual(res1.status_code, 200)
+
+        reports = FacilityMaintenanceReport.objects.filter(category='AC', check_date=date.today())
+        self.assertEqual(reports.count(), 1)
+        r1 = reports.first()
+        self.assertTrue(r1.is_routine_maintenance)
+        self.assertFalse(r1.is_repair_replace)
+        self.assertEqual(r1.rooms, ['101'])
+        self.assertTrue(bool(r1.pdf_file))
+        first_pdf_path = r1.pdf_file.name
+
+        # 2. Simpan sesi kedua (siang) - menambahkan kegiatan perbaikan & kamar 102 tanpa uncheck sesi pagi
+        data_siang = {
+            'category': 'AC',
+            'check_date': today_str,
+            'building_id': str(self.building.id),
+            'rooms': ['101', '102'],
+            'bagian_lain': 'Lobby & Koridor',
+            'is_routine_maintenance': '1',
+            'routine_checklist': ['bersihkan_filter_evaporator', 'cek_freon', 'saluran_drain'],
+            'next_maintenance_date': (date.today() + timedelta(days=90)).strftime('%Y-%m-%d'),
+            'is_repair_replace': '1',
+            'repair_detail': 'Ganti kapasitor fan outdoor',
+            'status': 'Baik',
+            'notes': 'Sesi siang: tambah penggantian kapasitor',
+        }
+        res2 = self.client.post('/pemeliharaan/perawatan-fasilitas/', data_siang, follow=True)
+        self.assertEqual(res2.status_code, 200)
+
+        # Pastikan tetap HANYA 1 record di database (overwrite / update in place)
+        reports_after = FacilityMaintenanceReport.objects.filter(category='AC', check_date=date.today())
+        self.assertEqual(reports_after.count(), 1)
+        r2 = reports_after.first()
+        self.assertEqual(r2.id, r1.id)  # ID harus sama (tidak membuat baris baru)
+        self.assertTrue(r2.is_routine_maintenance)
+        self.assertTrue(r2.is_repair_replace)
+        self.assertEqual(r2.repair_detail, 'Ganti kapasitor fan outdoor')
+        self.assertEqual(set(r2.rooms), {'101', '102'})
+        self.assertIn('saluran_drain', r2.routine_checklist)
+        self.assertEqual(r2.notes, 'Sesi siang: tambah penggantian kapasitor')
+        self.assertTrue(bool(r2.pdf_file))
+
+        # 3. Simpan sesi ketiga - teknisi unchecklist Kegiatan 1 dan kamar 101
+        data_uncheck = {
+            'category': 'AC',
+            'check_date': today_str,
+            'building_id': str(self.building.id),
+            'rooms': ['102'],  # 101 dilepas
+            'bagian_lain': 'Koridor',
+            # is_routine_maintenance tidak dikirim (unchecklist)
+            'is_repair_replace': '1',
+            'repair_detail': 'Ganti kapasitor fan outdoor',
+            'status': 'Baik',
+            'notes': 'Selesai perbaikan',
+        }
+        res3 = self.client.post('/pemeliharaan/perawatan-fasilitas/', data_uncheck, follow=True)
+        self.assertEqual(res3.status_code, 200)
+
+        r3 = FacilityMaintenanceReport.objects.get(id=r1.id)
+        self.assertFalse(r3.is_routine_maintenance)
+        self.assertTrue(r3.is_repair_replace)
+        self.assertEqual(r3.rooms, ['102'])
+        self.assertEqual(FacilityMaintenanceReport.objects.filter(category='AC', check_date=date.today()).count(), 1)

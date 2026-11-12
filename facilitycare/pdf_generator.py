@@ -530,7 +530,7 @@ def save_facility_care_pdf_file(report):
     pdf_bytes = generate_facility_care_pdf_bytes(report)
     date_code = report.check_date.strftime('%Y%m%d') if hasattr(report.check_date, 'strftime') else str(report.check_date).replace('-', '')
     cat_code = report.category.replace(' ', '_').upper()
-    filename = f"PERAWATAN_{cat_code}_{report.id}_{date_code}.pdf"
+    filename = f"PERAWATAN_{cat_code}_{date_code}.pdf"
 
     if report.pdf_file:
         try:

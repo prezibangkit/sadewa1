@@ -3,9 +3,9 @@
     <div class="flex items-center justify-between pb-1">
         <label class="font-extrabold text-slate-900 text-xs flex items-center gap-1.5">
             <i class="fa-solid fa-file-signature text-blue-600"></i>
-            <span>Lembar Pengesahan &amp; Tanda Tangan Teknisi</span>
+            <span>Lembar Tanda Tangan &amp; Pengesahan</span>
         </label>
-        <span class="text-[11px] text-slate-400">Pengesahan resmi format Lapor PA</span>
+        <span class="text-[11px] text-slate-400">Tanda tangan tercantum pada dokumen PDF</span>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
@@ -33,19 +33,19 @@
             </div>
         </div>
 
-        <!-- Kolom Kanan: Teknisi Pelapor -->
+        <!-- Kolom Kanan: Pembuat Laporan (Teknisi) -->
         <div class="p-3 rounded-lg bg-white border border-slate-200 text-center space-y-2 flex flex-col justify-between">
             <div>
                 <span class="text-[11px] text-slate-500 block">Curug, {{ today|date:"d F Y" }}</span>
-                <span class="font-extrabold text-slate-800 text-xs">Teknisi / Petugas Pelapor</span>
+                <span class="font-extrabold text-slate-800 text-xs">Pembuat Laporan</span>
             </div>
 
             <!-- Area Pratinjau Tanda Tangan Digital Teknisi -->
             <div class="py-1 flex items-center justify-center h-20 relative">
-                <img id="sig_img_{{ category_key }}" src="" alt="Tanda Tangan Teknisi"
-                    class="max-h-20 max-w-[170px] object-contain drop-shadow-xs hidden">
+                <img id="sig_img_{{ category_key }}" src="{{ existing_sig|default:'' }}" alt="Tanda Tangan Teknisi"
+                    class="max-h-20 max-w-[170px] object-contain drop-shadow-xs {% if not existing_sig %}hidden{% endif %}">
 
-                <div id="sig_hint_{{ category_key }}" class="flex flex-col items-center justify-center space-y-1">
+                <div id="sig_hint_{{ category_key }}" class="flex flex-col items-center justify-center space-y-1 {% if existing_sig %}hidden{% endif %}">
                     <button type="button" onclick="openSignatureModal('{{ category_key }}')"
                         class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold border border-blue-200 transition text-[11px] flex items-center space-x-1.5 shadow-2xs">
                         <i class="fa-solid fa-pen-nib"></i>
@@ -61,7 +61,7 @@
                         <u>{{ request.user.full_name|default:request.user.username }}</u>
                     </p>
                     <button type="button" id="sig_clear_btn_{{ category_key }}" onclick="clearSignatureData('{{ category_key }}')"
-                        class="hidden text-[10px] text-rose-600 hover:text-rose-800 font-bold underline" title="Ubah tanda tangan">
+                        class="{% if not existing_sig %}hidden{% endif %} text-[10px] text-rose-600 hover:text-rose-800 font-bold underline" title="Ubah tanda tangan">
                         Ubah
                     </button>
                 </div>
