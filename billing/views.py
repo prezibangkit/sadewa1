@@ -168,6 +168,7 @@ class InvoiceSettingAPIView(APIView):
             'sign_nip': setting.sign_nip,
             'sign_city': setting.sign_city,
             'show_signature': setting.show_signature,
+            'show_setting_button': setting.show_setting_button,
         })
 
     def post(self, request):
@@ -206,6 +207,11 @@ class InvoiceSettingAPIView(APIView):
         if 'show_signature' in request.data:
             val = request.data.get('show_signature')
             setting.show_signature = str(val).lower() in ('1', 'true', 'on', 'yes')
+        if 'show_setting_button' in request.data:
+            is_admin_user = getattr(request.user, 'is_admin', False) or request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
+            if is_admin_user:
+                val = request.data.get('show_setting_button')
+                setting.show_setting_button = str(val).lower() in ('1', 'true', 'on', 'yes')
 
         # QR Code: Upload file baru atau Hapus
         clear_qr = request.data.get('clear_qr_code')
@@ -282,6 +288,44 @@ class InvoiceSettingAPIView(APIView):
             'sign_nip': setting.sign_nip,
             'sign_city': setting.sign_city,
             'show_signature': setting.show_signature,
+            'show_setting_button': setting.show_setting_button,
+        })
+
+
+class ToggleInvoiceSettingButtonAPIView(APIView):
+    """
+    API khusus Admin untuk menyembunyikan (hide) atau memunculkan kembali (unhide)
+    tombol 'Atur Rekening, QR & TTD' pada halaman Daftar Tagihan & Invoice Kamar.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        is_admin = getattr(request.user, 'is_admin', False) or request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
+        if not is_admin:
+            return Response(
+                {'error': 'Hanya Admin yang berhak menyembunyikan atau menampilkan tombol ini.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        setting = InvoiceSetting.get_setting()
+        visible = request.data.get('visible')
+        if visible is not None:
+            setting.show_setting_button = str(visible).lower() in ('1', 'true', 'on', 'yes')
+        else:
+            setting.show_setting_button = not setting.show_setting_button
+
+        setting.updated_by = request.user
+        setting.save()
+
+        try:
+            ChangeStamp.bump('analytics')
+        except Exception:
+            pass
+
+        return Response({
+            'success': True,
+            'show_setting_button': setting.show_setting_button,
+            'message': 'Tombol Atur Rekening berhasil dimunculkan.' if setting.show_setting_button else 'Tombol Atur Rekening berhasil disembunyikan.'
         })
 
 
@@ -327,9 +371,10 @@ def invoice_list_view(request):
     invoices = InvoiceMeta.objects.filter(deleted_at__isnull=True).select_related(
         'reservation', 'reservation__room', 'reservation__room__building', 'reservation__bed'
     )
+    is_admin = getattr(request.user, 'is_admin', False) or request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
     can_edit_invoice = (
-        request.user.is_superuser
-        or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU', 'Keuangan')
+        is_admin
+        or getattr(request.user, 'role', '') in ('Petugas', 'UPU', 'Keuangan')
         or can_do(request.user, 'tbl_invoices', 'edit')
     )
     invoice_setting = InvoiceSetting.get_setting()
@@ -338,6 +383,7 @@ def invoice_list_view(request):
         'tariff': tariff,
         'can_edit_invoice': can_edit_invoice,
         'invoice_setting': invoice_setting,
+        'is_admin': is_admin,
     })
 
 
@@ -351,15 +397,17 @@ def invoice_detail_print_view(request, pk):
         pk=pk
     )
     invoice_setting = InvoiceSetting.get_setting()
+    is_admin = getattr(request.user, 'is_admin', False) or request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
     can_edit_setting = (
-        request.user.is_superuser
-        or getattr(request.user, 'role', '') in ('Admin', 'Petugas', 'UPU', 'Keuangan')
+        is_admin
+        or getattr(request.user, 'role', '') in ('Petugas', 'UPU', 'Keuangan')
         or can_do(request.user, 'tbl_invoices', 'edit')
     )
     return render(request, 'billing/invoice_print.html', {
         'invoice': invoice,
         'invoice_setting': invoice_setting,
         'can_edit_setting': can_edit_setting,
+        'is_admin': is_admin,
     })
 
 

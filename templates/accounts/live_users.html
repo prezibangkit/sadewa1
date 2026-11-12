@@ -225,19 +225,8 @@
 
                         <!-- 2. Peran (Role) -->
                         <td class="py-3 px-4">
-                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold
-                                {% if s.user.role == 'Admin' %}bg-purple-100 text-purple-700 border border-purple-200
-                                {% elif s.user.role == 'Keuangan' %}bg-emerald-100 text-emerald-800 border border-emerald-200
-                                {% elif s.user.role == 'Monitoring' %}bg-cyan-100 text-cyan-800 border border-cyan-200
-                                {% elif s.user.role == 'QC Permakanan' %}bg-teal-100 text-teal-800 border border-teal-200
-                                {% elif s.user.role == 'Petugas' %}bg-blue-100 text-blue-700 border border-blue-200
-                                {% elif s.user.role == 'CS' %}bg-teal-100 text-teal-700 border border-teal-200
-                                {% elif s.user.role == 'Teknisi' %}bg-amber-100 text-amber-700 border border-amber-200
-                                {% elif s.user.role == 'Kitchen' %}bg-orange-100 text-orange-700 border border-orange-200
-                                {% elif s.user.role == 'TO' %}bg-indigo-100 text-indigo-700 border border-indigo-200
-                                {% elif s.user.role == 'Viewer' %}bg-slate-100 text-slate-600 border border-slate-200
-                                {% else %}bg-sky-100 text-sky-700 border border-sky-200{% endif %}">
-                                {{ s.user.get_role_display }}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border {{ s.user.role_badge_class }}">
+                                {{ s.user.role_display_name }}
                             </span>
                         </td>
 
@@ -522,17 +511,7 @@
                     <span class="text-[10px] text-amber-600 mt-0.5 font-medium">${s.time_ago_str}</span>
                    </div>`;
 
-            let roleClass = 'bg-sky-100 text-sky-700 border-sky-200';
-            if (s.role === 'Admin') roleClass = 'bg-purple-100 text-purple-700 border-purple-200';
-            else if (s.role === 'Keuangan') roleClass = 'bg-emerald-100 text-emerald-800 border-emerald-200';
-            else if (s.role === 'Monitoring') roleClass = 'bg-cyan-100 text-cyan-800 border-cyan-200';
-            else if (s.role === 'QC Permakanan') roleClass = 'bg-teal-100 text-teal-800 border-teal-200';
-            else if (s.role === 'Petugas') roleClass = 'bg-blue-100 text-blue-700 border-blue-200';
-            else if (s.role === 'CS') roleClass = 'bg-teal-100 text-teal-700 border-teal-200';
-            else if (s.role === 'Teknisi') roleClass = 'bg-amber-100 text-amber-700 border-amber-200';
-            else if (s.role === 'Kitchen') roleClass = 'bg-orange-100 text-orange-700 border-orange-200';
-            else if (s.role === 'TO') roleClass = 'bg-indigo-100 text-indigo-700 border-indigo-200';
-            else if (s.role === 'Viewer') roleClass = 'bg-slate-100 text-slate-600 border-slate-200';
+            let roleClass = s.role_badge_class || 'bg-sky-100 text-sky-700 border-sky-200';
 
             let deviceIcon = 'fa-solid fa-laptop text-slate-600';
             if (s.device_type === 'Mobile') deviceIcon = 'fa-solid fa-mobile-screen-button text-blue-600';

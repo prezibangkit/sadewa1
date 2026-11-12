@@ -26,7 +26,7 @@ def access_settings_view(request):
         messages.error(request, 'Hanya Super Admin yang memiliki hak akses ke Pengaturan Hak Akses.')
         return redirect('dashboard')
 
-    role_tuples = list(User.ROLE_CHOICES)
+    role_tuples = list(User.get_role_choices())
     roles = [r[0] for r in role_tuples]
     role_meta = [
         {

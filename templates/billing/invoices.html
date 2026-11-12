@@ -13,13 +13,36 @@
                 <p class="text-xs text-slate-500">Kelola rincian biaya sewa, uang muka (deposit), extra bed, biaya admin, dan pelunasan</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                {% if can_edit_invoice %}
-                <button type="button" onclick="openInvoiceSettingModal()"
-                    class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold shadow-xs transition flex items-center gap-1.5"
-                    title="Atur Nomor Rekening Resmi, QR Code / QRIS, dan TTD Invoice">
-                    <i class="fa-solid fa-stamp text-indigo-400"></i>
-                    <span>Atur Rekening, QR &amp; TTD</span>
-                </button>
+                {% if is_admin %}
+                    <!-- Tombol Atur Rekening (Admin) -->
+                    <button type="button" id="btnAturRekeningInvoice" onclick="openInvoiceSettingModal()"
+                        class="{% if not invoice_setting.show_setting_button %}hidden {% endif %}px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold shadow-xs transition flex items-center gap-1.5"
+                        title="Atur Nomor Rekening Resmi, QR Code / QRIS, dan TTD Invoice">
+                        <i class="fa-solid fa-stamp text-indigo-400"></i>
+                        <span>Atur Rekening, QR &amp; TTD</span>
+                    </button>
+                    <!-- Tombol Hide (Khusus Admin, tampil saat tombol aktif) -->
+                    <button type="button" id="btnHideRekeningInvoice" onclick="toggleInvoiceSettingButtonVisibility(false)"
+                        class="{% if not invoice_setting.show_setting_button %}hidden {% endif %}px-2.5 py-1.5 bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-300 hover:border-rose-300 rounded-lg text-xs font-semibold transition flex items-center gap-1 shadow-2xs"
+                        title="Sembunyikan (Hide) tombol 'Atur Rekening, QR & TTD' dari halaman ini">
+                        <i class="fa-solid fa-eye-slash text-slate-500"></i>
+                        <span>Hide Tombol</span>
+                    </button>
+                    <!-- Tombol Unhide (Khusus Admin, tampil saat tombol di-hide) -->
+                    <button type="button" id="btnUnhideRekeningInvoice" onclick="toggleInvoiceSettingButtonVisibility(true)"
+                        class="{% if invoice_setting.show_setting_button %}hidden {% endif %}px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-semibold shadow-xs transition flex items-center gap-1.5"
+                        title="Tombol 'Atur Rekening, QR & TTD' saat ini sedang disembunyikan. Klik untuk memunculkan kembali (Unhide).">
+                        <i class="fa-solid fa-eye text-amber-600"></i>
+                        <span>Unhide Tombol Rekening</span>
+                    </button>
+                {% elif can_edit_invoice and invoice_setting.show_setting_button %}
+                    <!-- Non-Admin: Hanya tampil jika tidak di-hide oleh admin -->
+                    <button type="button" onclick="openInvoiceSettingModal()"
+                        class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold shadow-xs transition flex items-center gap-1.5"
+                        title="Atur Nomor Rekening Resmi, QR Code / QRIS, dan TTD Invoice">
+                        <i class="fa-solid fa-stamp text-indigo-400"></i>
+                        <span>Atur Rekening, QR &amp; TTD</span>
+                    </button>
                 {% endif %}
                 <div class="relative">
                     <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
@@ -439,6 +462,81 @@
         } catch(e) {
             alert('Gagal menghubungi server.');
         }
+    }
+
+    async function toggleInvoiceSettingButtonVisibility(visible) {
+        const btnHide = document.getElementById('btnHideRekeningInvoice');
+        const btnUnhide = document.getElementById('btnUnhideRekeningInvoice');
+        const activeBtn = visible ? btnUnhide : btnHide;
+        const originalHtml = activeBtn ? activeBtn.innerHTML : '';
+
+        if (activeBtn) {
+            activeBtn.disabled = true;
+            activeBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Memproses...</span>';
+        }
+
+        try {
+            const res = await fetch('/api/invoices/settings/toggle-button/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ visible: visible })
+            });
+
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) {
+                const btnAtur = document.getElementById('btnAturRekeningInvoice');
+                if (data.show_setting_button) {
+                    btnAtur?.classList.remove('hidden');
+                    btnHide?.classList.remove('hidden');
+                    btnUnhide?.classList.add('hidden');
+                } else {
+                    btnAtur?.classList.add('hidden');
+                    btnHide?.classList.add('hidden');
+                    btnUnhide?.classList.remove('hidden');
+                }
+
+                // Sinkronkan toggle checkbox jika modal ada di DOM
+                const modalToggle = document.getElementById('invSetShowButton');
+                if (modalToggle) {
+                    modalToggle.checked = data.show_setting_button;
+                }
+
+                showToast(data.message || (visible ? 'Tombol Atur Rekening berhasil dimunculkan.' : 'Tombol Atur Rekening berhasil disembunyikan.'));
+            } else {
+                alert(data.error || 'Gagal mengubah visibilitas tombol.');
+            }
+        } catch (e) {
+            console.error(e);
+            alert('Terjadi kesalahan jaringan saat mengubah status tombol.');
+        } finally {
+            if (activeBtn) {
+                activeBtn.disabled = false;
+                activeBtn.innerHTML = originalHtml;
+            }
+        }
+    }
+
+    let invoiceToastTimer = null;
+    function showToast(message) {
+        let toast = document.getElementById('invoiceToast');
+        let text = document.getElementById('invoiceToastText');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'invoiceToast';
+            toast.className = 'fixed top-4 right-4 z-50 max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 text-xs font-semibold flex items-center space-x-2.5 transition';
+            toast.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400 text-base"></i><span id="invoiceToastText"></span>';
+            document.body.appendChild(toast);
+            text = document.getElementById('invoiceToastText');
+        }
+        text.innerText = message;
+        toast.classList.remove('hidden');
+        if (invoiceToastTimer) clearTimeout(invoiceToastTimer);
+        invoiceToastTimer = setTimeout(() => {
+            toast.classList.add('hidden');
+        }, 3000);
     }
 
     function getCookie(name) {

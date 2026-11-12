@@ -307,3 +307,93 @@ class RentRecapTests(TestCase):
         url = reverse('api_invoice_settings')
         res = self.client.post(url, {'bank_name': 'Hacker Bank'})
         self.assertEqual(res.status_code, 403)
+
+    def test_toggle_invoice_setting_button_by_admin(self):
+        url = reverse('api_invoice_settings_toggle_button')
+
+        # 1. Admin menyembunyikan tombol (Hide)
+        res = self.client.post(url, json.dumps({'visible': False}), content_type='application/json')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data['success'])
+        self.assertFalse(data['show_setting_button'])
+
+        setting = InvoiceSetting.get_setting()
+        self.assertFalse(setting.show_setting_button)
+
+        # 2. Admin memunculkan kembali tombol (Unhide)
+        res2 = self.client.post(url, json.dumps({'visible': True}), content_type='application/json')
+        self.assertEqual(res2.status_code, 200)
+        data2 = res2.json()
+        self.assertTrue(data2['success'])
+        self.assertTrue(data2['show_setting_button'])
+
+        setting.refresh_from_db()
+        self.assertTrue(setting.show_setting_button)
+
+    def test_toggle_invoice_setting_button_unauthorized_for_non_admin(self):
+        petugas = User.objects.create_user(
+            username='petugas_test',
+            email='petugas@sadewa.test',
+            password='password123',
+            role='Petugas',
+            status='active'
+        )
+        self.client.force_login(petugas)
+        url = reverse('api_invoice_settings_toggle_button')
+        res = self.client.post(url, json.dumps({'visible': False}), content_type='application/json')
+        self.assertEqual(res.status_code, 403)
+
+    def test_invoice_setting_button_visibility_in_list_view(self):
+        setting = InvoiceSetting.get_setting()
+
+        # Buat user Petugas
+        petugas = User.objects.create_user(
+            username='petugas_view',
+            email='petugas_view@sadewa.test',
+            password='password123',
+            role='Petugas',
+            status='active'
+        )
+
+        # Kasus A: Tombol disembunyikan (Hide)
+        setting.show_setting_button = False
+        setting.save()
+
+        # Admin melihat halaman saat di-hide:
+        # Tombol Atur Rekening disembunyikan (class="hidden"), muncul opsi Unhide
+        self.client.force_login(self.user)
+        res_admin = self.client.get(reverse('invoices'))
+        self.assertEqual(res_admin.status_code, 200)
+        self.assertContains(res_admin, 'Unhide Tombol Rekening')
+        self.assertContains(res_admin, 'id="btnAturRekeningInvoice"')
+
+        # Petugas (Non-Admin) melihat halaman saat di-hide:
+        # Tombol sama sekali tidak ditampilkan / tidak dimunculkan (tidak terlihat)
+        self.client.force_login(petugas)
+        res_petugas = self.client.get(reverse('invoices'))
+        self.assertEqual(res_petugas.status_code, 200)
+        self.assertNotContains(res_petugas, 'Atur Rekening, QR &amp; TTD')
+        self.assertNotContains(res_petugas, 'Unhide Tombol Rekening')
+        self.assertNotContains(res_petugas, 'id="btnHideRekeningInvoice"')
+        self.assertNotContains(res_petugas, 'id="btnUnhideRekeningInvoice"')
+        self.assertNotContains(res_petugas, 'id="btnAturRekeningInvoice"')
+
+        # Kasus B: Tombol dimunculkan kembali (Unhide)
+        setting.show_setting_button = True
+        setting.save()
+
+        # Petugas sekarang dapat melihat tombol Atur Rekening, tetapi tanpa tombol Hide admin
+        res_petugas2 = self.client.get(reverse('invoices'))
+        self.assertEqual(res_petugas2.status_code, 200)
+        self.assertContains(res_petugas2, 'Atur Rekening, QR &amp; TTD')
+        self.assertNotContains(res_petugas2, 'id="btnHideRekeningInvoice"')
+        self.assertNotContains(res_petugas2, 'id="btnUnhideRekeningInvoice"')
+
+        # Admin melihat tombol Atur Rekening beserta tombol Hide
+        self.client.force_login(self.user)
+        res_admin2 = self.client.get(reverse('invoices'))
+        self.assertEqual(res_admin2.status_code, 200)
+        self.assertContains(res_admin2, 'Atur Rekening, QR &amp; TTD')
+        self.assertContains(res_admin2, 'id="btnHideRekeningInvoice"')
+        self.assertContains(res_admin2, 'Hide Tombol')

@@ -189,6 +189,26 @@
                 </div>
             </div>
 
+            <!-- 5. Visibilitas Tombol di Halaman Invoice (Khusus Admin) -->
+            {% if is_admin or request.user.is_admin %}
+            <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <label class="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                            <i class="fa-solid fa-eye text-blue-600"></i>
+                            <span>Tampilkan Tombol di Halaman Daftar Tagihan &amp; Invoice</span>
+                        </label>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Jika dinonaktifkan (Hide), tombol "Atur Rekening, QR &amp; TTD" tidak akan dimunculkan di halaman.</p>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="invSetShowButton" name="show_setting_button" value="1"
+                            class="sr-only peer" {% if invoice_setting.show_setting_button %}checked{% endif %}>
+                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                    </label>
+                </div>
+            </div>
+            {% endif %}
+
             <!-- Footer Buttons -->
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
                 <button type="button" onclick="closeInvoiceSettingModal()" class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">
@@ -481,6 +501,10 @@
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Menyimpan...</span>';
 
         const formData = new FormData(form);
+        const toggleBtn = document.getElementById('invSetShowButton');
+        if (toggleBtn) {
+            formData.set('show_setting_button', toggleBtn.checked ? '1' : '0');
+        }
 
         // Ambil csrf token
         const csrfToken = form.querySelector('input[name="csrfmiddlewaretoken"]')?.value || getCookie('csrftoken');

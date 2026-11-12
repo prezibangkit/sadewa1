@@ -8,10 +8,10 @@ from django.contrib.auth.decorators import login_required
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages
 from django.core.files.base import ContentFile
-from django.db.models import Q
+from django.db.models import Q, Count
 from django.http import JsonResponse
 from django.utils import timezone
-from .models import User, UserLiveSession
+from .models import User, UserLiveSession, RoleDefinition
 from .utils import get_client_ip, parse_user_agent, get_friendly_page_name
 
 
@@ -630,10 +630,35 @@ def account_management_view(request):
     from .services import cleanup_expired_resident_accounts
     cleanup_expired_resident_accounts()
 
+    valid_roles = dict(User.get_role_choices())
+
     if request.method == 'POST':
         action = request.POST.get('action')
         user_id = request.POST.get('user_id')
         new_role = request.POST.get('role')
+
+        # Action: Buat role baru secara dinamis
+        if action == 'create_role':
+            raw_code = request.POST.get('code', '').strip().lower()
+            r_name = request.POST.get('name', '').strip()
+            r_desc = request.POST.get('description', '').strip()
+            r_badge = request.POST.get('badge_color', 'blue').strip().lower()
+
+            clean_code = re.sub(r'[^a-z0-9_]', '_', raw_code)
+            if not clean_code or not r_name:
+                messages.error(request, 'Kode role dan nama role wajib diisi.')
+            elif RoleDefinition.objects.filter(code=clean_code).exists():
+                messages.error(request, f"Role dengan kode '{clean_code}' sudah terdaftar.")
+            else:
+                RoleDefinition.objects.create(
+                    code=clean_code,
+                    name=r_name,
+                    description=r_desc,
+                    badge_color=r_badge,
+                    is_system=False
+                )
+                messages.success(request, f"Role baru '{r_name}' ({clean_code}) berhasil ditambahkan!")
+            return redirect('account_management')
 
         # Action: Buat akun baru langsung oleh Admin
         if action == 'create_user':
@@ -660,13 +685,13 @@ def account_management_view(request):
                     full_name=c_fullname or c_username,
                     nik=c_nik or None,
                     phone_wa=c_phone,
-                    role=c_role if c_role in dict(User.ROLE_CHOICES) else User.PETUGAS,
+                    role=c_role if c_role in valid_roles else User.PETUGAS,
                     status=User.STATUS_ACTIVE,
                     profile_photo=c_photo,
                     approved_by=request.user,
                     approved_at=timezone.now()
                 )
-                messages.success(request, f"Akun '{new_u.username}' ({new_u.get_role_display()}) berhasil dibuat!")
+                messages.success(request, f"Akun '{new_u.username}' ({new_u.role_display_name}) berhasil dibuat!")
             return redirect('account_management')
 
         # Action: Reset password massal seluruh akun oleh Admin
@@ -750,9 +775,9 @@ def account_management_view(request):
             if new_phone is not None:
                 target_user.phone_wa = new_phone.strip()
 
-            if new_role and new_role in dict(User.ROLE_CHOICES) and new_role != target_user.role:
+            if new_role and new_role in valid_roles and new_role != target_user.role:
                 target_user.role = new_role
-                changed_parts.append(f"role ({target_user.get_role_display()})")
+                changed_parts.append(f"role ({target_user.role_display_name})")
 
             if new_password:
                 if confirm_password and new_password != confirm_password:
@@ -819,18 +844,18 @@ def account_management_view(request):
             )
 
         elif action == 'approve':
-            if new_role and new_role in dict(User.ROLE_CHOICES):
+            if new_role and new_role in valid_roles:
                 target_user.role = new_role
             target_user.status = User.STATUS_ACTIVE
             target_user.approved_by = request.user
             target_user.approved_at = timezone.now()
             target_user.save()
-            messages.success(request, f"Akun {target_user.username} telah DISETUJUI dengan role '{target_user.get_role_display()}'.")
+            messages.success(request, f"Akun {target_user.username} telah DISETUJUI dengan role '{target_user.role_display_name}'.")
         elif action == 'update_role':
-            if new_role and new_role in dict(User.ROLE_CHOICES):
+            if new_role and new_role in valid_roles:
                 target_user.role = new_role
                 target_user.save()
-                messages.success(request, f"Role akun {target_user.username} berhasil diubah menjadi '{target_user.get_role_display()}'.")
+                messages.success(request, f"Role akun {target_user.username} berhasil diubah menjadi '{target_user.role_display_name}'.")
             else:
                 messages.error(request, 'Pilihan role tidak valid.')
         elif action == 'update_photo':
@@ -916,7 +941,8 @@ def account_management_view(request):
 
     return render(request, 'accounts/manage.html', {
         'users': users_list,
-        'role_choices': User.ROLE_CHOICES,
+        'role_choices': User.get_role_choices(),
+        'all_roles': RoleDefinition.objects.all().order_by('-is_system', 'name'),
         'current_filter': current_filter,
         'total_all_count': total_all_count,
         'total_live_count': total_live_count,
@@ -990,7 +1016,7 @@ def live_users_view(request):
         'filter_role': filter_role,
         'filter_status': filter_status,
         'search_q': search_q,
-        'role_choices': User.ROLE_CHOICES,
+        'role_choices': User.get_role_choices(),
         'server_time': timezone.localtime(now).strftime('%H:%M:%S'),
     }
     return render(request, 'accounts/live_users.html', context)
@@ -1030,7 +1056,8 @@ def live_users_api(request):
             'username': u.username,
             'full_name': u.full_name or u.username,
             'role': u.role,
-            'role_display': u.get_role_display(),
+            'role_display': u.role_display_name,
+            'role_badge_class': u.role_badge_class,
             'nik': u.nik or '',
             'reservation_code': u.reservation_code or '',
             'is_resident': is_res,
@@ -1163,4 +1190,134 @@ def terminate_session_view(request, session_id):
 
     next_url = request.POST.get('next') or request.GET.get('next') or 'live_users'
     return redirect(next_url)
+
+
+@login_required
+def role_management_view(request):
+    """
+    Halaman Manajemen Role Aplikasi SADEWA oleh Super Admin / Admin.
+    Memungkinkan Admin untuk:
+    - Menambah role baru secara dinamis melalui antarmuka web.
+    - Mengubah nama, deskripsi, dan warna badge role kustom.
+    - Menghapus role kustom yang sudah tidak memiliki pengguna aktif.
+    - Melindungi role sistem bawaan agar tidak dapat dihapus / diubah kodenya.
+    - Menghubungkan langsung role ke matriks hak akses RBAC (/administrasi/hak-akses/?role=<code>).
+    """
+    if not _is_admin_or_impersonator(request):
+        messages.error(request, 'Hanya Super Admin / Admin yang dapat mengelola role.')
+        return redirect('dashboard')
+
+    RoleDefinition.ensure_default_roles()
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'create_role':
+            raw_code = request.POST.get('code', '').strip().lower()
+            name = request.POST.get('name', '').strip()
+            description = request.POST.get('description', '').strip()
+            badge_color = request.POST.get('badge_color', 'blue').strip().lower()
+
+            clean_code = re.sub(r'[^a-z0-9_]', '_', raw_code)
+            if not clean_code or not name:
+                messages.error(request, 'Kode role dan nama role wajib diisi.')
+            elif RoleDefinition.objects.filter(code=clean_code).exists():
+                messages.error(request, f"Role dengan kode '{clean_code}' sudah terdaftar.")
+            else:
+                role_obj = RoleDefinition.objects.create(
+                    code=clean_code,
+                    name=name,
+                    description=description,
+                    badge_color=badge_color,
+                    is_system=False
+                )
+                messages.success(request, f"Role baru '{role_obj.name}' ({role_obj.code}) berhasil dibuat!")
+            return redirect('role_management')
+
+        elif action == 'edit_role':
+            role_id = request.POST.get('role_id')
+            role_obj = get_object_or_404(RoleDefinition, pk=role_id)
+            name = request.POST.get('name', '').strip()
+            description = request.POST.get('description', '').strip()
+            badge_color = request.POST.get('badge_color', 'blue').strip().lower()
+
+            if not name:
+                messages.error(request, 'Nama role tidak boleh kosong.')
+            else:
+                role_obj.name = name
+                role_obj.description = description
+                role_obj.badge_color = badge_color
+                role_obj.updated_at = timezone.now()
+                role_obj.save(update_fields=['name', 'description', 'badge_color', 'updated_at'])
+                messages.success(request, f"Role '{role_obj.code}' berhasil diperbarui.")
+            return redirect('role_management')
+
+        elif action == 'delete_role':
+            role_id = request.POST.get('role_id')
+            role_obj = get_object_or_404(RoleDefinition, pk=role_id)
+
+            if role_obj.is_system:
+                messages.error(request, f"Role bawaan sistem '{role_obj.name}' tidak dapat dihapus.")
+                return redirect('role_management')
+
+            assigned_count = User.objects.filter(role=role_obj.code).count()
+            if assigned_count > 0:
+                messages.error(
+                    request,
+                    f"Role '{role_obj.name}' tidak dapat dihapus karena masih digunakan oleh {assigned_count} pengguna. "
+                    f"Silakan pindahkan atau ubah role pengguna tersebut terlebih dahulu."
+                )
+                return redirect('role_management')
+
+            # Bersihkan permission terkait di tabel access RBAC
+            try:
+                from access.models import MenuPermission, ActionPermission
+                MenuPermission.objects.filter(role=role_obj.code).delete()
+                ActionPermission.objects.filter(role=role_obj.code).delete()
+            except Exception:
+                pass
+
+            deleted_name = role_obj.name
+            role_obj.delete()
+            messages.success(request, f"Role '{deleted_name}' berhasil dihapus dari sistem.")
+            return redirect('role_management')
+
+    # Query dan anotasi jumlah user per role
+    role_user_counts = dict(
+        User.objects.values('role').annotate(total=Count('id')).values_list('role', 'total')
+    )
+
+    roles_qs = RoleDefinition.objects.all().order_by('-is_system', 'name')
+    roles_list = []
+    for r in roles_qs:
+        r.user_count = role_user_counts.get(r.code, 0)
+        roles_list.append(r)
+
+    stats = {
+        'total_roles': len(roles_list),
+        'system_roles': sum(1 for r in roles_list if r.is_system),
+        'custom_roles': sum(1 for r in roles_list if not r.is_system),
+        'total_users': sum(r.user_count for r in roles_list),
+    }
+
+    badge_color_options = [
+        ('blue', 'Biru (Default)'),
+        ('purple', 'Ungu (Eksklusif)'),
+        ('emerald', 'Hijau Emerald (Aktif)'),
+        ('teal', 'Teal (Tosca)'),
+        ('cyan', 'Cyan (Terang)'),
+        ('amber', 'Amber (Peringatan)'),
+        ('orange', 'Oranye (Cerah)'),
+        ('rose', 'Rose / Pink (Aksen)'),
+        ('indigo', 'Indigo (Elegan)'),
+        ('slate', 'Slate / Abu-abu (Netral)'),
+        ('sky', 'Sky Blue (Langit)'),
+    ]
+
+    return render(request, 'accounts/roles.html', {
+        'roles': roles_list,
+        'stats': stats,
+        'badge_color_options': badge_color_options,
+    })
+
 

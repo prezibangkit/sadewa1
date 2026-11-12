@@ -149,6 +149,7 @@ class InvoiceSetting(models.Model):
     sign_nip = models.CharField(max_length=50, blank=True, default="", verbose_name="NIP Penanda Tangan (di Bawah Garis)")
     sign_city = models.CharField(max_length=100, default="Tangerang", verbose_name="Kota / Lokasi Dokumen")
     show_signature = models.BooleanField(default=True, verbose_name="Tampilkan TTD")
+    show_setting_button = models.BooleanField(default=True, verbose_name="Tampilkan Tombol Atur Rekening")
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Diperbarui Oleh")
 
@@ -182,5 +183,6 @@ class InvoiceSetting(models.Model):
                 sign_nip="",
                 sign_city="Tangerang",
                 show_signature=True,
+                show_setting_button=True,
             )
         return obj

@@ -9,7 +9,7 @@ class MenuPermission(models.Model):
     1 = hanya Admin
     2 = Admin dan Petugas
     """
-    role = models.CharField(max_length=20, verbose_name="Role")
+    role = models.CharField(max_length=50, verbose_name="Role")
     menu_key = models.CharField(max_length=50, verbose_name="Menu Key")
     level = models.IntegerField(default=0, verbose_name="Level Bawaan")
     custom_allowed = models.BooleanField(null=True, blank=True, verbose_name="Kustomisasi Izin (True=Buka, False=Tutup)")
@@ -28,7 +28,7 @@ class ActionPermission(models.Model):
     Aksi tambah, ubah, hapus per menu per role.
     Aturan B17: Bawaan diizinkan dan HANYA bisa membatasi. Admin selalu penuh.
     """
-    role = models.CharField(max_length=20, verbose_name="Role")
+    role = models.CharField(max_length=50, verbose_name="Role")
     menu_key = models.CharField(max_length=50, verbose_name="Menu Key")
     action = models.CharField(max_length=20, choices=[('add', 'Tambah'), ('edit', 'Ubah'), ('delete', 'Hapus')])
     allowed = models.BooleanField(default=True, verbose_name="Diizinkan")

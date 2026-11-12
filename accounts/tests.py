@@ -3,7 +3,7 @@ from django.urls import reverse
 from django.utils import timezone
 import datetime
 
-from .models import User
+from .models import User, RoleDefinition, UserLiveSession
 from bookings.models import Reservation, BookingRequest
 from rooms.models import Building, Room, Bed
 
@@ -962,6 +962,193 @@ class RoleMonitoringAndQCTests(TestCase):
         self.assertEqual(res_api.status_code, 200)
         data = res_api.json()
         self.assertEqual(data.get('status'), 'ok')
+
+
+class DynamicRoleManagementTests(TestCase):
+    def setUp(self):
+        RoleDefinition.ensure_default_roles()
+        self.admin = User.objects.create_superuser(
+            username='admin_role_mgr',
+            password='password123',
+            email='admin@test.com'
+        )
+        self.staff_user = User.objects.create_user(
+            username='staff_test',
+            password='password123',
+            role=User.PETUGAS,
+            status=User.STATUS_ACTIVE
+        )
+
+    def test_default_roles_seeded(self):
+        """Memastikan seluruh role bawaan sistem terdaftar di RoleDefinition."""
+        self.assertGreaterEqual(RoleDefinition.objects.count(), 13)
+        choices = dict(User.get_role_choices())
+        self.assertIn('Admin', choices)
+        self.assertIn('Petugas', choices)
+        self.assertIn('Keuangan', choices)
+        self.assertIn('Monitoring', choices)
+        self.assertIn('QC Permakanan', choices)
+
+    def test_admin_access_role_management_view(self):
+        """Admin dapat mengakses halaman manajemen role, non-admin dialihkan."""
+        self.client.login(username='admin_role_mgr', password='password123')
+        res = self.client.get(reverse('role_management'))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, 'accounts/roles.html')
+        self.assertContains(res, 'Manajemen Role Pengguna')
+
+        # Non-admin tidak dapat mengakses
+        self.client.login(username='staff_test', password='password123')
+        res_non = self.client.get(reverse('role_management'))
+        self.assertEqual(res_non.status_code, 302)
+
+    def test_create_custom_role_dynamically(self):
+        """Admin dapat membuat role kustom baru secara dinamis."""
+        self.client.login(username='admin_role_mgr', password='password123')
+        res = self.client.post(reverse('role_management'), {
+            'action': 'create_role',
+            'name': 'Auditor Mutu',
+            'code': 'auditor_mutu',
+            'description': 'Petugas audit mutu layanan',
+            'badge_color': 'amber',
+        })
+        self.assertEqual(res.status_code, 302)
+
+        role_obj = RoleDefinition.objects.filter(code='auditor_mutu').first()
+        self.assertIsNotNone(role_obj)
+        self.assertEqual(role_obj.name, 'Auditor Mutu')
+        self.assertFalse(role_obj.is_system)
+        self.assertEqual(role_obj.badge_color, 'amber')
+
+        # Muncul di get_role_choices
+        choices = dict(User.get_role_choices())
+        self.assertIn('auditor_mutu', choices)
+        self.assertEqual(choices['auditor_mutu'], 'Auditor Mutu')
+
+    def test_assign_and_display_custom_role_on_user(self):
+        """Akun pengguna dapat diberikan role kustom dan atribut display/badge menyesuaikan."""
+        RoleDefinition.objects.create(
+            code='surveyor',
+            name='Surveyor Kepuasan',
+            description='Survei kepuasan penghuni',
+            badge_color='teal',
+            is_system=False
+        )
+
+        self.client.login(username='admin_role_mgr', password='password123')
+        res = self.client.post(reverse('account_management'), {
+            'action': 'create_user',
+            'username': 'surveyor_user',
+            'password': 'password123',
+            'full_name': 'Budi Surveyor',
+            'role': 'surveyor',
+        })
+        self.assertEqual(res.status_code, 302)
+
+        user_s = User.objects.get(username='surveyor_user')
+        self.assertEqual(user_s.role, 'surveyor')
+        self.assertEqual(user_s.role_display_name, 'Surveyor Kepuasan')
+        self.assertIn('teal', user_s.role_badge_class)
+
+    def test_edit_custom_role(self):
+        """Admin dapat mengubah nama, deskripsi, dan badge role kustom."""
+        role_obj = RoleDefinition.objects.create(
+            code='inspektur',
+            name='Inspektur Lapangan',
+            description='Inspeksi awal',
+            badge_color='blue',
+            is_system=False
+        )
+        self.client.login(username='admin_role_mgr', password='password123')
+        res = self.client.post(reverse('role_management'), {
+            'action': 'edit_role',
+            'role_id': role_obj.id,
+            'name': 'Inspektur Wilayah',
+            'description': 'Inspeksi seluruh wilayah',
+            'badge_color': 'rose',
+        })
+        self.assertEqual(res.status_code, 302)
+        role_obj.refresh_from_db()
+        self.assertEqual(role_obj.name, 'Inspektur Wilayah')
+        self.assertEqual(role_obj.badge_color, 'rose')
+
+    def test_protected_system_role_cannot_be_deleted(self):
+        """Role bawaan sistem tidak boleh dapat dihapus."""
+        admin_role = RoleDefinition.objects.get(code='Admin')
+        self.client.login(username='admin_role_mgr', password='password123')
+        res = self.client.post(reverse('role_management'), {
+            'action': 'delete_role',
+            'role_id': admin_role.id,
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(RoleDefinition.objects.filter(code='Admin').exists())
+
+    def test_custom_role_with_users_cannot_be_deleted(self):
+        """Role kustom yang masih digunakan pengguna tidak boleh dapat dihapus."""
+        role_obj = RoleDefinition.objects.create(
+            code='kasir_kantin',
+            name='Kasir Kantin',
+            is_system=False
+        )
+        User.objects.create_user(
+            username='user_kasir_1',
+            password='password123',
+            role='kasir_kantin',
+            status=User.STATUS_ACTIVE
+        )
+        self.client.login(username='admin_role_mgr', password='password123')
+        res = self.client.post(reverse('role_management'), {
+            'action': 'delete_role',
+            'role_id': role_obj.id,
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(RoleDefinition.objects.filter(code='kasir_kantin').exists())
+
+    def test_custom_role_without_users_can_be_deleted(self):
+        """Role kustom yang tidak memiliki pengguna dapat dihapus dengan aman."""
+        role_obj = RoleDefinition.objects.create(
+            code='temp_role',
+            name='Role Sementara',
+            is_system=False
+        )
+        self.client.login(username='admin_role_mgr', password='password123')
+        res = self.client.post(reverse('role_management'), {
+            'action': 'delete_role',
+            'role_id': role_obj.id,
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertFalse(RoleDefinition.objects.filter(code='temp_role').exists())
+
+    def test_dynamic_role_appears_in_rbac_matrix_and_can_receive_permissions(self):
+        """Role kustom muncul di matriks hak akses dan dapat diatur hak aksesnya."""
+        RoleDefinition.objects.create(
+            code='security_officer',
+            name='Petugas Keamanan',
+            is_system=False
+        )
+        self.client.login(username='admin_role_mgr', password='password123')
+        res = self.client.get(reverse('access_settings'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'security_officer')
+        self.assertContains(res, 'Petugas Keamanan')
+
+        # Berikan hak akses menu damage_report ke security_officer
+        from access.models import MenuPermission
+        from access.permissions import can_view
+        MenuPermission.objects.create(
+            role='security_officer',
+            menu_key='damage_report',
+            custom_allowed=True
+        )
+
+        sec_user = User.objects.create_user(
+            username='satpam1',
+            password='password123',
+            role='security_officer',
+            status=User.STATUS_ACTIVE
+        )
+        self.assertTrue(can_view(sec_user, 'damage_report'))
+
 
 
 

@@ -47,7 +47,7 @@ class User(AbstractUser):
     ]
 
     full_name = models.CharField(max_length=150, verbose_name="Nama Lengkap")
-    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=VIEWER, verbose_name="Peran")
+    role = models.CharField(max_length=50, choices=ROLE_CHOICES, default=VIEWER, verbose_name="Peran")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING, verbose_name="Status Akun")
     nik = models.CharField(max_length=30, blank=True, null=True, unique=True, verbose_name="NIK")
     phone_wa = models.CharField(max_length=25, blank=True, verbose_name="Nomor WhatsApp")
@@ -83,6 +83,130 @@ class User(AbstractUser):
         if self.profile_photo and hasattr(self.profile_photo, 'url'):
             return self.profile_photo.url
         return ''
+
+    @classmethod
+    def get_role_choices(cls):
+        """
+        Mengembalikan daftar pilihan peran dinamis dari basis data RoleDefinition,
+        dengan fallback ke konstanta ROLE_CHOICES bawaan.
+        """
+        try:
+            cls.ensure_roles_seeded()
+            roles = RoleDefinition.objects.all()
+            if roles.exists():
+                return [(r.code, r.name) for r in sorted(roles, key=lambda x: (not x.is_system, x.name))]
+        except Exception:
+            pass
+        return cls.ROLE_CHOICES
+
+    @classmethod
+    def ensure_roles_seeded(cls):
+        """Memastikan data peran bawaan telah tersimpan di RoleDefinition."""
+        try:
+            if not RoleDefinition.objects.exists():
+                RoleDefinition.ensure_default_roles()
+        except Exception:
+            pass
+
+    @property
+    def role_badge_class(self):
+        try:
+            rd = RoleDefinition.objects.filter(code=self.role).first()
+            if rd:
+                return rd.badge_css
+        except Exception:
+            pass
+        known = {
+            'Admin': 'bg-purple-100 text-purple-700 border-purple-200',
+            'Keuangan': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+            'Monitoring': 'bg-cyan-100 text-cyan-800 border-cyan-200',
+            'QC Permakanan': 'bg-teal-100 text-teal-800 border-teal-200',
+            'Petugas': 'bg-blue-100 text-blue-700 border-blue-200',
+            'CS': 'bg-teal-100 text-teal-700 border-teal-200',
+            'Teknisi': 'bg-amber-100 text-amber-700 border-amber-200',
+            'Kitchen': 'bg-orange-100 text-orange-700 border-orange-200',
+            'Penjual': 'bg-amber-100 text-amber-700 border-amber-200',
+            'TO': 'bg-indigo-100 text-indigo-700 border-indigo-200',
+            'Viewer': 'bg-slate-100 text-slate-600 border-slate-200',
+        }
+        return known.get(self.role, 'bg-indigo-100 text-indigo-700 border-indigo-200')
+
+    @property
+    def role_display_name(self):
+        try:
+            rd = RoleDefinition.objects.filter(code=self.role).first()
+            if rd:
+                return rd.name
+        except Exception:
+            pass
+        return self.get_role_display()
+
+
+class RoleDefinition(models.Model):
+    """
+    Definisi Peran (Role) yang dapat ditambah, diubah, dan dikelola secara dinamis
+    langsung oleh Super Admin melalui aplikasi SADEWA.
+    """
+    code = models.CharField(max_length=50, unique=True, verbose_name="Kode Peran")
+    name = models.CharField(max_length=100, verbose_name="Nama Peran")
+    description = models.TextField(blank=True, default='', verbose_name="Deskripsi / Tugas Pokok")
+    badge_color = models.CharField(max_length=30, default='sky', verbose_name="Warna Badge")
+    is_system = models.BooleanField(default=False, verbose_name="Peran Bawaan Sistem")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Definisi Peran"
+        verbose_name_plural = "Daftar Definisi Peran"
+        ordering = ['-is_system', 'name']
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+
+    @property
+    def badge_css(self):
+        mapping = {
+            'purple': 'bg-purple-100 text-purple-700 border-purple-200',
+            'blue': 'bg-blue-100 text-blue-700 border-blue-200',
+            'emerald': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+            'teal': 'bg-teal-100 text-teal-800 border-teal-200',
+            'cyan': 'bg-cyan-100 text-cyan-800 border-cyan-200',
+            'amber': 'bg-amber-100 text-amber-700 border-amber-200',
+            'orange': 'bg-orange-100 text-orange-700 border-orange-200',
+            'rose': 'bg-rose-100 text-rose-700 border-rose-200',
+            'indigo': 'bg-indigo-100 text-indigo-700 border-indigo-200',
+            'slate': 'bg-slate-100 text-slate-700 border-slate-200',
+            'sky': 'bg-sky-100 text-sky-700 border-sky-200',
+        }
+        return mapping.get((self.badge_color or 'sky').lower(), 'bg-sky-100 text-sky-700 border-sky-200')
+
+    @classmethod
+    def ensure_default_roles(cls):
+        defaults = [
+            ('Admin', 'Admin', 'Super Admin dengan kendali penuh atas sistem dan seluruh modul SADEWA.', 'purple'),
+            ('Petugas', 'Petugas', 'Petugas operasional asrama dan pelayanan hunian kamar.', 'blue'),
+            ('Keuangan', 'Keuangan', 'Pengelolaan tagihan, invoice, pengaturan tarif, dan rekapitulasi sewa.', 'emerald'),
+            ('Monitoring', 'Monitoring', 'Pemantau operasional, okupansi, presensi, dan pemantau akun live.', 'cyan'),
+            ('QC Permakanan', 'QC Permakanan', 'Pemeriksa kualitas, higienitas, dan inspeksi makanan diklat.', 'teal'),
+            ('UPU', 'Unit Pengembangan Usaha (UPU)', 'Unit pengembangan usaha BP3 Curug.', 'indigo'),
+            ('CS', 'CS', 'Customer service dan layanan informasi penghuni asrama.', 'teal'),
+            ('Teknisi', 'Teknisi', 'Teknisi pemeliharaan dan perbaikan fasilitas asrama.', 'amber'),
+            ('User', 'User (Internal)', 'Pengguna internal dan penghuni asrama.', 'sky'),
+            ('Viewer', 'Viewer', 'Akses pemantauan dasar sistem.', 'slate'),
+            ('Kitchen', 'Kitchen', 'Petugas dapur dan pengelola menu makanan.', 'orange'),
+            ('Penjual', 'Penjual', 'Mitra penjual kantin dan pesanan makanan.', 'amber'),
+            ('TO', 'Training Officer (TO)', 'Petugas pelatihan kuota kamar diklat.', 'indigo'),
+        ]
+        for code, name, desc, color in defaults:
+            cls.objects.get_or_create(
+                code=code,
+                defaults={
+                    'name': name,
+                    'description': desc,
+                    'badge_color': color,
+                    'is_system': True,
+                }
+            )
 
 
 class UserLiveSession(models.Model):

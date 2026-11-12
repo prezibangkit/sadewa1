@@ -1,0 +1,458 @@
+{% extends 'base.html' %}
+
+{% block title %}Manajemen Role - SADEWA{% endblock %}
+{% block header_title %}Manajemen Role Pengguna &amp; Hak Akses Dinamis{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+    <!-- Header Card -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h3 class="font-extrabold text-base text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-user-tag text-purple-600"></i>
+                <span>Manajemen Role Pengguna Aplikasi SADEWA</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+                Kelola peran pengguna secara dinamis. Anda dapat menambah role baru, mengatur nama, deskripsi, warna label, serta langsung mengonfigurasi hak aksesnya pada matriks RBAC.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{% url 'account_management' %}"
+                class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs shadow-xs hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-users-gear text-slate-500"></i>
+                <span>Manajemen Akun</span>
+            </a>
+            <a href="{% url 'access_settings' %}"
+                class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs shadow-xs hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-user-shield text-indigo-600"></i>
+                <span>Matriks Hak Akses</span>
+            </a>
+            <button type="button" onclick="openCreateRoleModal()"
+                class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-sm hover:shadow transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-plus"></i>
+                <span>Tambah Role Baru</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Stat Cards -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg flex-shrink-0">
+                <i class="fa-solid fa-tags"></i>
+            </div>
+            <div>
+                <span class="block text-[11px] font-semibold text-slate-500">Total Role</span>
+                <span class="text-lg font-black text-slate-800">{{ stats.total_roles }} Role</span>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg flex-shrink-0">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <div>
+                <span class="block text-[11px] font-semibold text-slate-500">Role Bawaan Sistem</span>
+                <span class="text-lg font-black text-blue-600">{{ stats.system_roles }} Role</span>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg flex-shrink-0">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </div>
+            <div>
+                <span class="block text-[11px] font-semibold text-slate-500">Role Kustom Dinamis</span>
+                <span class="text-lg font-black text-emerald-600">{{ stats.custom_roles }} Role</span>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-slate-50 text-slate-600 flex items-center justify-center text-lg flex-shrink-0">
+                <i class="fa-solid fa-users"></i>
+            </div>
+            <div>
+                <span class="block text-[11px] font-semibold text-slate-500">Total Pengguna Terdaftar</span>
+                <span class="text-lg font-black text-slate-800">{{ stats.total_users }} Akun</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Info Note -->
+    <div class="p-3.5 bg-purple-50/70 border border-purple-200 rounded-2xl text-xs text-purple-900 flex items-start gap-2.5">
+        <i class="fa-solid fa-circle-info text-purple-600 mt-0.5 text-sm flex-shrink-0"></i>
+        <div class="space-y-0.5">
+            <p class="font-bold">Informasi Integrasi Role Dinamis SADEWA:</p>
+            <p class="text-[11px] text-purple-800 leading-relaxed">
+                Role baru yang dibuat akan langsung tampil di formulir <strong>Tambah Akun Baru</strong>, dropdown <strong>Ubah Role</strong> pada Manajemen Akun, filter <strong>Akun Sedang Live</strong>, serta mendapatkan tab otomatis di halaman <strong>Pengaturan Hak Akses</strong>. Role bawaan sistem diproteksi demi integritas fungsional aplikasi.
+            </p>
+        </div>
+    </div>
+
+    <!-- Table of Roles -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+            <h4 class="font-bold text-xs text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                <i class="fa-solid fa-list-check text-purple-600"></i>
+                <span>Daftar Seluruh Role ({{ roles|length }})</span>
+            </h4>
+            <span class="text-[11px] text-slate-500">Klik "Atur Hak Akses" untuk menyesuaikan wewenang per menu/tabel</span>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200 text-[11px]">
+                        <th class="py-3 px-4 w-12 text-center">No</th>
+                        <th class="py-3 px-4">Nama Role &amp; Kode Unik</th>
+                        <th class="py-3 px-4">Warna Label (Badge)</th>
+                        <th class="py-3 px-4">Kategori</th>
+                        <th class="py-3 px-4">Deskripsi Tugas &amp; Wewenang</th>
+                        <th class="py-3 px-4 text-center">Jumlah Akun</th>
+                        <th class="py-3 px-4 text-center w-52">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for r in roles %}
+                    <tr class="hover:bg-slate-50/70 transition">
+                        <td class="py-3 px-4 text-center font-mono text-slate-400">{{ forloop.counter }}</td>
+                        <td class="py-3 px-4">
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-slate-900 text-sm">{{ r.name }}</span>
+                                {% if r.code == 'Admin' %}
+                                <i class="fa-solid fa-crown text-amber-500 text-xs" title="Super Admin"></i>
+                                {% endif %}
+                            </div>
+                            <span class="font-mono text-[11px] text-slate-400">Kode: {{ r.code }}</span>
+                        </td>
+                        <td class="py-3 px-4">
+                            <span class="px-2.5 py-1 rounded-md text-[11px] font-bold inline-flex items-center gap-1.5 {{ r.badge_css }}">
+                                <span class="w-2 h-2 rounded-full bg-current opacity-70"></span>
+                                <span>{{ r.name }}</span>
+                            </span>
+                        </td>
+                        <td class="py-3 px-4">
+                            {% if r.is_system %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                <i class="fa-solid fa-lock text-[9px]"></i> Sistem Bawaan
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <i class="fa-solid fa-wand-magic-sparkles text-[9px]"></i> Kustom Dinamis
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="{{ r.description }}">
+                            {{ r.description|default:"-" }}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <a href="{% url 'account_management' %}" class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-xs font-bold {% if r.user_count > 0 %}bg-purple-100 text-purple-800 hover:bg-purple-200{% else %}bg-slate-100 text-slate-500{% endif %} transition">
+                                {{ r.user_count }} Akun
+                            </a>
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <div class="inline-flex items-center gap-1.5">
+                                <!-- Link ke Matriks Hak Akses RBAC -->
+                                <a href="{% url 'access_settings' %}?role={{ r.code }}"
+                                    class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold rounded-lg text-[11px] shadow-2xs transition flex items-center gap-1"
+                                    title="Atur Hak Akses Menu, Sub Menu, dan Tabel untuk role {{ r.name }}">
+                                    <i class="fa-solid fa-user-shield text-[10px]"></i>
+                                    <span>Hak Akses</span>
+                                </a>
+
+                                {% if not r.is_system %}
+                                <!-- Tombol Ubah Role Kustom -->
+                                <button type="button"
+                                    onclick="openEditRoleModal('{{ r.id }}', '{{ r.name|escapejs }}', '{{ r.code|escapejs }}', '{{ r.description|default:''|escapejs }}', '{{ r.badge_color|escapejs }}')"
+                                    class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-[11px] transition cursor-pointer"
+                                    title="Ubah Nama, Deskripsi, atau Warna Role">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+
+                                <!-- Tombol Hapus Role Kustom -->
+                                <button type="button"
+                                    onclick="openDeleteRoleModal('{{ r.id }}', '{{ r.name|escapejs }}', '{{ r.code|escapejs }}', {{ r.user_count }})"
+                                    class="px-2 py-1 {% if r.user_count > 0 %}bg-slate-100 text-slate-400 cursor-not-allowed{% else %}bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer{% endif %} font-semibold rounded-lg text-[11px] transition"
+                                    title="{% if r.user_count > 0 %}Tidak dapat dihapus karena masih digunakan oleh {{ r.user_count }} pengguna{% else %}Hapus Role {{ r.name }}{% endif %}">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                                {% else %}
+                                <span class="text-slate-400 text-[10px] italic px-1 flex items-center gap-1" title="Role bawaan sistem tidak dapat diubah atau dihapus kodenya">
+                                    <i class="fa-solid fa-shield text-[10px]"></i> Terproteksi
+                                </span>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="py-8 text-center text-slate-400">
+                            Belum ada role terdaftar di database.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Tambah Role Baru -->
+<div id="createRoleModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-user-tag text-purple-600"></i> Tambah Role Pengguna Baru
+            </h3>
+            <button type="button" onclick="closeCreateRoleModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form method="POST" class="space-y-3.5 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_role">
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Nama Role Baru *</label>
+                <input type="text" id="createRoleName" name="name" required placeholder="Contoh: Auditor Mutu, Supervisor, Kasir"
+                    oninput="autoGenerateRoleCode(this.value)"
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-purple-500">
+                <p class="text-[10px] text-slate-500 mt-1">Nama yang akan tampil pada label, formulir, dan profil pengguna.</p>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Kode Unik Role (ID Sistem) *</label>
+                <input type="text" id="createRoleCode" name="code" required placeholder="Contoh: auditor_mutu, supervisor"
+                    class="w-full px-3 py-2 bg-slate-50 font-mono border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-purple-500">
+                <p class="text-[10px] text-slate-500 mt-1">Hanya huruf kecil, angka, dan garis bawah (_). Digunakan dalam database.</p>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Warna Label / Badge</label>
+                <select id="createRoleBadge" name="badge_color" onchange="updateCreateBadgePreview(this.value)"
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-purple-500">
+                    {% for col_val, col_label in badge_color_options %}
+                    <option value="{{ col_val }}" {% if col_val == 'purple' %}selected{% endif %}>{{ col_label }}</option>
+                    {% endfor %}
+                </select>
+                <div class="mt-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                    <span class="text-[11px] text-slate-500 font-medium">Pratinjau Badge:</span>
+                    <span id="createBadgePreview" class="px-2.5 py-0.5 rounded text-[11px] font-bold bg-purple-100 text-purple-700 border border-purple-200">
+                        Nama Role
+                    </span>
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Deskripsi &amp; Wewenang Tugas</label>
+                <textarea name="description" rows="3" placeholder="Jelaskan ruang lingkup, fungsi, atau tugas role ini..."
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-purple-500"></textarea>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeCreateRoleModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Simpan Role Baru</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Ubah Role -->
+<div id="editRoleModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-pen-to-square text-purple-600"></i> Ubah Role Pengguna
+            </h3>
+            <button type="button" onclick="closeEditRoleModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form method="POST" class="space-y-3.5 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="edit_role">
+            <input type="hidden" id="editRoleId" name="role_id" value="">
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Kode Role (ID Sistem)</label>
+                <input type="text" id="editRoleCode" readonly
+                    class="w-full px-3 py-2 bg-slate-100 font-mono border border-slate-200 rounded-xl text-slate-500 cursor-not-allowed">
+                <p class="text-[10px] text-slate-400 mt-1">Kode unik sistem tidak dapat diubah untuk menjaga integritas data.</p>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Nama Role *</label>
+                <input type="text" id="editRoleName" name="name" required placeholder="Nama role"
+                    oninput="updateEditBadgePreview(this.value)"
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-purple-500">
+            </div>
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Warna Label / Badge</label>
+                <select id="editRoleBadge" name="badge_color" onchange="updateEditBadgeColor(this.value)"
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:border-purple-500">
+                    {% for col_val, col_label in badge_color_options %}
+                    <option value="{{ col_val }}">{{ col_label }}</option>
+                    {% endfor %}
+                </select>
+                <div class="mt-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                    <span class="text-[11px] text-slate-500 font-medium">Pratinjau Badge:</span>
+                    <span id="editBadgePreview" class="px-2.5 py-0.5 rounded text-[11px] font-bold">
+                        Nama Role
+                    </span>
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Deskripsi &amp; Wewenang Tugas</label>
+                <textarea id="editRoleDescription" name="description" rows="3" placeholder="Deskripsi tugas role..."
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-purple-500"></textarea>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeEditRoleModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Hapus Role -->
+<div id="deleteRoleModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-extrabold text-rose-600 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation"></i> Konfirmasi Hapus Role
+            </h3>
+            <button type="button" onclick="closeDeleteRoleModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form method="POST" class="space-y-3.5 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete_role">
+            <input type="hidden" id="deleteRoleId" name="role_id" value="">
+
+            <div class="p-3 bg-rose-50 border border-rose-200 rounded-xl space-y-1.5">
+                <p class="font-bold text-rose-800">Apakah Anda yakin ingin menghapus role berikut?</p>
+                <p class="text-rose-900 font-extrabold text-sm" id="deleteRoleNameLabel"></p>
+                <p class="text-slate-600 text-[11px]" id="deleteRoleCodeLabel"></p>
+            </div>
+
+            <p class="text-slate-500 text-[11px]">
+                Menghapus role akan menghapus definisi peran serta seluruh konfigurasi hak akses yang telah ditetapkan untuk role ini pada matriks RBAC.
+            </p>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeDeleteRoleModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Ya, Hapus Role</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    const BADGE_CSS_MAP = {
+        'blue': 'bg-blue-100 text-blue-700 border border-blue-200',
+        'emerald': 'bg-emerald-100 text-emerald-800 border border-emerald-200',
+        'purple': 'bg-purple-100 text-purple-700 border border-purple-200',
+        'amber': 'bg-amber-100 text-amber-800 border border-amber-200',
+        'teal': 'bg-teal-100 text-teal-800 border border-teal-200',
+        'cyan': 'bg-cyan-100 text-cyan-800 border border-cyan-200',
+        'rose': 'bg-rose-100 text-rose-700 border border-rose-200',
+        'orange': 'bg-orange-100 text-orange-800 border border-orange-200',
+        'indigo': 'bg-indigo-100 text-indigo-700 border border-indigo-200',
+        'slate': 'bg-slate-100 text-slate-700 border border-slate-200',
+        'sky': 'bg-sky-100 text-sky-700 border border-sky-200',
+    };
+
+    function autoGenerateRoleCode(name) {
+        if (!name) return;
+        const codeInput = document.getElementById('createRoleCode');
+        const preview = document.getElementById('createBadgePreview');
+        const slug = name.toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '');
+        codeInput.value = slug;
+        if (preview) {
+            preview.textContent = name;
+        }
+    }
+
+    function updateCreateBadgePreview(color) {
+        const preview = document.getElementById('createBadgePreview');
+        const name = document.getElementById('createRoleName').value || 'Nama Role';
+        preview.textContent = name;
+        preview.className = `px-2.5 py-0.5 rounded text-[11px] font-bold ${BADGE_CSS_MAP[color] || BADGE_CSS_MAP['purple']}`;
+    }
+
+    function openCreateRoleModal() {
+        document.getElementById('createRoleModal').classList.remove('hidden');
+        document.getElementById('createRoleName').focus();
+    }
+    function closeCreateRoleModal() {
+        document.getElementById('createRoleModal').classList.add('hidden');
+    }
+
+    function openEditRoleModal(id, name, code, desc, badgeColor) {
+        document.getElementById('editRoleId').value = id;
+        document.getElementById('editRoleCode').value = code;
+        document.getElementById('editRoleName').value = name;
+        document.getElementById('editRoleDescription').value = desc;
+        document.getElementById('editRoleBadge').value = badgeColor || 'blue';
+
+        const preview = document.getElementById('editBadgePreview');
+        preview.textContent = name;
+        preview.className = `px-2.5 py-0.5 rounded text-[11px] font-bold ${BADGE_CSS_MAP[badgeColor] || BADGE_CSS_MAP['blue']}`;
+
+        document.getElementById('editRoleModal').classList.remove('hidden');
+    }
+    function closeEditRoleModal() {
+        document.getElementById('editRoleModal').classList.add('hidden');
+    }
+
+    function updateEditBadgePreview(name) {
+        const preview = document.getElementById('editBadgePreview');
+        preview.textContent = name || 'Nama Role';
+    }
+
+    function updateEditBadgeColor(color) {
+        const preview = document.getElementById('editBadgePreview');
+        const name = document.getElementById('editRoleName').value || 'Nama Role';
+        preview.textContent = name;
+        preview.className = `px-2.5 py-0.5 rounded text-[11px] font-bold ${BADGE_CSS_MAP[color] || BADGE_CSS_MAP['blue']}`;
+    }
+
+    function openDeleteRoleModal(id, name, code, userCount) {
+        if (userCount > 0) {
+            alert(`Role "${name}" tidak dapat dihapus karena masih digunakan oleh ${userCount} akun pengguna.\n\nSilakan ubah role pengguna tersebut terlebih dahulu melalui menu Manajemen Akun.`);
+            return;
+        }
+        document.getElementById('deleteRoleId').value = id;
+        document.getElementById('deleteRoleNameLabel').textContent = name;
+        document.getElementById('deleteRoleCodeLabel').textContent = `Kode ID: ${code}`;
+        document.getElementById('deleteRoleModal').classList.remove('hidden');
+    }
+    function closeDeleteRoleModal() {
+        document.getElementById('deleteRoleModal').classList.add('hidden');
+    }
+</script>
+{% endblock %}

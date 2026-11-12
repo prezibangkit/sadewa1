@@ -2970,6 +2970,42 @@ class BookingCollisionAndStatusTest(TestCase):
 
         self.assertGreaterEqual(res.context['expired_count'], 1)
 
+    def test_to_quota_inline_form_default_hidden(self):
+        """
+        Pengujian posisi Form Daftar Nama Penghuni Asrama pada halaman Manajemen Kuota TO:
+        - Secara default berstatus hidden (disembunyikan) pada saat membuka halaman.
+        - Berlaku untuk diklat yang aktif maupun kedaluwarsa.
+        """
+        import datetime
+        to_user = User.objects.create_user(
+            username='to_default_hidden_user',
+            password='password123',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+        active_to = TOAssignment.objects.create(
+            to_user=to_user,
+            code='TO-ACT-DEFAULT-HIDDEN',
+            training_name='Diklat Aktif Baru',
+            check_in=datetime.date.today(),
+            check_out=datetime.date.today() + timedelta(days=3),
+            rooms_requested=1,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        self.client.login(username='admin_booking', password='password123')
+        res = self.client.get('/pemesanan/diklat-to/')
+        self.assertEqual(res.status_code, 200)
+
+        # Baris form inline harus ter-render dan memiliki class 'hidden'
+        self.assertContains(res, f'id="toInlineFormRow-{active_to.id}"')
+        content = res.content.decode('utf-8')
+        row_start = content.find(f'id="toInlineFormRow-{active_to.id}"')
+        self.assertNotEqual(row_start, -1)
+        row_tag = content[row_start:row_start + 400]
+        self.assertIn('hidden', row_tag)
+        self.assertIn('to-inline-form-row', row_tag)
+
+
 
 
 

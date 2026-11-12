@@ -428,11 +428,11 @@
                     </tr>
 
                     {% if item.status == 'Sudah Dikonfirmasi' %}
-                    <!-- Baris Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat & Tabel Peserta Masuk khusus pada Role TO (Otomatis Hide jika masa sewa berakhir, dapat di-Unhide) -->
+                    <!-- Baris Toggle Form Daftar Nama Penghuni Asrama / Peserta Diklat & Tabel Peserta Masuk khusus pada Role TO (Secara default disembunyikan/hide saat membuka halaman) -->
                     <tr id="toInlineFormRow-{{ item.id }}" data-item-id="{{ item.id }}"
-                        data-token="{{ item.share_token }}" {% if not item.is_expired %}data-auto-item-id="{{ item.id }}" data-auto-token="{{ item.share_token }}" {% endif %}
+                        data-token="{{ item.share_token }}"
                         data-parent-expired="{% if item.is_expired %}1{% else %}0{% endif %}"
-                        class="to-inline-form-row {% if item.is_expired %}hidden is-expired-form-row bg-slate-50/70 border-b border-slate-200{% else %}bg-indigo-50/40 border-b border-indigo-100{% endif %}">
+                        class="to-inline-form-row hidden {% if item.is_expired %}is-expired-form-row bg-slate-50/70 border-b border-slate-200{% else %}bg-indigo-50/40 border-b border-indigo-100{% endif %}">
                         <td colspan="6" class="p-4 sm:p-5">
                             <div
                                 class="max-w-5xl mx-auto bg-white rounded-2xl shadow-sm border {% if item.is_expired %}border-slate-300{% else %}border-indigo-200{% endif %} overflow-hidden">
@@ -3295,14 +3295,18 @@
         closeTOExportModal();
     }
 
-    // Muat otomatis Tabel Daftar Peserta yang Masuk pada halaman Role TO hanya untuk Diklat aktif (Diklat kedaluwarsa otomatis hide)
-    document.querySelectorAll('tr[data-auto-item-id]').forEach(row => {
-        const itemId = parseInt(row.getAttribute('data-auto-item-id') || '0', 10);
-        const token = row.getAttribute('data-auto-token') || '';
-        if (itemId && token) {
-            loadInlineTOState(itemId, token);
+    // Form Daftar Nama Penghuni secara default disembunyikan (hide) saat membuka halaman.
+    // Jika ada parameter URL ?open=<id> atau hash #toInlineFormRow-<id>, buka baris diklat yang dituju.
+    const urlParams = new URLSearchParams(window.location.search);
+    const openTargetId = urlParams.get('open') || urlParams.get('diklat_id') || (window.location.hash.startsWith('#toInlineFormRow-') ? window.location.hash.replace('#toInlineFormRow-', '') : null);
+    if (openTargetId) {
+        const targetRow = document.getElementById(`toInlineFormRow-${openTargetId}`);
+        const token = targetRow ? targetRow.getAttribute('data-token') : '';
+        if (targetRow && token) {
+            toggleInlineTOForm(parseInt(openTargetId, 10), token);
+            setTimeout(() => targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
         }
-    });
+    }
 
     // Daftarkan fungsi modal ubah nama diklat secara global di window
     window.openEditTOTrainingNameModal = openEditTOTrainingNameModal;

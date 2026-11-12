@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User, UserLiveSession
+from .models import User, UserLiveSession, RoleDefinition
 
 
 @admin.register(User)
@@ -21,4 +21,12 @@ class UserLiveSessionAdmin(admin.ModelAdmin):
     list_filter = ('is_active', 'device_type', 'os_name', 'browser')
     search_fields = ('user__username', 'user__full_name', 'ip_address', 'last_path', 'last_page_name')
     readonly_fields = ('login_time', 'last_activity')
+
+
+@admin.register(RoleDefinition)
+class RoleDefinitionAdmin(admin.ModelAdmin):
+    list_display = ('code', 'name', 'badge_color', 'is_system', 'created_at')
+    list_filter = ('is_system', 'badge_color')
+    search_fields = ('code', 'name', 'description')
+
 

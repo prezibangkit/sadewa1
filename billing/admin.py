@@ -22,4 +22,5 @@ class InvoiceDocumentAdmin(admin.ModelAdmin):
 
 @admin.register(InvoiceSetting)
 class InvoiceSettingAdmin(admin.ModelAdmin):
-    list_display = ('bank_name', 'bank_account_number', 'bank_account_name', 'sign_title', 'sign_name', 'sign_nip', 'updated_at')
+    list_display = ('bank_name', 'bank_account_number', 'bank_account_name', 'sign_title', 'sign_name', 'sign_nip', 'show_setting_button', 'updated_at')
+    list_filter = ('show_setting_button', 'show_signature')

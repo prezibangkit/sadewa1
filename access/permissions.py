@@ -779,6 +779,7 @@ TO_RESTRICTED_MENUS = {
 
 PATH_ACCESS_MAP = [
     ('/administrasi/hak-akses/', 'access_settings', 'tbl_access_settings'),
+    ('/administrasi/role/', 'accounts', 'tbl_accounts'),
     ('/administrasi/akun/live/', 'accounts', 'tbl_accounts'),
     ('/administrasi/akun/', 'accounts', 'tbl_accounts'),
     ('/kamar/mapping/', 'mapping_room', 'tbl_mapping_room'),
@@ -844,7 +845,16 @@ def _normalize_role(role_val):
         'penjual': 'Penjual',
         'to': 'TO',
     }
-    return role_map.get(r.lower(), r)
+    if r.lower() in role_map:
+        return role_map[r.lower()]
+    try:
+        from accounts.models import RoleDefinition
+        rd = RoleDefinition.objects.filter(code__iexact=r).first()
+        if rd:
+            return rd.code
+    except Exception:
+        pass
+    return r
 
 
 def build_permission_cache(roles=None):
