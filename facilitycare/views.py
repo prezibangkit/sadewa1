@@ -1,42 +1,347 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.http import HttpResponse, HttpResponseForbidden, FileResponse, JsonResponse
 from django.utils import timezone
-from .models import CareTemplate, CareState, CareReport, CarePdf
+from datetime import datetime, timedelta
+
+from .models import (
+    FacilityMaintenanceReport,
+    CareTemplate,
+    CareState,
+    CareReport,
+    CarePdf
+)
+from .pdf_generator import save_facility_care_pdf_file, generate_facility_care_pdf_bytes
 from rooms.models import Building, Room
+from access.permissions import can_view
 
 
 @login_required
 def facilitycare_view(request):
     """
-    Perawatan Fasilitas Asrama (F-KR-3).
+    Pemeriksaan & Perawatan Fasilitas Asrama:
+    - Sub Menu: AC, Pompa Air (lokasi manual), Listrik (pilih gedung & ceklist no kamar, bagian lain manual)
+    - Pilihan kegiatan:
+      1. Perawatan Rutin (dengan checklist tindakan & langsung menjadwalkan tanggal perawatan berikutnya)
+      2. Perbaikan / Penggantian Sparepart / Pengisian Freon
+      3. Melepas Unit Lama
+      4. Pemasangan Unit Baru
+    - Kolom 'Bagian Lain' untuk fasilitas tambahan
+    - Penerbitan laporan resmi PDF bergaya 'Lapor PA'
     """
+    if not (can_view(request.user, 'facility_care') or request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'):
+        messages.error(request, 'Anda tidak memiliki hak akses untuk membuka Pemeriksaan & Perawatan Fasilitas.')
+        return redirect('dashboard')
+
     today = timezone.localdate()
+
     if request.method == 'POST':
-        state_id = request.POST.get('state_id')
-        item_status = request.POST.get('status', 'Baik')
-        notes = request.POST.get('notes', '')
+        category = request.POST.get('category', 'AC').strip()
+        building_id = request.POST.get('building_id')
+        rooms = request.POST.getlist('rooms')
+        location_manual = request.POST.get('location_manual', '').strip()
+        bagian_lain = request.POST.get('bagian_lain', '').strip()
+
+        # Tanggal Pemeriksaan
+        check_date_str = request.POST.get('check_date', '').strip()
+        if check_date_str:
+            try:
+                check_date = datetime.strptime(check_date_str, '%Y-%m-%d').date()
+            except ValueError:
+                check_date = today
+        else:
+            check_date = today
+
+        # 1. Perawatan Rutin
+        is_routine_maintenance = request.POST.get('is_routine_maintenance') in ['1', 'true', 'on']
+        routine_checklist = request.POST.getlist('routine_checklist')
+        next_maintenance_date_str = request.POST.get('next_maintenance_date', '').strip()
+
+        next_maintenance_date = None
+        if next_maintenance_date_str:
+            try:
+                next_maintenance_date = datetime.strptime(next_maintenance_date_str, '%Y-%m-%d').date()
+            except ValueError:
+                next_maintenance_date = None
+
+        # Jika Perawatan Rutin dipilih tetapi tanggal berikutnya kosong, otomatis jadwalkan (3 bulan untuk AC/Listrik, 1 bulan untuk Pompa)
+        if is_routine_maintenance and not next_maintenance_date:
+            if category == 'Pompa Air':
+                next_maintenance_date = check_date + timedelta(days=30)
+            else:
+                next_maintenance_date = check_date + timedelta(days=90)
+
+        # 2. Perbaikan / Sparepart / Freon
+        is_repair_replace = request.POST.get('is_repair_replace') in ['1', 'true', 'on']
+        repair_detail = request.POST.get('repair_detail', '').strip()
+
+        # 3. Melepas Unit Lama
+        is_uninstall = request.POST.get('is_uninstall') in ['1', 'true', 'on']
+        uninstall_detail = request.POST.get('uninstall_detail', '').strip()
+
+        # 4. Pemasangan Unit Baru
+        is_install = request.POST.get('is_install') in ['1', 'true', 'on']
+        install_detail = request.POST.get('install_detail', '').strip()
+
+        # Kondisi, Catatan & Foto
+        status = request.POST.get('status', 'Baik')
+        notes = request.POST.get('notes', '').strip()
         photo = request.FILES.get('photo')
 
-        state = CareState.objects.filter(id=state_id).first()
-        if state:
-            CareReport.objects.create(
-                care_state=state,
-                officer=request.user,
-                check_date=today,
-                status=item_status,
-                notes=notes,
-                photo=photo
-            )
-            messages.success(request, 'Laporan perawatan titik fasilitas berhasil dicatat!')
+        # Tanda Tangan Digital Teknisi
+        officer_signature = request.POST.get('officer_signature', '').strip()
 
-        return redirect('facility_care')
+        building = None
+        if building_id:
+            building = Building.objects.filter(id=building_id).first()
 
-    states = CareState.objects.select_related('template', 'building', 'room').all()
-    reports = CareReport.objects.filter(check_date=today).select_related('care_state', 'officer')
+        report = FacilityMaintenanceReport.objects.create(
+            officer=request.user,
+            category=category,
+            check_date=check_date,
+            building=building,
+            rooms=rooms,
+            location_manual=location_manual,
+            bagian_lain=bagian_lain,
+            is_routine_maintenance=is_routine_maintenance,
+            routine_checklist=routine_checklist,
+            next_maintenance_date=next_maintenance_date,
+            is_repair_replace=is_repair_replace,
+            repair_detail=repair_detail,
+            is_uninstall=is_uninstall,
+            uninstall_detail=uninstall_detail,
+            is_install=is_install,
+            install_detail=install_detail,
+            status=status,
+            notes=notes,
+            photo=photo,
+            officer_signature=officer_signature,
+        )
+
+        # Otomatis buat berkas PDF resmi
+        try:
+            save_facility_care_pdf_file(report)
+        except Exception as e:
+            print("Gagal generate PDF Perawatan Fasilitas:", e)
+
+        # Sinkronkan ke CareReport (untuk kompatibilitas Live Display)
+        try:
+            if building:
+                tmpl, _ = CareTemplate.objects.get_or_create(
+                    category=category,
+                    title=f"Perawatan {category}",
+                    defaults={'description': f'Pemeriksaan rutin & perawatan fasilitas {category}'}
+                )
+                state, _ = CareState.objects.get_or_create(
+                    template=tmpl,
+                    building=building,
+                    defaults={'action_default': f'Perawatan {category}'}
+                )
+                CareReport.objects.create(
+                    care_state=state,
+                    officer=request.user,
+                    check_date=check_date,
+                    status=status,
+                    notes=notes or f"Perawatan {category} di {report.location_summary}",
+                    photo=photo
+                )
+        except Exception as e:
+            print("Notice: sinkronisasi CareReport display:", e)
+
+        # Pesan Sukses
+        cat_slug = 'ac'
+        if category == 'Pompa Air':
+            cat_slug = 'pompa'
+        elif category == 'Listrik':
+            cat_slug = 'listrik'
+
+        messages.success(
+            request,
+            f"Laporan Pemeriksaan & Perawatan {category} berhasil disimpan! Berkas laporan PDF resmi telah diterbitkan."
+        )
+        return redirect(f"/pemeliharaan/perawatan-fasilitas/?tab=riwayat&highlight={report.id}")
+
+    # =========================================================================
+    # GET REQUEST: Persiapan Data & Filter
+    # =========================================================================
+    active_tab = request.GET.get('tab', 'ac').lower()
+    if active_tab not in ['ac', 'pompa', 'listrik', 'riwayat']:
+        active_tab = 'ac'
+
+    buildings = Building.objects.filter(visible=True).prefetch_related('rooms').order_by('order', 'name')
+
+    # Default auto-schedule dates untuk kalkulator di UI
+    default_ac_next_date = (today + timedelta(days=90)).strftime('%Y-%m-%d')
+    default_pompa_next_date = (today + timedelta(days=30)).strftime('%Y-%m-%d')
+    default_listrik_next_date = (today + timedelta(days=90)).strftime('%Y-%m-%d')
+
+    # Query Riwayat Laporan
+    reports_qs = FacilityMaintenanceReport.objects.select_related('building', 'officer').all()
+
+    # Filter Kategori
+    filter_category = request.GET.get('filter_category', '').strip()
+    if filter_category:
+        reports_qs = reports_qs.filter(category=filter_category)
+
+    # Filter Status
+    filter_status = request.GET.get('filter_status', '').strip()
+    if filter_status:
+        reports_qs = reports_qs.filter(status=filter_status)
+
+    # Filter Rentang Tanggal
+    start_date_str = request.GET.get('start_date', '').strip()
+    end_date_str = request.GET.get('end_date', '').strip()
+    if start_date_str:
+        try:
+            start_date_obj = datetime.strptime(start_date_str, '%Y-%m-%d').date()
+            reports_qs = reports_qs.filter(check_date__gte=start_date_obj)
+        except ValueError:
+            start_date_str = ''
+    if end_date_str:
+        try:
+            end_date_obj = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+            reports_qs = reports_qs.filter(check_date__lte=end_date_obj)
+        except ValueError:
+            end_date_str = ''
+
+    # Filter Pencarian Kata Kunci
+    q = request.GET.get('q', '').strip()
+    if q:
+        from django.db.models import Q
+        reports_qs = reports_qs.filter(
+            Q(building__name__icontains=q) |
+            Q(location_manual__icontains=q) |
+            Q(bagian_lain__icontains=q) |
+            Q(notes__icontains=q) |
+            Q(officer__username__icontains=q) |
+            Q(officer__full_name__icontains=q) |
+            Q(repair_detail__icontains=q) |
+            Q(install_detail__icontains=q)
+        )
+
+    all_reports = reports_qs.order_by('-check_date', '-created_at')
+
+    # Statistik Ringkas
+    total_all = FacilityMaintenanceReport.objects.count()
+    total_ac = FacilityMaintenanceReport.objects.filter(category='AC').count()
+    total_pompa = FacilityMaintenanceReport.objects.filter(category='Pompa Air').count()
+    total_listrik = FacilityMaintenanceReport.objects.filter(category='Listrik').count()
+
+    # Jadwal Perawatan Mendatang
+    upcoming_schedules = FacilityMaintenanceReport.objects.filter(
+        next_maintenance_date__isnull=False,
+        is_routine_maintenance=True
+    ).select_related('building', 'officer').order_by('next_maintenance_date')[:10]
+
+    highlight_id = request.GET.get('highlight')
+    if highlight_id:
+        try:
+            highlight_id = int(highlight_id)
+        except ValueError:
+            highlight_id = None
+
+    is_admin = request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
 
     return render(request, 'facilitycare/list.html', {
-        'states': states,
-        'reports': reports,
         'today': today,
+        'active_tab': active_tab,
+        'buildings': buildings,
+        'reports': all_reports,
+        'upcoming_schedules': upcoming_schedules,
+        'default_ac_next_date': default_ac_next_date,
+        'default_pompa_next_date': default_pompa_next_date,
+        'default_listrik_next_date': default_listrik_next_date,
+        'total_all': total_all,
+        'total_ac': total_ac,
+        'total_pompa': total_pompa,
+        'total_listrik': total_listrik,
+        'filter_category': filter_category,
+        'filter_status': filter_status,
+        'start_date': start_date_str,
+        'end_date': end_date_str,
+        'q': q,
+        'highlight_id': highlight_id,
+        'is_admin': is_admin,
+    })
+
+
+@login_required
+def facility_care_pdf_view(request, pk):
+    """
+    Unduh / Lihat Berkas PDF Laporan Pemeriksaan & Perawatan Fasilitas Asrama.
+    - Format output resmi standar LAPOR PA
+    - Terbuka inline langsung di peramban
+    """
+    report = get_object_or_404(FacilityMaintenanceReport, pk=pk)
+
+    # Validasi hak akses: admin atau pelapor
+    if not (request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin' or report.officer == request.user or can_view(request.user, 'facility_care')):
+        return HttpResponseForbidden("Anda tidak berhak melihat dokumen laporan ini.")
+
+    # Pastikan file PDF tersedia
+    if not report.pdf_file:
+        save_facility_care_pdf_file(report)
+
+    try:
+        report.pdf_file.open('rb')
+        response = FileResponse(report.pdf_file, content_type='application/pdf')
+        filename = f"PERAWATAN_{report.category.replace(' ', '_').upper()}_{report.id}_{report.check_date.strftime('%Y%m%d')}.pdf"
+        response['Content-Disposition'] = f'inline; filename="{filename}"'
+        return response
+    except Exception:
+        pdf_bytes = generate_facility_care_pdf_bytes(report)
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        filename = f"PERAWATAN_{report.category.replace(' ', '_').upper()}_{report.id}_{report.check_date.strftime('%Y%m%d')}.pdf"
+        response['Content-Disposition'] = f'inline; filename="{filename}"'
+        return response
+
+
+@login_required
+def facility_care_delete_view(request, pk):
+    """
+    Hapus Laporan Pemeriksaan & Perawatan:
+    - Diperbolehkan bagi teknisi pembuat atau admin
+    """
+    report = get_object_or_404(FacilityMaintenanceReport, pk=pk)
+
+    if not (request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin' or report.officer == request.user):
+        return HttpResponseForbidden("Anda tidak berhak menghapus laporan ini.")
+
+    if request.method == 'POST':
+        category = report.category
+        if report.pdf_file:
+            try:
+                report.pdf_file.delete(save=False)
+            except Exception:
+                pass
+        report.delete()
+        messages.success(request, f"Laporan perawatan {category} berhasil dihapus.")
+        return redirect('/pemeliharaan/perawatan-fasilitas/?tab=riwayat')
+
+    return redirect('/pemeliharaan/perawatan-fasilitas/?tab=riwayat')
+
+
+@login_required
+def facility_care_toggle_kanit_view(request, pk):
+    """
+    Toggle visibilitas tanda tangan Kanit Asrama pada laporan:
+    - Khusus Admin / Superuser
+    """
+    if not (request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'):
+        return JsonResponse({'status': 'error', 'message': 'Hanya Admin yang berhak mengubah tampilan tanda tangan.'}, status=403)
+
+    report = get_object_or_404(FacilityMaintenanceReport, pk=pk)
+    report.show_kanit_signature = not report.show_kanit_signature
+    report.save(update_fields=['show_kanit_signature', 'updated_at'])
+
+    try:
+        save_facility_care_pdf_file(report)
+    except Exception as e:
+        print("Gagal regenerate PDF:", e)
+
+    return JsonResponse({
+        'status': 'success',
+        'show_kanit_signature': report.show_kanit_signature,
+        'message': f"Tanda tangan Kanit berhasil {'ditampilkan' if report.show_kanit_signature else 'disembunyikan'}."
     })

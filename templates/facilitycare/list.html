@@ -1,105 +1,1430 @@
 {% extends 'base.html' %}
+{% load static %}
 
-{% block title %}Perawatan Fasilitas - SADEWA{% endblock %}
-{% block header_title %}Pemeriksaan & Perawatan Fasilitas Asrama {% endblock %}
+{% block title %}Pemeriksaan & Perawatan Fasilitas Asrama - SADEWA{% endblock %}
+{% block header_title %}Pemeriksaan & Perawatan Fasilitas Asrama{% endblock %}
 
 {% block content %}
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="space-y-6">
 
-    <!-- Form Pemeriksaan Titik Fasilitas -->
-    <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
-        <div>
-            <h3 class="font-bold text-sm text-slate-800">Catat Hasil Perawatan Fasilitas</h3>
-            <p class="text-xs text-slate-500">Pemeriksaan rutin berkala titik fasilitas</p>
+    <!-- Header Banner Resmi -->
+    <div class="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
+            <div class="space-y-1">
+                <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 text-blue-200 text-xs font-semibold backdrop-blur-sm">
+                    <i class="fa-solid fa-screwdriver-wrench"></i>
+                    <span>Sistem Pemeliharaan &amp; Inspeksi Sarana Asrama</span>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-black tracking-tight">Pemeriksaan &amp; Perawatan Fasilitas Asrama</h2>
+                <p class="text-xs text-blue-100 max-w-2xl">
+                    Balai Pendidikan dan Pelatihan Penerbangan Curug. Kelola inspeksi berkala AC, Pompa Air, dan Kelistrikan dengan jadwal pemeliharaan otomatis serta penerbitan laporan format resmi Lapor PA.
+                </p>
+            </div>
+
+            <!-- Tombol Aksi Cepat -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="switchSubMenu('riwayat')"
+                    class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>Riwayat Laporan &amp; Jadwal ({{ total_all }})</span>
+                </button>
+            </div>
         </div>
 
-        <form method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
-            {% csrf_token %}
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Pilih Titik Perawatan Fasilitas *</label>
-                <select name="state_id" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-pink-500">
-                    <option value="">-- Pilih Titik Fasilitas --</option>
-                    {% for s in states %}
-                        <option value="{{ s.id }}">[{{ s.template.category }}] {{ s.template.title }} @ {% if s.room %}{{ s.room.key }}{% else %}{{ s.building.name }}{% endif %}</option>
-                    {% endfor %}
-                </select>
+        <!-- Info Bar Statistik Ringkas -->
+        <div class="mt-5 pt-4 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div class="bg-white/5 rounded-lg p-2.5 border border-white/10">
+                <span class="text-blue-300 text-[11px] block flex items-center gap-1.5">
+                    <i class="fa-solid fa-snowflake text-sky-400"></i> Total Perawatan AC:
+                </span>
+                <span class="text-base font-extrabold text-white">{{ total_ac }}</span>
+                <span class="text-[10px] text-blue-200 block">Unit Terdata</span>
             </div>
-
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Kondisi Hasil Pemeriksaan *</label>
-                <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-pink-500">
-                    <option value="Baik">Kondisi Baik / Berfungsi Normal</option>
-                    <option value="Perlu Perbaikan">Perlu Perbaikan / Pembersihan</option>
-                    <option value="Rusak">Rusak / Tidak Berfungsi</option>
-                </select>
+            <div class="bg-white/5 rounded-lg p-2.5 border border-white/10">
+                <span class="text-blue-300 text-[11px] block flex items-center gap-1.5">
+                    <i class="fa-solid fa-water text-cyan-400"></i> Total Pompa Air:
+                </span>
+                <span class="text-base font-extrabold text-white">{{ total_pompa }}</span>
+                <span class="text-[10px] text-blue-200 block">Inspeksi Teknis</span>
             </div>
-
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Catatan Tindakan / Uraian</label>
-                <textarea name="notes" rows="2" placeholder="Tindakan yang telah dilakukan atau temuan teknis..."
-                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-pink-500"></textarea>
+            <div class="bg-white/5 rounded-lg p-2.5 border border-white/10">
+                <span class="text-blue-300 text-[11px] block flex items-center gap-1.5">
+                    <i class="fa-solid fa-bolt text-amber-400"></i> Total Kelistrikan:
+                </span>
+                <span class="text-base font-extrabold text-white">{{ total_listrik }}</span>
+                <span class="text-[10px] text-blue-200 block">Titik Panel &amp; Kamar</span>
             </div>
-
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Foto Bukti Dokumentasi</label>
-                <input type="file" name="photo" accept="image/*"
-                    class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-pink-50 file:text-pink-700 hover:file:bg-pink-100">
+            <div class="bg-white/5 rounded-lg p-2.5 border border-white/10">
+                <span class="text-blue-300 text-[11px] block flex items-center gap-1.5">
+                    <i class="fa-solid fa-calendar-check text-emerald-400"></i> Jadwal Perawatan Mendatang:
+                </span>
+                <span class="text-base font-extrabold text-emerald-300">{{ upcoming_schedules|length }}</span>
+                <span class="text-[10px] text-blue-200 block">Siklus Rutin Terjadwal</span>
             </div>
+        </div>
+    </div>
 
-            <button type="submit" class="w-full py-2.5 bg-pink-600 hover:bg-pink-700 text-white font-bold rounded-lg shadow-sm transition">
-                <i class="fa-solid fa-spray-can-sparkles mr-1"></i> Simpan Laporan Perawatan
+    <!-- Alert / Highlight Laporan Baru Disimpan -->
+    {% if highlight_id %}
+    <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs flex items-center justify-between shadow-sm animate-pulse">
+        <div class="flex items-center space-x-2">
+            <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
+            <span><strong>Laporan Baru Berhasil Diterbitkan!</strong> Anda dapat langsung mencetak atau melihat file PDF resmi.</span>
+        </div>
+        <a href="{% url 'facility_care_pdf' highlight_id %}" target="_blank"
+            class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition flex items-center space-x-1.5 text-xs shadow-sm">
+            <i class="fa-solid fa-file-pdf"></i>
+            <span>Buka PDF Laporan #{{ highlight_id }}</span>
+        </a>
+    </div>
+    {% endif %}
+
+    <!-- ========================================================================= -->
+    <!-- NAVIGASI SUB MENU UTAMA (TABS)                                             -->
+    <!-- ========================================================================= -->
+    <div class="border-b border-slate-200 bg-white rounded-t-xl px-4 pt-2 shadow-sm">
+        <div class="flex space-x-2 overflow-x-auto text-xs font-semibold" id="tabNavContainer">
+            <!-- Sub Menu 1: AC -->
+            <button type="button" onclick="switchSubMenu('ac')" id="tabBtn_ac"
+                class="sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap {% if active_tab == 'ac' %}border-blue-600 text-blue-600 bg-blue-50/50 rounded-t-lg{% else %}border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300{% endif %}">
+                <i class="fa-solid fa-snowflake text-sky-500 text-sm"></i>
+                <span>Sub Menu: AC</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] bg-sky-100 text-sky-700">{{ total_ac }}</span>
             </button>
+
+            <!-- Sub Menu 2: Pompa Air -->
+            <button type="button" onclick="switchSubMenu('pompa')" id="tabBtn_pompa"
+                class="sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap {% if active_tab == 'pompa' %}border-blue-600 text-blue-600 bg-blue-50/50 rounded-t-lg{% else %}border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300{% endif %}">
+                <i class="fa-solid fa-water text-cyan-500 text-sm"></i>
+                <span>Sub Menu: Pompa Air</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] bg-cyan-100 text-cyan-700">{{ total_pompa }}</span>
+            </button>
+
+            <!-- Sub Menu 3: Listrik -->
+            <button type="button" onclick="switchSubMenu('listrik')" id="tabBtn_listrik"
+                class="sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap {% if active_tab == 'listrik' %}border-blue-600 text-blue-600 bg-blue-50/50 rounded-t-lg{% else %}border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300{% endif %}">
+                <i class="fa-solid fa-bolt text-amber-500 text-sm"></i>
+                <span>Sub Menu: Listrik</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-700">{{ total_listrik }}</span>
+            </button>
+
+            <!-- Sub Menu 4: Riwayat & Jadwal -->
+            <button type="button" onclick="switchSubMenu('riwayat')" id="tabBtn_riwayat"
+                class="sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap {% if active_tab == 'riwayat' %}border-blue-600 text-blue-600 bg-blue-50/50 rounded-t-lg{% else %}border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300{% endif %}">
+                <i class="fa-solid fa-clipboard-list text-indigo-500 text-sm"></i>
+                <span>Riwayat &amp; Jadwal Perawatan</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] bg-indigo-100 text-indigo-700">{{ total_all }}</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- PANEL 1: SUB MENU AC                                                      -->
+    <!-- ========================================================================= -->
+    <div id="tabPanel_ac" class="tab-panel space-y-6 {% if active_tab != 'ac' %}hidden{% endif %}">
+        <form method="POST" enctype="multipart/form-data" class="space-y-6" id="form_ac">
+            {% csrf_token %}
+            <input type="hidden" name="category" value="AC">
+            <input type="hidden" name="officer_signature" id="sig_input_ac" value="">
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <!-- Card Header -->
+                <div class="p-5 border-b border-slate-100 bg-gradient-to-r from-sky-50 to-blue-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-sky-500 text-white flex items-center justify-center font-bold shadow-sm">
+                            <i class="fa-solid fa-snowflake text-lg"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-extrabold text-sm text-slate-900">Form Pemeriksaan &amp; Perawatan AC (Air Conditioner)</h3>
+                            <p class="text-xs text-slate-500">Pilih lokasi gedung asrama, checklist nomor kamar, dan tentukan tindakan teknis AC.</p>
+                        </div>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-200 self-start sm:self-auto">
+                        Sub Menu: AC
+                    </span>
+                </div>
+
+                <div class="p-6 space-y-6 text-xs">
+                    <!-- 1. Lokasi: Gedung & Ceklist Nomor Kamar -->
+                    <div class="space-y-4">
+                        <h4 class="font-bold text-slate-900 text-xs flex items-center gap-1.5 pb-2 border-b border-slate-100">
+                            <i class="fa-solid fa-building text-blue-600"></i>
+                            <span>1. Lokasi Gedung Asrama &amp; Checklist Nomor Kamar</span>
+                        </h4>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1.5">Pilih Lokasi Gedung Asrama *</label>
+                                <select name="building_id" id="ac_building_select" required
+                                    onchange="onBuildingChange('ac', this.value)"
+                                    class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                                    <option value="">-- Pilih Lokasi Gedung Asrama --</option>
+                                    {% for b in buildings %}
+                                    <option value="{{ b.id }}">Gedung {{ b.name }} ({{ b.room_type }} - {{ b.rooms.count }} Kamar)</option>
+                                    {% endfor %}
+                                </select>
+                                <p class="text-[11px] text-slate-400 mt-1">Pilih salah satu gedung asrama untuk menampilkan daftar nomor kamar.</p>
+                            </div>
+
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1.5">
+                                    Kolom "Bagian Lain" <span class="text-slate-400 font-normal">(Fasilitas Lain di Luar Kamar)</span>
+                                </label>
+                                <input type="text" name="bagian_lain" placeholder="Contoh: AC Ruang Pengawas, Lobby Utama Lt. 1, Ruang Rapat, Exhaust Fan Koridor..."
+                                    class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                                <p class="text-[11px] text-slate-400 mt-1">Dapat diisi untuk area AC di luar nomor kamar biasa.</p>
+                            </div>
+                        </div>
+
+                        <!-- Kontainer Checklist Nomor Kamar -->
+                        <div class="mt-4 p-4 rounded-xl bg-slate-50/70 border border-slate-200 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <label class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                                    <i class="fa-solid fa-door-closed text-slate-500"></i>
+                                    <span>Checklist Nomor Kamar:</span>
+                                    <span id="ac_room_count_badge" class="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
+                                        0 Kamar Dipilih
+                                    </span>
+                                </label>
+                                <div id="ac_room_toggle_wrapper" class="hidden">
+                                    <button type="button" onclick="toggleAllRoomsForActiveBuilding('ac')"
+                                        class="px-2.5 py-1 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-800 text-[11px] font-bold transition">
+                                        <i class="fa-solid fa-check-double mr-1"></i> Pilih Semua / Batal
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Pesan awal bila belum memilih gedung -->
+                            <div id="ac_room_empty_hint" class="py-6 text-center text-slate-400 italic text-[11px]">
+                                <i class="fa-solid fa-hand-pointer text-slate-300 text-base mb-1 block"></i>
+                                Silakan pilih gedung asrama di atas untuk membuka daftar checklist nomor kamar.
+                            </div>
+
+                            <!-- Daftar Kamar per Gedung -->
+                            {% for b in buildings %}
+                            <div id="ac_bldg_{{ b.id }}" class="ac-bldg-rooms hidden space-y-2">
+                                <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
+                                    {% for r in b.rooms.all %}
+                                    <label class="flex items-center justify-center gap-1.5 p-2 rounded-lg border border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/50 cursor-pointer select-none transition text-center shadow-xs">
+                                        <input type="checkbox" name="rooms" value="{{ r.key }}"
+                                            data-category="ac" data-bldg="{{ b.id }}"
+                                            onchange="updateSelectedRoomCount('ac')"
+                                            class="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                                        <span class="font-bold text-slate-700 text-[11px]">{{ r.number }}</span>
+                                    </label>
+                                    {% empty %}
+                                    <span class="col-span-full text-slate-400 text-center py-2 text-[11px]">Tidak ada nomor kamar pada gedung ini.</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- 2. Menentukan Kegiatan yang Dilakukan -->
+                    <div class="space-y-4 pt-4 border-t border-slate-100">
+                        <h4 class="font-bold text-slate-900 text-xs flex items-center gap-1.5 pb-2 border-b border-slate-100">
+                            <i class="fa-solid fa-list-check text-blue-600"></i>
+                            <span>2. Menentukan Kegiatan yang Dilakukan</span>
+                        </h4>
+
+                        <!-- Card Kegiatan 1: Perawatan Rutin AC -->
+                        <div class="p-4 rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50/60 to-white space-y-3">
+                            <div class="flex items-start justify-between">
+                                <label class="flex items-center space-x-2.5 cursor-pointer">
+                                    <input type="checkbox" name="is_routine_maintenance" id="ac_is_routine" value="1" checked
+                                        onchange="toggleRoutineBox('ac')"
+                                        class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
+                                    <span class="font-extrabold text-slate-900 text-xs">
+                                        1. Perawatan Rutin AC (Maintenance Berkala)
+                                    </span>
+                                </label>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">
+                                    Otomatis Jadwal Berkala
+                                </span>
+                            </div>
+
+                            <div id="ac_routine_sub_box" class="space-y-3 pl-6">
+                                <p class="text-[11px] text-slate-600 font-semibold">Tindakan perawatan rutin yang dilakukan:</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="bersihkan_filter_evaporator" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <span class="text-slate-800 font-medium">Bersihkan filter &amp; evaporator</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="cek_freon" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <span class="text-slate-800 font-medium">Cek freon / tekanan refrigeran</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="saluran_drain" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <span class="text-slate-800 font-medium">Saluran drain / pembuangan air</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="kelistrikan" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <span class="text-slate-800 font-medium">Kelistrikan &amp; koneksi kabel</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="kebisingan" checked class="w-3.5 h-3.5 text-blue-600 rounded">
+                                        <span class="text-slate-800 font-medium">Tingkat kebisingan &amp; getaran</span>
+                                    </label>
+                                </div>
+
+                                <!-- Tanggal Perawatan Berikutnya (Langsung Dijadwalkan) -->
+                                <div class="mt-3 p-3.5 rounded-xl bg-blue-100/70 border border-blue-300 space-y-2">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                                        <label class="font-extrabold text-blue-900 text-xs flex items-center gap-1.5">
+                                            <i class="fa-solid fa-calendar-day text-blue-700"></i>
+                                            <span>Tanggal Perawatan Rutin Berikutnya (Jadwal Otomatis):</span>
+                                        </label>
+                                        <div class="flex items-center space-x-1.5">
+                                            <button type="button" onclick="setNextDatePreset('ac_next_date', 30)"
+                                                class="px-2 py-0.5 rounded bg-white hover:bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-300 transition">
+                                                +1 Bulan
+                                            </button>
+                                            <button type="button" onclick="setNextDatePreset('ac_next_date', 90)"
+                                                class="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-bold hover:bg-blue-800 transition">
+                                                +3 Bulan (Standar AC)
+                                            </button>
+                                            <button type="button" onclick="setNextDatePreset('ac_next_date', 180)"
+                                                class="px-2 py-0.5 rounded bg-white hover:bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-300 transition">
+                                                +6 Bulan
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <input type="date" name="next_maintenance_date" id="ac_next_date" value="{{ default_ac_next_date }}"
+                                            class="px-3 py-2 bg-white border border-blue-400 rounded-lg text-slate-900 font-bold text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                        <span class="text-[11px] text-blue-900">
+                                            <i class="fa-solid fa-circle-info mr-1 text-blue-600"></i>
+                                            Jadwal ini otomatis tercatat di sistem &amp; tertera pada PDF laporan.
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card Kegiatan 2: Perbaikan / Sparepart / Freon -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                            <label class="flex items-center space-x-2.5 cursor-pointer">
+                                <input type="checkbox" name="is_repair_replace" id="ac_is_repair" value="1"
+                                    onchange="toggleDetailInput('ac_repair_box', this.checked)"
+                                    class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
+                                <span class="font-extrabold text-slate-900 text-xs">
+                                    2. Perbaikan / Penggantian Sparepart / Pengisian Freon
+                                </span>
+                            </label>
+                            <div id="ac_repair_box" class="hidden pl-6 space-y-1">
+                                <textarea name="repair_detail" rows="2" placeholder="Tuliskan rincian suku cadang yang diganti (misal: ganti kapasitor 35uF), penambahan freon R32 (psi), atau perbaikan modul..."
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Card Kegiatan 3: Melepas Unit Lama -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                            <label class="flex items-center space-x-2.5 cursor-pointer">
+                                <input type="checkbox" name="is_uninstall" id="ac_is_uninstall" value="1"
+                                    onchange="toggleDetailInput('ac_uninstall_box', this.checked)"
+                                    class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
+                                <span class="font-extrabold text-slate-900 text-xs">
+                                    3. Melepas Unit Lama (Bongkar Unit Rusak / Afkir)
+                                </span>
+                            </label>
+                            <div id="ac_uninstall_box" class="hidden pl-6 space-y-1">
+                                <textarea name="uninstall_detail" rows="2" placeholder="Tuliskan alasan pelepasan, merk, tipe unit lama yang dibongkar, dan kondisi unit saat ini..."
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Card Kegiatan 4: Pemasangan Unit Baru -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                            <label class="flex items-center space-x-2.5 cursor-pointer">
+                                <input type="checkbox" name="is_install" id="ac_is_install" value="1"
+                                    onchange="toggleDetailInput('ac_install_box', this.checked)"
+                                    class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
+                                <span class="font-extrabold text-slate-900 text-xs">
+                                    4. Pemasangan Unit Baru
+                                </span>
+                            </label>
+                            <div id="ac_install_box" class="hidden pl-6 space-y-1">
+                                <textarea name="install_detail" rows="2" placeholder="Tuliskan merk, kapasitas PK (misal: 1 PK Inverter), nomor seri, serta hasil pengetesan awal unit baru..."
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Hasil & Kondisi Akhir -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Kondisi Hasil Pemeriksaan *</label>
+                            <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="Baik" class="text-emerald-700">Normal / Berfungsi Baik (Dingin Optimal)</option>
+                                <option value="Perlu Perbaikan" class="text-amber-700">Perlu Pemantauan / Perbaikan Lanjutan</option>
+                                <option value="Rusak" class="text-rose-700">Rusak / Menunggu Unit Baru</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Tanggal Pemeriksaan *</label>
+                            <input type="date" name="check_date" value="{{ today|date:'Y-m-d' }}" required
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Foto Dokumentasi Hasil Kerja</label>
+                            <input type="file" name="photo" accept="image/*"
+                                class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Catatan Tambahan / Uraian Temuan Teknis</label>
+                        <textarea name="notes" rows="2" placeholder="Catatan khusus teknisi mengenai temperatur, kondisi fisik outdoor/indoor, atau rekomendasi..."
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                    </div>
+
+                    <!-- Area Tanda Tangan Teknisi -->
+                    {% include 'facilitycare/inc_signature_block.html' with category_key="ac" %}
+
+                    <div class="pt-2">
+                        <button type="submit" class="w-full py-3 bg-blue-700 hover:bg-blue-800 text-white font-extrabold rounded-xl shadow-md transition flex items-center justify-center space-x-2 text-sm">
+                            <i class="fa-solid fa-file-circle-check"></i>
+                            <span>Simpan Pemeriksaan AC &amp; Terbitkan PDF Lapor PA</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
         </form>
     </div>
 
-    <!-- Riwayat Perawatan Hari Ini -->
-    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 bg-slate-50">
-            <h3 class="font-bold text-sm text-slate-800">Laporan Perawatan Hari Ini ({{ today|date:"d F Y" }})</h3>
+    <!-- ========================================================================= -->
+    <!-- PANEL 2: SUB MENU POMPA AIR                                               -->
+    <!-- ========================================================================= -->
+    <div id="tabPanel_pompa" class="tab-panel space-y-6 {% if active_tab != 'pompa' %}hidden{% endif %}">
+        <form method="POST" enctype="multipart/form-data" class="space-y-6" id="form_pompa">
+            {% csrf_token %}
+            <input type="hidden" name="category" value="Pompa Air">
+            <input type="hidden" name="officer_signature" id="sig_input_pompa" value="">
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <!-- Card Header -->
+                <div class="p-5 border-b border-slate-100 bg-gradient-to-r from-cyan-50 to-blue-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-cyan-600 text-white flex items-center justify-center font-bold shadow-sm">
+                            <i class="fa-solid fa-water text-lg"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-extrabold text-sm text-slate-900">Form Pemeriksaan &amp; Perawatan Pompa Air</h3>
+                            <p class="text-xs text-slate-500">Lokasi diisi manual, tentukan kegiatan pembersihan filter, tekanan air, kelistrikan, dan suku cadang.</p>
+                        </div>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-cyan-100 text-cyan-800 border border-cyan-200 self-start sm:self-auto">
+                        Sub Menu: Pompa Air (Lokasi Manual)
+                    </span>
+                </div>
+
+                <div class="p-6 space-y-6 text-xs">
+                    <!-- 1. Lokasi Pompa Air (Manual) & Bagian Lain -->
+                    <div class="space-y-4">
+                        <h4 class="font-bold text-slate-900 text-xs flex items-center gap-1.5 pb-2 border-b border-slate-100">
+                            <i class="fa-solid fa-location-dot text-cyan-600"></i>
+                            <span>1. Lokasi Pompa Air (Diisi Manual) &amp; Bagian Lain</span>
+                        </h4>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1.5">Lokasi Pompa Air (Isi Manual) *</label>
+                                <input type="text" name="location_manual" required placeholder="Contoh: Ruang Pompa Groundtank Gedung Arjuna, Pompa Booster Tower Barat, Sumur Submersible Utama..."
+                                    class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:bg-white transition">
+                                <p class="text-[11px] text-slate-400 mt-1">Sebutkan lokasi spesifik titik pompa air yang diperiksa.</p>
+                            </div>
+
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1.5">
+                                    Kolom "Bagian Lain" <span class="text-slate-400 font-normal">(Fasilitas Lain / Pemipaan)</span>
+                                </label>
+                                <input type="text" name="bagian_lain" placeholder="Contoh: Jalur pipa distribusi utama, valve toren atas, radar pelampung otomatis, check valve..."
+                                    class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:bg-white transition">
+                                <p class="text-[11px] text-slate-400 mt-1">Dapat diisi komponen instalasi air pendukung lainnya.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Menentukan Kegiatan yang Dilakukan -->
+                    <div class="space-y-4 pt-4 border-t border-slate-100">
+                        <h4 class="font-bold text-slate-900 text-xs flex items-center gap-1.5 pb-2 border-b border-slate-100">
+                            <i class="fa-solid fa-list-check text-cyan-600"></i>
+                            <span>2. Menentukan Kegiatan yang Dilakukan</span>
+                        </h4>
+
+                        <!-- Kegiatan 1: Perawatan Rutin Pompa Air -->
+                        <div class="p-4 rounded-xl border border-cyan-200 bg-gradient-to-br from-cyan-50/60 to-white space-y-3">
+                            <div class="flex items-start justify-between">
+                                <label class="flex items-center space-x-2.5 cursor-pointer">
+                                    <input type="checkbox" name="is_routine_maintenance" id="pompa_is_routine" value="1" checked
+                                        onchange="toggleRoutineBox('pompa')"
+                                        class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
+                                    <span class="font-extrabold text-slate-900 text-xs">
+                                        1. Perawatan Rutin Pompa Air (Maintenance Berkala)
+                                    </span>
+                                </label>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-100 text-cyan-800">
+                                    Otomatis Jadwal Berkala
+                                </span>
+                            </div>
+
+                            <div id="pompa_routine_sub_box" class="space-y-3 pl-6">
+                                <p class="text-[11px] text-slate-600 font-semibold">Tindakan perawatan rutin yang dilakukan:</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="strainer_filter" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <span class="text-slate-800 font-medium">Pembersihan strainer/filter saringan &amp; impeller</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="tekanan_air" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <span class="text-slate-800 font-medium">Cek tekanan air &amp; pressure switch</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="saluran_valve" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <span class="text-slate-800 font-medium">Pemeriksaan pemipaan &amp; cek kebocoran</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="kelistrikan_panel" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <span class="text-slate-800 font-medium">Kelistrikan, panel kontrol &amp; otomatis</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="bearing_pelumasan" checked class="w-3.5 h-3.5 text-cyan-600 rounded">
+                                        <span class="text-slate-800 font-medium">Pengecekan bearing, getaran &amp; pelumasan</span>
+                                    </label>
+                                </div>
+
+                                <!-- Tanggal Perawatan Rutin Berikutnya -->
+                                <div class="mt-3 p-3.5 rounded-xl bg-cyan-100/70 border border-cyan-300 space-y-2">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                                        <label class="font-extrabold text-cyan-900 text-xs flex items-center gap-1.5">
+                                            <i class="fa-solid fa-calendar-day text-cyan-700"></i>
+                                            <span>Tanggal Perawatan Rutin Berikutnya (Jadwal Otomatis):</span>
+                                        </label>
+                                        <div class="flex items-center space-x-1.5">
+                                            <button type="button" onclick="setNextDatePreset('pompa_next_date', 30)"
+                                                class="px-2 py-0.5 rounded bg-cyan-700 text-white text-[10px] font-bold hover:bg-cyan-800 transition">
+                                                +1 Bulan (Standar Pompa)
+                                            </button>
+                                            <button type="button" onclick="setNextDatePreset('pompa_next_date', 90)"
+                                                class="px-2 py-0.5 rounded bg-white hover:bg-cyan-50 text-cyan-700 text-[10px] font-bold border border-cyan-300 transition">
+                                                +3 Bulan
+                                            </button>
+                                            <button type="button" onclick="setNextDatePreset('pompa_next_date', 180)"
+                                                class="px-2 py-0.5 rounded bg-white hover:bg-cyan-50 text-cyan-700 text-[10px] font-bold border border-cyan-300 transition">
+                                                +6 Bulan
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <input type="date" name="next_maintenance_date" id="pompa_next_date" value="{{ default_pompa_next_date }}"
+                                            class="px-3 py-2 bg-white border border-cyan-400 rounded-lg text-slate-900 font-bold text-xs focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                                        <span class="text-[11px] text-cyan-900">
+                                            <i class="fa-solid fa-circle-info mr-1 text-cyan-600"></i>
+                                            Jadwal berkala otomatis tercatat pada sistem dan terbit pada dokumen PDF.
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Kegiatan 2: Perbaikan / Sparepart -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                            <label class="flex items-center space-x-2.5 cursor-pointer">
+                                <input type="checkbox" name="is_repair_replace" id="pompa_is_repair" value="1"
+                                    onchange="toggleDetailInput('pompa_repair_box', this.checked)"
+                                    class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
+                                <span class="font-extrabold text-slate-900 text-xs">
+                                    2. Perbaikan / Penggantian Sparepart Pompa Air
+                                </span>
+                            </label>
+                            <div id="pompa_repair_box" class="hidden pl-6 space-y-1">
+                                <textarea name="repair_detail" rows="2" placeholder="Tuliskan sparepart yang diganti (misal: seal mekanik, pressure switch, kapasitor pompa, bearing baru), atau perbaikan kelistrikan..."
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Kegiatan 3: Melepas Unit Lama -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                            <label class="flex items-center space-x-2.5 cursor-pointer">
+                                <input type="checkbox" name="is_uninstall" id="pompa_is_uninstall" value="1"
+                                    onchange="toggleDetailInput('pompa_uninstall_box', this.checked)"
+                                    class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
+                                <span class="font-extrabold text-slate-900 text-xs">
+                                    3. Melepas Unit Pompa Lama (Bongkar Unit Rusak)
+                                </span>
+                            </label>
+                            <div id="pompa_uninstall_box" class="hidden pl-6 space-y-1">
+                                <textarea name="uninstall_detail" rows="2" placeholder="Tuliskan merk, daya watt/HP unit lama yang dibongkar, serta penyebab pembongkaran..."
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Kegiatan 4: Pemasangan Unit Baru -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                            <label class="flex items-center space-x-2.5 cursor-pointer">
+                                <input type="checkbox" name="is_install" id="pompa_is_install" value="1"
+                                    onchange="toggleDetailInput('pompa_install_box', this.checked)"
+                                    class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
+                                <span class="font-extrabold text-slate-900 text-xs">
+                                    4. Pemasangan Unit Pompa Baru
+                                </span>
+                            </label>
+                            <div id="pompa_install_box" class="hidden pl-6 space-y-1">
+                                <textarea name="install_detail" rows="2" placeholder="Tuliskan merk pompa baru, tipe, daya, debit aliran air, serta hasil uji coba semburan air..."
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Hasil & Kondisi Akhir -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Kondisi Hasil Pemeriksaan *</label>
+                            <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                                <option value="Baik" class="text-emerald-700">Normal / Berfungsi Baik (Tekanan Optimal)</option>
+                                <option value="Perlu Perbaikan" class="text-amber-700">Perlu Pemantauan / Perbaikan Lanjutan</option>
+                                <option value="Rusak" class="text-rose-700">Rusak / Menunggu Pompa Baru</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Tanggal Pemeriksaan *</label>
+                            <input type="date" name="check_date" value="{{ today|date:'Y-m-d' }}" required
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Foto Dokumentasi Hasil Kerja</label>
+                            <input type="file" name="photo" accept="image/*"
+                                class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-cyan-50 file:text-cyan-700 hover:file:bg-cyan-100">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Catatan Tambahan / Uraian Temuan Teknis</label>
+                        <textarea name="notes" rows="2" placeholder="Catatan kondisi suara pompa, kebocoran fisik, atau rekomendasi teknis..."
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500"></textarea>
+                    </div>
+
+                    <!-- Area Tanda Tangan Teknisi -->
+                    {% include 'facilitycare/inc_signature_block.html' with category_key="pompa" %}
+
+                    <div class="pt-2">
+                        <button type="submit" class="w-full py-3 bg-cyan-700 hover:bg-cyan-800 text-white font-extrabold rounded-xl shadow-md transition flex items-center justify-center space-x-2 text-sm">
+                            <i class="fa-solid fa-file-circle-check"></i>
+                            <span>Simpan Pemeriksaan Pompa Air &amp; Terbitkan PDF Lapor PA</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- PANEL 3: SUB MENU LISTRIK                                                 -->
+    <!-- ========================================================================= -->
+    <div id="tabPanel_listrik" class="tab-panel space-y-6 {% if active_tab != 'listrik' %}hidden{% endif %}">
+        <form method="POST" enctype="multipart/form-data" class="space-y-6" id="form_listrik">
+            {% csrf_token %}
+            <input type="hidden" name="category" value="Listrik">
+            <input type="hidden" name="officer_signature" id="sig_input_listrik" value="">
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <!-- Card Header -->
+                <div class="p-5 border-b border-slate-100 bg-gradient-to-r from-amber-50 to-orange-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-sm">
+                            <i class="fa-solid fa-bolt text-lg"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-extrabold text-sm text-slate-900">Form Pemeriksaan &amp; Perawatan Kelistrikan</h3>
+                            <p class="text-xs text-slate-500">Pilih lokasi gedung asrama, checklist nomor kamar, dan isi fasilitas lain (panel, instalasi, penerangan) pada bagian lain.</p>
+                        </div>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200 self-start sm:self-auto">
+                        Sub Menu: Listrik
+                    </span>
+                </div>
+
+                <div class="p-6 space-y-6 text-xs">
+                    <!-- 1. Lokasi: Gedung & Ceklist Nomor Kamar & Bagian Lain -->
+                    <div class="space-y-4">
+                        <h4 class="font-bold text-slate-900 text-xs flex items-center gap-1.5 pb-2 border-b border-slate-100">
+                            <i class="fa-solid fa-building text-amber-600"></i>
+                            <span>1. Lokasi Gedung Asrama, Checklist Nomor Kamar &amp; Bagian Lain (Manual)</span>
+                        </h4>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1.5">Pilih Lokasi Gedung Asrama *</label>
+                                <select name="building_id" id="listrik_building_select" required
+                                    onchange="onBuildingChange('listrik', this.value)"
+                                    class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white transition">
+                                    <option value="">-- Pilih Lokasi Gedung Asrama --</option>
+                                    {% for b in buildings %}
+                                    <option value="{{ b.id }}">Gedung {{ b.name }} ({{ b.room_type }} - {{ b.rooms.count }} Kamar)</option>
+                                    {% endfor %}
+                                </select>
+                                <p class="text-[11px] text-slate-400 mt-1">Pilih gedung asrama untuk memilih nomor kamar yang diperiksa.</p>
+                            </div>
+
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1.5">
+                                    Bagian Lain <span class="text-amber-700 font-bold">(Isi Manual)</span> *
+                                </label>
+                                <input type="text" name="bagian_lain" placeholder="Contoh: Panel Distribusi SDP Lt. 1, Lampu Koridor Timur, Saklar Utama Hall, Genset Asrama..."
+                                    class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white transition">
+                                <p class="text-[11px] text-slate-400 mt-1">Isi manual untuk titik panel, jalur stop kontak koridor, penerangan, dsb.</p>
+                            </div>
+                        </div>
+
+                        <!-- Kontainer Checklist Nomor Kamar -->
+                        <div class="mt-4 p-4 rounded-xl bg-slate-50/70 border border-slate-200 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <label class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                                    <i class="fa-solid fa-door-closed text-slate-500"></i>
+                                    <span>Checklist Nomor Kamar:</span>
+                                    <span id="listrik_room_count_badge" class="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                                        0 Kamar Dipilih
+                                    </span>
+                                </label>
+                                <div id="listrik_room_toggle_wrapper" class="hidden">
+                                    <button type="button" onclick="toggleAllRoomsForActiveBuilding('listrik')"
+                                        class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-[11px] font-bold transition">
+                                        <i class="fa-solid fa-check-double mr-1"></i> Pilih Semua / Batal
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Pesan awal bila belum memilih gedung -->
+                            <div id="listrik_room_empty_hint" class="py-6 text-center text-slate-400 italic text-[11px]">
+                                <i class="fa-solid fa-hand-pointer text-slate-300 text-base mb-1 block"></i>
+                                Silakan pilih gedung asrama di atas untuk membuka daftar checklist nomor kamar.
+                            </div>
+
+                            <!-- Daftar Kamar per Gedung -->
+                            {% for b in buildings %}
+                            <div id="listrik_bldg_{{ b.id }}" class="listrik-bldg-rooms hidden space-y-2">
+                                <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
+                                    {% for r in b.rooms.all %}
+                                    <label class="flex items-center justify-center gap-1.5 p-2 rounded-lg border border-slate-200 bg-white hover:border-amber-400 hover:bg-amber-50/50 cursor-pointer select-none transition text-center shadow-xs">
+                                        <input type="checkbox" name="rooms" value="{{ r.key }}"
+                                            data-category="listrik" data-bldg="{{ b.id }}"
+                                            onchange="updateSelectedRoomCount('listrik')"
+                                            class="w-3.5 h-3.5 text-amber-600 rounded border-slate-300 focus:ring-amber-500">
+                                        <span class="font-bold text-slate-700 text-[11px]">{{ r.number }}</span>
+                                    </label>
+                                    {% empty %}
+                                    <span class="col-span-full text-slate-400 text-center py-2 text-[11px]">Tidak ada nomor kamar pada gedung ini.</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- 2. Menentukan Kegiatan yang Dilakukan -->
+                    <div class="space-y-4 pt-4 border-t border-slate-100">
+                        <h4 class="font-bold text-slate-900 text-xs flex items-center gap-1.5 pb-2 border-b border-slate-100">
+                            <i class="fa-solid fa-list-check text-amber-600"></i>
+                            <span>2. Menentukan Kegiatan yang Dilakukan</span>
+                        </h4>
+
+                        <!-- Kegiatan 1: Perawatan Rutin Listrik -->
+                        <div class="p-4 rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50/60 to-white space-y-3">
+                            <div class="flex items-start justify-between">
+                                <label class="flex items-center space-x-2.5 cursor-pointer">
+                                    <input type="checkbox" name="is_routine_maintenance" id="listrik_is_routine" value="1" checked
+                                        onchange="toggleRoutineBox('listrik')"
+                                        class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
+                                    <span class="font-extrabold text-slate-900 text-xs">
+                                        1. Perawatan Rutin Kelistrikan (Maintenance Berkala)
+                                    </span>
+                                </label>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                                    Otomatis Jadwal Berkala
+                                </span>
+                            </div>
+
+                            <div id="listrik_routine_sub_box" class="space-y-3 pl-6">
+                                <p class="text-[11px] text-slate-600 font-semibold">Tindakan perawatan rutin kelistrikan:</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="panel_mcb" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <span class="text-slate-800 font-medium">Cek panel MCB &amp; baut terminal kabel</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="tegangan_beban" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <span class="text-slate-800 font-medium">Cek tegangan (Volt) &amp; beban fase</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="grounding" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <span class="text-slate-800 font-medium">Cek grounding &amp; sistem pentanahan</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="lampu_saklar_stopkontak" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <span class="text-slate-800 font-medium">Cek lampu, saklar &amp; stop kontak</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
+                                        <input type="checkbox" name="routine_checklist" value="pembersihan_panel" checked class="w-3.5 h-3.5 text-amber-600 rounded">
+                                        <span class="text-slate-800 font-medium">Pembersihan debu &amp; box panel</span>
+                                    </label>
+                                </div>
+
+                                <!-- Tanggal Perawatan Rutin Berikutnya -->
+                                <div class="mt-3 p-3.5 rounded-xl bg-amber-100/70 border border-amber-300 space-y-2">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                                        <label class="font-extrabold text-amber-900 text-xs flex items-center gap-1.5">
+                                            <i class="fa-solid fa-calendar-day text-amber-700"></i>
+                                            <span>Tanggal Perawatan Rutin Berikutnya (Jadwal Otomatis):</span>
+                                        </label>
+                                        <div class="flex items-center space-x-1.5">
+                                            <button type="button" onclick="setNextDatePreset('listrik_next_date', 30)"
+                                                class="px-2 py-0.5 rounded bg-white hover:bg-amber-50 text-amber-800 text-[10px] font-bold border border-amber-300 transition">
+                                                +1 Bulan
+                                            </button>
+                                            <button type="button" onclick="setNextDatePreset('listrik_next_date', 90)"
+                                                class="px-2 py-0.5 rounded bg-amber-700 text-white text-[10px] font-bold hover:bg-amber-800 transition">
+                                                +3 Bulan (Standar)
+                                            </button>
+                                            <button type="button" onclick="setNextDatePreset('listrik_next_date', 180)"
+                                                class="px-2 py-0.5 rounded bg-white hover:bg-amber-50 text-amber-800 text-[10px] font-bold border border-amber-300 transition">
+                                                +6 Bulan
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <input type="date" name="next_maintenance_date" id="listrik_next_date" value="{{ default_listrik_next_date }}"
+                                            class="px-3 py-2 bg-white border border-amber-400 rounded-lg text-slate-900 font-bold text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                                        <span class="text-[11px] text-amber-900">
+                                            <i class="fa-solid fa-circle-info mr-1 text-amber-600"></i>
+                                            Jadwal pemeriksaan berkala otomatis tersimpan ke arsip dan dokumen PDF.
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Kegiatan 2: Perbaikan / Sparepart -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                            <label class="flex items-center space-x-2.5 cursor-pointer">
+                                <input type="checkbox" name="is_repair_replace" id="listrik_is_repair" value="1"
+                                    onchange="toggleDetailInput('listrik_repair_box', this.checked)"
+                                    class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
+                                <span class="font-extrabold text-slate-900 text-xs">
+                                    2. Perbaikan / Penggantian Sparepart Kelistrikan
+                                </span>
+                            </label>
+                            <div id="listrik_repair_box" class="hidden pl-6 space-y-1">
+                                <textarea name="repair_detail" rows="2" placeholder="Tuliskan komponen yang diganti (misal: ganti MCB Schneider 16A, ganti saklar ganda, perbaikan kabel korsleting, ganti fitting & lampu LED)..."
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Kegiatan 3: Melepas Unit / Komponen Lama -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                            <label class="flex items-center space-x-2.5 cursor-pointer">
+                                <input type="checkbox" name="is_uninstall" id="listrik_is_uninstall" value="1"
+                                    onchange="toggleDetailInput('listrik_uninstall_box', this.checked)"
+                                    class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
+                                <span class="font-extrabold text-slate-900 text-xs">
+                                    3. Melepas Unit / Komponen Lama (Bongkar Komponen Rusak)
+                                </span>
+                            </label>
+                            <div id="listrik_uninstall_box" class="hidden pl-6 space-y-1">
+                                <textarea name="uninstall_detail" rows="2" placeholder="Tuliskan komponen instalasi yang dilepas/dibongkar dari panel atau kamar asrama..."
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Kegiatan 4: Pemasangan Unit / Komponen Baru -->
+                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+                            <label class="flex items-center space-x-2.5 cursor-pointer">
+                                <input type="checkbox" name="is_install" id="listrik_is_install" value="1"
+                                    onchange="toggleDetailInput('listrik_install_box', this.checked)"
+                                    class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
+                                <span class="font-extrabold text-slate-900 text-xs">
+                                    4. Pemasangan Unit / Komponen Baru
+                                </span>
+                            </label>
+                            <div id="listrik_install_box" class="hidden pl-6 space-y-1">
+                                <textarea name="install_detail" rows="2" placeholder="Tuliskan rincian jalur baru, merk MCB/saklar baru, tipe lampu, dan hasil uji beban..."
+                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Hasil & Kondisi Akhir -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Kondisi Hasil Pemeriksaan *</label>
+                            <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <option value="Baik" class="text-emerald-700">Normal / Berfungsi Baik (Aman &amp; Terang)</option>
+                                <option value="Perlu Perbaikan" class="text-amber-700">Perlu Pemantauan / Perbaikan Lanjutan</option>
+                                <option value="Rusak" class="text-rose-700">Rusak / Bahaya / Menunggu Komponen</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Tanggal Pemeriksaan *</label>
+                            <input type="date" name="check_date" value="{{ today|date:'Y-m-d' }}" required
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Foto Dokumentasi Hasil Kerja</label>
+                            <input type="file" name="photo" accept="image/*"
+                                class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Catatan Tambahan / Uraian Temuan Teknis</label>
+                        <textarea name="notes" rows="2" placeholder="Catatan hasil pengukuran tegangan, kondisi kerapian kabel panel, atau rekomendasi..."
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                    </div>
+
+                    <!-- Area Tanda Tangan Teknisi -->
+                    {% include 'facilitycare/inc_signature_block.html' with category_key="listrik" %}
+
+                    <div class="pt-2">
+                        <button type="submit" class="w-full py-3 bg-amber-600 hover:bg-amber-700 text-white font-extrabold rounded-xl shadow-md transition flex items-center justify-center space-x-2 text-sm">
+                            <i class="fa-solid fa-file-circle-check"></i>
+                            <span>Simpan Pemeriksaan Listrik &amp; Terbitkan PDF Lapor PA</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- PANEL 4: RIWAYAT & JADWAL PERAWATAN                                       -->
+    <!-- ========================================================================= -->
+    <div id="tabPanel_riwayat" class="tab-panel space-y-6 {% if active_tab != 'riwayat' %}hidden{% endif %}">
+
+        <!-- Jadwal Perawatan Mendatang (Upcoming Schedule Cards) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                <div class="flex items-center space-x-2">
+                    <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs">
+                        <i class="fa-solid fa-calendar-check"></i>
+                    </span>
+                    <h3 class="font-bold text-sm text-slate-800">Jadwal Perawatan Rutin Berkala Mendatang</h3>
+                </div>
+                <span class="text-[11px] text-slate-400">Otomatis Terjadwal dari Laporan Teknisi</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 text-xs">
+                {% for sc in upcoming_schedules %}
+                <div class="p-3.5 rounded-xl border border-blue-200 bg-blue-50/40 space-y-2 hover:bg-blue-50 transition shadow-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-extrabold {% if sc.category == 'AC' %}bg-sky-100 text-sky-800{% elif sc.category == 'Pompa Air' %}bg-cyan-100 text-cyan-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+                            {{ sc.category }}
+                        </span>
+                        <span class="text-[10px] font-bold text-blue-700 flex items-center gap-1">
+                            <i class="fa-solid fa-clock"></i> {{ sc.next_maintenance_date|date:"d M Y" }}
+                        </span>
+                    </div>
+                    <div>
+                        <span class="font-bold text-slate-800 block truncate">{{ sc.location_summary }}</span>
+                        <span class="text-[10px] text-slate-500 block">Petugas: {{ sc.officer.full_name|default:sc.officer.username }}</span>
+                    </div>
+                    <div class="pt-1.5 border-t border-blue-200/60 flex items-center justify-between text-[10px]">
+                        <span class="text-slate-400">Terakhir: {{ sc.check_date|date:"d/m/Y" }}</span>
+                        <a href="{% url 'facility_care_pdf' sc.id %}" target="_blank" class="text-blue-700 font-bold hover:underline">
+                            PDF &rsaquo;
+                        </a>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full py-6 text-center text-slate-400 italic">
+                    <i class="fa-solid fa-calendar-xmark text-slate-300 text-lg mb-1 block"></i>
+                    Belum ada jadwal perawatan rutin mendatang yang tercatat.
+                </div>
+                {% endfor %}
+            </div>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-600">
-                <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
-                    <tr>
-                        <th class="py-3 px-4">Titik Fasilitas</th>
-                        <th class="py-3 px-4">Kategori</th>
-                        <th class="py-3 px-4">Petugas</th>
-                        <th class="py-3 px-4 text-center">Kondisi</th>
-                        <th class="py-3 px-4">Catatan</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for rep in reports %}
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="py-3 px-4 font-bold text-slate-800">
-                            {{ rep.care_state.template.title }}
-                            <span class="block text-[10px] text-blue-600 font-normal">
-                                @ {% if rep.care_state.room %}{{ rep.care_state.room.key }}{% else %}Gedung {{ rep.care_state.building.name }}{% endif %}
-                            </span>
-                        </td>
-                        <td class="py-3 px-4">
-                            <span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700">
-                                {{ rep.care_state.template.category }}
-                            </span>
-                        </td>
-                        <td class="py-3 px-4 text-slate-500">{{ rep.officer.username }}</td>
-                        <td class="py-3 px-4 text-center">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if rep.status == 'Baik' %}bg-emerald-100 text-emerald-700{% elif rep.status == 'Rusak' %}bg-rose-100 text-rose-700{% else %}bg-amber-100 text-amber-700{% endif %}">
-                                {{ rep.status }}
-                            </span>
-                        </td>
-                        <td class="py-3 px-4 text-slate-600">{{ rep.notes|default:"-" }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="5" class="text-center py-6 text-slate-400">Belum ada pemeriksaan fasilitas hari ini.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+        <!-- Filter & Pencarian Riwayat -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-clock-rotate-left text-blue-600"></i>
+                    <span>Daftar Arsip Laporan Pemeriksaan &amp; Perawatan</span>
+                </h3>
+                <span class="text-xs text-slate-500 font-medium">Total: <strong>{{ reports|length }}</strong> Laporan Ditemukan</span>
+            </div>
+
+            <form method="GET" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 text-xs">
+                <input type="hidden" name="tab" value="riwayat">
+                <div>
+                    <select name="filter_category" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none">
+                        <option value="">-- Semua Sub Menu --</option>
+                        <option value="AC" {% if filter_category == 'AC' %}selected{% endif %}>AC (Air Conditioner)</option>
+                        <option value="Pompa Air" {% if filter_category == 'Pompa Air' %}selected{% endif %}>Pompa Air</option>
+                        <option value="Listrik" {% if filter_category == 'Listrik' %}selected{% endif %}>Listrik</option>
+                    </select>
+                </div>
+                <div>
+                    <select name="filter_status" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none">
+                        <option value="">-- Semua Kondisi --</option>
+                        <option value="Baik" {% if filter_status == 'Baik' %}selected{% endif %}>Normal / Baik</option>
+                        <option value="Perlu Perbaikan" {% if filter_status == 'Perlu Perbaikan' %}selected{% endif %}>Perlu Perbaikan</option>
+                        <option value="Rusak" {% if filter_status == 'Rusak' %}selected{% endif %}>Rusak</option>
+                    </select>
+                </div>
+                <div>
+                    <input type="date" name="start_date" value="{{ start_date }}" placeholder="Dari Tanggal"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none">
+                </div>
+                <div>
+                    <input type="date" name="end_date" value="{{ end_date }}" placeholder="Sampai Tanggal"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none">
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button type="submit" class="flex-1 py-2 px-3 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-lg transition text-xs flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-filter"></i> Saring
+                    </button>
+                    <a href="{% url 'facility_care' %}?tab=riwayat" class="py-2 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition text-xs font-semibold" title="Reset Filter">
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </a>
+                </div>
+            </form>
+
+            <!-- Tabel Riwayat Pemeriksaan -->
+            <div class="overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-left text-xs text-slate-600">
+                    <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                        <tr>
+                            <th class="py-3 px-4">Tanggal &amp; ID</th>
+                            <th class="py-3 px-4">Sub Menu</th>
+                            <th class="py-3 px-4">Lokasi &amp; Cakupan</th>
+                            <th class="py-3 px-4">Kegiatan Dilakukan</th>
+                            <th class="py-3 px-4 text-center">Jadwal Berikutnya</th>
+                            <th class="py-3 px-4 text-center">Kondisi</th>
+                            <th class="py-3 px-4">Teknisi</th>
+                            <th class="py-3 px-4 text-center">Output PDF</th>
+                            <th class="py-3 px-3 text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                        {% for rep in reports %}
+                        <tr class="hover:bg-slate-50 transition {% if highlight_id == rep.id %}bg-emerald-50/60 font-medium{% endif %}">
+                            <td class="py-3 px-4">
+                                <span class="font-extrabold text-slate-900 block">{{ rep.check_date|date:"d M Y" }}</span>
+                                <span class="text-[10px] text-slate-400">#{{ rep.id }} &bull; {{ rep.created_at|date:"H:i" }} WIB</span>
+                            </td>
+                            <td class="py-3 px-4">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold {% if rep.category == 'AC' %}bg-sky-100 text-sky-800 border border-sky-200{% elif rep.category == 'Pompa Air' %}bg-cyan-100 text-cyan-800 border border-cyan-200{% else %}bg-amber-100 text-amber-800 border border-amber-200{% endif %}">
+                                    {{ rep.category }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="font-bold text-slate-800">
+                                    {% if rep.building %}
+                                    Gedung {{ rep.building.name }}
+                                    {% elif rep.location_manual %}
+                                    {{ rep.location_manual }}
+                                    {% else %}
+                                    Area Asrama
+                                    {% endif %}
+                                </div>
+                                {% if rep.rooms %}
+                                <div class="text-[10px] text-blue-600 font-semibold mt-0.5">
+                                    <i class="fa-solid fa-door-open mr-0.5"></i> {{ rep.rooms|length }} Kamar: {{ rep.rooms|slice:":4"|join:", " }}{% if rep.rooms|length > 4 %}...{% endif %}
+                                </div>
+                                {% endif %}
+                                {% if rep.bagian_lain %}
+                                <div class="text-[10px] text-slate-500 italic mt-0.5">
+                                    Bagian Lain: {{ rep.bagian_lain }}
+                                </div>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 space-y-1">
+                                {% if rep.is_routine_maintenance %}
+                                <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                    <i class="fa-solid fa-check mr-0.5"></i> Perawatan Rutin
+                                </span>
+                                {% endif %}
+                                {% if rep.is_repair_replace %}
+                                <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
+                                    <i class="fa-solid fa-wrench mr-0.5"></i> Perbaikan/Sparepart
+                                </span>
+                                {% endif %}
+                                {% if rep.is_uninstall %}
+                                <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                    <i class="fa-solid fa-arrow-down mr-0.5"></i> Lepas Unit
+                                </span>
+                                {% endif %}
+                                {% if rep.is_install %}
+                                <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <i class="fa-solid fa-plus mr-0.5"></i> Pasang Baru
+                                </span>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 text-center">
+                                {% if rep.next_maintenance_date %}
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200 block">
+                                    {{ rep.next_maintenance_date|date:"d M Y" }}
+                                </span>
+                                {% else %}
+                                <span class="text-slate-400 text-[10px]">-</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 text-center">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if rep.status == 'Baik' %}bg-emerald-100 text-emerald-800 border border-emerald-200{% elif rep.status == 'Rusak' %}bg-rose-100 text-rose-800 border border-rose-200{% else %}bg-amber-100 text-amber-800 border border-amber-200{% endif %}">
+                                    {{ rep.status }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 text-slate-600 font-medium">
+                                {{ rep.officer.full_name|default:rep.officer.username }}
+                            </td>
+                            <td class="py-3 px-4 text-center">
+                                <a href="{% url 'facility_care_pdf' rep.id %}" target="_blank"
+                                    class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] transition shadow-xs">
+                                    <i class="fa-solid fa-file-pdf"></i>
+                                    <span>Lihat PDF</span>
+                                </a>
+                            </td>
+                            <td class="py-3 px-3 text-center">
+                                {% if rep.officer == request.user or is_admin %}
+                                <form method="POST" action="{% url 'facility_care_delete' rep.id %}" onsubmit="return confirm('Hapus laporan perawatan ini?');" class="inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="p-1 rounded text-slate-400 hover:text-rose-600 transition" title="Hapus Laporan">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="9" class="text-center py-8 text-slate-400 italic">
+                                Belum ada laporan pemeriksaan &amp; perawatan fasilitas.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
 </div>
+
+<!-- ========================================================================= -->
+<!-- MODAL KANVAS TANDA TANGAN DIGITAL                                          -->
+<!-- ========================================================================= -->
+<div id="signatureModal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl border border-slate-200">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center space-x-2">
+                <i class="fa-solid fa-signature text-blue-600 text-base"></i>
+                <h4 class="font-extrabold text-slate-900 text-sm">Goreskan Tanda Tangan Digital</h4>
+            </div>
+            <button type="button" onclick="closeSignatureModal()" class="text-slate-400 hover:text-slate-600">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <p class="text-xs text-slate-500">
+            Tanda tangani di area putih di bawah ini menggunakan jari atau mouse, atau unggah gambar tanda tangan Anda.
+        </p>
+
+        <!-- Area Kanvas -->
+        <div class="relative border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/50 overflow-hidden h-44 flex items-center justify-center">
+            <canvas id="signaturePadCanvas" class="w-full h-full cursor-crosshair touch-none"></canvas>
+            <div id="canvasEmptyHint" class="absolute pointer-events-none text-slate-400 text-xs flex flex-col items-center select-none">
+                <i class="fa-solid fa-pen-fancy text-base mb-1 text-slate-300"></i>
+                <span>Goreskan tanda tangan di sini</span>
+            </div>
+        </div>
+
+        <!-- Tombol Aksi Kanvas -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+            <div class="flex items-center space-x-2">
+                <button type="button" onclick="clearCanvasPad()" class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold transition">
+                    <i class="fa-solid fa-eraser mr-1"></i> Bersihkan
+                </button>
+                <label class="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold cursor-pointer transition">
+                    <i class="fa-solid fa-upload mr-1"></i> Unggah Gambar
+                    <input type="file" accept="image/*" onchange="handleSignatureFileUpload(event)" class="hidden">
+                </label>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button type="button" onclick="closeSignatureModal()" class="px-3 py-1.5 rounded-lg text-slate-500 hover:text-slate-700 font-semibold transition">
+                    Batal
+                </button>
+                <button type="button" onclick="applyCanvasSignature()" class="px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold transition shadow-sm">
+                    <i class="fa-solid fa-check mr-1"></i> Terapkan Tanda Tangan
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- JAVASCRIPT LOGIC INTERAKTIF                                               -->
+<!-- ========================================================================= -->
+<script>
+    // Tab Navigation
+    function switchSubMenu(tabKey) {
+        // Update URL query string tanpa reload penuh
+        const url = new URL(window.location);
+        url.searchParams.set('tab', tabKey);
+        window.history.replaceState({}, '', url);
+
+        // Switch panels
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        const activePanel = document.getElementById(`tabPanel_${tabKey}`);
+        if (activePanel) activePanel.classList.remove('hidden');
+
+        // Switch button styles
+        document.querySelectorAll('.sub-menu-tab').forEach(btn => {
+            btn.className = 'sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300';
+        });
+        const activeBtn = document.getElementById(`tabBtn_${tabKey}`);
+        if (activeBtn) {
+            activeBtn.className = 'sub-menu-tab py-3 px-4 border-b-2 font-bold transition flex items-center space-x-2 whitespace-nowrap border-blue-600 text-blue-600 bg-blue-50/50 rounded-t-lg';
+        }
+    }
+
+    // Toggle Tampilan Kamar Berdasarkan Gedung yang Dipilih
+    function onBuildingChange(category, buildingId) {
+        // Sembunyikan semua kontainer kamar gedung untuk kategori ini
+        const allBldgDivs = document.querySelectorAll(`.${category}-bldg-rooms`);
+        allBldgDivs.forEach(div => div.classList.add('hidden'));
+
+        const hintEl = document.getElementById(`${category}_room_empty_hint`);
+        const toggleWrapper = document.getElementById(`${category}_room_toggle_wrapper`);
+
+        if (buildingId) {
+            const targetDiv = document.getElementById(`${category}_bldg_${buildingId}`);
+            if (targetDiv) {
+                targetDiv.classList.remove('hidden');
+                if (hintEl) hintEl.classList.add('hidden');
+                if (toggleWrapper) toggleWrapper.classList.remove('hidden');
+            }
+        } else {
+            if (hintEl) hintEl.classList.remove('hidden');
+            if (toggleWrapper) toggleWrapper.classList.add('hidden');
+        }
+        updateSelectedRoomCount(category);
+    }
+
+    // Toggle Pilih Semua / Batal Pilih Kamar untuk Gedung yang Sedang Aktif
+    function toggleAllRoomsForActiveBuilding(category) {
+        const selectEl = document.getElementById(`${category}_building_select`);
+        if (!selectEl || !selectEl.value) {
+            alert('Pilih lokasi gedung asrama terlebih dahulu.');
+            return;
+        }
+        const buildingId = selectEl.value;
+        const targetDiv = document.getElementById(`${category}_bldg_${buildingId}`);
+        if (!targetDiv) return;
+
+        const checkboxes = targetDiv.querySelectorAll(`input[type="checkbox"][data-category="${category}"]`);
+        const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+        checkboxes.forEach(cb => cb.checked = !allChecked);
+
+        updateSelectedRoomCount(category);
+    }
+
+    // Hitung Jumlah Kamar yang Dipilih
+    function updateSelectedRoomCount(category) {
+        const checked = document.querySelectorAll(`input[type="checkbox"][data-category="${category}"]:checked`);
+        const badge = document.getElementById(`${category}_room_count_badge`);
+        if (badge) {
+            badge.innerText = `${checked.length} Kamar Dipilih`;
+        }
+    }
+
+    // Toggle Input Rincian Tambahan
+    function toggleDetailInput(boxId, isChecked) {
+        const box = document.getElementById(boxId);
+        if (!box) return;
+        if (isChecked) {
+            box.classList.remove('hidden');
+        } else {
+            box.classList.add('hidden');
+        }
+    }
+
+    // Toggle Kotak Perawatan Rutin
+    function toggleRoutineBox(category) {
+        const chk = document.getElementById(`${category}_is_routine`);
+        const subBox = document.getElementById(`${category}_routine_sub_box`);
+        if (!chk || !subBox) return;
+
+        if (chk.checked) {
+            subBox.classList.remove('hidden');
+        } else {
+            subBox.classList.add('hidden');
+        }
+    }
+
+    // Preset Cepat Tanggal Perawatan Rutin Berikutnya
+    function setNextDatePreset(inputId, days) {
+        const inputEl = document.getElementById(inputId);
+        if (!inputEl) return;
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        inputEl.value = `${yyyy}-${mm}-${dd}`;
+    }
+
+    // =========================================================================
+    // KANVAS TANDA TANGAN DIGITAL INTERAKTIF
+    // =========================================================================
+    let currentSigCategory = 'ac';
+    let sigCanvas, sigCtx;
+    let isDrawing = false;
+    let hasDrawnOnPad = false;
+
+    function openSignatureModal(categoryKey) {
+        currentSigCategory = categoryKey || 'ac';
+        const modal = document.getElementById('signatureModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            initSignatureCanvas();
+            clearCanvasPad();
+        }, 50);
+    }
+
+    function closeSignatureModal() {
+        const modal = document.getElementById('signatureModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function initSignatureCanvas() {
+        sigCanvas = document.getElementById('signaturePadCanvas');
+        if (!sigCanvas) return;
+        sigCtx = sigCanvas.getContext('2d');
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = sigCanvas.getBoundingClientRect();
+        sigCanvas.width = rect.width * dpr;
+        sigCanvas.height = rect.height * dpr;
+        sigCtx.scale(dpr, dpr);
+
+        sigCtx.strokeStyle = '#0F172A';
+        sigCtx.lineWidth = 2.5;
+        sigCtx.lineCap = 'round';
+        sigCtx.lineJoin = 'round';
+
+        function getPos(e) {
+            const r = sigCanvas.getBoundingClientRect();
+            if (e.touches && e.touches.length > 0) {
+                return {
+                    x: e.touches[0].clientX - r.left,
+                    y: e.touches[0].clientY - r.top
+                };
+            }
+            return {
+                x: e.clientX - r.left,
+                y: e.clientY - r.top
+            };
+        }
+
+        function startDraw(e) {
+            e.preventDefault();
+            isDrawing = true;
+            const pos = getPos(e);
+            sigCtx.beginPath();
+            sigCtx.moveTo(pos.x, pos.y);
+            document.getElementById('canvasEmptyHint')?.classList.add('hidden');
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            const pos = getPos(e);
+            sigCtx.lineTo(pos.x, pos.y);
+            sigCtx.stroke();
+            hasDrawnOnPad = true;
+        }
+
+        function stopDraw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            isDrawing = false;
+            sigCtx.closePath();
+        }
+
+        sigCanvas.onmousedown = startDraw;
+        sigCanvas.onmousemove = draw;
+        sigCanvas.onmouseup = stopDraw;
+        sigCanvas.onmouseleave = stopDraw;
+
+        sigCanvas.addEventListener('touchstart', startDraw, { passive: false });
+        sigCanvas.addEventListener('touchmove', draw, { passive: false });
+        sigCanvas.addEventListener('touchend', stopDraw, { passive: false });
+        sigCanvas.addEventListener('touchcancel', stopDraw, { passive: false });
+    }
+
+    function clearCanvasPad() {
+        if (!sigCanvas || !sigCtx) return;
+        const dpr = window.devicePixelRatio || 1;
+        sigCtx.clearRect(0, 0, sigCanvas.width / dpr, sigCanvas.height / dpr);
+        hasDrawnOnPad = false;
+        document.getElementById('canvasEmptyHint')?.classList.remove('hidden');
+    }
+
+    function applyCanvasSignature() {
+        if (!hasDrawnOnPad) {
+            alert('Silakan goreskan tanda tangan Anda pada kanvas terlebih dahulu.');
+            return;
+        }
+        const dataURL = sigCanvas.toDataURL('image/png');
+        setSignatureData(currentSigCategory, dataURL);
+        closeSignatureModal();
+    }
+
+    function handleSignatureFileUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            alert('Silakan pilih berkas gambar tanda tangan (PNG atau JPG).');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            setSignatureData(currentSigCategory, e.target.result);
+            closeSignatureModal();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function setSignatureData(category, base64Data) {
+        const inputField = document.getElementById(`sig_input_${category}`);
+        const imgEl = document.getElementById(`sig_img_${category}`);
+        const hintEl = document.getElementById(`sig_hint_${category}`);
+        const clearBtn = document.getElementById(`sig_clear_btn_${category}`);
+
+        if (inputField) inputField.value = base64Data;
+        if (imgEl) {
+            imgEl.src = base64Data;
+            imgEl.classList.remove('hidden');
+        }
+        if (hintEl) hintEl.classList.add('hidden');
+        if (clearBtn) clearBtn.classList.remove('hidden');
+    }
+
+    function clearSignatureData(category) {
+        const inputField = document.getElementById(`sig_input_${category}`);
+        const imgEl = document.getElementById(`sig_img_${category}`);
+        const hintEl = document.getElementById(`sig_hint_${category}`);
+        const clearBtn = document.getElementById(`sig_clear_btn_${category}`);
+
+        if (inputField) inputField.value = '';
+        if (imgEl) {
+            imgEl.src = '';
+            imgEl.classList.add('hidden');
+        }
+        if (hintEl) hintEl.classList.remove('hidden');
+        if (clearBtn) clearBtn.classList.add('hidden');
+    }
+</script>
 {% endblock %}

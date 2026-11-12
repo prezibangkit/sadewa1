@@ -1,0 +1,72 @@
+{% load static %}
+<div class="pt-4 border-t border-slate-100 space-y-3">
+    <div class="flex items-center justify-between pb-1">
+        <label class="font-extrabold text-slate-900 text-xs flex items-center gap-1.5">
+            <i class="fa-solid fa-file-signature text-blue-600"></i>
+            <span>Lembar Pengesahan &amp; Tanda Tangan Teknisi</span>
+        </label>
+        <span class="text-[11px] text-slate-400">Pengesahan resmi format Lapor PA</span>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+        <!-- Kolom Kiri: Kepala Unit Asrama (ADE SUGANDI) -->
+        <div class="p-3 rounded-lg bg-white border border-slate-200 text-center space-y-2 flex flex-col justify-between">
+            <div>
+                <span class="text-[11px] text-slate-500 block">Mengetahui:</span>
+                <span class="font-extrabold text-slate-800 text-xs">Kepala Unit Asrama</span>
+            </div>
+
+            <!-- Tanda Tangan Resmi Kanit -->
+            <div class="py-1 flex items-center justify-center h-20">
+                <img src="{% static 'image/ttd_kepala_asrama.png' %}"
+                    alt="Tanda Tangan Kepala Unit Asrama"
+                    class="max-h-20 max-w-[170px] object-contain drop-shadow-xs"
+                    onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                <div style="display:none;" class="text-[11px] text-slate-400 italic">
+                    (Tanda Tangan Kanit Tertera pada PDF)
+                </div>
+            </div>
+
+            <div>
+                <p class="font-extrabold text-slate-900 text-xs uppercase tracking-wide"><u>ADE SUGANDI</u></p>
+                <span class="text-[10px] text-slate-400 block">Penanggung Jawab Fasilitas</span>
+            </div>
+        </div>
+
+        <!-- Kolom Kanan: Teknisi Pelapor -->
+        <div class="p-3 rounded-lg bg-white border border-slate-200 text-center space-y-2 flex flex-col justify-between">
+            <div>
+                <span class="text-[11px] text-slate-500 block">Curug, {{ today|date:"d F Y" }}</span>
+                <span class="font-extrabold text-slate-800 text-xs">Teknisi / Petugas Pelapor</span>
+            </div>
+
+            <!-- Area Pratinjau Tanda Tangan Digital Teknisi -->
+            <div class="py-1 flex items-center justify-center h-20 relative">
+                <img id="sig_img_{{ category_key }}" src="" alt="Tanda Tangan Teknisi"
+                    class="max-h-20 max-w-[170px] object-contain drop-shadow-xs hidden">
+
+                <div id="sig_hint_{{ category_key }}" class="flex flex-col items-center justify-center space-y-1">
+                    <button type="button" onclick="openSignatureModal('{{ category_key }}')"
+                        class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold border border-blue-200 transition text-[11px] flex items-center space-x-1.5 shadow-2xs">
+                        <i class="fa-solid fa-pen-nib"></i>
+                        <span>Goreskan Tanda Tangan</span>
+                    </button>
+                    <span class="text-[10px] text-slate-400">Sentuh atau gunakan mouse</span>
+                </div>
+            </div>
+
+            <div>
+                <div class="flex items-center justify-center space-x-2">
+                    <p class="font-extrabold text-slate-900 text-xs uppercase tracking-wide">
+                        <u>{{ request.user.full_name|default:request.user.username }}</u>
+                    </p>
+                    <button type="button" id="sig_clear_btn_{{ category_key }}" onclick="clearSignatureData('{{ category_key }}')"
+                        class="hidden text-[10px] text-rose-600 hover:text-rose-800 font-bold underline" title="Ubah tanda tangan">
+                        Ubah
+                    </button>
+                </div>
+                <span class="text-[10px] text-slate-400 block">{{ request.user.role|default:"Teknisi Asrama" }}</span>
+            </div>
+        </div>
+    </div>
+</div>
