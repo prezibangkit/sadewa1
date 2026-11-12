@@ -96,8 +96,9 @@ def facilitycare_view(request):
         if building_id:
             building = Building.objects.filter(id=building_id).first()
 
-        # Cek apakah sudah ada data laporan tersimpan untuk submenu yang sama pada hari yang sama
+        # Cek apakah sudah ada data laporan tersimpan untuk akun petugas ini pada hari dan submenu yang sama
         existing_report = FacilityMaintenanceReport.objects.filter(
+            officer=request.user,
             category=category,
             check_date=check_date
         ).first()
@@ -230,18 +231,82 @@ def facilitycare_view(request):
 
     buildings = Building.objects.filter(visible=True).prefetch_related('rooms').order_by('order', 'name')
 
+    # Pemetaan riwayat tanggal perawatan berikutnya per kamar untuk sub menu AC dan Listrik
+    ID_MONTHS_SHORT = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+    reports_with_schedule = FacilityMaintenanceReport.objects.filter(
+        next_maintenance_date__isnull=False
+    ).order_by('check_date', 'created_at')
+
+    sched_map = {}
+    for rep in reports_with_schedule:
+        cat_key = rep.category.lower().replace(' ', '_')
+        bldg_id = rep.building_id
+        for rm in rep.rooms:
+            rm_str = str(rm).strip()
+            if bldg_id:
+                sched_map[(cat_key, bldg_id, rm_str)] = rep.next_maintenance_date
+            sched_map[(cat_key, rm_str)] = rep.next_maintenance_date
+
+    for b in buildings:
+        for r in b.rooms.all():
+            # Jadwal Perawatan AC
+            ac_date = sched_map.get(('ac', b.id, r.key)) or sched_map.get(('ac', b.id, r.number)) or sched_map.get(('ac', r.key))
+            if ac_date:
+                r.ac_next_date = ac_date.strftime('%Y-%m-%d')
+                try:
+                    r.ac_next_formatted = f"{ac_date.day} {ID_MONTHS_SHORT[ac_date.month]} {ac_date.year}"
+                except Exception:
+                    r.ac_next_formatted = str(ac_date)
+                r.is_ac_early = today < ac_date
+            else:
+                r.ac_next_date = None
+                r.ac_next_formatted = None
+                r.is_ac_early = False
+
+            # Jadwal Perawatan Listrik
+            listrik_date = sched_map.get(('listrik', b.id, r.key)) or sched_map.get(('listrik', b.id, r.number)) or sched_map.get(('listrik', r.key))
+            if listrik_date:
+                r.listrik_next_date = listrik_date.strftime('%Y-%m-%d')
+                try:
+                    r.listrik_next_formatted = f"{listrik_date.day} {ID_MONTHS_SHORT[listrik_date.month]} {listrik_date.year}"
+                except Exception:
+                    r.listrik_next_formatted = str(listrik_date)
+                r.is_listrik_early = today < listrik_date
+            else:
+                r.listrik_next_date = None
+                r.listrik_next_formatted = None
+                r.is_listrik_early = False
+
     # Default auto-schedule dates untuk kalkulator di UI
     default_ac_next_date = (today + timedelta(days=90)).strftime('%Y-%m-%d')
     default_pompa_next_date = (today + timedelta(days=30)).strftime('%Y-%m-%d')
     default_listrik_next_date = (today + timedelta(days=90)).strftime('%Y-%m-%d')
 
-    # Query Riwayat Laporan
-    reports_qs = FacilityMaintenanceReport.objects.select_related('building', 'officer').all()
+    is_admin = request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
+
+    # Query Riwayat Laporan:
+    # Pengguna biasa hanya dapat melihat daftar laporan & file PDF milik akun mereka sendiri.
+    # Admin dapat melihat seluruh laporan dan memfilter berdasarkan petugas.
+    if is_admin:
+        reports_qs = FacilityMaintenanceReport.objects.select_related('building', 'officer').all()
+    else:
+        reports_qs = FacilityMaintenanceReport.objects.select_related('building', 'officer').filter(officer=request.user)
 
     # Filter Kategori
     filter_category = request.GET.get('filter_category', '').strip()
     if filter_category:
         reports_qs = reports_qs.filter(category=filter_category)
+
+    # Filter Petugas / Pemilik Akun (khusus Admin)
+    filter_officer = request.GET.get('filter_officer', '').strip()
+    if is_admin and filter_officer:
+        if filter_officer == 'me':
+            reports_qs = reports_qs.filter(officer=request.user)
+        else:
+            try:
+                reports_qs = reports_qs.filter(officer_id=int(filter_officer))
+            except ValueError:
+                pass
 
     # Filter Status
     filter_status = request.GET.get('filter_status', '').strip()
@@ -281,17 +346,30 @@ def facilitycare_view(request):
 
     all_reports = reports_qs.order_by('-check_date', '-created_at')
 
-    # Statistik Ringkas
-    total_all = FacilityMaintenanceReport.objects.count()
-    total_ac = FacilityMaintenanceReport.objects.filter(category='AC').count()
-    total_pompa = FacilityMaintenanceReport.objects.filter(category='Pompa Air').count()
-    total_listrik = FacilityMaintenanceReport.objects.filter(category='Listrik').count()
+    # Statistik Ringkas: Sesuai hak akses (admin melihat global, teknisi melihat milik sendiri)
+    if is_admin:
+        total_all = FacilityMaintenanceReport.objects.count()
+        total_ac = FacilityMaintenanceReport.objects.filter(category='AC').count()
+        total_pompa = FacilityMaintenanceReport.objects.filter(category='Pompa Air').count()
+        total_listrik = FacilityMaintenanceReport.objects.filter(category='Listrik').count()
+    else:
+        total_all = FacilityMaintenanceReport.objects.filter(officer=request.user).count()
+        total_ac = FacilityMaintenanceReport.objects.filter(officer=request.user, category='AC').count()
+        total_pompa = FacilityMaintenanceReport.objects.filter(officer=request.user, category='Pompa Air').count()
+        total_listrik = FacilityMaintenanceReport.objects.filter(officer=request.user, category='Listrik').count()
 
     # Jadwal Perawatan Mendatang
-    upcoming_schedules = FacilityMaintenanceReport.objects.filter(
-        next_maintenance_date__isnull=False,
-        is_routine_maintenance=True
-    ).select_related('building', 'officer').order_by('next_maintenance_date')[:10]
+    if is_admin:
+        upcoming_schedules = FacilityMaintenanceReport.objects.filter(
+            next_maintenance_date__isnull=False,
+            is_routine_maintenance=True
+        ).select_related('building', 'officer').order_by('next_maintenance_date')[:10]
+    else:
+        upcoming_schedules = FacilityMaintenanceReport.objects.filter(
+            officer=request.user,
+            next_maintenance_date__isnull=False,
+            is_routine_maintenance=True
+        ).select_related('building', 'officer').order_by('next_maintenance_date')[:10]
 
     highlight_id = request.GET.get('highlight')
     if highlight_id:
@@ -300,12 +378,16 @@ def facilitycare_view(request):
         except ValueError:
             highlight_id = None
 
-    is_admin = request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
+    # Ambil data tersimpan hari ini untuk masing-masing submenu milik akun pengguna yang login
+    today_ac = FacilityMaintenanceReport.objects.filter(officer=request.user, category='AC', check_date=today).first()
+    today_pompa = FacilityMaintenanceReport.objects.filter(officer=request.user, category='Pompa Air', check_date=today).first()
+    today_listrik = FacilityMaintenanceReport.objects.filter(officer=request.user, category='Listrik', check_date=today).first()
 
-    # Ambil data tersimpan hari ini untuk masing-masing submenu (jika ada)
-    today_ac = FacilityMaintenanceReport.objects.filter(category='AC', check_date=today).first()
-    today_pompa = FacilityMaintenanceReport.objects.filter(category='Pompa Air', check_date=today).first()
-    today_listrik = FacilityMaintenanceReport.objects.filter(category='Listrik', check_date=today).first()
+    # Daftar petugas yang memiliki laporan untuk dropdown filter (khusus admin)
+    from django.contrib.auth import get_user_model
+    UserModel = get_user_model()
+    officer_ids = FacilityMaintenanceReport.objects.values_list('officer_id', flat=True).distinct()
+    available_officers = UserModel.objects.filter(id__in=officer_ids).order_by('full_name', 'username')
 
     return render(request, 'facilitycare/list.html', {
         'today': today,
@@ -325,6 +407,8 @@ def facilitycare_view(request):
         'total_listrik': total_listrik,
         'filter_category': filter_category,
         'filter_status': filter_status,
+        'filter_officer': filter_officer,
+        'available_officers': available_officers,
         'start_date': start_date_str,
         'end_date': end_date_str,
         'q': q,
@@ -339,27 +423,32 @@ def facility_care_pdf_view(request, pk):
     Unduh / Lihat Berkas PDF Laporan Pemeriksaan & Perawatan Fasilitas Asrama.
     - Format output resmi standar LAPOR PA
     - Terbuka inline langsung di peramban
+    - Validasi hak akses: Hanya dapat melihat file PDF sesuai nama akun masing-masing (atau Admin)
     """
     report = get_object_or_404(FacilityMaintenanceReport, pk=pk)
 
-    # Validasi hak akses: admin atau pelapor
-    if not (request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin' or report.officer == request.user or can_view(request.user, 'facility_care')):
-        return HttpResponseForbidden("Anda tidak berhak melihat dokumen laporan ini.")
+    # Validasi hak akses kepemilikan akun:
+    # Hanya dapat melihat file PDF sesuai nama akun masing-masing (atau Admin / Superuser)
+    if report.officer != request.user and not (request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'):
+        return HttpResponseForbidden("Anda tidak berhak melihat file PDF milik akun lain. Setiap pengguna hanya dapat melihat file PDF sesuai akun masing-masing.")
 
     # Pastikan file PDF tersedia
     if not report.pdf_file:
         save_facility_care_pdf_file(report)
 
+    user_tag = "".join(c for c in report.officer.username if c.isalnum() or c in ['_', '-']).upper() if report.officer else f"USER_{report.officer_id}"
+    cat_tag = report.category.replace(' ', '_').upper()
+    date_tag = report.check_date.strftime('%Y%m%d')
+    filename = f"PERAWATAN_{cat_tag}_{user_tag}_{date_tag}.pdf"
+
     try:
         report.pdf_file.open('rb')
         response = FileResponse(report.pdf_file, content_type='application/pdf')
-        filename = f"PERAWATAN_{report.category.replace(' ', '_').upper()}_{report.id}_{report.check_date.strftime('%Y%m%d')}.pdf"
         response['Content-Disposition'] = f'inline; filename="{filename}"'
         return response
     except Exception:
         pdf_bytes = generate_facility_care_pdf_bytes(report)
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
-        filename = f"PERAWATAN_{report.category.replace(' ', '_').upper()}_{report.id}_{report.check_date.strftime('%Y%m%d')}.pdf"
         response['Content-Disposition'] = f'inline; filename="{filename}"'
         return response
 

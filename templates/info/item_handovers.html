@@ -1,0 +1,1538 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block page_title %}Serah Terima Barang Asrama{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- =================================================================== -->
+    <!-- BANNER HEADER UTAMA (CENTERED DENGAN DUA LOGO RESMI)                 -->
+    <!-- =================================================================== -->
+    <div class="bg-gradient-to-r from-slate-950 via-emerald-950 to-teal-950 text-white rounded-3xl border border-emerald-500/30 shadow-xl p-5 sm:p-7 space-y-5">
+        <div class="flex flex-row items-center justify-center gap-3 sm:gap-6 md:gap-8">
+            <!-- Logo 1 (BP3 Curug) -->
+            <div class="flex-shrink-0 flex items-center justify-center bg-transparent">
+                <img src="{% static 'image/logo1.png' %}" alt="Logo BP3 Curug"
+                     class="h-14 w-14 sm:h-20 sm:w-20 md:h-24 md:w-24 object-contain bg-transparent drop-shadow-2xl">
+            </div>
+
+            <!-- Judul Tengah -->
+            <div class="text-center px-1 sm:px-3">
+                <span class="inline-block px-3 py-0.5 rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 mb-1.5">
+                    Layanan Inventaris &amp; Fasilitas Asrama
+                </span>
+                <h2 class="text-base sm:text-2xl md:text-3xl font-extrabold tracking-tight uppercase text-white drop-shadow-sm">
+                    Serah Terima Barang Asrama (BAST)
+                </h2>
+                <p class="text-xs sm:text-sm text-emerald-200 mt-1 max-w-2xl mx-auto">
+                    Berita Acara Serah Terima Fasilitas &amp; Barang Asrama Balai Diklat Penerbangan Curug
+                </p>
+            </div>
+
+            <!-- Logo 2 (SADEWA) -->
+            <div class="flex-shrink-0 flex items-center justify-center bg-transparent">
+                <img src="{% static 'image/logo2.png' %}" alt="Logo SADEWA"
+                     class="h-14 w-14 sm:h-20 sm:w-20 md:h-24 md:w-24 object-contain bg-transparent drop-shadow-2xl">
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2 border-t border-white/10">
+            <!-- Tombol Export Rekap PDF -->
+            <a href="{% url 'item_handovers_recap_pdf' %}?q={{ search_q|urlencode }}&start_date={{ start_date|urlencode }}&end_date={{ end_date|urlencode }}" target="_blank"
+                class="px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-xs font-bold transition flex items-center gap-2 shadow-2xs">
+                <i class="fa-solid fa-file-pdf text-rose-300"></i>
+                <span>Export Rekap PDF</span>
+            </a>
+
+            <!-- Tombol Export Rekap Excel -->
+            <a href="{% url 'item_handovers_recap_excel' %}?q={{ search_q|urlencode }}&start_date={{ start_date|urlencode }}&end_date={{ end_date|urlencode }}"
+                class="px-4 py-2.5 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-400/40 text-xs font-bold transition flex items-center gap-2 shadow-2xs">
+                <i class="fa-solid fa-file-excel text-teal-300"></i>
+                <span>Export Rekap Excel</span>
+            </a>
+
+            {% if can_add_handover %}
+            <button type="button" onclick="openCreateHandoverModal()"
+                class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-2 shadow-md cursor-pointer">
+                <i class="fa-solid fa-plus"></i>
+                <span>+ Buat Serah Terima Barang</span>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- KARTU RINGKASAN STATISTIK                                           -->
+    <!-- =================================================================== -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total BAST</p>
+                <p class="text-2xl font-extrabold text-slate-900 mt-1">{{ total_handovers }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Dokumen serah terima</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-clipboard-check"></i>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Total Barang</p>
+                <p class="text-2xl font-extrabold text-emerald-700 mt-1">{{ total_items_delivered }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Jumlah unit/item diserahkan</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-boxes-stacked"></i>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-blue-200 p-4 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-blue-600">Bulan Ini</p>
+                <p class="text-2xl font-extrabold text-blue-700 mt-1">{{ handovers_this_month }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Transaksi bulan berjalan</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-calendar-check"></i>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-amber-600">Hari Ini</p>
+                <p class="text-2xl font-extrabold text-amber-700 mt-1">{{ handovers_today }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Transaksi hari ini</p>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-clock"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- FILTER & PENCARIAN                                                  -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+        <form method="GET" action="{% url 'item_handovers' %}" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <!-- Search Text -->
+            <div class="md:col-span-5">
+                <label class="block text-xs font-bold text-slate-700 mb-1">Pencarian BAST / Barang / Penerima</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                    </span>
+                    <input type="text" name="q" value="{{ search_q }}"
+                        placeholder="Cari kode BAST, nama barang, penerima, instansi..."
+                        class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-slate-50/50">
+                </div>
+            </div>
+
+            <!-- Start Date -->
+            <div class="md:col-span-3">
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Mulai</label>
+                <input type="date" name="start_date" value="{{ start_date }}"
+                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-slate-50/50">
+            </div>
+
+            <!-- End Date -->
+            <div class="md:col-span-3">
+                <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Selesai</label>
+                <input type="date" name="end_date" value="{{ end_date }}"
+                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-slate-50/50">
+            </div>
+
+            <!-- Tombol Filter & Reset -->
+            <div class="md:col-span-1 flex items-center gap-1.5">
+                <button type="submit"
+                    class="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center shadow-2xs cursor-pointer"
+                    title="Terapkan Filter">
+                    <i class="fa-solid fa-filter"></i>
+                </button>
+                {% if search_q or start_date or end_date %}
+                <a href="{% url 'item_handovers' %}"
+                    class="py-2 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition flex items-center justify-center"
+                    title="Reset Filter">
+                    <i class="fa-solid fa-rotate-left"></i>
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TABEL DAFTAR BERITA ACARA SERAH TERIMA                             -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+                <h3 class="text-sm font-extrabold text-slate-900">Daftar Dokumen Serah Terima Barang</h3>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                    {{ handovers|length }} Dokumen
+                </span>
+            </div>
+            <div class="text-xs text-slate-500">
+                Mengetahui: <b class="text-slate-800">ADE SUGANDI</b> (Kepala Unit Asrama)
+            </div>
+        </div>
+
+        {% if handovers %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-700">
+                <thead class="bg-slate-100 text-slate-700 uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-3.5 text-center w-12">No</th>
+                        <th class="py-3 px-3.5">Nomor BAST &amp; Tanggal</th>
+                        <th class="py-3 px-3.5">Pihak Penyerah</th>
+                        <th class="py-3 px-3.5">Penerima Barang</th>
+                        <th class="py-3 px-3.5">Rincian Barang</th>
+                        <th class="py-3 px-3.5">Keperluan</th>
+                        <th class="py-3 px-3.5 text-center">Status TTD</th>
+                        <th class="py-3 px-3.5 text-center w-44">Aksi Dokumen</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for h in handovers %}
+                    <tr class="hover:bg-emerald-50/40 transition">
+                        <!-- No -->
+                        <td class="py-3 px-3.5 text-center font-bold text-slate-500">
+                            {{ forloop.counter }}
+                        </td>
+
+                        <!-- Kode & Waktu -->
+                        <td class="py-3 px-3.5 space-y-1">
+                            <span class="inline-block px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px] font-bold">
+                                {{ h.code }}
+                            </span>
+                            <div class="text-[11px] font-semibold text-slate-800">
+                                <i class="fa-regular fa-calendar text-slate-400 mr-1"></i>{{ h.handover_date|date:"d M Y" }}
+                            </div>
+                            <div class="text-[10px] text-slate-500">
+                                <i class="fa-regular fa-clock text-slate-400 mr-1"></i>{{ h.handover_time|time:"H:i" }} WIB
+                            </div>
+                        </td>
+
+                        <!-- Penyerah -->
+                        <td class="py-3 px-3.5 space-y-0.5">
+                            <div class="font-extrabold text-slate-900 text-xs">{{ h.giver_name }}</div>
+                            {% if h.giver_nip %}
+                            <div class="text-[10.5px] font-mono font-medium text-slate-600">NIP. {{ h.giver_nip }}</div>
+                            {% endif %}
+                            <div class="text-[11px] text-slate-500">{{ h.giver_position|default:"Petugas Asrama" }}</div>
+                            {% if h.giver_phone %}
+                            <div class="text-[10px] text-slate-400 font-mono"><i class="fa-solid fa-phone text-[9px] mr-1"></i>{{ h.giver_phone }}</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Penerima -->
+                        <td class="py-3 px-3.5 space-y-0.5">
+                            <div class="font-extrabold text-emerald-950 text-xs flex items-center gap-1.5">
+                                <i class="fa-solid fa-user-check text-emerald-600 text-[11px]"></i>
+                                <span>{{ h.receiver_name }}</span>
+                            </div>
+                            {% if h.receiver_nip %}
+                            <div class="text-[10.5px] font-mono font-medium text-emerald-800">NIP. {{ h.receiver_nip }}</div>
+                            {% endif %}
+                            {% if h.receiver_institution or h.receiver_position %}
+                            <div class="text-[11px] text-slate-600">
+                                {{ h.receiver_position }}{% if h.receiver_position and h.receiver_institution %} - {% endif %}{{ h.receiver_institution }}
+                            </div>
+                            {% endif %}
+                            {% if h.receiver_phone %}
+                            <div class="text-[10px] text-slate-400 font-mono"><i class="fa-solid fa-phone text-[9px] mr-1"></i>{{ h.receiver_phone }}</div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Rincian Barang -->
+                        <td class="py-3 px-3.5 max-w-xs space-y-1.5">
+                            <div class="flex flex-wrap gap-1">
+                                {% for item in h.items_list %}
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 text-[11px]">
+                                    <b class="text-slate-900">{{ item.item_name }}</b>
+                                    <span class="text-emerald-700 font-bold">({{ item.quantity }} {{ item.unit|default:"Unit" }})</span>
+                                    <span class="px-1 py-0.2 rounded text-[9px] font-semibold {% if item.condition == 'Baik' or item.condition == 'Baru' %}bg-emerald-100 text-emerald-800{% elif item.condition == 'Cukup' %}bg-amber-100 text-amber-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+                                        {{ item.condition }}
+                                    </span>
+                                </span>
+                                {% endfor %}
+                            </div>
+                            <div class="text-[10px] text-slate-500 font-semibold">
+                                Total: <b class="text-slate-900">{{ h.total_items }} Unit/Item</b> ({{ h.items_list|length }} Jenis)
+                            </div>
+                        </td>
+
+                        <!-- Keperluan -->
+                        <td class="py-3 px-3.5 max-w-xs text-slate-600 text-[11px]">
+                            <p class="line-clamp-2" title="{{ h.purpose }}">{{ h.purpose|default:"-" }}</p>
+                        </td>
+
+                        <!-- Status Tanda Tangan -->
+                        <td class="py-3 px-3.5 text-center">
+                            {% if h.receiver_signature and h.giver_signature %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold border border-emerald-200">
+                                <i class="fa-solid fa-circle-check text-emerald-600"></i> Lengkap (2 TTD)
+                            </span>
+                            {% elif h.receiver_signature %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold border border-blue-200">
+                                <i class="fa-solid fa-signature text-blue-600"></i> TTD Penerima
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold border border-amber-200">
+                                <i class="fa-solid fa-triangle-exclamation text-amber-600"></i> Belum TTD
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Aksi Dokumen -->
+                        <td class="py-3 px-3.5 text-center">
+                            <div class="flex items-center justify-center gap-1.5">
+                                <!-- Cetak / Download PDF -->
+                                <a href="{% url 'item_handover_pdf' h.pk %}" target="_blank"
+                                    class="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center transition shadow-2xs"
+                                    title="Cetak / Buka Dokumen BAST (PDF)">
+                                    <i class="fa-solid fa-file-pdf text-xs"></i>
+                                </a>
+
+                                <!-- Unduh Excel -->
+                                <a href="{% url 'item_handover_excel' h.pk %}"
+                                    class="w-8 h-8 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 flex items-center justify-center transition shadow-2xs"
+                                    title="Unduh Dokumen BAST (Excel)">
+                                    <i class="fa-solid fa-file-excel text-xs"></i>
+                                </a>
+
+                                <!-- Detail / Preview Modal -->
+                                <button type="button" onclick="openDetailHandoverModal({{ h.pk }})"
+                                    class="w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center justify-center transition shadow-2xs cursor-pointer"
+                                    title="Lihat Detail BAST & Tanda Tangan">
+                                    <i class="fa-solid fa-eye text-xs"></i>
+                                </button>
+
+                                {% if can_edit_handover %}
+                                <!-- Edit BAST -->
+                                <button type="button" onclick="openEditHandoverModal(this)"
+                                    data-id="{{ h.pk }}"
+                                    data-code="{{ h.code }}"
+                                    data-date="{{ h.handover_date|date:'Y-m-d' }}"
+                                    data-time="{{ h.handover_time|time:'H:i' }}"
+                                    data-location="{{ h.location }}"
+                                    data-giver-name="{{ h.giver_name }}"
+                                    data-giver-nip="{{ h.giver_nip }}"
+                                    data-giver-pos="{{ h.giver_position }}"
+                                    data-giver-phone="{{ h.giver_phone }}"
+                                    data-receiver-name="{{ h.receiver_name }}"
+                                    data-receiver-nip="{{ h.receiver_nip }}"
+                                    data-receiver-pos="{{ h.receiver_position }}"
+                                    data-receiver-inst="{{ h.receiver_institution }}"
+                                    data-receiver-phone="{{ h.receiver_phone }}"
+                                    data-purpose="{{ h.purpose }}"
+                                    data-notes="{{ h.notes }}"
+                                    data-head-name="{{ h.head_unit_name }}"
+                                    data-head-title="{{ h.head_unit_title }}"
+                                    data-head-subtext="{{ h.head_unit_subtext }}"
+                                    data-head-sig-type="{{ h.head_signature_type }}"
+                                    data-head-sig="{{ h.head_unit_signature }}"
+                                    data-show-head="{% if h.show_head_signature %}1{% else %}0{% endif %}"
+                                    data-receiver-sig="{{ h.receiver_signature }}"
+                                    data-giver-sig="{{ h.giver_signature }}"
+                                    data-items='{{ h.items_list|safe }}'
+                                    class="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center transition shadow-2xs cursor-pointer"
+                                    title="Edit Berita Acara">
+                                    <i class="fa-solid fa-pen-to-square text-xs"></i>
+                                </button>
+                                {% endif %}
+
+                                {% if can_delete_handover %}
+                                <!-- Hapus BAST -->
+                                <form method="POST" action="{% url 'item_handovers' %}" onsubmit="return confirm('Apakah Anda yakin ingin menghapus Berita Acara Serah Terima {{ h.code }}?')" class="inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="id" value="{{ h.pk }}">
+                                    <button type="submit"
+                                        class="w-8 h-8 rounded-lg bg-slate-50 hover:bg-rose-100 text-slate-500 hover:text-rose-700 border border-slate-200 hover:border-rose-300 flex items-center justify-center transition shadow-2xs cursor-pointer"
+                                        title="Hapus BAST">
+                                        <i class="fa-solid fa-trash text-xs"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="py-12 px-4 text-center">
+            <div class="w-16 h-16 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-2xl mb-3">
+                <i class="fa-solid fa-clipboard-check"></i>
+            </div>
+            <h4 class="text-sm font-bold text-slate-800">Belum Ada Dokumen Serah Terima Barang</h4>
+            <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                {% if search_q or start_date or end_date %}
+                Tidak ditemukan data serah terima barang yang sesuai dengan kata kunci atau rentang tanggal pencarian.
+                {% else %}
+                Klik tombol <b>"+ Buat Serah Terima Barang"</b> di atas untuk membuat dokumen Berita Acara Serah Terima baru.
+                {% endif %}
+            </p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL FORMULIR SERAH TERIMA BARANG (TAMBAH / EDIT DENGAN TTD LANGSUNG)  -->
+<!-- ======================================================================= -->
+<div id="handoverFormModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+    <div class="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+        <!-- Header Modal -->
+        <div class="px-6 py-4.5 bg-gradient-to-r from-slate-900 via-emerald-950 to-teal-950 text-white flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg border border-emerald-400/30">
+                    <i class="fa-solid fa-clipboard-check"></i>
+                </div>
+                <div>
+                    <h3 id="handoverModalTitle" class="text-base font-extrabold text-white">Formulir Serah Terima Barang Asrama</h3>
+                    <p class="text-xs text-emerald-200">Unit Asrama Balai Diklat Penerbangan (BP3) Curug</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeHandoverModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+
+        <!-- Body Form -->
+        <form id="handoverSubmitForm" method="POST" action="{% url 'item_handovers' %}" onsubmit="return prepareHandoverFormSubmit()" class="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+            {% csrf_token %}
+            <input type="hidden" name="action" id="handover_form_action" value="add">
+            <input type="hidden" name="id" id="handover_form_id" value="">
+
+            <!-- BAGIAN 1: INFORMASI PELAKSANAAN -->
+            <div class="space-y-3">
+                <div class="flex items-center gap-2 pb-1 border-b border-slate-200">
+                    <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center">1</span>
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Waktu &amp; Lokasi Serah Terima</h4>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Serah Terima <span class="text-rose-500">*</span></label>
+                        <input type="date" name="handover_date" id="f_handover_date" required
+                            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Waktu Pelaksanaan <span class="text-rose-500">*</span></label>
+                        <input type="time" name="handover_time" id="f_handover_time" required
+                            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Lokasi / Tempat</label>
+                        <input type="text" name="location" id="f_location" value="Asrama BP3 Curug" placeholder="Asrama BP3 Curug"
+                            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tujuan / Keperluan Serah Terima</label>
+                        <input type="text" name="purpose" id="f_purpose" placeholder="Contoh: Penggantian fasilitas kamar asrama, kegiatan diklat..."
+                            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
+                        <input type="text" name="notes" id="f_notes" placeholder="Catatan kondisi serah terima..."
+                            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50">
+                    </div>
+                </div>
+            </div>
+
+            <!-- BAGIAN 2: DAFTAR RINCIAN BARANG (MULTI-ITEM DINAMIS) -->
+            <div class="space-y-3 pt-2">
+                <div class="flex items-center justify-between pb-1 border-b border-slate-200">
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center">2</span>
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Daftar Rincian Barang yang Diserahterimakan</h4>
+                    </div>
+                    <button type="button" onclick="addHandoverItemRow()"
+                        class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                        <i class="fa-solid fa-plus text-[10px]"></i>
+                        <span>+ Tambah Barang</span>
+                    </button>
+                </div>
+
+                <p class="text-[11px] text-slate-500">
+                    Tentukan rincian lengkap barang: <b>Nama Barang</b>, <b>Jumlah</b>, <b>Satuan</b>, <b>Kondisi</b>, dan <b>Keterangan</b>.
+                </p>
+
+                <!-- Container Baris Barang -->
+                <div id="handoverItemsContainer" class="space-y-2.5">
+                    <!-- Baris barang akan dimasukkan via JavaScript -->
+                </div>
+            </div>
+
+            <!-- BAGIAN 3: IDENTITAS PARA PIHAK & TANDA TANGAN LANGSUNG -->
+            <div class="space-y-4 pt-2">
+                <div class="flex items-center gap-2 pb-1 border-b border-slate-200">
+                    <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center">3</span>
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Pengesahan Para Pihak &amp; Tanda Tangan Langsung</h4>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <!-- PIHAK PERTAMA (PENYERAH / PETUGAS) -->
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 text-[10px] font-extrabold uppercase">
+                                Pihak Pertama (Penyerah)
+                            </span>
+                            <span class="text-[10px] text-slate-500 font-semibold">Petugas Asrama</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Yang Menyerahkan <span class="text-rose-500">*</span></label>
+                                <input type="text" name="giver_name" id="f_giver_name" required placeholder="Nama lengkap petugas..."
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">NIP Yang Menyerahkan</label>
+                                <input type="text" name="giver_nip" id="f_giver_nip" placeholder="Contoh: 19850101 201012 1 001"
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Jabatan Penyerah</label>
+                                <input type="text" name="giver_position" id="f_giver_position" value="Petugas Asrama"
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">No HP / WA Penyerah</label>
+                                <input type="text" name="giver_phone" id="f_giver_phone" placeholder="08xxxxxxxxxx"
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                            </div>
+                        </div>
+
+                        <!-- Canvas Pad TTD Penyerah -->
+                        <div class="space-y-1.5 pt-1">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-xs font-bold text-slate-800">
+                                    <i class="fa-solid fa-signature text-emerald-600 mr-1"></i> TTD Yang Menyerahkan
+                                </label>
+                                <div class="flex items-center gap-1.5">
+                                    <label class="text-[10px] text-slate-500 hover:text-slate-800 cursor-pointer font-bold">
+                                        <i class="fa-solid fa-upload mr-0.5"></i> Unggah
+                                        <input type="file" accept="image/*" class="hidden" onchange="uploadGiverSignatureFile(event)">
+                                    </label>
+                                    <span class="text-slate-300">|</span>
+                                    <button type="button" onclick="clearGiverCanvas()" class="text-[10px] text-rose-600 hover:text-rose-700 font-bold cursor-pointer">
+                                        <i class="fa-solid fa-eraser mr-0.5"></i> Hapus
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="relative w-full h-32 rounded-xl border-2 border-dashed border-slate-300 bg-white overflow-hidden shadow-inner">
+                                <canvas id="giverCanvas" class="w-full h-full cursor-crosshair block"></canvas>
+                                <img id="giverExistingSigImg" src="" alt="TTD Penyerah" class="hidden absolute inset-0 w-full h-full object-contain p-2 pointer-events-none bg-white">
+                                <div id="giverSigHint" class="absolute bottom-1 right-2 text-[9px] text-slate-400 pointer-events-none select-none">
+                                    Bubuhkan TTD langsung di sini
+                                </div>
+                            </div>
+                            <input type="hidden" name="giver_signature" id="f_giver_signature" value="">
+                            <input type="hidden" name="clear_giver_signature" id="f_clear_giver_signature" value="0">
+                        </div>
+                    </div>
+
+                    <!-- PIHAK KEDUA (PENERIMA BARANG) -->
+                    <div class="p-4 rounded-2xl bg-emerald-50/60 border-2 border-emerald-300 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold uppercase">
+                                Pihak Kedua (Yang Menerima)
+                            </span>
+                            <span class="text-[10px] text-emerald-800 font-bold">Wajib TTD</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-bold text-emerald-950 mb-1">Nama Penerima Barang <span class="text-rose-500">*</span></label>
+                                <input type="text" name="receiver_name" id="f_receiver_name" required placeholder="Nama lengkap penerima..."
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">NIP Penerima Barang</label>
+                                <input type="text" name="receiver_nip" id="f_receiver_nip" placeholder="Contoh: 19900202 201503 1 002"
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Jabatan Penerima</label>
+                                <input type="text" name="receiver_position" id="f_receiver_position" placeholder="Contoh: Peserta / Teknisi / Staf"
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Instansi / Unit Kerja</label>
+                                <input type="text" name="receiver_institution" id="f_receiver_institution" placeholder="Contoh: BP3 Curug / External"
+                                    class="w-full px-3 py-2 text-xs rounded-xl border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">No HP / WhatsApp Penerima</label>
+                            <input type="text" name="receiver_phone" id="f_receiver_phone" placeholder="08xxxxxxxxxx"
+                                class="w-full px-3 py-2 text-xs rounded-xl border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                        </div>
+
+                        <!-- Canvas Pad TTD Penerima Barang -->
+                        <div class="space-y-1.5 pt-1">
+                            <div class="flex items-center justify-between">
+                                <label class="block text-xs font-bold text-emerald-950">
+                                    <i class="fa-solid fa-signature text-emerald-700 mr-1"></i> TTD Penerima Barang (Langsung)
+                                </label>
+                                <div class="flex items-center gap-1.5">
+                                    <label class="text-[10px] text-slate-500 hover:text-slate-800 cursor-pointer font-bold">
+                                        <i class="fa-solid fa-upload mr-0.5"></i> Unggah
+                                        <input type="file" accept="image/*" class="hidden" onchange="uploadReceiverSignatureFile(event)">
+                                    </label>
+                                    <span class="text-slate-300">|</span>
+                                    <button type="button" onclick="clearReceiverCanvas()" class="text-[10px] text-rose-600 hover:text-rose-700 font-bold cursor-pointer">
+                                        <i class="fa-solid fa-eraser mr-0.5"></i> Hapus
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="relative w-full h-32 rounded-xl border-2 border-emerald-400 bg-white overflow-hidden shadow-inner">
+                                <canvas id="receiverCanvas" class="w-full h-full cursor-crosshair block"></canvas>
+                                <img id="receiverExistingSigImg" src="" alt="TTD Penerima" class="hidden absolute inset-0 w-full h-full object-contain p-2 pointer-events-none bg-white">
+                                <div id="receiverSigHint" class="absolute bottom-1 right-2 text-[9px] text-slate-400 pointer-events-none select-none">
+                                    Bubuhkan TTD penerima langsung di sini
+                                </div>
+                            </div>
+                            <input type="hidden" name="receiver_signature" id="f_receiver_signature" value="">
+                            <input type="hidden" name="clear_receiver_signature" id="f_clear_receiver_signature" value="0">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BAGIAN 4: MENGETAHUI KEPALA UNIT ASRAMA (ADE SUGANDI) -->
+            <div class="space-y-4 pt-2">
+                <div class="flex items-center gap-2 pb-1 border-b border-slate-200">
+                    <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center">4</span>
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Mengetahui Kepala Unit Asrama</h4>
+                </div>
+
+                <!-- Input Nama, Jabatan & Tulisan di Bawah Tanda Tangan (Dapat Diedit) -->
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Identitas &amp; Teks Pengesahan</span>
+                        <span class="text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                            <i class="fa-solid fa-pen mr-1"></i> Dapat Diedit
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Kepala Unit Asrama <span class="text-rose-500">*</span></label>
+                            <input type="text" name="head_unit_name" id="f_head_unit_name" value="ADE SUGANDI" required placeholder="ADE SUGANDI"
+                                class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white font-bold text-slate-900">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Jabatan Pengesah</label>
+                            <input type="text" name="head_unit_title" id="f_head_unit_title" value="Kepala Unit Asrama" placeholder="Kepala Unit Asrama"
+                                class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">NIP Kepala Unit Asrama (ADE SUGANDI) <span class="text-slate-400 font-normal">(Input Manual)</span></label>
+                            <input type="text" name="head_unit_subtext" id="f_head_unit_subtext" value="" placeholder="Contoh: 19780512 200212 1 001"
+                                class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Opsi Pilihan Metode Tanda Tangan ADE SUGANDI -->
+                <div class="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
+                    <label class="block text-xs font-bold text-slate-800">
+                        Pilihan Metode Tanda Tangan ADE SUGANDI:
+                    </label>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <label id="lbl_sig_official" class="flex items-center gap-2.5 p-3 rounded-xl border-2 border-emerald-500 bg-emerald-50/50 cursor-pointer transition">
+                            <input type="radio" name="head_signature_type" value="official" checked onchange="switchHeadSigType('official')"
+                                class="w-4 h-4 text-emerald-600 focus:ring-emerald-500">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">TTD Resmi Scan</div>
+                                <div class="text-[10px] text-emerald-700 font-semibold">Background Transparan</div>
+                            </div>
+                        </label>
+
+                        <label id="lbl_sig_direct" class="flex items-center gap-2.5 p-3 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 cursor-pointer transition">
+                            <input type="radio" name="head_signature_type" value="direct" onchange="switchHeadSigType('direct')"
+                                class="w-4 h-4 text-emerald-600 focus:ring-emerald-500">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">Tanda Tangan Langsung</div>
+                                <div class="text-[10px] text-slate-500">Canvas Pad Interaktif</div>
+                            </div>
+                        </label>
+
+                        <label id="lbl_sig_none" class="flex items-center gap-2.5 p-3 rounded-xl border-2 border-slate-200 bg-white hover:border-slate-300 cursor-pointer transition">
+                            <input type="radio" name="head_signature_type" value="none" onchange="switchHeadSigType('none')"
+                                class="w-4 h-4 text-emerald-600 focus:ring-emerald-500">
+                            <div>
+                                <div class="text-xs font-bold text-slate-900">Tanpa Tanda Tangan</div>
+                                <div class="text-[10px] text-slate-500">Kosongkan untuk TTD basah</div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Area 1: Preview TTD Resmi Scan (Transparan) -->
+                    <div id="headOfficialSigBox" class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="text-xs font-bold text-slate-800">Scan Tanda Tangan Resmi ADE SUGANDI</div>
+                            <p class="text-[11px] text-slate-500">
+                                Gambar tanda tangan resmi dengan <b>background transparan</b>, menyatu halus di atas dokumen PDF tanpa kotak putih.
+                            </p>
+                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                <i class="fa-solid fa-circle-check"></i> Background Transparan Aktif
+                            </span>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white border border-slate-200 w-36 h-20 flex items-center justify-center flex-shrink-0 shadow-inner">
+                            <img src="{% static 'image/ttd_kepala_asrama_transparent.png' %}" alt="TTD ADE SUGANDI Transparan"
+                                class="max-h-16 max-w-full object-contain">
+                        </div>
+                    </div>
+
+                    <!-- Area 2: Canvas Pad TTD Langsung ADE SUGANDI -->
+                    <div id="headDirectSigBox" class="hidden space-y-1.5 pt-1">
+                        <div class="flex items-center justify-between">
+                            <label class="block text-xs font-bold text-emerald-950">
+                                <i class="fa-solid fa-signature text-emerald-700 mr-1"></i> TTD Langsung Kepala Unit Asrama (ADE SUGANDI)
+                            </label>
+                            <div class="flex items-center gap-1.5">
+                                <label class="text-[10px] text-slate-500 hover:text-slate-800 cursor-pointer font-bold">
+                                    <i class="fa-solid fa-upload mr-0.5"></i> Unggah
+                                    <input type="file" accept="image/*" class="hidden" onchange="uploadHeadSignatureFile(event)">
+                                </label>
+                                <span class="text-slate-300">|</span>
+                                <button type="button" onclick="clearHeadCanvas()" class="text-[10px] text-rose-600 hover:text-rose-700 font-bold cursor-pointer">
+                                    <i class="fa-solid fa-eraser mr-0.5"></i> Hapus
+                                </button>
+                            </div>
+                        </div>
+                        <div class="relative w-full h-32 rounded-xl border-2 border-emerald-400 bg-white overflow-hidden shadow-inner">
+                            <canvas id="headCanvas" class="w-full h-full cursor-crosshair block"></canvas>
+                            <img id="headExistingSigImg" src="" alt="TTD Langsung Kepala Unit" class="hidden absolute inset-0 w-full h-full object-contain p-2 pointer-events-none bg-white">
+                            <div id="headSigHint" class="absolute bottom-1 right-2 text-[9px] text-slate-400 pointer-events-none select-none">
+                                Bubuhkan TTD ADE SUGANDI langsung di sini
+                            </div>
+                        </div>
+                        <input type="hidden" name="head_unit_signature" id="f_head_unit_signature" value="">
+                        <input type="hidden" name="clear_head_signature" id="f_clear_head_signature" value="0">
+                    </div>
+
+                    <!-- Area 3: Keterangan Tanpa TTD -->
+                    <div id="headNoneSigBox" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+                        <i class="fa-solid fa-circle-info mr-1.5 text-amber-600"></i>
+                        Kolom tanda tangan ADE SUGANDI pada file PDF dan Excel akan dikosongkan untuk ditandatangani manual (tanda tangan basah).
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Modal Buttons -->
+            <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200">
+                <button type="button" onclick="closeHandoverModal()"
+                    class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-2 shadow-md cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span id="handoverSubmitBtnText">Simpan Berita Acara</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL DETAIL & TANDA TANGAN (PREVIEW CEPAT)                             -->
+<!-- ======================================================================= -->
+<div id="handoverDetailModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+    <div class="relative w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+        <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-file-contract text-emerald-400"></i>
+                <h3 id="dtl_modal_title" class="text-sm font-extrabold text-white">Detail Berita Acara Serah Terima</h3>
+            </div>
+            <button type="button" onclick="closeDetailHandoverModal()" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer">
+                <i class="fa-solid fa-xmark text-xs"></i>
+            </button>
+        </div>
+
+        <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+            <!-- Header Ringkas -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+                <div>
+                    <span class="text-[10px] text-slate-400 font-bold uppercase">No. BAST</span>
+                    <p id="dtl_code" class="font-extrabold text-slate-900 font-mono mt-0.5">-</p>
+                </div>
+                <div>
+                    <span class="text-[10px] text-slate-400 font-bold uppercase">Tanggal &amp; Waktu</span>
+                    <p id="dtl_date_time" class="font-semibold text-slate-800 mt-0.5">-</p>
+                </div>
+                <div>
+                    <span class="text-[10px] text-slate-400 font-bold uppercase">Lokasi</span>
+                    <p id="dtl_location" class="font-semibold text-slate-800 mt-0.5">-</p>
+                </div>
+                <div>
+                    <span class="text-[10px] text-slate-400 font-bold uppercase">Keperluan</span>
+                    <p id="dtl_purpose" class="font-semibold text-slate-800 mt-0.5">-</p>
+                </div>
+            </div>
+
+            <!-- Para Pihak -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div class="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-1">
+                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px] uppercase">Pihak Penyerah</span>
+                    <p id="dtl_giver_name" class="font-extrabold text-slate-900 text-sm mt-1">-</p>
+                    <p id="dtl_giver_nip" class="text-slate-600 font-mono text-[11px] font-semibold">-</p>
+                    <p id="dtl_giver_pos" class="text-slate-500">-</p>
+                    <p id="dtl_giver_phone" class="text-slate-400 font-mono text-[11px]">-</p>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-1">
+                    <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px] uppercase">Penerima Barang</span>
+                    <p id="dtl_receiver_name" class="font-extrabold text-emerald-950 text-sm mt-1">-</p>
+                    <p id="dtl_receiver_nip" class="text-emerald-800 font-mono text-[11px] font-semibold">-</p>
+                    <p id="dtl_receiver_pos_inst" class="text-slate-600">-</p>
+                    <p id="dtl_receiver_phone" class="text-slate-400 font-mono text-[11px]">-</p>
+                </div>
+            </div>
+
+            <!-- Tabel Barang -->
+            <div class="space-y-1.5">
+                <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Daftar Barang Diserahterimakan</h4>
+                <div class="rounded-xl border border-slate-200 overflow-hidden">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-100 text-[10px] uppercase font-bold text-slate-600">
+                            <tr>
+                                <th class="p-2.5 text-center w-8">No</th>
+                                <th class="p-2.5">Nama Barang</th>
+                                <th class="p-2.5 text-center">Jumlah</th>
+                                <th class="p-2.5 text-center">Kondisi</th>
+                                <th class="p-2.5">Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dtl_items_tbody" class="divide-y divide-slate-100">
+                            <!-- Rows injected via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Preview Tiga Tanda Tangan -->
+            <div class="space-y-2 pt-2">
+                <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider text-center">Tanda Tangan Pengesahan</h4>
+                <div class="grid grid-cols-3 gap-3">
+                    <!-- TTD Penerima -->
+                    <div class="p-3 rounded-2xl bg-white border border-slate-200 text-center flex flex-col justify-between h-44">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase">Yang Menerima</div>
+                        <div class="flex-1 flex items-center justify-center p-1">
+                            <img id="dtl_sig_receiver" src="" alt="TTD Penerima" class="max-h-20 max-w-full object-contain">
+                            <span id="dtl_no_sig_receiver" class="hidden text-[10px] text-slate-400 italic">Belum TTD</span>
+                        </div>
+                        <div class="border-t border-slate-100 pt-1 space-y-0.5">
+                            <div id="dtl_name_receiver" class="text-xs font-extrabold text-slate-900">-</div>
+                            <div id="dtl_sub_receiver" class="text-[10px] font-mono text-slate-600">-</div>
+                        </div>
+                    </div>
+
+                    <!-- TTD Mengetahui ADE SUGANDI -->
+                    <div class="p-3 rounded-2xl bg-white border border-slate-200 text-center flex flex-col justify-between h-44">
+                        <div id="dtl_head_title" class="text-[10px] font-bold text-slate-500 uppercase">Mengetahui Kepala Unit</div>
+                        <div class="flex-1 flex items-center justify-center p-1">
+                            <img id="dtl_sig_head_direct" src="" alt="TTD ADE SUGANDI" class="hidden max-h-20 max-w-full object-contain">
+                            <img id="dtl_sig_head_official" src="{% static 'image/ttd_kepala_asrama_transparent.png' %}" alt="TTD ADE SUGANDI" class="max-h-20 max-w-full object-contain">
+                            <span id="dtl_sig_head_none" class="hidden text-[10px] text-slate-400 italic">Tanpa TTD</span>
+                        </div>
+                        <div class="border-t border-slate-100 pt-1 space-y-0.5">
+                            <div id="dtl_name_head" class="text-xs font-extrabold text-slate-900">ADE SUGANDI</div>
+                            <div id="dtl_subtext_head" class="text-[10px] font-mono text-slate-600">NIP. -</div>
+                        </div>
+                    </div>
+
+                    <!-- TTD Penyerah -->
+                    <div class="p-3 rounded-2xl bg-white border border-slate-200 text-center flex flex-col justify-between h-44">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase">Yang Menyerahkan</div>
+                        <div class="flex-1 flex items-center justify-center p-1">
+                            <img id="dtl_sig_giver" src="" alt="TTD Penyerah" class="max-h-20 max-w-full object-contain">
+                            <span id="dtl_no_sig_giver" class="hidden text-[10px] text-slate-400 italic">Belum TTD</span>
+                        </div>
+                        <div class="border-t border-slate-100 pt-1 space-y-0.5">
+                            <div id="dtl_name_giver" class="text-xs font-extrabold text-slate-900">-</div>
+                            <div id="dtl_sub_giver" class="text-[10px] font-mono text-slate-600">-</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+            <button type="button" onclick="closeDetailHandoverModal()"
+                class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition cursor-pointer">
+                Tutup
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- JAVASCRIPT: CANVAS PAD, ITEM BUILDER & MODALS                           -->
+<!-- ======================================================================= -->
+<script>
+    // State items & canvas
+    let itemRowCounter = 0;
+
+    let receiverCanvas = null;
+    let receiverCtx = null;
+    let isDrawingReceiver = false;
+    let receiverCanvasDirty = false;
+
+    let giverCanvas = null;
+    let giverCtx = null;
+    let isDrawingGiver = false;
+    let giverCanvasDirty = false;
+
+    let headCanvas = null;
+    let headCtx = null;
+    let isDrawingHead = false;
+    let headCanvasDirty = false;
+
+    // Data cache untuk modal detail
+    const handoversCache = {
+        {% for h in handovers %}
+        {{ h.pk }}: {
+            code: "{{ h.code|escapejs }}",
+            date: "{{ h.handover_date|date:'d M Y' }}",
+            time: "{{ h.handover_time|time:'H:i' }} WIB",
+            location: "{{ h.location|escapejs }}",
+            purpose: "{{ h.purpose|escapejs }}",
+            giverName: "{{ h.giver_name|escapejs }}",
+            giverNip: "{{ h.giver_nip|escapejs }}",
+            giverPos: "{{ h.giver_position|escapejs }}",
+            giverPhone: "{{ h.giver_phone|escapejs }}",
+            receiverName: "{{ h.receiver_name|escapejs }}",
+            receiverNip: "{{ h.receiver_nip|escapejs }}",
+            receiverPos: "{{ h.receiver_position|escapejs }}",
+            receiverInst: "{{ h.receiver_institution|escapejs }}",
+            receiverPhone: "{{ h.receiver_phone|escapejs }}",
+            headName: "{{ h.head_unit_name|escapejs }}",
+            headTitle: "{{ h.head_unit_title|escapejs }}",
+            headSubtext: "{{ h.head_unit_subtext|escapejs }}",
+            headSigType: "{{ h.head_signature_type|escapejs }}",
+            headSig: "{{ h.head_unit_signature|escapejs }}",
+            showHead: {% if h.show_head_signature %}1{% else %}0{% endif %},
+            items: {{ h.items_list|safe }},
+            receiverSig: "{{ h.receiver_signature|escapejs }}",
+            giverSig: "{{ h.giver_signature|escapejs }}",
+        },
+        {% endfor %}
+    };
+
+    // =========================================================================
+    // MULTI-ITEM DINAMIS
+    // =========================================================================
+    function addHandoverItemRow(name = '', qty = 1, unit = 'Unit', condition = 'Baik', notes = '') {
+        itemRowCounter++;
+        const container = document.getElementById('handoverItemsContainer');
+        const rowId = 'item_row_' + itemRowCounter;
+
+        const div = document.createElement('div');
+        div.id = rowId;
+        div.className = "p-3 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-2.5 transition";
+
+        div.innerHTML = `
+            <div class="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
+                <span class="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
+                    <i class="fa-solid fa-box text-emerald-600 mr-1"></i> Barang #${itemRowCounter}
+                </span>
+                <button type="button" onclick="removeHandoverItemRow('${rowId}')"
+                    class="text-[11px] text-rose-500 hover:text-rose-700 font-bold transition flex items-center gap-1 cursor-pointer">
+                    <i class="fa-solid fa-trash-can"></i> Hapus
+                </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div class="sm:col-span-4">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Nama Barang <span class="text-rose-500">*</span></label>
+                    <input type="text" name="item_name[]" value="${escapeHtml(name)}" required placeholder="Contoh: Selimut Tebal, Remote AC..."
+                        class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Jumlah <span class="text-rose-500">*</span></label>
+                    <input type="number" name="quantity[]" value="${qty || 1}" min="1" required
+                        class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-center bg-slate-50/50 font-bold">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Satuan</label>
+                    <input type="text" name="unit[]" value="${escapeHtml(unit || 'Unit')}" placeholder="Unit/Pcs/Set"
+                        class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-center bg-slate-50/50">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Kondisi</label>
+                    <select name="condition[]" class="w-full px-2 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50">
+                        <option value="Baik" ${condition === 'Baik' ? 'selected' : ''}>Baik</option>
+                        <option value="Baru" ${condition === 'Baru' ? 'selected' : ''}>Baru</option>
+                        <option value="Cukup" ${condition === 'Cukup' ? 'selected' : ''}>Cukup</option>
+                        <option value="Rusak Ringan" ${condition === 'Rusak Ringan' ? 'selected' : ''}>Rusak Ringan</option>
+                        <option value="Rusak Berat" ${condition === 'Rusak Berat' ? 'selected' : ''}>Rusak Berat</option>
+                    </select>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Keterangan</label>
+                    <input type="text" name="item_notes[]" value="${escapeHtml(notes)}" placeholder="Keterangan..."
+                        class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50">
+                </div>
+            </div>
+        `;
+        container.appendChild(div);
+    }
+
+    function removeHandoverItemRow(rowId) {
+        const container = document.getElementById('handoverItemsContainer');
+        const rows = container.querySelectorAll('[id^="item_row_"]');
+        if (rows.length <= 1) {
+            alert('Minimal harus ada 1 barang yang diserahterimakan.');
+            return;
+        }
+        const target = document.getElementById(rowId);
+        if (target) {
+            target.remove();
+        }
+    }
+
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    // =========================================================================
+    // CANVAS TANDA TANGAN (PENERIMA, PENYERAH, & ADE SUGANDI)
+    // =========================================================================
+    function initSignatureCanvases() {
+        // 1. Penerima
+        receiverCanvas = document.getElementById('receiverCanvas');
+        if (receiverCanvas) {
+            receiverCtx = receiverCanvas.getContext('2d');
+            setupCanvasDPR(receiverCanvas, receiverCtx);
+            setupCanvasListeners(receiverCanvas, receiverCtx, 'receiver');
+        }
+
+        // 2. Penyerah
+        giverCanvas = document.getElementById('giverCanvas');
+        if (giverCanvas) {
+            giverCtx = giverCanvas.getContext('2d');
+            setupCanvasDPR(giverCanvas, giverCtx);
+            setupCanvasListeners(giverCanvas, giverCtx, 'giver');
+        }
+
+        // 3. ADE SUGANDI (Kepala Unit)
+        headCanvas = document.getElementById('headCanvas');
+        if (headCanvas) {
+            headCtx = headCanvas.getContext('2d');
+            setupCanvasDPR(headCanvas, headCtx);
+            setupCanvasListeners(headCanvas, headCtx, 'head');
+        }
+    }
+
+    function setupCanvasDPR(canvasEl, ctx) {
+        if (!canvasEl || !ctx) return;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvasEl.getBoundingClientRect();
+        canvasEl.width = (rect.width || 300) * dpr;
+        canvasEl.height = (rect.height || 128) * dpr;
+        ctx.scale(dpr, dpr);
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#0f172a';
+    }
+
+    function setupCanvasListeners(canvasEl, ctx, role) {
+        const getPos = (e) => {
+            const r = canvasEl.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - r.left, y: clientY - r.top };
+        };
+
+        const onStart = (e) => {
+            if (role === 'receiver') {
+                isDrawingReceiver = true;
+                receiverCanvasDirty = true;
+                document.getElementById('receiverExistingSigImg').classList.add('hidden');
+                document.getElementById('receiverSigHint').classList.add('hidden');
+            } else if (role === 'giver') {
+                isDrawingGiver = true;
+                giverCanvasDirty = true;
+                document.getElementById('giverExistingSigImg').classList.add('hidden');
+                document.getElementById('giverSigHint').classList.add('hidden');
+            } else if (role === 'head') {
+                isDrawingHead = true;
+                headCanvasDirty = true;
+                document.getElementById('headExistingSigImg').classList.add('hidden');
+                document.getElementById('headSigHint').classList.add('hidden');
+            }
+            const p = getPos(e);
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+        };
+
+        const onMove = (e) => {
+            const isDrawing = (role === 'receiver') ? isDrawingReceiver : ((role === 'giver') ? isDrawingGiver : isDrawingHead);
+            if (!isDrawing) return;
+            const p = getPos(e);
+            ctx.lineTo(p.x, p.y);
+            ctx.stroke();
+        };
+
+        const onEnd = () => {
+            if (role === 'receiver') isDrawingReceiver = false;
+            else if (role === 'giver') isDrawingGiver = false;
+            else if (role === 'head') isDrawingHead = false;
+        };
+
+        canvasEl.onmousedown = onStart;
+        canvasEl.onmousemove = onMove;
+        window.addEventListener('mouseup', onEnd);
+
+        canvasEl.ontouchstart = (e) => { e.preventDefault(); onStart(e); };
+        canvasEl.ontouchmove = (e) => { e.preventDefault(); onMove(e); };
+        canvasEl.ontouchend = onEnd;
+    }
+
+    function clearReceiverCanvas() {
+        if (receiverCanvas && receiverCtx) {
+            receiverCtx.clearRect(0, 0, receiverCanvas.width, receiverCanvas.height);
+        }
+        receiverCanvasDirty = false;
+        document.getElementById('f_receiver_signature').value = '';
+        document.getElementById('f_clear_receiver_signature').value = '1';
+        const img = document.getElementById('receiverExistingSigImg');
+        img.src = '';
+        img.classList.add('hidden');
+        document.getElementById('receiverSigHint').classList.remove('hidden');
+    }
+
+    function clearGiverCanvas() {
+        if (giverCanvas && giverCtx) {
+            giverCtx.clearRect(0, 0, giverCanvas.width, giverCanvas.height);
+        }
+        giverCanvasDirty = false;
+        document.getElementById('f_giver_signature').value = '';
+        document.getElementById('f_clear_giver_signature').value = '1';
+        const img = document.getElementById('giverExistingSigImg');
+        img.src = '';
+        img.classList.add('hidden');
+        document.getElementById('giverSigHint').classList.remove('hidden');
+    }
+
+    function clearHeadCanvas() {
+        if (headCanvas && headCtx) {
+            headCtx.clearRect(0, 0, headCanvas.width, headCanvas.height);
+        }
+        headCanvasDirty = false;
+        document.getElementById('f_head_unit_signature').value = '';
+        document.getElementById('f_clear_head_signature').value = '1';
+        const img = document.getElementById('headExistingSigImg');
+        img.src = '';
+        img.classList.add('hidden');
+        document.getElementById('headSigHint').classList.remove('hidden');
+    }
+
+    function uploadReceiverSignatureFile(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            const dataUrl = evt.target.result;
+            document.getElementById('f_receiver_signature').value = dataUrl;
+            document.getElementById('f_clear_receiver_signature').value = '0';
+            receiverCanvasDirty = false;
+            if (receiverCanvas && receiverCtx) {
+                receiverCtx.clearRect(0, 0, receiverCanvas.width, receiverCanvas.height);
+            }
+            const img = document.getElementById('receiverExistingSigImg');
+            img.src = dataUrl;
+            img.classList.remove('hidden');
+            document.getElementById('receiverSigHint').classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function uploadGiverSignatureFile(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            const dataUrl = evt.target.result;
+            document.getElementById('f_giver_signature').value = dataUrl;
+            document.getElementById('f_clear_giver_signature').value = '0';
+            giverCanvasDirty = false;
+            if (giverCanvas && giverCtx) {
+                giverCtx.clearRect(0, 0, giverCanvas.width, giverCanvas.height);
+            }
+            const img = document.getElementById('giverExistingSigImg');
+            img.src = dataUrl;
+            img.classList.remove('hidden');
+            document.getElementById('giverSigHint').classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function uploadHeadSignatureFile(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            const dataUrl = evt.target.result;
+            document.getElementById('f_head_unit_signature').value = dataUrl;
+            document.getElementById('f_clear_head_signature').value = '0';
+            headCanvasDirty = false;
+            if (headCanvas && headCtx) {
+                headCtx.clearRect(0, 0, headCanvas.width, headCanvas.height);
+            }
+            const img = document.getElementById('headExistingSigImg');
+            img.src = dataUrl;
+            img.classList.remove('hidden');
+            document.getElementById('headSigHint').classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function switchHeadSigType(type) {
+        const radio = document.querySelector('input[name="head_signature_type"][value="' + type + '"]');
+        if (radio) radio.checked = true;
+
+        const lblOfficial = document.getElementById('lbl_sig_official');
+        const lblDirect = document.getElementById('lbl_sig_direct');
+        const lblNone = document.getElementById('lbl_sig_none');
+
+        const boxOfficial = document.getElementById('headOfficialSigBox');
+        const boxDirect = document.getElementById('headDirectSigBox');
+        const boxNone = document.getElementById('headNoneSigBox');
+
+        [lblOfficial, lblDirect, lblNone].forEach(el => {
+            if (el) {
+                el.classList.remove('border-emerald-500', 'bg-emerald-50/50');
+                el.classList.add('border-slate-200', 'bg-white');
+            }
+        });
+
+        if (boxOfficial) boxOfficial.classList.add('hidden');
+        if (boxDirect) boxDirect.classList.add('hidden');
+        if (boxNone) boxNone.classList.add('hidden');
+
+        if (type === 'official') {
+            if (lblOfficial) {
+                lblOfficial.classList.add('border-emerald-500', 'bg-emerald-50/50');
+                lblOfficial.classList.remove('border-slate-200', 'bg-white');
+            }
+            if (boxOfficial) boxOfficial.classList.remove('hidden');
+        } else if (type === 'direct') {
+            if (lblDirect) {
+                lblDirect.classList.add('border-emerald-500', 'bg-emerald-50/50');
+                lblDirect.classList.remove('border-slate-200', 'bg-white');
+            }
+            if (boxDirect) boxDirect.classList.remove('hidden');
+            setTimeout(() => {
+                if (headCanvas && headCtx) setupCanvasDPR(headCanvas, headCtx);
+            }, 60);
+        } else {
+            if (lblNone) {
+                lblNone.classList.add('border-emerald-500', 'bg-emerald-50/50');
+                lblNone.classList.remove('border-slate-200', 'bg-white');
+            }
+            if (boxNone) boxNone.classList.remove('hidden');
+        }
+    }
+
+    // =========================================================================
+    // MODAL TAMBAH & EDIT HANDOVER
+    // =========================================================================
+    function openCreateHandoverModal() {
+        document.getElementById('handoverModalTitle').textContent = 'Buat Berita Acara Serah Terima Barang';
+        document.getElementById('handoverSubmitBtnText').textContent = 'Simpan Berita Acara';
+        document.getElementById('handover_form_action').value = 'add';
+        document.getElementById('handover_form_id').value = '';
+
+        document.getElementById('f_handover_date').value = '{{ default_date }}';
+        document.getElementById('f_handover_time').value = '{{ default_time }}';
+        document.getElementById('f_location').value = 'Asrama BP3 Curug';
+        document.getElementById('f_purpose').value = '';
+        document.getElementById('f_notes').value = '';
+
+        document.getElementById('f_giver_name').value = '{{ default_giver_name }}';
+        document.getElementById('f_giver_nip').value = '';
+        document.getElementById('f_giver_position').value = 'Petugas Asrama';
+        document.getElementById('f_giver_phone').value = '';
+
+        document.getElementById('f_receiver_name').value = '';
+        document.getElementById('f_receiver_nip').value = '';
+        document.getElementById('f_receiver_position').value = '';
+        document.getElementById('f_receiver_institution').value = '';
+        document.getElementById('f_receiver_phone').value = '';
+
+        // ADE SUGANDI pengesahan defaults
+        document.getElementById('f_head_unit_name').value = 'ADE SUGANDI';
+        document.getElementById('f_head_unit_title').value = 'Kepala Unit Asrama';
+        document.getElementById('f_head_unit_subtext').value = '';
+        switchHeadSigType('official');
+
+        // Reset items
+        itemRowCounter = 0;
+        document.getElementById('handoverItemsContainer').innerHTML = '';
+        addHandoverItemRow('', 1, 'Unit', 'Baik', '');
+
+        // Tampilkan modal
+        document.getElementById('handoverFormModal').classList.remove('hidden');
+
+        setTimeout(() => {
+            initSignatureCanvases();
+            clearReceiverCanvas();
+            clearGiverCanvas();
+            clearHeadCanvas();
+        }, 80);
+    }
+
+    function openEditHandoverModal(btn) {
+        const d = btn.dataset;
+        document.getElementById('handoverModalTitle').textContent = 'Edit Berita Acara Serah Terima (' + (d.code || '') + ')';
+        document.getElementById('handoverSubmitBtnText').textContent = 'Simpan Perubahan';
+        document.getElementById('handover_form_action').value = 'edit';
+        document.getElementById('handover_form_id').value = d.id || '';
+
+        document.getElementById('f_handover_date').value = d.date || '{{ default_date }}';
+        document.getElementById('f_handover_time').value = d.time || '{{ default_time }}';
+        document.getElementById('f_location').value = d.location || 'Asrama BP3 Curug';
+        document.getElementById('f_purpose').value = d.purpose || '';
+        document.getElementById('f_notes').value = d.notes || '';
+
+        document.getElementById('f_giver_name').value = d.giverName || '';
+        document.getElementById('f_giver_nip').value = d.giverNip || '';
+        document.getElementById('f_giver_position').value = d.giverPos || 'Petugas Asrama';
+        document.getElementById('f_giver_phone').value = d.giverPhone || '';
+
+        document.getElementById('f_receiver_name').value = d.receiverName || '';
+        document.getElementById('f_receiver_nip').value = d.receiverNip || '';
+        document.getElementById('f_receiver_position').value = d.receiverPos || '';
+        document.getElementById('f_receiver_institution').value = d.receiverInst || '';
+        document.getElementById('f_receiver_phone').value = d.receiverPhone || '';
+
+        // ADE SUGANDI
+        document.getElementById('f_head_unit_name').value = d.headName || 'ADE SUGANDI';
+        document.getElementById('f_head_unit_title').value = d.headTitle || 'Kepala Unit Asrama';
+        document.getElementById('f_head_unit_subtext').value = (d.headSubtext && d.headSubtext !== 'Balai Diklat Penerbangan Curug') ? d.headSubtext : '';
+
+        const headType = d.headSigType || (d.showHead === '0' ? 'none' : 'official');
+        switchHeadSigType(headType);
+
+        // Populate items
+        itemRowCounter = 0;
+        document.getElementById('handoverItemsContainer').innerHTML = '';
+        let parsed = [];
+        try {
+            parsed = JSON.parse(d.items || '[]');
+        } catch(e) {
+            parsed = [];
+        }
+        if (Array.isArray(parsed) && parsed.length > 0) {
+            parsed.forEach(it => {
+                addHandoverItemRow(it.item_name || '', it.quantity || 1, it.unit || 'Unit', it.condition || 'Baik', it.notes || '');
+            });
+        } else {
+            addHandoverItemRow('', 1, 'Unit', 'Baik', '');
+        }
+
+        // Tampilkan modal
+        document.getElementById('handoverFormModal').classList.remove('hidden');
+
+        setTimeout(() => {
+            initSignatureCanvases();
+
+            // Set existing receiver signature
+            const recSig = d.receiverSig || '';
+            document.getElementById('f_receiver_signature').value = recSig;
+            document.getElementById('f_clear_receiver_signature').value = '0';
+            receiverCanvasDirty = false;
+            const recImg = document.getElementById('receiverExistingSigImg');
+            if (recSig) {
+                recImg.src = recSig;
+                recImg.classList.remove('hidden');
+                document.getElementById('receiverSigHint').classList.add('hidden');
+            } else {
+                recImg.src = '';
+                recImg.classList.add('hidden');
+                document.getElementById('receiverSigHint').classList.remove('hidden');
+            }
+
+            // Set existing giver signature
+            const givSig = d.giverSig || '';
+            document.getElementById('f_giver_signature').value = givSig;
+            document.getElementById('f_clear_giver_signature').value = '0';
+            giverCanvasDirty = false;
+            const givImg = document.getElementById('giverExistingSigImg');
+            if (givSig) {
+                givImg.src = givSig;
+                givImg.classList.remove('hidden');
+                document.getElementById('giverSigHint').classList.add('hidden');
+            } else {
+                givImg.src = '';
+                givImg.classList.add('hidden');
+                document.getElementById('giverSigHint').classList.remove('hidden');
+            }
+
+            // Set existing head direct signature if any
+            const hSig = d.headSig || '';
+            document.getElementById('f_head_unit_signature').value = hSig;
+            document.getElementById('f_clear_head_signature').value = '0';
+            headCanvasDirty = false;
+            const hImg = document.getElementById('headExistingSigImg');
+            if (hSig) {
+                hImg.src = hSig;
+                hImg.classList.remove('hidden');
+                document.getElementById('headSigHint').classList.add('hidden');
+            } else {
+                hImg.src = '';
+                hImg.classList.add('hidden');
+                document.getElementById('headSigHint').classList.remove('hidden');
+            }
+        }, 80);
+    }
+
+    function closeHandoverModal() {
+        document.getElementById('handoverFormModal').classList.add('hidden');
+    }
+
+    function prepareHandoverFormSubmit() {
+        // Ambil tanda tangan dari canvas jika digambar
+        if (receiverCanvas && receiverCanvasDirty) {
+            const dataUrl = receiverCanvas.toDataURL('image/png');
+            document.getElementById('f_receiver_signature').value = dataUrl;
+            document.getElementById('f_clear_receiver_signature').value = '0';
+        }
+        if (giverCanvas && giverCanvasDirty) {
+            const dataUrl = giverCanvas.toDataURL('image/png');
+            document.getElementById('f_giver_signature').value = dataUrl;
+            document.getElementById('f_clear_giver_signature').value = '0';
+        }
+        const curSigType = document.querySelector('input[name="head_signature_type"]:checked')?.value || 'official';
+        if (curSigType === 'direct' && headCanvas && headCanvasDirty) {
+            const dataUrl = headCanvas.toDataURL('image/png');
+            document.getElementById('f_head_unit_signature').value = dataUrl;
+            document.getElementById('f_clear_head_signature').value = '0';
+        }
+        return true;
+    }
+
+    // =========================================================================
+    // MODAL DETAIL PREVIEW
+    // =========================================================================
+    function openDetailHandoverModal(pk) {
+        const d = handoversCache[pk];
+        if (!d) return;
+
+        document.getElementById('dtl_code').textContent = d.code || '-';
+        document.getElementById('dtl_date_time').textContent = d.date + ' (' + d.time + ')';
+        document.getElementById('dtl_location').textContent = d.location || 'Asrama BP3 Curug';
+        document.getElementById('dtl_purpose').textContent = d.purpose || '-';
+
+        document.getElementById('dtl_giver_name').textContent = d.giverName || '-';
+        document.getElementById('dtl_giver_nip').textContent = d.giverNip ? ('NIP. ' + d.giverNip) : 'NIP. -';
+        document.getElementById('dtl_giver_pos').textContent = d.giverPos || 'Petugas Asrama';
+        document.getElementById('dtl_giver_phone').textContent = d.giverPhone ? 'HP: ' + d.giverPhone : '';
+
+        document.getElementById('dtl_receiver_name').textContent = d.receiverName || '-';
+        document.getElementById('dtl_receiver_nip').textContent = d.receiverNip ? ('NIP. ' + d.receiverNip) : 'NIP. -';
+        document.getElementById('dtl_receiver_pos_inst').textContent = (d.receiverPos || '') + (d.receiverPos && d.receiverInst ? ' - ' : '') + (d.receiverInst || '');
+        document.getElementById('dtl_receiver_phone').textContent = d.receiverPhone ? 'HP: ' + d.receiverPhone : '';
+
+        // Items table
+        const tbody = document.getElementById('dtl_items_tbody');
+        tbody.innerHTML = '';
+        (d.items || []).forEach((it, idx) => {
+            const tr = document.createElement('tr');
+            tr.className = "hover:bg-slate-50";
+            tr.innerHTML = `
+                <td class="p-2.5 text-center font-bold text-slate-400">${idx + 1}</td>
+                <td class="p-2.5 font-bold text-slate-800">${escapeHtml(it.item_name)}</td>
+                <td class="p-2.5 text-center font-bold text-emerald-700">${it.quantity} ${escapeHtml(it.unit || 'Unit')}</td>
+                <td class="p-2.5 text-center">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${it.condition === 'Baik' || it.condition === 'Baru' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                        ${escapeHtml(it.condition || 'Baik')}
+                    </span>
+                </td>
+                <td class="p-2.5 text-slate-500">${escapeHtml(it.notes || '-')}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        // Signatures Penerima & Penyerah
+        const recImg = document.getElementById('dtl_sig_receiver');
+        const recNone = document.getElementById('dtl_no_sig_receiver');
+        if (d.receiverSig && d.receiverSig.trim()) {
+            recImg.src = d.receiverSig;
+            recImg.classList.remove('hidden');
+            recNone.classList.add('hidden');
+        } else {
+            recImg.classList.add('hidden');
+            recNone.classList.remove('hidden');
+        }
+        document.getElementById('dtl_name_receiver').textContent = d.receiverName || '-';
+        document.getElementById('dtl_sub_receiver').textContent = d.receiverNip ? ('NIP. ' + d.receiverNip) : 'NIP. -';
+
+        const givImg = document.getElementById('dtl_sig_giver');
+        const givNone = document.getElementById('dtl_no_sig_giver');
+        if (d.giverSig && d.giverSig.trim()) {
+            givImg.src = d.giverSig;
+            givImg.classList.remove('hidden');
+            givNone.classList.add('hidden');
+        } else {
+            givImg.classList.add('hidden');
+            givNone.classList.remove('hidden');
+        }
+        document.getElementById('dtl_name_giver').textContent = d.giverName || '-';
+        document.getElementById('dtl_sub_giver').textContent = d.giverNip ? ('NIP. ' + d.giverNip) : 'NIP. -';
+
+        // TTD ADE SUGANDI (Kepala Unit Asrama)
+        document.getElementById('dtl_head_title').textContent = 'Mengetahui, ' + (d.headTitle || 'Kepala Unit Asrama');
+        document.getElementById('dtl_name_head').textContent = d.headName || 'ADE SUGANDI';
+        const headNip = (d.headSubtext && d.headSubtext !== 'Balai Diklat Penerbangan Curug') ? d.headSubtext : '';
+        document.getElementById('dtl_subtext_head').textContent = headNip ? (headNip.toUpperCase().startsWith('NIP') ? headNip : 'NIP. ' + headNip) : 'NIP. -';
+
+        const headDirectImg = document.getElementById('dtl_sig_head_direct');
+        const headOfficialImg = document.getElementById('dtl_sig_head_official');
+        const headNoneSpan = document.getElementById('dtl_sig_head_none');
+
+        headDirectImg.classList.add('hidden');
+        headOfficialImg.classList.add('hidden');
+        headNoneSpan.classList.add('hidden');
+
+        if (d.headSigType === 'direct' && d.headSig && d.headSig.trim()) {
+            headDirectImg.src = d.headSig;
+            headDirectImg.classList.remove('hidden');
+        } else if (d.headSigType === 'none' || d.showHead === 0) {
+            headNoneSpan.classList.remove('hidden');
+        } else {
+            headOfficialImg.classList.remove('hidden');
+        }
+
+        document.getElementById('handoverDetailModal').classList.remove('hidden');
+    }
+
+    function closeDetailHandoverModal() {
+        document.getElementById('handoverDetailModal').classList.add('hidden');
+    }
+</script>
+{% endblock %}

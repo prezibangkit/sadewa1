@@ -167,8 +167,8 @@
                             <i class="fa-solid fa-rotate"></i>
                         </span>
                         <div>
-                            <span class="font-bold text-blue-950 block">Laporan AC Hari Ini Sudah Tersimpan ({{ today_ac.updated_at|date:"H:i" }} WIB)</span>
-                            <span class="text-[11px] text-blue-800">Kegiatan dan kamar sebelumnya tetap tercentang. Setiap penyimpanan baru akan <strong>menimpa (overwrite) file PDF hari ini</strong> secara otomatis.</span>
+                            <span class="font-bold text-blue-950 block">Laporan AC Akun Anda Hari Ini Sudah Tersimpan ({{ today_ac.updated_at|date:"H:i" }} WIB)</span>
+                            <span class="text-[11px] text-blue-800">Kegiatan dan kamar sebelumnya tetap tercentang. Setiap penyimpanan baru akan <strong>menimpa (overwrite) file PDF milik akun Anda</strong> secara otomatis.</span>
                         </div>
                     </div>
                 </div>
@@ -244,14 +244,24 @@
                             <div id="ac_bldg_{{ b.id }}" class="ac-bldg-rooms {% if today_ac and today_ac.building_id == b.id %}{% else %}hidden{% endif %} space-y-2">
                                 <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
                                     {% for r in b.rooms.all %}
-                                    <label class="flex items-center justify-center gap-1.5 p-2 rounded-lg border border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/50 cursor-pointer select-none transition text-center shadow-xs">
-                                        <input type="checkbox" name="rooms" value="{{ r.key }}"
-                                            data-category="ac" data-bldg="{{ b.id }}"
-                                            data-room-number="{{ r.number }}" data-bldg-name="Gedung {{ b.name }}"
-                                            {% if today_ac and r.key in today_ac.rooms or today_ac and r.number in today_ac.rooms %}checked{% endif %}
-                                            onchange="updateSelectedRoomCount('ac')"
-                                            class="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
-                                        <span class="font-bold text-slate-700 text-[11px]">{{ r.number }}</span>
+                                    <label class="flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/50 cursor-pointer select-none transition text-center shadow-xs min-h-[54px]">
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            <input type="checkbox" name="rooms" value="{{ r.key }}"
+                                                data-category="ac" data-bldg="{{ b.id }}"
+                                                data-room-number="{{ r.number }}" data-bldg-name="Gedung {{ b.name }}"
+                                                data-next-date="{{ r.ac_next_date|default:'' }}"
+                                                data-next-formatted="{{ r.ac_next_formatted|default:'' }}"
+                                                data-is-early="{% if r.is_ac_early %}1{% else %}0{% endif %}"
+                                                {% if today_ac and r.key in today_ac.rooms or today_ac and r.number in today_ac.rooms %}checked{% endif %}
+                                                onchange="handleRoomCheckboxClick(this, 'ac')"
+                                                class="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
+                                            <span class="font-extrabold text-slate-800 text-[11px]">{{ r.number }}</span>
+                                        </div>
+                                        {% if r.ac_next_date %}
+                                        <span class="mt-1 text-[9px] font-semibold leading-tight px-1 py-0.5 rounded {% if r.is_ac_early %}text-sky-700 bg-sky-50 border border-sky-200{% else %}text-amber-700 bg-amber-50 border border-amber-200{% endif %}" title="Tanggal Perawatan Berkala Berikutnya: {{ r.ac_next_formatted }}">
+                                            <i class="fa-solid fa-clock text-[8px] mr-0.5"></i>{{ r.ac_next_formatted }}
+                                        </span>
+                                        {% endif %}
                                     </label>
                                     {% empty %}
                                     <span class="col-span-full text-slate-400 text-center py-2 text-[11px]">Tidak ada nomor kamar pada gedung ini.</span>
@@ -498,8 +508,8 @@
                             <i class="fa-solid fa-rotate"></i>
                         </span>
                         <div>
-                            <span class="font-bold text-cyan-950 block">Laporan Pompa Air Hari Ini Sudah Tersimpan ({{ today_pompa.updated_at|date:"H:i" }} WIB)</span>
-                            <span class="text-[11px] text-cyan-800">Data dan kegiatan sebelumnya tetap dipertahankan. Setiap penyimpanan akan <strong>menimpa (overwrite) file PDF hari ini</strong>.</span>
+                            <span class="font-bold text-cyan-950 block">Laporan Pompa Air Akun Anda Hari Ini Sudah Tersimpan ({{ today_pompa.updated_at|date:"H:i" }} WIB)</span>
+                            <span class="text-[11px] text-cyan-800">Data dan kegiatan sebelumnya tetap dipertahankan. Setiap penyimpanan akan <strong>menimpa (overwrite) file PDF milik akun Anda</strong>.</span>
                         </div>
                     </div>
                 </div>
@@ -772,8 +782,8 @@
                             <i class="fa-solid fa-rotate"></i>
                         </span>
                         <div>
-                            <span class="font-bold text-amber-950 block">Laporan Kelistrikan Hari Ini Sudah Tersimpan ({{ today_listrik.updated_at|date:"H:i" }} WIB)</span>
-                            <span class="text-[11px] text-amber-800">Kegiatan dan kamar sebelumnya tetap tercentang. Setiap penyimpanan baru akan <strong>menimpa (overwrite) file PDF hari ini</strong> secara otomatis.</span>
+                            <span class="font-bold text-amber-950 block">Laporan Kelistrikan Akun Anda Hari Ini Sudah Tersimpan ({{ today_listrik.updated_at|date:"H:i" }} WIB)</span>
+                            <span class="text-[11px] text-amber-800">Kegiatan dan kamar sebelumnya tetap tercentang. Setiap penyimpanan baru akan <strong>menimpa (overwrite) file PDF milik akun Anda</strong> secara otomatis.</span>
                         </div>
                     </div>
                 </div>
@@ -849,14 +859,24 @@
                             <div id="listrik_bldg_{{ b.id }}" class="listrik-bldg-rooms {% if today_listrik and today_listrik.building_id == b.id %}{% else %}hidden{% endif %} space-y-2">
                                 <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
                                     {% for r in b.rooms.all %}
-                                    <label class="flex items-center justify-center gap-1.5 p-2 rounded-lg border border-slate-200 bg-white hover:border-amber-400 hover:bg-amber-50/50 cursor-pointer select-none transition text-center shadow-xs">
-                                        <input type="checkbox" name="rooms" value="{{ r.key }}"
-                                            data-category="listrik" data-bldg="{{ b.id }}"
-                                            data-room-number="{{ r.number }}" data-bldg-name="Gedung {{ b.name }}"
-                                            {% if today_listrik and r.key in today_listrik.rooms or today_listrik and r.number in today_listrik.rooms %}checked{% endif %}
-                                            onchange="updateSelectedRoomCount('listrik')"
-                                            class="w-3.5 h-3.5 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
-                                        <span class="font-bold text-slate-700 text-[11px]">{{ r.number }}</span>
+                                    <label class="flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 bg-white hover:border-amber-400 hover:bg-amber-50/50 cursor-pointer select-none transition text-center shadow-xs min-h-[54px]">
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            <input type="checkbox" name="rooms" value="{{ r.key }}"
+                                                data-category="listrik" data-bldg="{{ b.id }}"
+                                                data-room-number="{{ r.number }}" data-bldg-name="Gedung {{ b.name }}"
+                                                data-next-date="{{ r.listrik_next_date|default:'' }}"
+                                                data-next-formatted="{{ r.listrik_next_formatted|default:'' }}"
+                                                data-is-early="{% if r.is_listrik_early %}1{% else %}0{% endif %}"
+                                                {% if today_listrik and r.key in today_listrik.rooms or today_listrik and r.number in today_listrik.rooms %}checked{% endif %}
+                                                onchange="handleRoomCheckboxClick(this, 'listrik')"
+                                                class="w-3.5 h-3.5 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
+                                            <span class="font-extrabold text-slate-800 text-[11px]">{{ r.number }}</span>
+                                        </div>
+                                        {% if r.listrik_next_date %}
+                                        <span class="mt-1 text-[9px] font-semibold leading-tight px-1 py-0.5 rounded {% if r.is_listrik_early %}text-amber-800 bg-amber-50 border border-amber-200{% else %}text-rose-700 bg-rose-50 border border-rose-200{% endif %}" title="Tanggal Perawatan Berkala Berikutnya: {{ r.listrik_next_formatted }}">
+                                            <i class="fa-solid fa-clock text-[8px] mr-0.5"></i>{{ r.listrik_next_formatted }}
+                                        </span>
+                                        {% endif %}
                                     </label>
                                     {% empty %}
                                     <span class="col-span-full text-slate-400 text-center py-2 text-[11px]">Tidak ada nomor kamar pada gedung ini.</span>
@@ -1113,13 +1133,24 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
                     <i class="fa-solid fa-clock-rotate-left text-blue-600"></i>
-                    <span>Daftar Arsip Laporan Pemeriksaan &amp; Perawatan</span>
+                    <span>Daftar Arsip Laporan Pemeriksaan &amp; Perawatan {% if not is_admin %}Milik Akun Saya ({{ request.user.username }}){% endif %}</span>
                 </h3>
-                <span class="text-xs text-slate-500 font-medium">Total: <strong>{{ reports|length }}</strong> Laporan Ditemukan</span>
+                <span class="text-xs text-slate-500 font-medium">Total: <strong>{{ reports|length }}</strong> Laporan {% if not is_admin %}Milik Anda{% endif %} Ditemukan</span>
             </div>
 
-            <form method="GET" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 text-xs">
+            <form method="GET" class="grid grid-cols-1 sm:grid-cols-2 {% if is_admin %}md:grid-cols-6{% else %}md:grid-cols-5{% endif %} gap-2.5 text-xs">
                 <input type="hidden" name="tab" value="riwayat">
+                {% if is_admin %}
+                <div>
+                    <select name="filter_officer" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-semibold focus:outline-none">
+                        <option value="">-- Semua Petugas --</option>
+                        <option value="me" {% if filter_officer == 'me' %}selected{% endif %}>&#128100; Laporan Saya ({{ request.user.username }})</option>
+                        {% for off in available_officers %}
+                        <option value="{{ off.id }}" {% if filter_officer == off.id|stringformat:"s" %}selected{% endif %}>{{ off.full_name|default:off.username }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
                 <div>
                     <select name="filter_category" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none">
                         <option value="">-- Semua Sub Menu --</option>
@@ -1371,6 +1402,26 @@
         updateSelectedRoomCount(category);
     }
 
+    // Handler Klik / Ceklist Nomor Kamar dengan Konfirmasi Perawatan Lebih Awal
+    function handleRoomCheckboxClick(cb, category) {
+        if (cb.checked) {
+            const isEarly = cb.getAttribute('data-is-early') === '1';
+            if (isEarly) {
+                const roomNum = cb.getAttribute('data-room-number') || cb.value;
+                const nextDate = cb.getAttribute('data-next-formatted') || cb.getAttribute('data-next-date') || '';
+                const promptMsg = nextDate 
+                    ? `Kamar ${roomNum} belum memasuki periode perawatan (Jadwal berikutnya: ${nextDate}).\n\nApakah akan melakukan perawatan lebih awal?`
+                    : `Kamar ${roomNum} belum memasuki periode perawatan.\n\nApakah akan melakukan perawatan lebih awal?`;
+                const ok = confirm(promptMsg);
+                if (!ok) {
+                    cb.checked = false;
+                    return false;
+                }
+            }
+        }
+        updateSelectedRoomCount(category);
+    }
+
     // Toggle Pilih Semua / Batal Pilih Kamar untuk Gedung yang Sedang Aktif
     function toggleAllRoomsForActiveBuilding(category) {
         const selectEl = document.getElementById(`${category}_building_select`);
@@ -1384,7 +1435,20 @@
 
         const checkboxes = targetDiv.querySelectorAll(`input[type="checkbox"][data-category="${category}"]`);
         const allChecked = Array.from(checkboxes).every(cb => cb.checked);
-        checkboxes.forEach(cb => cb.checked = !allChecked);
+
+        if (!allChecked) {
+            // Jika ada kamar yang belum memasuki periode perawatan, minta konfirmasi
+            const earlyCbs = Array.from(checkboxes).filter(cb => !cb.checked && cb.getAttribute('data-is-early') === '1');
+            if (earlyCbs.length > 0) {
+                const ok = confirm(`Terdapat ${earlyCbs.length} kamar yang belum memasuki periode perawatan.\n\nApakah akan melakukan perawatan lebih awal?`);
+                if (!ok) {
+                    return;
+                }
+            }
+            checkboxes.forEach(cb => cb.checked = true);
+        } else {
+            checkboxes.forEach(cb => cb.checked = false);
+        }
 
         updateSelectedRoomCount(category);
     }

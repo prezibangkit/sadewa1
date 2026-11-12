@@ -2003,3 +2003,496 @@ def item_loans_recap_pdf_view(request):
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
     return response
+
+
+def _extract_handover_items_from_post(post_data):
+    """
+    Mengekstrak daftar barang serah terima (multi-item) dari request.POST:
+    item_name[], quantity[], unit[], condition[], notes[].
+    Mendukung format array maupun JSON payload.
+    """
+    import json
+    raw_json = post_data.get('items_json_payload', '').strip()
+    if raw_json:
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, list) and parsed:
+                cleaned = []
+                for idx, it in enumerate(parsed):
+                    if isinstance(it, dict) and it.get('item_name'):
+                        nm = str(it['item_name']).strip()
+                        if nm:
+                            try:
+                                q = max(1, int(it.get('quantity', 1)))
+                            except (ValueError, TypeError):
+                                q = 1
+                            cleaned.append({
+                                'index': idx + 1,
+                                'item_name': nm,
+                                'quantity': q,
+                                'unit': str(it.get('unit', 'Unit')).strip() or 'Unit',
+                                'condition': str(it.get('condition', 'Baik')).strip() or 'Baik',
+                                'notes': str(it.get('notes', '')).strip(),
+                            })
+                if cleaned:
+                    return cleaned
+        except Exception:
+            pass
+
+    names = post_data.getlist('item_name[]') or post_data.getlist('item_name')
+    qtys = post_data.getlist('quantity[]') or post_data.getlist('quantity')
+    units = post_data.getlist('unit[]') or post_data.getlist('unit')
+    conditions = post_data.getlist('condition[]') or post_data.getlist('condition')
+    notes_list = post_data.getlist('item_notes[]') or post_data.getlist('item_notes')
+
+    items = []
+    for idx, raw_name in enumerate(names):
+        nm = str(raw_name or '').strip()
+        if not nm:
+            continue
+        raw_qty = qtys[idx] if idx < len(qtys) else 1
+        try:
+            qty = max(1, int(raw_qty or 1))
+        except (ValueError, TypeError):
+            qty = 1
+        raw_unit = units[idx] if idx < len(units) else 'Unit'
+        unit = str(raw_unit or 'Unit').strip() or 'Unit'
+
+        raw_cond = conditions[idx] if idx < len(conditions) else 'Baik'
+        cond = str(raw_cond or 'Baik').strip() or 'Baik'
+
+        raw_note = notes_list[idx] if idx < len(notes_list) else ''
+        note = str(raw_note or '').strip()
+
+        items.append({
+            'index': len(items) + 1,
+            'item_name': nm,
+            'quantity': qty,
+            'unit': unit,
+            'condition': cond,
+            'notes': note,
+        })
+    return items
+
+
+@login_required
+def item_handovers_view(request):
+    """
+    Menu Berita Acara Serah Terima Barang Asrama (BAST):
+    - Multi-item: Nama Barang, Jumlah, Satuan, Kondisi, Keterangan
+    - Pembubuhan tanda tangan langsung secara interaktif (Canvas Pad)
+    - TTD Penerima Barang & Nama Penerima Barang
+    - TTD Mengetahui Kepala Unit Asrama (ADE SUGANDI)
+    - Output Dokumen: PDF & Excel
+    """
+    from .models import ItemHandover
+
+    can_add_handover = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas', 'UPU', 'CS', 'Teknisi', 'User']
+        or can_do(request.user, 'item_handovers', 'add')
+        or can_do(request.user, 'tbl_item_handovers', 'add')
+    )
+    can_edit_handover = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas', 'UPU', 'CS', 'Teknisi']
+        or can_do(request.user, 'item_handovers', 'edit')
+        or can_do(request.user, 'tbl_item_handovers', 'edit')
+    )
+    can_delete_handover = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas']
+        or can_do(request.user, 'item_handovers', 'delete')
+        or can_do(request.user, 'tbl_item_handovers', 'delete')
+    )
+
+    if request.method == 'POST':
+        action = request.POST.get('action', '').strip()
+
+        # 1. TAMBAH BERITA ACARA SERAH TERIMA BARU
+        if action == 'add':
+            if not can_add_handover:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk menambah Berita Acara Serah Terima Barang.')
+                return redirect('item_handovers')
+
+            items_list = _extract_handover_items_from_post(request.POST)
+            receiver_name = request.POST.get('receiver_name', '').strip()
+            giver_name = request.POST.get('giver_name', '').strip() or request.user.get_full_name() or request.user.username
+
+            if not items_list:
+                messages.error(request, 'Gagal: Mohon tambahkan minimal 1 barang yang diserahterimakan.')
+                return redirect('item_handovers')
+
+            if not receiver_name:
+                messages.error(request, 'Gagal: Nama Penerima Barang wajib diisi.')
+                return redirect('item_handovers')
+
+            if not giver_name:
+                messages.error(request, 'Gagal: Nama Yang Menyerahkan wajib diisi.')
+                return redirect('item_handovers')
+
+            handover_date_str = request.POST.get('handover_date', '').strip()
+            handover_time_str = request.POST.get('handover_time', '').strip()
+            location = request.POST.get('location', '').strip() or 'Asrama BP3 Curug'
+
+            giver_nip = request.POST.get('giver_nip', '').strip()
+            giver_position = request.POST.get('giver_position', '').strip() or 'Petugas Asrama'
+            giver_phone = request.POST.get('giver_phone', '').strip()
+            giver_signature = request.POST.get('giver_signature', '').strip()
+
+            receiver_nip = request.POST.get('receiver_nip', '').strip()
+            receiver_position = request.POST.get('receiver_position', '').strip()
+            receiver_institution = request.POST.get('receiver_institution', '').strip()
+            receiver_phone = request.POST.get('receiver_phone', '').strip()
+            receiver_signature = request.POST.get('receiver_signature', '').strip()
+
+            purpose = request.POST.get('purpose', '').strip()
+            notes = request.POST.get('notes', '').strip()
+
+            head_unit_name = request.POST.get('head_unit_name', 'ADE SUGANDI').strip() or 'ADE SUGANDI'
+            head_unit_title = request.POST.get('head_unit_title', 'Kepala Unit Asrama').strip() or 'Kepala Unit Asrama'
+            head_unit_subtext = request.POST.get('head_unit_subtext', '').strip()
+            head_signature_type = request.POST.get('head_signature_type', 'official').strip() or 'official'
+            head_unit_signature = request.POST.get('head_unit_signature', '').strip()
+            show_head_signature = head_signature_type != 'none'
+
+            handover = ItemHandover(
+                location=location,
+                giver_name=giver_name,
+                giver_nip=giver_nip,
+                giver_position=giver_position,
+                giver_phone=giver_phone,
+                giver_signature=giver_signature,
+                receiver_name=receiver_name,
+                receiver_nip=receiver_nip,
+                receiver_position=receiver_position,
+                receiver_institution=receiver_institution,
+                receiver_phone=receiver_phone,
+                receiver_signature=receiver_signature,
+                items_json=items_list,
+                purpose=purpose,
+                notes=notes,
+                head_unit_name=head_unit_name,
+                head_unit_title=head_unit_title,
+                head_unit_subtext=head_unit_subtext,
+                head_signature_type=head_signature_type,
+                head_unit_signature=head_unit_signature,
+                show_head_signature=show_head_signature,
+                created_by=request.user,
+            )
+            if handover_date_str:
+                handover.handover_date = handover_date_str
+            if handover_time_str:
+                handover.handover_time = handover_time_str
+
+            handover.save()
+            messages.success(request, f'Berita Acara Serah Terima Barang ({handover.code}) berhasil disimpan.')
+            return redirect('item_handovers')
+
+        # 2. UBAH / PERBARUI BAST
+        elif action == 'edit':
+            if not can_edit_handover:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk mengedit Berita Acara Serah Terima Barang.')
+                return redirect('item_handovers')
+
+            handover_id = request.POST.get('id', '').strip()
+            handover = get_object_or_404(ItemHandover, pk=handover_id)
+
+            items_list = _extract_handover_items_from_post(request.POST)
+            receiver_name = request.POST.get('receiver_name', '').strip()
+            giver_name = request.POST.get('giver_name', '').strip()
+
+            if not items_list:
+                messages.error(request, 'Gagal: Mohon cantumkan minimal 1 barang yang diserahterimakan.')
+                return redirect('item_handovers')
+
+            if not receiver_name:
+                messages.error(request, 'Gagal: Nama Penerima Barang tidak boleh kosong.')
+                return redirect('item_handovers')
+
+            if not giver_name:
+                messages.error(request, 'Gagal: Nama Yang Menyerahkan tidak boleh kosong.')
+                return redirect('item_handovers')
+
+            handover_date_str = request.POST.get('handover_date', '').strip()
+            handover_time_str = request.POST.get('handover_time', '').strip()
+            if handover_date_str:
+                handover.handover_date = handover_date_str
+            if handover_time_str:
+                handover.handover_time = handover_time_str
+
+            handover.location = request.POST.get('location', '').strip() or 'Asrama BP3 Curug'
+            handover.giver_name = giver_name
+            handover.giver_nip = request.POST.get('giver_nip', '').strip()
+            handover.giver_position = request.POST.get('giver_position', '').strip() or 'Petugas Asrama'
+            handover.giver_phone = request.POST.get('giver_phone', '').strip()
+
+            handover.receiver_name = receiver_name
+            handover.receiver_nip = request.POST.get('receiver_nip', '').strip()
+            handover.receiver_position = request.POST.get('receiver_position', '').strip()
+            handover.receiver_institution = request.POST.get('receiver_institution', '').strip()
+            handover.receiver_phone = request.POST.get('receiver_phone', '').strip()
+
+            handover.purpose = request.POST.get('purpose', '').strip()
+            handover.notes = request.POST.get('notes', '').strip()
+            handover.head_unit_name = request.POST.get('head_unit_name', 'ADE SUGANDI').strip() or 'ADE SUGANDI'
+            handover.head_unit_title = request.POST.get('head_unit_title', 'Kepala Unit Asrama').strip() or 'Kepala Unit Asrama'
+            handover.head_unit_subtext = request.POST.get('head_unit_subtext', '').strip()
+            handover.head_signature_type = request.POST.get('head_signature_type', 'official').strip() or 'official'
+
+            clear_head_sig = request.POST.get('clear_head_signature', '0') == '1'
+            new_head_sig = request.POST.get('head_unit_signature', '').strip()
+            if clear_head_sig:
+                handover.head_unit_signature = ''
+            elif new_head_sig:
+                handover.head_unit_signature = new_head_sig
+
+            handover.show_head_signature = handover.head_signature_type != 'none'
+
+            # Tanda Tangan Penerima
+            clear_receiver_sig = request.POST.get('clear_receiver_signature', '0') == '1'
+            new_receiver_sig = request.POST.get('receiver_signature', '').strip()
+            if clear_receiver_sig:
+                handover.receiver_signature = ''
+            elif new_receiver_sig:
+                handover.receiver_signature = new_receiver_sig
+
+            # Tanda Tangan Penyerah
+            clear_giver_sig = request.POST.get('clear_giver_signature', '0') == '1'
+            new_giver_sig = request.POST.get('giver_signature', '').strip()
+            if clear_giver_sig:
+                handover.giver_signature = ''
+            elif new_giver_sig:
+                handover.giver_signature = new_giver_sig
+
+            handover.items_json = items_list
+            handover.save()
+
+            messages.success(request, f'Perubahan Berita Acara Serah Terima ({handover.code}) berhasil disimpan.')
+            return redirect('item_handovers')
+
+        # 3. HAPUS BAST
+        elif action == 'delete':
+            if not can_delete_handover:
+                messages.error(request, 'Anda tidak memiliki hak akses untuk menghapus Berita Acara Serah Terima Barang.')
+                return redirect('item_handovers')
+
+            handover_id = request.POST.get('id', '').strip()
+            handover = get_object_or_404(ItemHandover, pk=handover_id)
+            code = handover.code
+            handover.delete()
+            messages.success(request, f'Berita Acara Serah Terima ({code}) berhasil dihapus.')
+            return redirect('item_handovers')
+
+    # GET: Tampilkan Daftar BAST dengan Filter & Ringkasan
+    search_q = request.GET.get('q', '').strip()
+    start_date = request.GET.get('start_date', '').strip()
+    end_date = request.GET.get('end_date', '').strip()
+
+    handovers_qs = ItemHandover.objects.select_related('created_by').all()
+
+    if search_q:
+        handovers_qs = handovers_qs.filter(
+            Q(code__icontains=search_q)
+            | Q(receiver_name__icontains=search_q)
+            | Q(receiver_nip__icontains=search_q)
+            | Q(receiver_institution__icontains=search_q)
+            | Q(receiver_position__icontains=search_q)
+            | Q(giver_name__icontains=search_q)
+            | Q(giver_nip__icontains=search_q)
+            | Q(item_summary__icontains=search_q)
+            | Q(purpose__icontains=search_q)
+            | Q(notes__icontains=search_q)
+        )
+
+    if start_date:
+        handovers_qs = handovers_qs.filter(handover_date__gte=start_date)
+    if end_date:
+        handovers_qs = handovers_qs.filter(handover_date__lte=end_date)
+
+    all_handovers = ItemHandover.objects.all()
+    today = timezone.localdate()
+    total_handovers = all_handovers.count()
+    total_items_delivered = sum(h.total_items for h in all_handovers)
+    handovers_today = all_handovers.filter(handover_date=today).count()
+    handovers_this_month = all_handovers.filter(handover_date__year=today.year, handover_date__month=today.month).count()
+
+    handovers_list = list(handovers_qs)
+
+    default_giver_name = request.user.get_full_name() or request.user.username or 'Petugas Asrama'
+
+    context = {
+        'handovers': handovers_list,
+        'search_q': search_q,
+        'start_date': start_date,
+        'end_date': end_date,
+        'total_handovers': total_handovers,
+        'total_items_delivered': total_items_delivered,
+        'handovers_today': handovers_today,
+        'handovers_this_month': handovers_this_month,
+        'default_date': today.strftime('%Y-%m-%d'),
+        'default_time': timezone.localtime().strftime('%H:%M'),
+        'default_giver_name': default_giver_name,
+        'can_add_handover': can_add_handover,
+        'can_edit_handover': can_edit_handover,
+        'can_delete_handover': can_delete_handover,
+    }
+    return render(request, 'info/item_handovers.html', context)
+
+
+@login_required
+def item_handover_delete_view(request, pk):
+    """
+    Hapus dokumen Berita Acara Serah Terima Barang Asrama.
+    """
+    from .models import ItemHandover
+
+    can_delete_handover = (
+        request.user.is_superuser
+        or getattr(request.user, 'role', '') in ['Admin', 'Petugas']
+        or can_do(request.user, 'item_handovers', 'delete')
+        or can_do(request.user, 'tbl_item_handovers', 'delete')
+    )
+    if not can_delete_handover:
+        messages.error(request, 'Anda tidak memiliki hak akses untuk menghapus Berita Acara Serah Terima Barang.')
+        return redirect('item_handovers')
+
+    handover = get_object_or_404(ItemHandover, pk=pk)
+    code = handover.code
+    handover.delete()
+    messages.success(request, f'Berita Acara Serah Terima ({code}) berhasil dihapus.')
+    return redirect('item_handovers')
+
+
+@login_required
+def item_handover_pdf_view(request, pk):
+    """
+    Cetak / Unduh Berita Acara Serah Terima Barang Asrama dalam format PDF resmi.
+    """
+    from django.http import HttpResponse
+    from .models import ItemHandover
+    from .handover_doc_generator import generate_item_handover_pdf_bytes
+
+    handover = get_object_or_404(ItemHandover, pk=pk)
+    pdf_bytes = generate_item_handover_pdf_bytes(handover)
+
+    safe_receiver = "".join(c if c.isalnum() else "_" for c in (handover.receiver_name or "Penerima"))[:30]
+    safe_code = "".join(c if c.isalnum() else "_" for c in (handover.code or f"BAST_{handover.pk}"))
+    filename = f"{safe_code}_{safe_receiver}.pdf"
+    disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
+    return response
+
+
+@login_required
+def item_handover_excel_view(request, pk):
+    """
+    Unduh Berita Acara Serah Terima Barang Asrama dalam format Excel (.xlsx).
+    """
+    from django.http import HttpResponse
+    from .models import ItemHandover
+    from .handover_doc_generator import generate_item_handover_excel_bytes
+
+    handover = get_object_or_404(ItemHandover, pk=pk)
+    excel_bytes = generate_item_handover_excel_bytes(handover)
+
+    safe_receiver = "".join(c if c.isalnum() else "_" for c in (handover.receiver_name or "Penerima"))[:30]
+    safe_code = "".join(c if c.isalnum() else "_" for c in (handover.code or f"BAST_{handover.pk}"))
+    filename = f"{safe_code}_{safe_receiver}.xlsx"
+
+    response = HttpResponse(excel_bytes, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+@login_required
+def item_handovers_recap_pdf_view(request):
+    """
+    Cetak / Unduh Rekapitulasi Berita Acara Serah Terima Barang Asrama dalam format PDF (Landscape).
+    """
+    from django.http import HttpResponse
+    from .models import ItemHandover
+    from .handover_doc_generator import generate_item_handovers_recap_pdf_bytes
+
+    search_q = request.GET.get('q', '').strip()
+    start_date = request.GET.get('start_date', '').strip()
+    end_date = request.GET.get('end_date', '').strip()
+
+    handovers_qs = ItemHandover.objects.select_related('created_by').all()
+
+    if search_q:
+        handovers_qs = handovers_qs.filter(
+            Q(code__icontains=search_q)
+            | Q(receiver_name__icontains=search_q)
+            | Q(receiver_nip__icontains=search_q)
+            | Q(receiver_institution__icontains=search_q)
+            | Q(receiver_position__icontains=search_q)
+            | Q(giver_name__icontains=search_q)
+            | Q(giver_nip__icontains=search_q)
+            | Q(item_summary__icontains=search_q)
+            | Q(purpose__icontains=search_q)
+            | Q(notes__icontains=search_q)
+        )
+
+    if start_date:
+        handovers_qs = handovers_qs.filter(handover_date__gte=start_date)
+    if end_date:
+        handovers_qs = handovers_qs.filter(handover_date__lte=end_date)
+
+    pdf_bytes = generate_item_handovers_recap_pdf_bytes(
+        list(handovers_qs), search_query=search_q, date_start=start_date, date_end=end_date
+    )
+    date_code = timezone.localdate().strftime('%Y%m%d')
+    filename = f"Rekap_Serah_Terima_Barang_Asrama_{date_code}.pdf"
+    disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
+    return response
+
+
+@login_required
+def item_handovers_recap_excel_view(request):
+    """
+    Unduh Rekapitulasi Berita Acara Serah Terima Barang Asrama dalam format Excel (.xlsx).
+    """
+    from django.http import HttpResponse
+    from .models import ItemHandover
+    from .handover_doc_generator import generate_item_handovers_recap_excel_bytes
+
+    search_q = request.GET.get('q', '').strip()
+    start_date = request.GET.get('start_date', '').strip()
+    end_date = request.GET.get('end_date', '').strip()
+
+    handovers_qs = ItemHandover.objects.select_related('created_by').all()
+
+    if search_q:
+        handovers_qs = handovers_qs.filter(
+            Q(code__icontains=search_q)
+            | Q(receiver_name__icontains=search_q)
+            | Q(receiver_nip__icontains=search_q)
+            | Q(receiver_institution__icontains=search_q)
+            | Q(receiver_position__icontains=search_q)
+            | Q(giver_name__icontains=search_q)
+            | Q(giver_nip__icontains=search_q)
+            | Q(item_summary__icontains=search_q)
+            | Q(purpose__icontains=search_q)
+            | Q(notes__icontains=search_q)
+        )
+
+    if start_date:
+        handovers_qs = handovers_qs.filter(handover_date__gte=start_date)
+    if end_date:
+        handovers_qs = handovers_qs.filter(handover_date__lte=end_date)
+
+    excel_bytes = generate_item_handovers_recap_excel_bytes(
+        handovers_qs, search_query=search_q, date_start=start_date, date_end=end_date
+    )
+    date_code = timezone.localdate().strftime('%Y%m%d')
+    filename = f"Rekap_Serah_Terima_Barang_Asrama_{date_code}.xlsx"
+
+    response = HttpResponse(excel_bytes, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response

@@ -193,3 +193,187 @@ class FacilityMaintenanceTests(TestCase):
         self.assertTrue(r3.is_repair_replace)
         self.assertEqual(r3.rooms, ['102'])
         self.assertEqual(FacilityMaintenanceReport.objects.filter(category='AC', check_date=date.today()).count(), 1)
+
+    def test_account_isolation_and_pdf_view_permission(self):
+        """
+        Uji isolasi akun dan izin melihat berkas PDF:
+        1. Teknisi 1 (user1) dan Teknisi 2 (user2) masing-masing menyimpan laporan AC hari ini.
+        2. Keduanya memiliki berkas PDF mandiri dengan nama akun masing-masing.
+        3. Teknisi 1 HANYA dapat melihat file PDF miliknya sendiri (mencoba buka PDF Teknisi 2 -> 403 Forbidden).
+        4. Teknisi 2 HANYA dapat melihat file PDF miliknya sendiri (mencoba buka PDF Teknisi 1 -> 403 Forbidden).
+        5. Pada tab Riwayat, Teknisi 1 hanya melihat laporannya sendiri, Teknisi 2 hanya melihat laporannya sendiri.
+        6. Admin dapat melihat kedua dokumen untuk keperluan pengawasan.
+        """
+        user1 = User.objects.create_user(
+            username='teknisi_budi',
+            password='password123',
+            full_name='Budi Teknisi',
+            role='Teknisi',
+            status='active'
+        )
+        user2 = User.objects.create_user(
+            username='teknisi_joko',
+            password='password123',
+            full_name='Joko Teknisi',
+            role='Teknisi',
+            status='active'
+        )
+        admin_user = User.objects.create_user(
+            username='kanit_ade',
+            password='password123',
+            full_name='Ade Sugandi',
+            role='Admin',
+            status='active'
+        )
+
+        from access.models import MenuPermission
+        from access.permissions import get_role_view_permission, can_view
+        MenuPermission.objects.update_or_create(
+            role='Teknisi',
+            menu_key='facility_care',
+            defaults={'custom_allowed': True}
+        )
+        MenuPermission.objects.update_or_create(
+            role='Teknisi',
+            menu_key='tbl_facility_care',
+            defaults={'custom_allowed': True}
+        )
+
+        today_str = date.today().strftime('%Y-%m-%d')
+
+        # 1. Teknisi 1 menyimpan laporan AC
+        client1 = Client()
+        client1.force_login(user1)
+        data_budi = {
+            'category': 'AC',
+            'check_date': today_str,
+            'building_id': str(self.building.id),
+            'rooms': ['101'],
+            'bagian_lain': 'Lobby Lt 1',
+            'is_routine_maintenance': '1',
+            'routine_checklist': ['bersihkan_filter_evaporator'],
+            'next_maintenance_date': (date.today() + timedelta(days=90)).strftime('%Y-%m-%d'),
+            'status': 'Baik',
+            'notes': 'Laporan oleh Budi',
+        }
+        res_budi = client1.post('/pemeliharaan/perawatan-fasilitas/', data_budi, follow=True)
+        self.assertEqual(res_budi.status_code, 200)
+
+        rep_budi = FacilityMaintenanceReport.objects.filter(officer=user1, category='AC', check_date=date.today()).first()
+        self.assertIsNotNone(rep_budi)
+        self.assertIn('TEKNISI_BUDI', rep_budi.pdf_file.name)
+
+        # 2. Teknisi 2 menyimpan laporan AC pada hari yang sama
+        client2 = Client()
+        client2.force_login(user2)
+        data_joko = {
+            'category': 'AC',
+            'check_date': today_str,
+            'building_id': str(self.building.id),
+            'rooms': ['102'],
+            'bagian_lain': 'Ruang Rapat',
+            'is_repair_replace': '1',
+            'repair_detail': 'Ganti kapasitor fan',
+            'status': 'Baik',
+            'notes': 'Laporan oleh Joko',
+        }
+        res_joko = client2.post('/pemeliharaan/perawatan-fasilitas/', data_joko, follow=True)
+        self.assertEqual(res_joko.status_code, 200)
+
+        rep_joko = FacilityMaintenanceReport.objects.filter(officer=user2, category='AC', check_date=date.today()).first()
+        self.assertIsNotNone(rep_joko)
+        self.assertIn('TEKNISI_JOKO', rep_joko.pdf_file.name)
+
+        # Pastikan ada 2 file PDF dan 2 record terpisah
+        self.assertNotEqual(rep_budi.id, rep_joko.id)
+        self.assertNotEqual(rep_budi.pdf_file.name, rep_joko.pdf_file.name)
+
+        # 3. Validasi Hak Akses PDF: Budi melihat PDF miliknya sendiri -> 200 OK
+        res_pdf_budi_own = client1.get(f'/pemeliharaan/perawatan-fasilitas/{rep_budi.id}/pdf/')
+        self.assertEqual(res_pdf_budi_own.status_code, 200)
+        self.assertEqual(res_pdf_budi_own['Content-Type'], 'application/pdf')
+
+        # Budi mencoba melihat PDF milik Joko -> 403 Forbidden!
+        res_pdf_budi_other = client1.get(f'/pemeliharaan/perawatan-fasilitas/{rep_joko.id}/pdf/')
+        self.assertEqual(res_pdf_budi_other.status_code, 403)
+
+        # 4. Validasi Hak Akses PDF: Joko melihat PDF miliknya sendiri -> 200 OK
+        res_pdf_joko_own = client2.get(f'/pemeliharaan/perawatan-fasilitas/{rep_joko.id}/pdf/')
+        self.assertEqual(res_pdf_joko_own.status_code, 200)
+        self.assertEqual(res_pdf_joko_own['Content-Type'], 'application/pdf')
+
+        # Joko mencoba melihat PDF milik Budi -> 403 Forbidden!
+        res_pdf_joko_other = client2.get(f'/pemeliharaan/perawatan-fasilitas/{rep_budi.id}/pdf/')
+        self.assertEqual(res_pdf_joko_other.status_code, 403)
+
+        # 5. Validasi Tab Riwayat: Teknisi hanya melihat data milik akun masing-masing
+        res_history_budi = client1.get('/pemeliharaan/perawatan-fasilitas/?tab=riwayat')
+        self.assertEqual(res_history_budi.status_code, 200)
+        reports_in_budi = list(res_history_budi.context['reports'])
+        self.assertIn(rep_budi, reports_in_budi)
+        self.assertNotIn(rep_joko, reports_in_budi)
+
+        res_history_joko = client2.get('/pemeliharaan/perawatan-fasilitas/?tab=riwayat')
+        self.assertEqual(res_history_joko.status_code, 200)
+        reports_in_joko = list(res_history_joko.context['reports'])
+        self.assertIn(rep_joko, reports_in_joko)
+        self.assertNotIn(rep_budi, reports_in_joko)
+
+        # 6. Admin dapat melihat kedua berkas PDF dan semua laporan
+        client_admin = Client()
+        client_admin.force_login(admin_user)
+
+        res_admin_budi = client_admin.get(f'/pemeliharaan/perawatan-fasilitas/{rep_budi.id}/pdf/')
+        self.assertEqual(res_admin_budi.status_code, 200)
+
+        res_admin_joko = client_admin.get(f'/pemeliharaan/perawatan-fasilitas/{rep_joko.id}/pdf/')
+        self.assertEqual(res_admin_joko.status_code, 200)
+
+        res_history_admin = client_admin.get('/pemeliharaan/perawatan-fasilitas/?tab=riwayat')
+        reports_in_admin = list(res_history_admin.context['reports'])
+        self.assertIn(rep_budi, reports_in_admin)
+        self.assertIn(rep_joko, reports_in_admin)
+
+    def test_room_next_maintenance_date_and_early_warning(self):
+        """
+        Uji tampilan tanggal perawatan berikutnya di bawah nomor kamar dan deteksi perawatan lebih awal:
+        1. Buat laporan AC untuk kamar 101 dengan tanggal perawatan berikutnya 90 hari ke depan.
+        2. Buka halaman perawatan fasilitas.
+        3. Pastikan objek kamar 101 memiliki ac_next_date dan is_ac_early bernilai True.
+        4. Pastikan kamar 102 yang belum dilakukan perawatan memiliki ac_next_date = None dan is_ac_early = False.
+        5. Pastikan konten HTML memuat data-is-early="1", data-next-formatted, dan teks tanggal perawatan di bawah nomor kamar.
+        """
+        future_date = date.today() + timedelta(days=90)
+        report = FacilityMaintenanceReport.objects.create(
+            officer=self.user,
+            category='AC',
+            check_date=date.today(),
+            building=self.building,
+            rooms=['101'],
+            is_routine_maintenance=True,
+            next_maintenance_date=future_date,
+            status='Baik'
+        )
+
+        res = self.client.get('/pemeliharaan/perawatan-fasilitas/?tab=ac')
+        self.assertEqual(res.status_code, 200)
+
+        # Temukan kamar 101 dan 102 pada konteks buildings
+        buildings = res.context['buildings']
+        bldg = next(b for b in buildings if b.id == self.building.id)
+        room101 = next(r for r in bldg.rooms.all() if r.number == '101')
+        room102 = next(r for r in bldg.rooms.all() if r.number == '102')
+
+        self.assertIsNotNone(room101.ac_next_date)
+        self.assertEqual(room101.ac_next_date, future_date.strftime('%Y-%m-%d'))
+        self.assertTrue(room101.is_ac_early)
+        self.assertIsNotNone(room101.ac_next_formatted)
+
+        self.assertIsNone(room102.ac_next_date)
+        self.assertFalse(room102.is_ac_early)
+
+        # Periksa isi HTML
+        content = res.content.decode('utf-8')
+        self.assertIn('data-is-early="1"', content)
+        self.assertIn(room101.ac_next_formatted, content)
+        self.assertIn("handleRoomCheckboxClick(this, 'ac')", content)

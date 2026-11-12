@@ -525,12 +525,14 @@ def generate_facility_care_pdf_bytes(report):
 def save_facility_care_pdf_file(report):
     """
     Menyimpan file PDF ke model FacilityMaintenanceReport:
-    - Menimpa berkas lama bila ada pembaruan
+    - Menimpa berkas lama milik akun/petugas ini bila ada pembaruan
+    - Setiap pemilik akun memiliki berkas PDF tersendiri
     """
     pdf_bytes = generate_facility_care_pdf_bytes(report)
     date_code = report.check_date.strftime('%Y%m%d') if hasattr(report.check_date, 'strftime') else str(report.check_date).replace('-', '')
     cat_code = report.category.replace(' ', '_').upper()
-    filename = f"PERAWATAN_{cat_code}_{date_code}.pdf"
+    user_tag = "".join(c for c in report.officer.username if c.isalnum() or c in ['_', '-']).upper() if report.officer else f"USER_{report.officer_id}"
+    filename = f"PERAWATAN_{cat_code}_{user_tag}_{date_code}.pdf"
 
     if report.pdf_file:
         try:

@@ -154,7 +154,7 @@ class FacilityMaintenanceReport(models.Model):
     class Meta:
         verbose_name = "Laporan Pemeriksaan & Perawatan Fasilitas"
         verbose_name_plural = "Daftar Laporan Pemeriksaan & Perawatan Fasilitas"
-        unique_together = ('category', 'check_date')
+        unique_together = ('officer', 'category', 'check_date')
         ordering = ['-check_date', '-created_at']
 
     def __str__(self):

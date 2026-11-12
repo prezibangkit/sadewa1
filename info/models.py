@@ -526,3 +526,145 @@ class ItemLoan(models.Model):
         if self.status == 'Terlambat' or self.is_overdue:
             return 'Terlambat'
         return 'Dipinjam'
+
+
+class ItemHandover(models.Model):
+    """
+    Berita Acara Serah Terima Barang Asrama (BAST):
+    - Nomor Dokumen / BAST
+    - Tanggal & Waktu Serah Terima
+    - Pihak yang Menyerahkan (Petugas Asrama) beserta Tanda Tangan langsung
+    - Pihak Penerima Barang (Nama Penerima, Instansi/Unit Kerja, No HP) beserta Tanda Tangan langsung
+    - Daftar Rincian Barang yang Diserahterimakan (Multi-Item):
+      Nama Barang, Jumlah Barang, Satuan, Kondisi, Keterangan
+    - Pengesahan Mengetahui Kepala Unit Asrama (ADE SUGANDI)
+    - Output dokumen: PDF & Excel
+    """
+    code = models.CharField(max_length=50, unique=True, blank=True, verbose_name="Nomor BAST")
+    handover_date = models.DateField(default=timezone.now, verbose_name="Tanggal Serah Terima")
+    handover_time = models.TimeField(default=timezone.now, verbose_name="Waktu Serah Terima")
+    location = models.CharField(max_length=200, default='Asrama BP3 Curug', verbose_name="Lokasi / Tempat")
+
+    # Pihak Yang Menyerahkan (Pihak Pertama)
+    giver_name = models.CharField(max_length=150, verbose_name="Nama Yang Menyerahkan")
+    giver_nip = models.CharField(max_length=50, blank=True, default='', verbose_name="NIP Yang Menyerahkan")
+    giver_position = models.CharField(max_length=150, default='Petugas Asrama', blank=True, verbose_name="Jabatan / Unit Kerja Penyerah")
+    giver_phone = models.CharField(max_length=50, blank=True, default='', verbose_name="No HP / WA Penyerah")
+    giver_signature = models.TextField(blank=True, default='', verbose_name="Tanda Tangan Penyerah (Base64)")
+
+    # Pihak Penerima Barang (Pihak Kedua)
+    receiver_name = models.CharField(max_length=150, verbose_name="Nama Penerima Barang")
+    receiver_nip = models.CharField(max_length=50, blank=True, default='', verbose_name="NIP Penerima Barang")
+    receiver_position = models.CharField(max_length=150, blank=True, default='', verbose_name="Jabatan Penerima")
+    receiver_institution = models.CharField(max_length=150, blank=True, default='', verbose_name="Instansi / Unit Kerja Penerima")
+    receiver_phone = models.CharField(max_length=50, blank=True, default='', verbose_name="No HP / WA Penerima")
+    receiver_signature = models.TextField(blank=True, default='', verbose_name="Tanda Tangan Penerima Barang (Base64)")
+
+    # Rincian Daftar Barang (JSON Multi-Item)
+    # Struktur per elemen: {'item_name': '...', 'quantity': 1, 'unit': 'Unit', 'condition': 'Baik', 'notes': '...'}
+    items_json = models.JSONField(default=list, blank=True, verbose_name="Daftar Rincian Barang")
+
+    # Kolom ringkasan untuk pencarian dan tampilan cepat
+    item_summary = models.CharField(max_length=500, blank=True, default='', verbose_name="Ringkasan Nama Barang")
+    total_items = models.PositiveIntegerField(default=1, verbose_name="Total Kuantitas Barang")
+
+    # Catatan / Keperluan
+    purpose = models.TextField(blank=True, default='', verbose_name="Tujuan / Keperluan Serah Terima")
+    notes = models.TextField(blank=True, default='', verbose_name="Keterangan / Catatan Tambahan")
+
+    # Mengetahui Kepala Unit Asrama (ADE SUGANDI)
+    head_unit_name = models.CharField(max_length=150, default='ADE SUGANDI', verbose_name="Nama Kepala Unit Asrama")
+    head_unit_title = models.CharField(max_length=150, default='Kepala Unit Asrama', verbose_name="Jabatan Kepala Unit")
+    head_unit_subtext = models.CharField(max_length=150, default='', blank=True, verbose_name="NIP ADE SUGANDI (Manual)")
+    head_signature_type = models.CharField(
+        max_length=30,
+        default='official',
+        choices=[
+            ('official', 'Tanda Tangan Resmi Scan'),
+            ('direct', 'Tanda Tangan Langsung'),
+            ('none', 'Tanpa Tanda Tangan'),
+        ],
+        verbose_name="Jenis Tanda Tangan Kepala Unit"
+    )
+    head_unit_signature = models.TextField(blank=True, default='', verbose_name="Tanda Tangan Kepala Unit Asrama (Base64)")
+    show_head_signature = models.BooleanField(default=True, verbose_name="Tampilkan TTD Kepala Unit Asrama")
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='recorded_item_handovers',
+        verbose_name="Petugas Pembuat"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Serah Terima Barang Asrama"
+        verbose_name_plural = "Daftar Serah Terima Barang Asrama"
+        ordering = ['-handover_date', '-handover_time', '-id']
+
+    def __str__(self):
+        return f"{self.code or 'BAST'} - {self.item_summary or 'Barang'} -> {self.receiver_name} ({self.handover_date})"
+
+    def save(self, *args, **kwargs):
+        # Bersihkan & rangkum items_json
+        if self.items_json and isinstance(self.items_json, list):
+            cleaned = []
+            names = []
+            total_qty = 0
+            for idx, it in enumerate(self.items_json):
+                if not isinstance(it, dict):
+                    continue
+                nm = str(it.get('item_name', '')).strip()
+                if not nm:
+                    continue
+                try:
+                    qty = int(it.get('quantity', 1))
+                except (ValueError, TypeError):
+                    qty = 1
+                unit = str(it.get('unit', 'Unit')).strip() or 'Unit'
+                cond = str(it.get('condition', 'Baik')).strip() or 'Baik'
+                ket = str(it.get('notes', '')).strip()
+                cleaned.append({
+                    'index': idx + 1,
+                    'item_name': nm,
+                    'quantity': qty,
+                    'unit': unit,
+                    'condition': cond,
+                    'notes': ket,
+                })
+                names.append(f"{nm} ({qty} {unit})")
+                total_qty += qty
+            self.items_json = cleaned
+            if names:
+                self.item_summary = ", ".join(names[:3]) + ("..." if len(names) > 3 else "")
+                self.total_items = total_qty
+
+        super().save(*args, **kwargs)
+
+        # Buat nomor BAST otomatis jika belum ada
+        if not self.code:
+            date_part = self.handover_date.strftime('%Y%m%d') if hasattr(self.handover_date, 'strftime') else timezone.now().strftime('%Y%m%d')
+            self.code = f"BAST-{date_part}-{self.pk:04d}"
+            ItemHandover.objects.filter(pk=self.pk).update(code=self.code)
+
+    @property
+    def items_list(self):
+        if self.items_json and isinstance(self.items_json, list):
+            res = []
+            for it in self.items_json:
+                if isinstance(it, dict) and it.get('item_name'):
+                    res.append(it)
+            if res:
+                return res
+        return [{
+            'index': 1,
+            'item_name': self.item_summary or 'Barang Asrama',
+            'quantity': self.total_items or 1,
+            'unit': 'Unit',
+            'condition': 'Baik',
+            'notes': '',
+        }]
+

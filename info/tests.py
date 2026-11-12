@@ -1196,3 +1196,380 @@ class NeedReportTests(TestCase):
         self.assertFalse(NeedReport.objects.filter(id=report.id).exists())
 
 
+class ItemHandoverTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='admin_bast',
+            password='password123',
+            role='Admin',
+            first_name='Admin',
+            last_name='Petugas'
+        )
+        self.client = Client()
+        self.client.login(username='admin_bast', password='password123')
+
+    def test_item_handover_model_creation_and_properties(self):
+        from .models import ItemHandover
+
+        items_data = [
+            {'item_name': 'Sprei Single Putih', 'quantity': 10, 'unit': 'Pcs', 'condition': 'Baik', 'notes': 'Lengkap'},
+            {'item_name': 'Selimut Tebal', 'quantity': 5, 'unit': 'Pcs', 'condition': 'Baru', 'notes': 'Baru dari logistik'},
+        ]
+
+        handover = ItemHandover.objects.create(
+            giver_name='Budi Teknisi',
+            giver_position='Petugas Asrama',
+            receiver_name='Kapten Suryo',
+            receiver_position='Instruktur Penerbang',
+            receiver_institution='Politeknik Penerbangan',
+            receiver_phone='081234567890',
+            purpose='Pengadaan perlengkapan asrama diklat baru',
+            items_json=items_data,
+            created_by=self.user,
+        )
+
+        self.assertIsNotNone(handover.pk)
+        self.assertTrue(handover.code.startswith('BAST-'))
+        self.assertEqual(handover.total_items, 15)
+        self.assertEqual(handover.head_unit_name, 'ADE SUGANDI')
+        self.assertEqual(len(handover.items_list), 2)
+        self.assertEqual(handover.items_list[0]['item_name'], 'Sprei Single Putih')
+        self.assertEqual(handover.items_list[0]['quantity'], 10)
+        self.assertEqual(handover.items_list[1]['item_name'], 'Selimut Tebal')
+
+    def test_item_handovers_view_get(self):
+        response = self.client.get(reverse('item_handovers'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Serah Terima Barang Asrama')
+        self.assertContains(response, 'ADE SUGANDI')
+
+    def test_item_handover_create_post(self):
+        from .models import ItemHandover
+
+        post_data = {
+            'action': 'add',
+            'handover_date': '2026-11-12',
+            'handover_time': '10:30',
+            'location': 'Gedung Janoko Asrama BP3 Curug',
+            'giver_name': 'Ade Petugas',
+            'giver_nip': '19850101 201012 1 001',
+            'giver_position': 'Pengelola Asrama',
+            'giver_phone': '08111111111',
+            'giver_signature': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+            'receiver_name': 'Dr. Wahyudi',
+            'receiver_nip': '19900202 201503 1 002',
+            'receiver_position': 'Ketua Tim Diklat',
+            'receiver_institution': 'Kemenhub',
+            'receiver_phone': '08222222222',
+            'receiver_signature': 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+            'purpose': 'Serah terima fasilitas kamar diklat',
+            'notes': 'Semua barang dalam kondisi baru',
+            'item_name[]': ['Bantal Busa', 'Guling Dakron', 'Handuk Mandi'],
+            'quantity[]': ['20', '20', '20'],
+            'unit[]': ['Buah', 'Buah', 'Pcs'],
+            'condition[]': ['Baik', 'Baru', 'Baik'],
+            'item_notes[]': ['Kamar 101-110', 'Kamar 101-110', 'Warna Putih'],
+            'head_unit_name': 'ADE SUGANDI',
+            'show_head_signature': '1',
+        }
+
+        response = self.client.post(reverse('item_handovers'), post_data)
+        self.assertEqual(response.status_code, 302)
+
+        handover = ItemHandover.objects.filter(receiver_name='Dr. Wahyudi').first()
+        self.assertIsNotNone(handover)
+        self.assertEqual(handover.giver_name, 'Ade Petugas')
+        self.assertEqual(handover.giver_nip, '19850101 201012 1 001')
+        self.assertEqual(handover.receiver_nip, '19900202 201503 1 002')
+        self.assertEqual(handover.total_items, 60)
+        self.assertEqual(len(handover.items_list), 3)
+        self.assertTrue(handover.receiver_signature.startswith('data:image/png;base64,'))
+
+    def test_item_handover_edit_post(self):
+        from .models import ItemHandover
+
+        handover = ItemHandover.objects.create(
+            giver_name='Petugas A',
+            giver_nip='19800101 200501 1 001',
+            receiver_name='Penerima A',
+            receiver_nip='19850202 201002 2 002',
+            items_json=[{'item_name': 'Kipas Angin', 'quantity': 2, 'unit': 'Unit', 'condition': 'Baik', 'notes': ''}],
+            created_by=self.user,
+        )
+
+        edit_data = {
+            'action': 'edit',
+            'id': handover.id,
+            'handover_date': '2026-11-13',
+            'handover_time': '14:00',
+            'location': 'Gedung Arjuna',
+            'giver_name': 'Petugas A Reborn',
+            'giver_nip': '19860606 201101 1 003',
+            'giver_position': 'Koordinator Fasilitas',
+            'receiver_name': 'Penerima A Updated',
+            'receiver_nip': '19930707 201704 2 004',
+            'receiver_position': 'Manager',
+            'receiver_institution': 'Pusbang SDM',
+            'receiver_phone': '0899999999',
+            'purpose': 'Revisi serah terima',
+            'notes': 'Tambahan kipas angin',
+            'item_name[]': ['Kipas Angin Standar', 'Exhaust Fan'],
+            'quantity[]': ['3', '1'],
+            'unit[]': ['Unit', 'Unit'],
+            'condition[]': ['Baik', 'Baik'],
+            'item_notes[]': ['Baru', 'Terpasang'],
+        }
+
+        response = self.client.post(reverse('item_handovers'), edit_data)
+        self.assertEqual(response.status_code, 302)
+
+        handover.refresh_from_db()
+        self.assertEqual(handover.giver_name, 'Petugas A Reborn')
+        self.assertEqual(handover.giver_nip, '19860606 201101 1 003')
+        self.assertEqual(handover.receiver_name, 'Penerima A Updated')
+        self.assertEqual(handover.receiver_nip, '19930707 201704 2 004')
+        self.assertEqual(handover.total_items, 4)
+        self.assertEqual(len(handover.items_list), 2)
+        self.assertEqual(handover.items_list[0]['item_name'], 'Kipas Angin Standar')
+
+    def test_item_handover_pdf_view(self):
+        from .models import ItemHandover
+
+        handover = ItemHandover.objects.create(
+            giver_name='Petugas PDF',
+            receiver_name='Penerima PDF',
+            items_json=[
+                {'item_name': 'Dispenser Galon', 'quantity': 1, 'unit': 'Unit', 'condition': 'Baik', 'notes': 'Panas Dingin'},
+                {'item_name': 'Galon Aqua', 'quantity': 2, 'unit': 'Galon', 'condition': 'Baik', 'notes': 'Isi Penuh'},
+            ],
+            purpose='Pengadaan air minum wisma Janoko',
+            created_by=self.user,
+        )
+
+        response = self.client.get(reverse('item_handover_pdf', args=[handover.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertTrue(response.content.startswith(b'%PDF'))
+
+    def test_item_handover_excel_view(self):
+        import io
+        import openpyxl
+        from .models import ItemHandover
+
+        handover = ItemHandover.objects.create(
+            giver_name='Petugas Excel',
+            receiver_name='Penerima Excel',
+            items_json=[
+                {'item_name': 'Televisi LED 32 Inch', 'quantity': 1, 'unit': 'Unit', 'condition': 'Baru', 'notes': 'Merk Polytron'},
+                {'item_name': 'Bracket TV', 'quantity': 1, 'unit': 'Set', 'condition': 'Baru', 'notes': 'Sudah dipasang'},
+            ],
+            purpose='Peningkatan fasilitas ruang tamu wisma',
+            created_by=self.user,
+        )
+
+        response = self.client.get(reverse('item_handover_excel', args=[handover.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response['Content-Type'],
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+
+        # Load workbook and verify contents
+        wb = openpyxl.load_workbook(io.BytesIO(response.content))
+        ws = wb.active
+        self.assertEqual(ws.title, 'BAST Barang')
+        # Check title and ADE SUGANDI presence
+        all_cell_values = [str(cell.value) for row in ws.rows for cell in row if cell.value is not None]
+        self.assertTrue(any('BERITA ACARA SERAH TERIMA BARANG ASRAMA' in v for v in all_cell_values))
+        self.assertTrue(any('Televisi LED 32 Inch' in v for v in all_cell_values))
+        self.assertTrue(any('ADE SUGANDI' in v for v in all_cell_values))
+        self.assertTrue(any('Penerima Excel' in v for v in all_cell_values))
+
+    def test_item_handovers_recap_pdf_view(self):
+        from .models import ItemHandover
+
+        ItemHandover.objects.create(
+            giver_name='Petugas Recap 1',
+            receiver_name='Penerima Recap 1',
+            items_json=[{'item_name': 'Item 1', 'quantity': 5, 'unit': 'Pcs', 'condition': 'Baik', 'notes': ''}],
+            created_by=self.user,
+        )
+
+        response = self.client.get(reverse('item_handovers_recap_pdf'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertTrue(response.content.startswith(b'%PDF'))
+
+    def test_item_handovers_recap_excel_view(self):
+        import io
+        import openpyxl
+        from .models import ItemHandover
+
+        ItemHandover.objects.create(
+            giver_name='Petugas Recap Excel',
+            receiver_name='Penerima Recap Excel',
+            items_json=[{'item_name': 'Sofa 2 Dudukan', 'quantity': 2, 'unit': 'Set', 'condition': 'Baik', 'notes': ''}],
+            created_by=self.user,
+        )
+
+        response = self.client.get(reverse('item_handovers_recap_excel'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response['Content-Type'],
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+
+        wb = openpyxl.load_workbook(io.BytesIO(response.content))
+        ws = wb.active
+        self.assertEqual(ws.title, 'Rekap Serah Terima')
+        all_cell_values = [str(cell.value) for row in ws.rows for cell in row if cell.value is not None]
+        self.assertTrue(any('REKAPITULASI BERITA ACARA SERAH TERIMA' in v for v in all_cell_values))
+        self.assertTrue(any('ADE SUGANDI' in v for v in all_cell_values))
+        self.assertTrue(any('Sofa 2 Dudukan' in v for v in all_cell_values))
+
+    def test_item_handover_delete(self):
+        from .models import ItemHandover
+
+        handover = ItemHandover.objects.create(
+            giver_name='Petugas Delete',
+            receiver_name='Penerima Delete',
+            items_json=[{'item_name': 'Barang Dihapus', 'quantity': 1, 'unit': 'Unit', 'condition': 'Baik', 'notes': ''}],
+            created_by=self.user,
+        )
+
+        response = self.client.post(reverse('item_handovers'), {
+            'action': 'delete',
+            'id': handover.id,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(ItemHandover.objects.filter(id=handover.id).exists())
+
+    def test_item_handover_ade_sugandi_direct_signature_and_editable_subtext(self):
+        """
+        Pengujian opsi TTD langsung untuk ADE SUGANDI, background transparan,
+        dan tulisan di bawah tanda tangan yang dapat diedit (NIP / Instansi) di PDF dan Excel.
+        """
+        import io
+        import openpyxl
+        from .models import ItemHandover
+
+        dummy_sig = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+        post_data = {
+            'action': 'add',
+            'handover_date': '2026-11-12',
+            'handover_time': '11:00',
+            'location': 'Asrama BP3 Curug',
+            'giver_name': 'Petugas Asrama BP3',
+            'giver_position': 'Staf Inventaris',
+            'giver_phone': '081211112222',
+            'giver_signature': dummy_sig,
+            'receiver_name': 'Siti Rahmawati',
+            'receiver_position': 'Pengawas Diklat',
+            'receiver_institution': 'Kemenhub BPSDM',
+            'receiver_phone': '081233334444',
+            'receiver_signature': dummy_sig,
+            'purpose': 'Fasilitas serah terima',
+            'item_name[]': ['Lemari Pakaian 2 Pintu'],
+            'quantity[]': ['2'],
+            'unit[]': ['Unit'],
+            'condition[]': ['Baru'],
+            'item_notes[]': ['Kamar 201 & 202'],
+            'head_unit_name': 'ADE SUGANDI, S.Sos., M.M.',
+            'head_unit_title': 'Kepala Unit Asrama BP3',
+            'head_unit_subtext': 'NIP. 19780512 200212 1 001',
+            'head_signature_type': 'direct',
+            'head_unit_signature': dummy_sig,
+        }
+
+        response = self.client.post(reverse('item_handovers'), post_data)
+        self.assertEqual(response.status_code, 302)
+
+        handover = ItemHandover.objects.filter(receiver_name='Siti Rahmawati').first()
+        self.assertIsNotNone(handover)
+        self.assertEqual(handover.head_unit_name, 'ADE SUGANDI, S.Sos., M.M.')
+        self.assertEqual(handover.head_unit_title, 'Kepala Unit Asrama BP3')
+        self.assertEqual(handover.head_unit_subtext, 'NIP. 19780512 200212 1 001')
+        self.assertEqual(handover.head_signature_type, 'direct')
+        self.assertTrue(handover.head_unit_signature.startswith('data:image/png;base64,'))
+
+        # 1. Uji PDF
+        pdf_res = self.client.get(reverse('item_handover_pdf', args=[handover.pk]))
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf_res.content.startswith(b'%PDF'))
+
+        # 2. Uji Excel
+        excel_res = self.client.get(reverse('item_handover_excel', args=[handover.pk]))
+        self.assertEqual(excel_res.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(excel_res.content))
+        ws = wb.active
+        all_vals = [str(cell.value) for row in ws.rows for cell in row if cell.value is not None]
+        self.assertTrue(any('ADE SUGANDI, S.Sos., M.M.' in v for v in all_vals))
+        self.assertTrue(any('NIP. 19780512 200212 1 001' in v for v in all_vals))
+        self.assertTrue(any('KEPALA UNIT ASRAMA BP3' in v for v in all_vals))
+
+    def test_item_handover_nip_under_signature_in_pdf_and_excel(self):
+        """
+        Memastikan pada bagian bawah nama tanda tangan PIHAK Pertama dan PIHAK Kedua:
+        - Tercantum NIP (input manual), bukan nama jabatan
+        - Format NIP rapi (NIP. xxxxx atau NIP. - jika kosong)
+        - Tercantum baik pada PDF export maupun Excel export
+        """
+        import io
+        import openpyxl
+        from .models import ItemHandover
+        from .handover_doc_generator import format_nip_label, generate_item_handover_pdf_bytes, generate_item_handover_excel_bytes
+
+        # Uji helper format_nip_label
+        self.assertEqual(format_nip_label(''), 'NIP. -')
+        self.assertEqual(format_nip_label(None), 'NIP. -')
+        self.assertEqual(format_nip_label('-'), 'NIP. -')
+        self.assertEqual(format_nip_label('Balai Diklat Penerbangan Curug'), 'NIP. -')
+        self.assertEqual(format_nip_label('19850101 201012 1 001'), 'NIP. 19850101 201012 1 001')
+        self.assertEqual(format_nip_label('NIP. 19900202 201503 1 002'), 'NIP. 19900202 201503 1 002')
+
+        handover = ItemHandover.objects.create(
+            giver_name='Hendra Wijaya',
+            giver_nip='19850101 201012 1 001',
+            giver_position='Pengelola Barang Milik Negara',
+            receiver_name='Bambang Pamungkas',
+            receiver_nip='19920304 201602 1 005',
+            receiver_position='Kasubag Rumah Tangga',
+            receiver_institution='Politeknik Curug',
+            head_unit_name='ADE SUGANDI',
+            head_unit_subtext='19780512 200212 1 001',
+            items_json=[
+                {'item_name': 'AC Split 1 PK Daikin', 'quantity': 2, 'unit': 'Unit', 'condition': 'Baru', 'notes': 'Lengkap remote'},
+            ],
+            created_by=self.user,
+        )
+
+        # 1. Verifikasi PDF bytes dapat dibuat tanpa error
+        pdf_bytes = generate_item_handover_pdf_bytes(handover)
+        self.assertIsNotNone(pdf_bytes)
+        self.assertTrue(pdf_bytes.startswith(b'%PDF'))
+
+        # 2. Verifikasi Excel: baris di bawah nama tanda tangan memuat NIP bukan nama jabatan
+        excel_bytes = generate_item_handover_excel_bytes(handover)
+        wb = openpyxl.load_workbook(io.BytesIO(excel_bytes))
+        ws = wb.active
+        all_vals = [str(cell.value) for row in ws.rows for cell in row if cell.value is not None]
+
+        # NIP harus ada di cell Excel untuk Pihak Pertama, Pihak Kedua, dan ADE SUGANDI
+        self.assertTrue(any('NIP. 19850101 201012 1 001' in v for v in all_vals))
+        self.assertTrue(any('NIP. 19920304 201602 1 005' in v for v in all_vals))
+        self.assertTrue(any('NIP. 19780512 200212 1 001' in v for v in all_vals))
+
+        # View response PDF & Excel
+        pdf_resp = self.client.get(reverse('item_handover_pdf', args=[handover.pk]))
+        self.assertEqual(pdf_resp.status_code, 200)
+        self.assertEqual(pdf_resp['Content-Type'], 'application/pdf')
+
+        excel_resp = self.client.get(reverse('item_handover_excel', args=[handover.pk]))
+        self.assertEqual(excel_resp.status_code, 200)
+        self.assertEqual(excel_resp['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+
+

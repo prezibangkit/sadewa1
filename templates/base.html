@@ -366,6 +366,12 @@
                         <span>Peminjaman Barang</span>
                     </a>
                     {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.item_handovers or user_perms.inventory %}
+                    <a href="{% url 'item_handovers' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/serah-terima-barang' in request.path or request.resolver_match.url_name == 'item_handovers' %}bg-slate-800 text-white font-medium{% endif %}">
+                        <i class="fa-solid fa-clipboard-check w-5 text-emerald-400"></i>
+                        <span>Serah Terima Barang</span>
+                    </a>
+                    {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.overtime_report %}
                     <a href="{% url 'overtime_reports' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-business-time w-5 text-amber-400"></i>
