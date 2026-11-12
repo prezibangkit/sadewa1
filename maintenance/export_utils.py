@@ -1,16 +1,55 @@
 import io
+import os
 import re
 from datetime import datetime
+from django.conf import settings
 from django.utils import timezone
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
+from openpyxl.drawing.image import Image as XLImage
 
 from reportlab.lib.pagesizes import A4, landscape
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image as RLImage
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+from reportlab.pdfgen import canvas
+
+MONTHS_ID = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+
+
+class RepairFooterNumberedCanvas(canvas.Canvas):
+    """Canvas kustom untuk mencantumkan catatan kaki otomatis di bagian footer halaman dan nomor halaman."""
+    footer_text = ""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._saved_page_states = []
+
+    def showPage(self):
+        self._saved_page_states.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self):
+        num_pages = len(self._saved_page_states)
+        for state in self._saved_page_states:
+            self.__dict__.update(state)
+            self.draw_page_footer(num_pages)
+            super().showPage()
+        super().save()
+
+    def draw_page_footer(self, page_count):
+        self.saveState()
+        self.setFont("Helvetica-Oblique", 7.5)
+        self.setFillColor(colors.HexColor('#64748B'))
+        page_w = landscape(A4)[0]
+        # Sebelah Kiri: Dicetak otomatis dari Sistem Administrasi dan Sewa Asrama (SADEWA) BP3 Curug pada {now_str}
+        text = self.footer_text or "Dicetak otomatis dari Sistem Administrasi dan Sewa Asrama (SADEWA) BP3 Curug"
+        self.drawString(20, 12, text)
+        # Sebelah Kanan: Nomor Halaman
+        self.drawRightString(page_w - 20, 12, f"Halaman {self._pageNumber} dari {page_count}")
+        self.restoreState()
 
 
 def clean_filename(name):
@@ -18,6 +57,18 @@ def clean_filename(name):
     cleaned = re.sub(r'[\\/*?:"<>|]', '_', name or 'Laporan_Perbaikan')
     cleaned = re.sub(r'\s+', '_', cleaned).strip('_')
     return cleaned[:60]
+
+
+def get_kanit_signature_path():
+    """Mencari path absolut file gambar tanda tangan Kepala Unit Asrama (Ade Sugandi)."""
+    candidates = [
+        os.path.join(str(settings.BASE_DIR), 'static', 'image', 'ttd_kepala_asrama.png'),
+        os.path.join(str(settings.BASE_DIR), 'staticfiles', 'image', 'ttd_kepala_asrama.png'),
+    ]
+    for c in candidates:
+        if c and os.path.exists(c):
+            return c
+    return None
 
 
 def prepare_damage_report_dict(report):
@@ -106,8 +157,12 @@ def generate_repair_excel(damages_data, meta_info=None):
 
     meta = meta_info or {}
     status_filter_info = meta.get('status_filter', 'Semua Status')
+    date_filter_info = meta.get('date_filter', 'Semua Periode')
+    reporter_name = meta.get('reporter_name', 'Pembuat Laporan')
     total_data = len(damages_data)
-    now_str = timezone.localtime().strftime('%d/%m/%Y %H:%M WIB')
+    now_local = timezone.localtime()
+    now_str = now_local.strftime('%d/%m/%Y %H:%M WIB')
+    date_id_str = f"{now_local.day} {MONTHS_ID[now_local.month]} {now_local.year}"
 
     # 1. Judul Dokumen
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=num_cols)
@@ -125,7 +180,7 @@ def generate_repair_excel(damages_data, meta_info=None):
 
     # 3. Keterangan Meta / Filter
     ws.merge_cells(start_row=3, start_column=1, end_row=3, end_column=num_cols)
-    meta_text = f"Filter Status: {status_filter_info}  |  Total: {total_data} Laporan  |  Dicetak: {now_str}"
+    meta_text = f"Periode: {date_filter_info}  |  Filter Status: {status_filter_info}  |  Total: {total_data} Laporan  |  Dicetak: {now_str}"
     cell_m = ws.cell(row=3, column=1, value=meta_text)
     cell_m.font = font_meta
     cell_m.alignment = Alignment(horizontal="center", vertical="center")
@@ -198,6 +253,58 @@ def generate_repair_excel(damages_data, meta_info=None):
     c_foot.alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[footer_row_idx].height = 22
 
+    # 7. Blok Tanda Tangan Pengesahan di Bawah Tabel
+    #    Sebelah Kiri  : Mengetahui, Kepala Unit Asrama (ADE SUGANDI) + TTD
+    #    Sebelah Kanan : Curug, Tanggal & Pembuat Laporan
+    sign_start_row = footer_row_idx + 2
+    ws.row_dimensions[sign_start_row].height = 18
+    ws.row_dimensions[sign_start_row + 1].height = 18
+
+    left_col = 2
+    right_col = num_cols - 2 if num_cols >= 5 else num_cols
+
+    # Sebelah Kiri: Mengetahui Kepala Unit Asrama
+    ws.cell(row=sign_start_row, column=left_col, value="Mengetahui,").font = font_cell
+    ws.cell(row=sign_start_row + 1, column=left_col, value="Kepala Unit Asrama,").font = font_cell_bold
+
+    # Sebelah Kanan: Pembuat Laporan
+    ws.cell(row=sign_start_row, column=right_col, value=f"Curug, {date_id_str}").font = font_cell
+    ws.cell(row=sign_start_row + 1, column=right_col, value="Pembuat Laporan,").font = font_cell_bold
+
+    # Sisipkan Gambar TTD Ade Sugandi
+    kanit_path = get_kanit_signature_path()
+    if kanit_path:
+        try:
+            xl_img = XLImage(kanit_path)
+            xl_img.width = 110
+            xl_img.height = 55
+            ws.add_image(xl_img, f"{get_column_letter(left_col)}{sign_start_row + 2}")
+        except Exception:
+            pass
+
+    # Nama Penandatangan
+    sign_name_row = sign_start_row + 6
+    font_sign_name = Font(name="Calibri", size=10, bold=True, underline="single", color="0F172A")
+
+    cell_kanit = ws.cell(row=sign_name_row, column=left_col, value="ADE SUGANDI")
+    cell_kanit.font = font_sign_name
+
+    cell_reporter = ws.cell(row=sign_name_row, column=right_col, value=reporter_name)
+    cell_reporter.font = font_sign_name
+
+    # 8. Catatan Kaki Otomatis di Bagian Footer
+    footer_print_row = sign_name_row + 2
+    ws.merge_cells(start_row=footer_print_row, start_column=1, end_row=footer_print_row, end_column=num_cols)
+    c_print_note = ws.cell(row=footer_print_row, column=1, value=f"Dicetak otomatis dari Sistem Administrasi dan Sewa Asrama (SADEWA) BP3 Curug pada {now_str}")
+    c_print_note.font = font_sub
+    c_print_note.alignment = Alignment(horizontal="left", vertical="center")
+
+    try:
+        ws.oddFooter.left.text = f"Dicetak otomatis dari Sistem Administrasi dan Sewa Asrama (SADEWA) BP3 Curug pada {now_str}"
+        ws.oddFooter.right.text = "Halaman &P dari &N"
+    except Exception:
+        pass
+
     output = io.BytesIO()
     wb.save(output)
     output.seek(0)
@@ -256,13 +363,17 @@ def generate_repair_pdf(damages_data, meta_info=None):
 
     meta = meta_info or {}
     status_filter_info = meta.get('status_filter', 'Semua Status')
+    date_filter_info = meta.get('date_filter', 'Semua Periode')
+    reporter_name = meta.get('reporter_name', 'Pembuat Laporan')
     total_data = len(damages_data)
-    now_str = timezone.localtime().strftime('%d/%m/%Y %H:%M WIB')
+    now_local = timezone.localtime()
+    now_str = now_local.strftime('%d/%m/%Y %H:%M WIB')
+    date_id_str = f"{now_local.day} {MONTHS_ID[now_local.month]} {now_local.year}"
 
     story = [
         Paragraph("DAFTAR ANTREAN &amp; LAPORAN STATUS PERBAIKAN FASILITAS ASRAMA", style_title),
         Paragraph("BALAI PENDIDIKAN DAN PELATIHAN PENERBANGAN CURUG (BP3 CURUG)", style_sub),
-        Paragraph(f"Filter: {status_filter_info} &nbsp;&bull;&nbsp; Total: {total_data} Laporan &nbsp;&bull;&nbsp; Dicetak: {now_str}", style_meta),
+        Paragraph(f"Periode: {date_filter_info} &nbsp;&bull;&nbsp; Filter: {status_filter_info} &nbsp;&bull;&nbsp; Total: {total_data} Laporan &nbsp;&bull;&nbsp; Dicetak: {now_str}", style_meta),
     ]
 
     # Definisi kolom & proporsi lebar tabel
@@ -362,11 +473,64 @@ def generate_repair_pdf(damages_data, meta_info=None):
     t.setStyle(TableStyle(t_style))
     story.append(t)
 
-    # Footer note
-    story.append(Spacer(1, 8))
-    story.append(Paragraph(f"Dicetak otomatis dari Sistem Administrasi dan Sewa Asrama (SADEWA) BP3 Curug pada {now_str}",
-                           ParagraphStyle('FootNote', fontSize=7, fontName='Helvetica-Oblique', textColor=colors.HexColor('#64748B'))))
+    # 3. Blok Tanda Tangan
+    #    Sebelah Kiri  : Mengetahui, Kepala Unit Asrama (ADE SUGANDI) + TTD
+    #    Sebelah Kanan : Pembuat Laporan
+    story.append(Spacer(1, 14))
 
-    doc.build(story)
+    style_sign_center = ParagraphStyle(
+        'RepairSignCenter',
+        parent=styles['Normal'],
+        fontName='Helvetica',
+        fontSize=8.5,
+        leading=11.5,
+        alignment=TA_CENTER,
+        textColor=colors.HexColor('#0F172A')
+    )
+
+    kanit_flowable = None
+    kanit_path = get_kanit_signature_path()
+    if kanit_path:
+        try:
+            kanit_flowable = RLImage(kanit_path, width=105, height=50)
+            kanit_flowable.hAlign = 'CENTER'
+        except Exception:
+            kanit_flowable = None
+    if not kanit_flowable:
+        kanit_flowable = Spacer(1, 50)
+
+    left_sign = [
+        Paragraph("Mengetahui,<br/><b>Kepala Unit Asrama</b>", style_sign_center),
+        Spacer(1, 2),
+        kanit_flowable,
+        Spacer(1, 2),
+        Paragraph("<b><u>ADE SUGANDI</u></b>", style_sign_center),
+    ]
+
+    right_sign = [
+        Paragraph(f"Curug, {date_id_str}<br/><b>Pembuat Laporan,</b>", style_sign_center),
+        Spacer(1, 2),
+        Spacer(1, 50),
+        Spacer(1, 2),
+        Paragraph(f"<b><u>{reporter_name}</u></b>", style_sign_center),
+    ]
+
+    sign_data = [[left_sign, right_sign]]
+    sign_table = Table(sign_data, colWidths=[usable_width * 0.5, usable_width * 0.5])
+    sign_table.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+        ('TOPPADDING', (0, 0), (-1, -1), 0),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+    ]))
+    story.append(sign_table)
+
+    # Membangun dokumen PDF dengan canvas kustom agar catatan kaki otomatis terletak di bagian footer halaman
+    class CustomRepairCanvas(RepairFooterNumberedCanvas):
+        footer_text = f"Dicetak otomatis dari Sistem Administrasi dan Sewa Asrama (SADEWA) BP3 Curug pada {now_str}"
+
+    doc.build(story, canvasmaker=CustomRepairCanvas)
     buffer.seek(0)
     return buffer

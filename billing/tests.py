@@ -379,9 +379,20 @@ class RentRecapTests(TestCase):
         self.assertNotContains(res_petugas, 'id="btnUnhideRekeningInvoice"')
         self.assertNotContains(res_petugas, 'id="btnAturRekeningInvoice"')
 
+        # Pada saat klik cetak invoice, tombol atur rekening tidak dimunculkan jika di-hide oleh admin
+        res_print_hide = self.client.get(reverse('invoice_print', args=[self.invoice.id]))
+        self.assertEqual(res_print_hide.status_code, 200)
+        self.assertNotContains(res_print_hide, 'Atur Rekening, QR &amp; TTD')
+        self.assertNotContains(res_print_hide, 'Ubah Rekening, QR &amp; TTD')
+
         # Kasus B: Tombol dimunculkan kembali (Unhide)
         setting.show_setting_button = True
         setting.save()
+
+        # Pada saat klik cetak invoice setelah di-unhide, tombol atur rekening muncul kembali
+        res_print_unhide = self.client.get(reverse('invoice_print', args=[self.invoice.id]))
+        self.assertEqual(res_print_unhide.status_code, 200)
+        self.assertContains(res_print_unhide, 'Atur Rekening, QR &amp; TTD')
 
         # Petugas sekarang dapat melihat tombol Atur Rekening, tetapi tanpa tombol Hide admin
         res_petugas2 = self.client.get(reverse('invoices'))

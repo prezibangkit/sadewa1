@@ -283,3 +283,126 @@ class RepairReportTests(TestCase):
         self.assertContains(res, 'id="checkAllDamages"')
         self.assertContains(res, 'id="pageSizeSelect"')
         self.assertContains(res, 'id="paginationNav"')
+
+    def test_update_damage_status_api(self):
+        """
+        Menguji perubahan status laporan kerusakan menjadi 'Sedang Dikerjakan'
+        dan kembali ke 'Menunggu Penanganan'.
+        """
+        self.client.login(username='teknisi_budi', password='password123')
+
+        # 1. Update ke 'on_process' (Sedang Dikerjakan)
+        res = self.client.post(
+            reverse('api_update_damage_status', kwargs={'pk': self.damage_report.pk}),
+            data={'status': 'on_process'},
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data.get('success'))
+        self.assertEqual(data.get('progress'), 'on_process')
+        self.assertEqual(data.get('progress_display'), 'Sedang Dikerjakan (On Process)')
+
+        self.damage_report.refresh_from_db()
+        self.assertEqual(self.damage_report.progress, DamageReport.PROGRESS_ON_PROCESS)
+        self.assertEqual(self.damage_report.repair_officer, self.teknisi)
+
+        # 2. Update kembali ke 'menunggu' (Menunggu Penanganan)
+        res2 = self.client.post(
+            reverse('api_update_damage_status', kwargs={'pk': self.damage_report.pk}),
+            data={'status': 'menunggu'},
+            content_type='application/json'
+        )
+        self.assertEqual(res2.status_code, 200)
+        self.damage_report.refresh_from_db()
+        self.assertEqual(self.damage_report.progress, DamageReport.PROGRESS_MENUNGGU)
+
+    def test_damage_report_auto_completes_when_action_taken_present(self):
+        """
+        Menguji bahwa jika sudah ada laporan perbaikan (action_taken),
+        status otomatis menjadi 'selesai' (Selesai Diperbaiki)
+        dan tidak dapat diubah kembali ke status menunggu/on_process.
+        """
+        self.client.login(username='teknisi_budi', password='password123')
+
+        # Submit laporan perbaikan
+        self.damage_report.action_taken = 'Perbaikan pipa AC telah tuntas dilakukan.'
+        self.damage_report.save()
+
+        self.damage_report.refresh_from_db()
+        self.assertEqual(self.damage_report.progress, DamageReport.PROGRESS_SELESAI)
+        self.assertIsNotNone(self.damage_report.completed_at)
+
+        # Coba ubah status laporan yang sudah selesai
+        res = self.client.post(
+            reverse('api_update_damage_status', kwargs={'pk': self.damage_report.pk}),
+            data={'status': 'on_process'},
+            content_type='application/json'
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('error', res.json())
+
+    def test_repair_status_date_period_filter_and_export(self):
+        """
+        Menguji filter periode tanggal pada halaman dan export Excel / PDF.
+        """
+        self.client.login(username='admin_test', password='password123')
+
+        today_str = timezone.localdate().strftime('%Y-%m-%d')
+        res = self.client.get(reverse('repair_status'), {'start_date': today_str, 'end_date': today_str})
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'filterStartDate')
+        self.assertContains(res, 'filterEndDate')
+
+        # Export Excel dengan periode tanggal
+        res_excel = self.client.get(reverse('repair_status_export'), {
+            'format': 'excel',
+            'start_date': today_str,
+            'end_date': today_str,
+        })
+        self.assertEqual(res_excel.status_code, 200)
+        self.assertTrue(len(res_excel.content) > 1000)
+
+        # Export PDF dengan periode tanggal
+        res_pdf = self.client.get(reverse('repair_status_export'), {
+            'format': 'pdf',
+            'start_date': today_str,
+            'end_date': today_str,
+        })
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertTrue(len(res_pdf.content) > 1000)
+
+    def test_signatures_in_page_and_exports(self):
+        """
+        Menguji bahwa kolom tanda tangan Kepala Unit Asrama (ADE SUGANDI)
+        dan Pembuat Laporan hanya tersemat saat export Excel dan PDF (tidak di halaman web),
+        serta catatan cetak otomatis diletakkan pada bagian footer.
+        """
+        self.client.login(username='admin_test', password='password123')
+
+        # 1. Halaman web repair_status TIDAK menampilkan blok tanda tangan
+        res_page = self.client.get(reverse('repair_status'))
+        self.assertEqual(res_page.status_code, 200)
+        self.assertNotContains(res_page, 'ttd_kepala_asrama.png')
+        self.assertNotContains(res_page, 'ADE SUGANDI')
+
+        # 2. Export Excel memuat tanda tangan Ade Sugandi & Pembuat Laporan serta catatan footer
+        import openpyxl
+        res_excel = self.client.get(reverse('repair_status_export'), {'format': 'excel'})
+        self.assertEqual(res_excel.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(res_excel.content))
+        ws = wb.active
+        # Ambil seluruh nilai teks di sheet
+        sheet_text = " ".join([str(cell.value) for row in ws.iter_rows() for cell in row if cell.value is not None])
+        self.assertIn('Kepala Unit Asrama', sheet_text)
+        self.assertIn('ADE SUGANDI', sheet_text)
+        self.assertIn('Pembuat Laporan', sheet_text)
+        self.assertIn('Admin Test Maintenance', sheet_text)
+        self.assertIn('Dicetak otomatis dari Sistem Administrasi dan Sewa Asrama (SADEWA) BP3 Curug', sheet_text)
+
+        # 3. Export PDF memuat file PDF valid
+        res_pdf = self.client.get(reverse('repair_status_export'), {'format': 'pdf'})
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(res_pdf.content.startswith(b'%PDF'))
+        self.assertTrue(len(res_pdf.content) > 1000)

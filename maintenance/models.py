@@ -46,7 +46,12 @@ class DamageReport(models.Model):
     def save(self, *args, **kwargs):
         if not self.code:
             self.code = f"DMG-{uuid.uuid4().hex[:8].upper()}"
-        if self.progress == self.PROGRESS_SELESAI and not self.completed_at:
+        # Jika sudah ada tindakan/laporan perbaikan, status otomatis menjadi selesai diperbaiki
+        if self.action_taken and self.action_taken.strip():
+            self.progress = self.PROGRESS_SELESAI
+            if not self.completed_at:
+                self.completed_at = timezone.now()
+        elif self.progress == self.PROGRESS_SELESAI and not self.completed_at:
             self.completed_at = timezone.now()
         super().save(*args, **kwargs)
 

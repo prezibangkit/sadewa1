@@ -3,6 +3,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework import status
+from datetime import datetime
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -71,6 +72,53 @@ class CompleteDamageReportAPIView(APIView):
             'code': report.code,
             'repair_officer': officer_display,
             'repair_officer_username': request.user.username,
+        }, status=status.HTTP_200_OK)
+
+
+class DamageReportStatusUpdateAPIView(APIView):
+    """
+    Mengubah status laporan kerusakan menjadi 'menunggu' (Menunggu Penanganan)
+    atau 'on_process' (Sedang Dikerjakan).
+    Jika laporan sudah memiliki laporan/tindakan perbaikan dan berstatus 'selesai',
+    status otomatis tetap 'selesai' dan tidak dapat diubah kembali secara sembarangan.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk=None):
+        report_id = pk or request.data.get('report_id') or request.POST.get('report_id')
+        new_status = (request.data.get('status') or request.POST.get('status') or '').strip().lower()
+
+        if not report_id:
+            return Response({'error': 'ID laporan kerusakan tidak valid.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        report = get_object_or_404(DamageReport, pk=report_id)
+
+        # Jika sudah ada laporan perbaikan dan berstatus selesai, status otomatis selesai
+        if report.action_taken and report.progress == DamageReport.PROGRESS_SELESAI:
+            return Response({
+                'error': f'Laporan {report.code} telah memiliki laporan tindakan perbaikan sehingga berstatus otomatis Selesai Diperbaiki.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if new_status not in [DamageReport.PROGRESS_MENUNGGU, DamageReport.PROGRESS_ON_PROCESS]:
+            return Response({
+                'error': f"Status '{new_status}' tidak valid. Pilihan: 'menunggu' (Menunggu Penanganan) atau 'on_process' (Sedang Dikerjakan)."
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        report.progress = new_status
+        if new_status == DamageReport.PROGRESS_ON_PROCESS and not report.repair_officer:
+            report.repair_officer = request.user
+        report.save()
+
+        ChangeStamp.bump('sync')
+        ChangeStamp.bump('analytics')
+
+        return Response({
+            'success': True,
+            'message': f"Status kerusakan {report.code} berhasil diubah menjadi '{report.get_progress_display()}'.",
+            'code': report.code,
+            'progress': report.progress,
+            'progress_display': report.get_progress_display(),
+            'officer_name': report.repair_officer_name,
         }, status=status.HTTP_200_OK)
 
 
@@ -261,6 +309,22 @@ def repair_status_view(request):
             messages.success(request, f"Berhasil menghapus {deleted_count} data laporan kerusakan.")
             return redirect('repair_status')
 
+        # 3. Form Submit Update Status Pengerjaan (Fallback)
+        if action == 'update_status':
+            report_id = request.POST.get('report_id')
+            new_status = (request.POST.get('status') or '').strip().lower()
+            if report_id and new_status in [DamageReport.PROGRESS_MENUNGGU, DamageReport.PROGRESS_ON_PROCESS]:
+                report = get_object_or_404(DamageReport, pk=report_id)
+                if not (report.action_taken and report.progress == DamageReport.PROGRESS_SELESAI):
+                    report.progress = new_status
+                    if new_status == DamageReport.PROGRESS_ON_PROCESS and not report.repair_officer:
+                        report.repair_officer = request.user
+                    report.save()
+                    ChangeStamp.bump('sync')
+                    ChangeStamp.bump('analytics')
+                    messages.success(request, f"Status laporan {report.code} berhasil diubah menjadi '{report.get_progress_display()}'.")
+            return redirect('repair_status')
+
         # 2. Form Submit Pelaporan Perbaikan (Fallback)
         report_id = request.POST.get('report_id')
         action_taken = (request.POST.get('action_taken') or '').strip()
@@ -298,6 +362,13 @@ def repair_status_view(request):
         messages.success(request, f"Laporan perbaikan {report.code} berhasil disimpan oleh {officer_name}!")
         return redirect('repair_status')
 
+    is_admin_allowed = bool(
+        request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin',) or (str(getattr(request.user, 'role', '')).lower() == 'cs' and can_do(request.user, 'tbl_repair_status', 'delete'))
+    )
+
+    start_date_str = (request.GET.get('start_date') or '').strip()
+    end_date_str = (request.GET.get('end_date') or '').strip()
+
     damages = DamageReport.objects.select_related('room', 'reporter', 'repair_officer').filter(
         Q(room__isnull=True) | Q(room__building__visible=True)
     )
@@ -313,10 +384,18 @@ def repair_status_view(request):
         'selesai': damages.filter(progress=DamageReport.PROGRESS_SELESAI).count(),
     }
 
+    now_local = timezone.localtime()
+    months_id = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+    today_indo = f"{now_local.day} {months_id[now_local.month]} {now_local.year}"
+
     return render(request, 'maintenance/repair_status.html', {
         'damages': damages,
         'pending_damages': pending_damages,
         'stats': stats,
+        'is_admin_allowed': is_admin_allowed,
+        'today_indo': today_indo,
+        'start_date': start_date_str,
+        'end_date': end_date_str,
     })
 
 
@@ -324,12 +403,15 @@ def repair_status_view(request):
 def repair_status_export_view(request):
     """
     Export Daftar Antrean & Laporan Status Perbaikan ke Excel (.xlsx) atau PDF (A4 Landscape).
-    Mendukung filter status, kata kunci pencarian, atau baris checklist tertentu (selected_ids).
+    Mendukung filter periode tanggal, status, kata kunci pencarian, atau baris checklist tertentu (selected_ids).
+    Dilengkapi kolom tanda tangan Kepala Unit Asrama (Ade Sugandi) dan Pembuat Laporan.
     """
     export_format = (request.GET.get('format') or request.POST.get('format') or 'excel').lower()
     status_filter = (request.GET.get('status') or '').strip().lower()
     search_q = (request.GET.get('q') or '').strip()
     selected_ids_str = (request.GET.get('selected_ids') or '').strip()
+    start_date_str = (request.GET.get('start_date') or '').strip()
+    end_date_str = (request.GET.get('end_date') or '').strip()
 
     qs = DamageReport.objects.select_related('room', 'reporter', 'repair_officer').filter(
         Q(room__isnull=True) | Q(room__building__visible=True)
@@ -345,6 +427,22 @@ def repair_status_export_view(request):
     else:
         if status_filter and status_filter != 'all':
             qs = qs.filter(progress=status_filter)
+
+        s_date = None
+        e_date = None
+        if start_date_str:
+            try:
+                s_date = datetime.strptime(start_date_str, '%Y-%m-%d').date()
+                qs = qs.filter(reported_at__date__gte=s_date)
+            except ValueError:
+                pass
+
+        if end_date_str:
+            try:
+                e_date = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+                qs = qs.filter(reported_at__date__lte=e_date)
+            except ValueError:
+                pass
 
         if search_q:
             qs = qs.filter(
@@ -370,8 +468,34 @@ def repair_status_export_view(request):
         'on_process': 'Sedang Dikerjakan',
         'selesai': 'Selesai Diperbaiki',
     }
+
+    date_filter_label = "Semua Periode"
+    if start_date_str and end_date_str:
+        try:
+            sd_obj = datetime.strptime(start_date_str, '%Y-%m-%d')
+            ed_obj = datetime.strptime(end_date_str, '%Y-%m-%d')
+            date_filter_label = f"{sd_obj.strftime('%d/%m/%Y')} s/d {ed_obj.strftime('%d/%m/%Y')}"
+        except Exception:
+            date_filter_label = f"{start_date_str} s/d {end_date_str}"
+    elif start_date_str:
+        try:
+            sd_obj = datetime.strptime(start_date_str, '%Y-%m-%d')
+            date_filter_label = f"Mulai {sd_obj.strftime('%d/%m/%Y')}"
+        except Exception:
+            date_filter_label = f"Mulai {start_date_str}"
+    elif end_date_str:
+        try:
+            ed_obj = datetime.strptime(end_date_str, '%Y-%m-%d')
+            date_filter_label = f"Hingga {ed_obj.strftime('%d/%m/%Y')}"
+        except Exception:
+            date_filter_label = f"Hingga {end_date_str}"
+
+    reporter_name = request.user.full_name or request.user.username
+
     meta_info = {
         'status_filter': f"Terpilih ({len(damages_data)} baris)" if selected_ids_str else status_labels.get(status_filter, 'Semua Status'),
+        'date_filter': date_filter_label,
+        'reporter_name': reporter_name,
     }
 
     timestamp_str = timezone.localtime().strftime('%Y%m%d_%H%M')

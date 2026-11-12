@@ -8,6 +8,8 @@ urlpatterns = [
     path('pemeliharaan/lapor-perbaikan/', views.repair_status_view, name='report_repair'),
     path('api/damage-reports/complete/', views.CompleteDamageReportAPIView.as_view(), name='api_complete_damage_general'),
     path('api/damage-reports/<int:pk>/complete/', views.CompleteDamageReportAPIView.as_view(), name='api_complete_damage'),
+    path('api/damage-reports/<int:pk>/status/', views.DamageReportStatusUpdateAPIView.as_view(), name='api_update_damage_status'),
+    path('api/damage-reports/status/', views.DamageReportStatusUpdateAPIView.as_view(), name='api_update_damage_status_general'),
     path('api/damage-reports/delete/', views.DamageReportDeleteAPIView.as_view(), name='api_delete_damages'),
     path('api/damage-reports/<int:pk>/delete/', views.DamageReportDeleteAPIView.as_view(), name='api_delete_damage'),
 ]

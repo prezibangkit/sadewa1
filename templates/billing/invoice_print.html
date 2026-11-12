@@ -17,10 +17,10 @@
     <div class="max-w-2xl mx-auto bg-white p-8 rounded-xl shadow-lg border border-slate-200">
         <!-- Action Buttons -->
         <div class="no-print flex justify-end items-center space-x-2 mb-6">
-            {% if can_edit_setting %}
-            <button type="button" onclick="openInvoiceSettingModal()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1.5 shadow-xs transition" title="Ubah Nomor Rekening, QR Code, dan Tanda Tangan Digital">
+            {% if can_edit_setting and invoice_setting.show_setting_button %}
+            <button type="button" onclick="openInvoiceSettingModal()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1.5 shadow-xs transition" title="Atur Nomor Rekening Resmi, QR Code / QRIS, dan TTD Invoice">
                 <i class="fa-solid fa-stamp text-indigo-400"></i>
-                <span>Ubah Rekening, QR &amp; TTD</span>
+                <span>Atur Rekening, QR &amp; TTD</span>
             </button>
             {% endif %}
             <button onclick="window.print()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold flex items-center gap-1">

@@ -11,7 +11,7 @@
         <div onclick="filterStatus('all')" class="cursor-pointer bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:border-slate-400 transition flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Laporan</p>
-                <h4 class="text-2xl font-black text-slate-800 mt-1">{{ stats.total|default:0 }}</h4>
+                <h4 id="statTotalCount" class="text-2xl font-black text-slate-800 mt-1">{{ stats.total|default:0 }}</h4>
             </div>
             <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center text-lg">
                 <i class="fa-solid fa-clipboard-list"></i>
@@ -21,7 +21,7 @@
         <div onclick="filterStatus('menunggu')" class="cursor-pointer bg-white p-4 rounded-xl border border-amber-200 bg-amber-50/20 shadow-sm hover:border-amber-400 transition flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">Menunggu</p>
-                <h4 class="text-2xl font-black text-amber-700 mt-1">{{ stats.menunggu|default:0 }}</h4>
+                <h4 id="statMenungguCount" class="text-2xl font-black text-amber-700 mt-1">{{ stats.menunggu|default:0 }}</h4>
             </div>
             <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-lg">
                 <i class="fa-solid fa-clock"></i>
@@ -31,7 +31,7 @@
         <div onclick="filterStatus('on_process')" class="cursor-pointer bg-white p-4 rounded-xl border border-sky-200 bg-sky-50/20 shadow-sm hover:border-sky-400 transition flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-semibold text-sky-700 uppercase tracking-wider">Sedang Dikerjakan</p>
-                <h4 class="text-2xl font-black text-sky-700 mt-1">{{ stats.process|default:0 }}</h4>
+                <h4 id="statProcessCount" class="text-2xl font-black text-sky-700 mt-1">{{ stats.process|default:0 }}</h4>
             </div>
             <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center text-lg">
                 <i class="fa-solid fa-screwdriver-wrench"></i>
@@ -41,7 +41,7 @@
         <div onclick="filterStatus('selesai')" class="cursor-pointer bg-white p-4 rounded-xl border border-emerald-200 bg-emerald-50/20 shadow-sm hover:border-emerald-400 transition flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Selesai Diperbaiki</p>
-                <h4 class="text-2xl font-black text-emerald-700 mt-1">{{ stats.selesai|default:0 }}</h4>
+                <h4 id="statSelesaiCount" class="text-2xl font-black text-emerald-700 mt-1">{{ stats.selesai|default:0 }}</h4>
             </div>
             <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg">
                 <i class="fa-solid fa-circle-check"></i>
@@ -80,7 +80,7 @@
                 </div>
 
                 <!-- Tombol Hapus Masal (Khusus Admin / Superuser) -->
-                {% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}
+                {% if is_admin_allowed %}
                 <button type="button" id="btnBulkDelete" onclick="confirmBulkDeleteDamages()" disabled 
                     class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
                     title="Ceklist baris di tabel lalu klik tombol ini untuk menghapus">
@@ -88,13 +88,6 @@
                     <span>Hapus Terpilih (<span id="selectedCountText">0</span>)</span>
                 </button>
                 {% endif %}
-
-                <!-- Tombol Laporkan Perbaikan -->
-                <button type="button" onclick="openRepairModal()" 
-                    class="px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
-                    <i class="fa-solid fa-wrench"></i>
-                    <span>+ Laporkan Perbaikan</span>
-                </button>
 
                 <!-- Tombol Lapor Kerusakan Baru -->
                 <a href="{% url 'damage_report' %}" 
@@ -105,42 +98,71 @@
             </div>
         </div>
 
-        <!-- Filter, Search, and Page Size Toolbar -->
-        <div class="px-4 py-3 bg-white border-b border-slate-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-            <div class="flex items-center gap-2 flex-wrap flex-1">
-                <!-- Live Search -->
-                <div class="relative w-full sm:w-64">
-                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                    </span>
-                    <input type="text" id="searchInput" onkeyup="onFilterChange()" placeholder="Cari kode, kamar, pelapor..." 
-                        class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-slate-700">
-                </div>
+        <!-- Filter, Search, Date Range, and Page Size Toolbar -->
+        <div class="px-4 py-3 bg-white border-b border-slate-100 flex flex-col gap-2.5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="flex items-center gap-2 flex-wrap flex-1">
+                    <!-- Live Search -->
+                    <div class="relative w-full sm:w-56">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        </span>
+                        <input type="text" id="searchInput" onkeyup="onFilterChange()" placeholder="Cari kode, kamar, pelapor..." 
+                            class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 text-slate-700">
+                    </div>
 
-                <!-- Status Filter -->
-                <select id="statusFilterSelect" onchange="filterStatus(this.value)" class="text-xs px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
-                    <option value="all">Semua Status</option>
-                    <option value="menunggu">Menunggu Penanganan</option>
-                    <option value="on_process">Sedang Dikerjakan</option>
-                    <option value="selesai">Selesai Diperbaiki</option>
-                </select>
+                    <!-- Filter Periode Tanggal -->
+                    <div class="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200 flex-wrap">
+                        <span class="text-[11px] font-semibold text-slate-500 px-1 flex items-center gap-1">
+                            <i class="fa-solid fa-calendar-days text-teal-600"></i> Periode:
+                        </span>
+                        <input type="date" id="filterStartDate" value="{{ start_date }}" onchange="onFilterChange()" 
+                            class="text-xs px-2 py-1 rounded border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500" 
+                            title="Tanggal Mulai">
+                        <span class="text-slate-400 text-xs font-bold">s/d</span>
+                        <input type="date" id="filterEndDate" value="{{ end_date }}" onchange="onFilterChange()" 
+                            class="text-xs px-2 py-1 rounded border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500" 
+                            title="Tanggal Akhir">
+                        <button type="button" onclick="resetDateFilter()" 
+                            class="px-2 py-1 bg-white hover:bg-slate-200 text-slate-600 rounded border border-slate-200 text-xs font-semibold transition cursor-pointer" 
+                            title="Reset Filter Tanggal">
+                            <i class="fa-solid fa-rotate-left"></i>
+                        </button>
+                    </div>
 
-                <!-- Page Size Selector -->
-                <div class="flex items-center gap-1.5">
-                    <span class="text-[11px] text-slate-500 whitespace-nowrap">Tampilkan:</span>
-                    <select id="pageSizeSelect" onchange="changePageSize(this.value)" class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
-                        <option value="10" selected>10 baris</option>
-                        <option value="25">25 baris</option>
-                        <option value="50">50 baris</option>
-                        <option value="100">100 baris</option>
-                        <option value="all">Semua baris</option>
+                    <!-- Preset Periode Cepat -->
+                    <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-medium text-slate-600">
+                        <button type="button" onclick="setDatePreset('all')" class="px-2 py-1 hover:text-teal-700 rounded transition cursor-pointer">Semua</button>
+                        <button type="button" onclick="setDatePreset('today')" class="px-2 py-1 hover:text-teal-700 rounded transition cursor-pointer">Hari Ini</button>
+                        <button type="button" onclick="setDatePreset('week')" class="px-2 py-1 hover:text-teal-700 rounded transition cursor-pointer">7 Hari</button>
+                        <button type="button" onclick="setDatePreset('month')" class="px-2 py-1 hover:text-teal-700 rounded transition cursor-pointer">Bulan Ini</button>
+                    </div>
+
+                    <!-- Status Filter -->
+                    <select id="statusFilterSelect" onchange="filterStatus(this.value)" class="text-xs px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        <option value="all">Semua Status</option>
+                        <option value="menunggu">Menunggu Penanganan</option>
+                        <option value="on_process">Sedang Dikerjakan</option>
+                        <option value="selesai">Selesai Diperbaiki</option>
                     </select>
-                </div>
-            </div>
 
-            <!-- Total counter -->
-            <div class="text-[11px] text-slate-500 text-right shrink-0">
-                Total: <span id="visibleRowCount" class="font-bold text-slate-800">{{ damages|length }}</span> laporan
+                    <!-- Page Size Selector -->
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[11px] text-slate-500 whitespace-nowrap">Tampilkan:</span>
+                        <select id="pageSizeSelect" onchange="changePageSize(this.value)" class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                            <option value="10" selected>10 baris</option>
+                            <option value="25">25 baris</option>
+                            <option value="50">50 baris</option>
+                            <option value="100">100 baris</option>
+                            <option value="all">Semua baris</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Total counter -->
+                <div class="text-[11px] text-slate-500 text-right shrink-0">
+                    Total: <span id="visibleRowCount" class="font-bold text-slate-800">{{ damages|length }}</span> laporan
+                </div>
             </div>
         </div>
 
@@ -150,7 +172,7 @@
                 <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200 select-none">
                     <tr>
                         <!-- Checkbox Kolom Khusus Admin -->
-                        {% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}
+                        {% if is_admin_allowed %}
                         <th class="py-3 px-3 w-10 text-center">
                             <input type="checkbox" id="checkAllDamages" onchange="toggleSelectAllDamages(this)" 
                                 title="Pilih Semua di Halaman Ini" 
@@ -168,9 +190,9 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100" id="repairTableBody">
                     {% for d in damages %}
-                    <tr class="hover:bg-slate-50 transition damage-row" id="damage-row-{{ d.id }}" data-id="{{ d.id }}" data-status="{{ d.progress }}" data-code="{{ d.code }}" data-location="{{ d.location_name }}" data-reporter="{{ d.reporter_name }}" data-officer="{{ d.repair_officer_name }}">
+                    <tr class="hover:bg-slate-50 transition damage-row" id="damage-row-{{ d.id }}" data-id="{{ d.id }}" data-status="{{ d.progress }}" data-date="{{ d.reported_at|date:'Y-m-d' }}" data-code="{{ d.code }}" data-location="{{ d.location_name }}" data-reporter="{{ d.reporter_name }}" data-officer="{{ d.repair_officer_name }}">
                         <!-- Checkbox Baris (Admin / Superuser) -->
-                        {% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}
+                        {% if is_admin_allowed %}
                         <td class="py-3 px-3 text-center">
                             <input type="checkbox" class="damage-row-chk rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer" 
                                 value="{{ d.id }}" data-code="{{ d.code }}" data-location="{{ d.location_name }}"
@@ -224,16 +246,27 @@
                         </td>
 
                         <!-- Status -->
-                        <td class="py-3 px-4 text-center">
-                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border inline-flex items-center gap-1
-                                {% if d.progress == 'selesai' %}bg-emerald-50 text-emerald-700 border-emerald-200
-                                {% elif d.progress == 'on_process' %}bg-sky-50 text-sky-700 border-sky-200
-                                {% else %}bg-amber-50 text-amber-700 border-amber-200{% endif %}">
-                                {% if d.progress == 'selesai' %}<i class="fa-solid fa-check"></i>
-                                {% elif d.progress == 'on_process' %}<i class="fa-solid fa-wrench"></i>
-                                {% else %}<i class="fa-solid fa-clock"></i>{% endif %}
-                                {{ d.get_progress_display }}
+                        <td class="py-3 px-4 text-center" id="status-cell-{{ d.id }}">
+                            {% if d.progress == 'selesai' or d.action_taken %}
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 shadow-xs" title="Laporan tindakan perbaikan telah tercatat">
+                                <i class="fa-solid fa-check"></i> Selesai Diperbaiki
                             </span>
+                            {% else %}
+                            <div class="inline-flex items-center">
+                                <select id="status-select-{{ d.id }}" onchange="updateDamageStatus({{ d.id }}, this.value, this)" 
+                                    class="text-[11px] font-bold px-2.5 py-1 rounded-lg border focus:outline-none focus:ring-2 focus:ring-teal-500 transition cursor-pointer shadow-xs
+                                    {% if d.progress == 'on_process' %}bg-sky-50 text-sky-700 border-sky-300 hover:bg-sky-100
+                                    {% else %}bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100{% endif %}"
+                                    title="Klik untuk mengubah status: Menunggu Penanganan atau Sedang Dikerjakan">
+                                    <option value="menunggu" {% if d.progress == 'menunggu' %}selected{% endif %}>
+                                        Menunggu Penanganan
+                                    </option>
+                                    <option value="on_process" {% if d.progress == 'on_process' %}selected{% endif %}>
+                                        Sedang Dikerjakan
+                                    </option>
+                                </select>
+                            </div>
+                            {% endif %}
                         </td>
 
                         <!-- Petugas Perbaikan (Nama Akun) -->
@@ -285,7 +318,7 @@
                                 {% endif %}
 
                                 <!-- Tombol Hapus Baris Satuan (Khusus Admin / Superuser) -->
-                                {% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}
+                                {% if is_admin_allowed %}
                                 <button type="button" onclick="confirmSingleDeleteDamage({{ d.id }}, '{{ d.code|escapejs }}', '{{ d.location_name|escapejs }}')" 
                                     class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" 
                                     title="Hapus laporan ini">
@@ -297,14 +330,14 @@
                     </tr>
                     {% empty %}
                     <tr id="emptyTableRow">
-                        <td colspan="{% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}8{% else %}7{% endif %}" class="text-center py-10 text-slate-400">
+                        <td colspan="{% if is_admin_allowed %}8{% else %}7{% endif %}" class="text-center py-10 text-slate-400">
                             <i class="fa-regular fa-folder-open text-3xl mb-2 text-slate-300 block"></i>
                             Belum ada laporan kerusakan yang tercatat.
                         </td>
                     </tr>
                     {% endfor %}
                     <tr id="noMatchRow" class="hidden">
-                        <td colspan="{% if request.user.role == 'Admin' or request.user.is_superuser or user_crud.tbl_repair_status.delete %}8{% else %}7{% endif %}" class="text-center py-8 text-slate-400 italic">
+                        <td colspan="{% if is_admin_allowed %}8{% else %}7{% endif %}" class="text-center py-8 text-slate-400 italic">
                             Tidak ada data yang sesuai dengan filter atau kata kunci pencarian.
                         </td>
                     </tr>
@@ -677,13 +710,55 @@
         applyFiltersAndPagination();
     }
 
+    function setDatePreset(preset) {
+        const startInput = document.getElementById('filterStartDate');
+        const endInput = document.getElementById('filterEndDate');
+        if (!startInput || !endInput) return;
+
+        const now = new Date();
+        const formatDate = (d) => {
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        };
+
+        if (preset === 'today') {
+            const todayStr = formatDate(now);
+            startInput.value = todayStr;
+            endInput.value = todayStr;
+        } else if (preset === 'week') {
+            const past7 = new Date();
+            past7.setDate(past7.getDate() - 6);
+            startInput.value = formatDate(past7);
+            endInput.value = formatDate(now);
+        } else if (preset === 'month') {
+            const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+            startInput.value = formatDate(firstDay);
+            endInput.value = formatDate(now);
+        } else if (preset === 'all') {
+            startInput.value = '';
+            endInput.value = '';
+        }
+
+        currentPage = 1;
+        applyFiltersAndPagination();
+    }
+
+    function resetDateFilter() {
+        setDatePreset('all');
+    }
+
     function applyFiltersAndPagination() {
         const query = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+        const startDate = document.getElementById('filterStartDate')?.value || '';
+        const endDate = document.getElementById('filterEndDate')?.value || '';
         const allRows = Array.from(document.querySelectorAll('.damage-row'));
         currentFilteredRows = [];
 
         allRows.forEach(row => {
             const status = row.getAttribute('data-status');
+            const rowDate = row.getAttribute('data-date') || '';
             const code = (row.getAttribute('data-code') || '').toLowerCase();
             const location = (row.getAttribute('data-location') || '').toLowerCase();
             const reporter = (row.getAttribute('data-reporter') || '').toLowerCase();
@@ -693,7 +768,11 @@
             const statusMatches = (currentStatusFilter === 'all') || (status === currentStatusFilter);
             const queryMatches = !query || code.includes(query) || location.includes(query) || reporter.includes(query) || officer.includes(query) || textContent.includes(query);
 
-            if (statusMatches && queryMatches) {
+            let dateMatches = true;
+            if (startDate && rowDate && rowDate < startDate) dateMatches = false;
+            if (endDate && rowDate && rowDate > endDate) dateMatches = false;
+
+            if (statusMatches && queryMatches && dateMatches) {
                 currentFilteredRows.push(row);
             } else {
                 row.style.display = 'none';
@@ -1192,12 +1271,125 @@
     // -------------------------------------------------------------
     
     // -------------------------------------------------------------
+    // UPDATE STATUS LANGSUNG DARI TABEL (Menunggu Penanganan <-> Sedang Dikerjakan)
+    // -------------------------------------------------------------
+    async function updateDamageStatus(reportId, newStatus, selectEl) {
+        if (!reportId || !newStatus) return;
+
+        const prevStatus = DAMAGE_RECORDS[reportId]?.progress || 'menunggu';
+        const originalClasses = selectEl ? selectEl.className : '';
+
+        if (selectEl) {
+            selectEl.disabled = true;
+            selectEl.classList.add('opacity-50');
+        }
+
+        try {
+            const res = await fetch(`/api/damage-reports/${reportId}/status/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ status: newStatus })
+            });
+
+            const data = await res.json();
+            if (res.ok && data.success) {
+                if (DAMAGE_RECORDS[reportId]) {
+                    DAMAGE_RECORDS[reportId].progress = newStatus;
+                    DAMAGE_RECORDS[reportId].progress_display = data.progress_display || (newStatus === 'on_process' ? 'Sedang Dikerjakan' : 'Menunggu Penanganan');
+                }
+
+                const row = document.getElementById(`damage-row-${reportId}`);
+                if (row) {
+                    row.setAttribute('data-status', newStatus);
+                }
+
+                if (selectEl) {
+                    selectEl.disabled = false;
+                    selectEl.classList.remove('opacity-50');
+                    if (newStatus === 'on_process') {
+                        selectEl.className = 'text-[11px] font-bold px-2.5 py-1 rounded-lg border focus:outline-none focus:ring-2 focus:ring-teal-500 transition cursor-pointer shadow-xs bg-sky-50 text-sky-700 border-sky-300 hover:bg-sky-100';
+                    } else {
+                        selectEl.className = 'text-[11px] font-bold px-2.5 py-1 rounded-lg border focus:outline-none focus:ring-2 focus:ring-teal-500 transition cursor-pointer shadow-xs bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100';
+                    }
+                }
+
+                recalculateStatCounters();
+                showQuickToast(data.message || `Status berhasil diubah menjadi ${data.progress_display}`);
+
+                if (currentStatusFilter !== 'all') {
+                    applyFiltersAndPagination();
+                }
+            } else {
+                alert('Gagal mengubah status: ' + (data.error || 'Terjadi kesalahan.'));
+                if (selectEl) {
+                    selectEl.value = prevStatus;
+                    selectEl.disabled = false;
+                    selectEl.className = originalClasses;
+                }
+            }
+        } catch (err) {
+            alert('Gagal menghubungi server untuk mengubah status.');
+            if (selectEl) {
+                selectEl.value = prevStatus;
+                selectEl.disabled = false;
+                selectEl.className = originalClasses;
+            }
+        }
+    }
+
+    function recalculateStatCounters() {
+        const allRows = document.querySelectorAll('.damage-row');
+        let total = 0, menunggu = 0, on_process = 0, selesai = 0;
+        allRows.forEach(row => {
+            total++;
+            const st = row.getAttribute('data-status');
+            if (st === 'selesai') selesai++;
+            else if (st === 'on_process') on_process++;
+            else menunggu++;
+        });
+
+        const stTotal = document.getElementById('statTotalCount');
+        const stMenunggu = document.getElementById('statMenungguCount');
+        const stProcess = document.getElementById('statProcessCount');
+        const stSelesai = document.getElementById('statSelesaiCount');
+        if (stTotal) stTotal.innerText = total;
+        if (stMenunggu) stMenunggu.innerText = menunggu;
+        if (stProcess) stProcess.innerText = on_process;
+        if (stSelesai) stSelesai.innerText = selesai;
+    }
+
+    function showQuickToast(msg) {
+        let toast = document.getElementById('quickStatusToast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'quickStatusToast';
+            toast.className = 'fixed bottom-5 right-5 z-50 px-4 py-2.5 bg-slate-900/90 text-white rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 transform transition-all duration-300 pointer-events-none opacity-0 translate-y-3';
+            document.body.appendChild(toast);
+        }
+        toast.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400 text-sm"></i> <span>${msg}</span>`;
+        toast.classList.remove('opacity-0', 'translate-y-3');
+        toast.classList.add('opacity-100', 'translate-y-0');
+        setTimeout(() => {
+            toast.classList.remove('opacity-100', 'translate-y-0');
+            toast.classList.add('opacity-0', 'translate-y-3');
+        }, 2600);
+    }
+
+    // -------------------------------------------------------------
     // EXPORT EXCEL & PDF
     // -------------------------------------------------------------
     function triggerExport(format) {
         const query = (document.getElementById('searchInput') ? document.getElementById('searchInput').value : '').trim();
         const status = currentStatusFilter || 'all';
+        const startDate = (document.getElementById('filterStartDate')?.value || '').trim();
+        const endDate = (document.getElementById('filterEndDate')?.value || '').trim();
+
         let url = `{% url 'repair_status_export' %}?format=${encodeURIComponent(format)}&status=${encodeURIComponent(status)}&q=${encodeURIComponent(query)}`;
+        if (startDate) url += `&start_date=${encodeURIComponent(startDate)}`;
+        if (endDate) url += `&end_date=${encodeURIComponent(endDate)}`;
 
         if (selectedIds && selectedIds.size > 0) {
             const count = selectedIds.size;
