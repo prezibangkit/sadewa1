@@ -148,6 +148,23 @@
                 <div id="toAvailBadge" class="hidden"></div>
             </div>
 
+            <!-- Box 5 Rekomendasi Periode Tanggal yang Tersedia (Muncul jika kamar penuh / kurang dari jumlah kuota diminta) -->
+            <div id="toRecommendedPeriodsBox"
+                class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-3">
+                <div class="flex items-start space-x-2.5">
+                    <i class="fa-solid fa-calendar-days text-amber-600 text-base mt-0.5"></i>
+                    <div>
+                        <h5 id="toRecommendedPeriodsTitle" class="text-xs font-extrabold text-amber-900">
+                            Rekomendasi 5 Periode Tanggal yang Tersedia
+                        </h5>
+                        <p id="toRecommendedPeriodsDesc" class="text-[11px] text-amber-800">
+                            Kamar pada periode yang dipilih tidak tersedia atau kurang dari kuota yang diminta. Klik salah satu rekomendasi periode tanggal berikut:
+                        </p>
+                    </div>
+                </div>
+                <div id="toRecommendedPeriodsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"></div>
+            </div>
+
             <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div class="flex-1">
                     <label class="block text-xs font-bold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
@@ -1284,16 +1301,77 @@
     const toCheckOutEl = document.getElementById('toCheckOut');
     const toRoomTypeEl = document.getElementById('toRoomType');
     const toRoomsReqEl = document.getElementById('toRoomsRequested');
+    const toFillModeEl = document.getElementById('toFillMode');
 
     const todayStr = new Date().toISOString().split('T')[0];
     const tomorrowStr = new Date(Date.now() + 86400000).toISOString().split('T')[0];
     if (toCheckInEl && !toCheckInEl.value) toCheckInEl.value = todayStr;
     if (toCheckOutEl && !toCheckOutEl.value) toCheckOutEl.value = tomorrowStr;
 
+    function renderTORecommendedPeriods(periods, availRoomsCount, roomsRequested) {
+        const recBox = document.getElementById('toRecommendedPeriodsBox');
+        const recList = document.getElementById('toRecommendedPeriodsList');
+        const recTitle = document.getElementById('toRecommendedPeriodsTitle');
+        const recDesc = document.getElementById('toRecommendedPeriodsDesc');
+        if (!recBox || !recList) return;
+
+        if ((availRoomsCount > 0 && availRoomsCount >= roomsRequested) || !periods || periods.length === 0) {
+            recBox.classList.add('hidden');
+            recList.innerHTML = '';
+            return;
+        }
+
+        recBox.classList.remove('hidden');
+        if (availRoomsCount === 0) {
+            recTitle.innerText = 'Kamar Penuh pada Tanggal Terpilih — Berikut 5 Rekomendasi Periode Tanggal yang Tersedia:';
+            recDesc.innerText = 'Tidak ada kamar tersedia pada periode yang dipilih. Klik salah satu rekomendasi periode di bawah ini untuk menerapkannya otomatis:';
+        } else {
+            recTitle.innerText = `Hanya Tersedia ${availRoomsCount} dari ${roomsRequested} Kamar — Berikut 5 Rekomendasi Periode Tanggal Alternatif:`;
+            recDesc.innerText = 'Jumlah kamar tersedia kurang dari kuota yang diminta. Klik salah satu periode tanggal di bawah ini untuk menerapkannya otomatis:';
+        }
+
+        recList.innerHTML = periods.map((p, idx) => `
+            <div class="p-3 rounded-xl bg-white border border-amber-300 shadow-sm flex flex-col justify-between gap-2 hover:border-indigo-500 transition">
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                            Rekomendasi #${idx + 1}
+                        </span>
+                        <span class="text-[10px] font-semibold text-slate-500">${p.nights} Malam</span>
+                    </div>
+                    <p class="text-xs font-extrabold text-slate-800">${escHtml(p.check_in_label)} &rarr; ${escHtml(p.check_out_label)}</p>
+                    <p class="text-[11px] font-bold text-emerald-700 mt-1">
+                        <i class="fa-solid fa-door-open mr-1"></i>${p.available_rooms_count} Kamar (${p.available_beds_count} Bed)
+                    </p>
+                </div>
+                <button type="button" onclick="applyTORecommendedPeriod('${p.check_in}', '${p.check_out}')"
+                    class="w-full py-1.5 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition flex items-center justify-center space-x-1 cursor-pointer">
+                    <i class="fa-solid fa-calendar-check"></i>
+                    <span>Pilih Periode Ini</span>
+                </button>
+            </div>
+        `).join('');
+    }
+
+    function applyTORecommendedPeriod(checkInIso, checkOutIso) {
+        const targetIdInput = document.getElementById('toTargetId');
+        if (targetIdInput && targetIdInput.value) {
+            const savedName = document.getElementById('toTrainingName')?.value || '';
+            cancelAdditionalQuotaMode();
+            const nameInput = document.getElementById('toTrainingName');
+            if (nameInput && savedName) nameInput.value = savedName;
+        }
+        toCheckInEl.value = checkInIso;
+        toCheckOutEl.value = checkOutIso;
+        checkTOFormAvailability();
+    }
+
     async function checkTOFormAvailability() {
         const checkIn = toCheckInEl.value;
         const checkOut = toCheckOutEl.value;
         const roomType = toRoomTypeEl.value;
+        const fillMode = toFillModeEl ? toFillModeEl.value : 'Sharing Room';
+        const reqCount = Math.max(1, parseInt(toRoomsReqEl.value || '1', 10) || 1);
         const titleEl = document.getElementById('toAvailTitle');
         const subEl = document.getElementById('toAvailSub');
         const badgeEl = document.getElementById('toAvailBadge');
@@ -1310,31 +1388,42 @@
             currentAvailableRoomsForForm = 0;
             submitBtn.disabled = true;
             submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            renderTORecommendedPeriods([], 0, reqCount);
             return;
         }
 
         const apiRoomType = (roomType === 'Semua Type') ? 'ALL' : roomType;
         try {
-            const res = await fetch(`/api/availability/?from=${checkIn}&to=${checkOut}&room_type=${encodeURIComponent(apiRoomType)}`);
+            const params = new URLSearchParams({
+                from: checkIn,
+                to: checkOut,
+                room_type: apiRoomType,
+                rooms_requested: String(reqCount),
+                capacity_mode: fillMode,
+            });
+            const res = await fetch(`/api/availability/?${params.toString()}`);
             const data = await res.json();
             const roomsCount = data.available_rooms_count || 0;
             const bedsCount = data.available_count || 0;
             currentAvailableRoomsForForm = roomsCount;
+            toRoomsReqEl.removeAttribute('max');
 
             titleEl.innerText = `Ketersediaan Kamar (${roomType}): ${roomsCount} Kamar Kosong (${bedsCount} Bed)`;
             subEl.innerText = `Periode menginap ${checkIn} s.d ${checkOut}`;
             badgeEl.classList.remove('hidden');
 
-            if (roomsCount > 0) {
+            if (roomsCount > 0 && roomsCount >= reqCount) {
                 badgeEl.className = 'px-3.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold';
                 badgeEl.innerText = `Tersedia ${roomsCount} Kamar`;
-                toRoomsReqEl.max = roomsCount;
-                if (parseInt(toRoomsReqEl.value || '1', 10) > roomsCount) {
-                    toRoomsReqEl.value = roomsCount;
-                }
                 hintEl.innerText = `Maksimal kuota dapat diajukan: ${roomsCount} kamar.`;
                 submitBtn.disabled = false;
                 submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            } else if (roomsCount > 0) {
+                badgeEl.className = 'px-3.5 py-1.5 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold';
+                badgeEl.innerText = `Hanya ${roomsCount} / ${reqCount} Kamar`;
+                hintEl.innerText = `Hanya tersedia ${roomsCount} kamar (kurang dari ${reqCount} kamar yang diminta).`;
+                submitBtn.disabled = true;
+                submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
             } else {
                 badgeEl.className = 'px-3.5 py-1.5 rounded-xl bg-red-100 text-red-700 border border-red-300 text-xs font-bold';
                 badgeEl.innerText = 'Penuh (0 Kamar)';
@@ -1342,6 +1431,8 @@
                 submitBtn.disabled = true;
                 submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
             }
+
+            renderTORecommendedPeriods(data.recommended_periods || [], roomsCount, reqCount);
         } catch (err) {
             console.error(err);
         }
@@ -1351,6 +1442,13 @@
         toCheckInEl.addEventListener('change', checkTOFormAvailability);
         toCheckOutEl.addEventListener('change', checkTOFormAvailability);
         toRoomTypeEl.addEventListener('change', checkTOFormAvailability);
+        if (toRoomsReqEl) {
+            toRoomsReqEl.addEventListener('input', checkTOFormAvailability);
+            toRoomsReqEl.addEventListener('change', checkTOFormAvailability);
+        }
+        if (toFillModeEl) {
+            toFillModeEl.addEventListener('change', checkTOFormAvailability);
+        }
         checkTOFormAvailability();
     }
 
@@ -1399,6 +1497,13 @@
                     alertEl.className = 'p-4 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200';
                     alertEl.innerText = data.error || 'Gagal mengajukan request kuota kamar.';
                     alertEl.classList.remove('hidden');
+                    if (Array.isArray(data.recommended_periods)) {
+                        renderTORecommendedPeriods(
+                            data.recommended_periods,
+                            typeof data.available_rooms_count === 'number' ? data.available_rooms_count : 0,
+                            payload.rooms_requested || 1
+                        );
+                    }
                 }
             } catch (err) {
                 alertEl.className = 'p-4 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200';

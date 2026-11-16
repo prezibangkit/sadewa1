@@ -6564,3 +6564,256 @@ class TORoomAvailabilityColorDifferentiationTests(TestCase):
         self.assertEqual(set(to_obj.rooms.values_list('id', flat=True)), {self.room_full_free.id, room_103.id})
 
 
+class PendingQuotaAndRecommendedPeriodsTests(TestCase):
+    """
+    Pengujian pengurangan kuota otomatis dari pesanan kamar berstatus 'Menunggu'
+    (Publik & Request Kuota Diklat TO) pada periode tanggal yang beririsan,
+    pemulihan kuota saat dibatalkan/dihapus Admin/Petugas, serta 5 rekomendasi periode tanggal.
+    """
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username='admin_quota_rec',
+            password='Password123!',
+            role='admin',
+        )
+        self.to_user = User.objects.create_user(
+            username='to_quota_rec',
+            password='Password123!',
+            full_name='TO Penguji Kuota',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+
+        # Gedung Standard: 3 kamar (6 bed)
+        self.bldg_std = Building.objects.create(name='Tetuko', room_type='Standard', visible=True, order=1)
+        for num in ('101', '102', '103'):
+            rm = Room.objects.create(building=self.bldg_std, number=num, key=f'Tetuko-{num}')
+            Bed.objects.create(room=rm, code='A')
+            Bed.objects.create(room=rm, code='B')
+
+        # Gedung Executive: 2 kamar (4 bed)
+        self.bldg_exec = Building.objects.create(name='Arjuna', room_type='Executive', visible=True, order=2)
+        for num in ('201', '202'):
+            rm = Room.objects.create(building=self.bldg_exec, number=num, key=f'Arjuna-{num}')
+            Bed.objects.create(room=rm, code='A')
+            Bed.objects.create(room=rm, code='B')
+
+        self.check_in = date.today() + timedelta(days=10)
+        self.check_out = self.check_in + timedelta(days=3)
+
+    def test_pending_to_and_public_bookings_deduct_availability_and_restore_on_cancel_or_delete(self):
+        client = APIClient()
+
+        # 0. Cek ketersediaan awal: 3 Standard (6 bed), 2 Executive (4 bed), 5 Semua Type (10 bed)
+        res_std_init = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_std_init.status_code, 200)
+        self.assertEqual(res_std_init.data['available_rooms_count'], 3)
+        self.assertEqual(res_std_init.data['available_count'], 6)
+
+        res_exec_init = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=Executive'
+        )
+        self.assertEqual(res_exec_init.status_code, 200)
+        self.assertEqual(res_exec_init.data['available_rooms_count'], 2)
+        self.assertEqual(res_exec_init.data['available_count'], 4)
+
+        res_all_init = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=ALL'
+        )
+        self.assertEqual(res_all_init.status_code, 200)
+        self.assertEqual(res_all_init.data['available_rooms_count'], 5)
+        self.assertEqual(res_all_init.data['available_count'], 10)
+
+        # 1. TO mengajukan Request Kuota Kamar Diklat (status Menunggu) 1 kamar Executive
+        to_client = APIClient()
+        to_client.force_authenticate(user=self.to_user)
+        res_to = to_client.post(
+            '/api/bookings/to-requests/',
+            {
+                'training_name': 'Diklat Navigasi Udara',
+                'check_in': self.check_in.isoformat(),
+                'check_out': self.check_out.isoformat(),
+                'room_type_preference': 'Executive',
+                'rooms_requested': 1,
+                'fill_mode': 'Sharing Room',
+                'gender_split': 'Sesama Jenis',
+            },
+            format='json',
+        )
+        self.assertEqual(res_to.status_code, 201)
+        to_id = res_to.data['id']
+        self.assertEqual(res_to.data['status'], TOAssignment.STATUS_MENUNGGU)
+
+        # Cek ketersediaan pada periode yang beririsan (check_in + 1 s.d check_out + 1)
+        overlap_in = self.check_in + timedelta(days=1)
+        overlap_out = self.check_out + timedelta(days=1)
+
+        res_exec_after_to = client.get(
+            f'/api/availability/?from={overlap_in.isoformat()}&to={overlap_out.isoformat()}&room_type=Executive'
+        )
+        self.assertEqual(res_exec_after_to.data['available_rooms_count'], 1)
+        self.assertEqual(res_exec_after_to.data['available_count'], 2)
+
+        res_all_after_to = client.get(
+            f'/api/availability/?from={overlap_in.isoformat()}&to={overlap_out.isoformat()}&room_type=ALL'
+        )
+        self.assertEqual(res_all_after_to.data['available_rooms_count'], 4)
+        self.assertEqual(res_all_after_to.data['available_count'], 8)
+
+        # 2. Pemesanan Publik (status Menunggu) 2 kamar Standard pada periode beririsan
+        res_pub1 = client.post(
+            '/api/bookings/public/',
+            {
+                'requester_name': 'Pemesan Publik 1',
+                'requester_wa': '081200001111',
+                'requester_nik': '3603123456780011',
+                'institution_address': 'BP3 Curug',
+                'check_in': overlap_in.isoformat(),
+                'check_out': overlap_out.isoformat(),
+                'room_type_preference': 'Standard',
+                'rooms_requested': 2,
+            },
+            format='json',
+        )
+        self.assertEqual(res_pub1.status_code, 200)
+        bk1 = BookingRequest.objects.get(code=res_pub1.data['booking_code'])
+        self.assertEqual(bk1.status, BookingRequest.STATUS_MENUNGGU)
+
+        res_std_after_pub = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_std_after_pub.data['available_rooms_count'], 1)
+        self.assertEqual(res_std_after_pub.data['available_count'], 2)
+
+        res_all_after_pub = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=ALL'
+        )
+        self.assertEqual(res_all_after_pub.data['available_rooms_count'], 2)
+        self.assertEqual(res_all_after_pub.data['available_count'], 4)
+
+        # 3. Pemesanan Publik berikutnya meminta 2 kamar Standard pada tanggal beririsan -> ditolak + 5 rekomendasi periode
+        res_pub2_fail = client.post(
+            '/api/bookings/public/',
+            {
+                'requester_name': 'Pemesan Publik 2',
+                'requester_wa': '081200002222',
+                'requester_nik': '3603123456780022',
+                'institution_address': 'Maskapai Nusantara',
+                'check_in': self.check_in.isoformat(),
+                'check_out': self.check_out.isoformat(),
+                'room_type_preference': 'Standard',
+                'rooms_requested': 2,
+            },
+            format='json',
+        )
+        self.assertEqual(res_pub2_fail.status_code, 400)
+        self.assertEqual(res_pub2_fail.data['available_rooms_count'], 1)
+        self.assertEqual(len(res_pub2_fail.data['recommended_periods']), 5)
+        for rec in res_pub2_fail.data['recommended_periods']:
+            self.assertGreaterEqual(rec['available_rooms_count'], 2)
+            self.assertEqual(rec['nights'], 3)
+
+        # 4. Request TO berikutnya meminta 2 kamar Executive pada tanggal beririsan -> ditolak + 5 rekomendasi periode
+        res_to2_fail = to_client.post(
+            '/api/bookings/to-requests/',
+            {
+                'training_name': 'Diklat Lainnya',
+                'check_in': overlap_in.isoformat(),
+                'check_out': overlap_out.isoformat(),
+                'room_type_preference': 'Executive',
+                'rooms_requested': 2,
+                'fill_mode': 'Sharing Room',
+                'gender_split': 'Sesama Jenis',
+            },
+            format='json',
+        )
+        self.assertEqual(res_to2_fail.status_code, 400)
+        self.assertEqual(res_to2_fail.data['available_rooms_count'], 1)
+        self.assertEqual(len(res_to2_fail.data['recommended_periods']), 5)
+        for rec in res_to2_fail.data['recommended_periods']:
+            self.assertGreaterEqual(rec['available_rooms_count'], 2)
+
+        # 5. Admin membatalkan pemesanan publik -> kuota Standard kembali normal (3 kamar / 6 bed)
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+        res_cancel_bk = admin_client.patch(
+            f'/api/bookings/{bk1.id}/status/',
+            {'status': BookingRequest.STATUS_BATAL},
+            format='json',
+        )
+        self.assertEqual(res_cancel_bk.status_code, 200)
+
+        res_std_restored = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_std_restored.data['available_rooms_count'], 3)
+        self.assertEqual(res_std_restored.data['available_count'], 6)
+
+        # 6. Admin menghapus Request Kuota Kamar Diklat (TO) -> kuota Executive kembali normal (2 kamar / 4 bed)
+        res_del_to = admin_client.delete(f'/api/bookings/to-requests/{to_id}/delete/')
+        self.assertEqual(res_del_to.status_code, 200)
+
+        res_exec_restored = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=Executive'
+        )
+        self.assertEqual(res_exec_restored.data['available_rooms_count'], 2)
+        self.assertEqual(res_exec_restored.data['available_count'], 4)
+
+        res_all_restored = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=ALL'
+        )
+        self.assertEqual(res_all_restored.data['available_rooms_count'], 5)
+        self.assertEqual(res_all_restored.data['available_count'], 10)
+
+    def test_recommended_periods_in_availability_api_and_ui_elements(self):
+        client = APIClient()
+
+        # Buat pesanan menunggu 3 kamar Standard sehingga periode self.check_in..self.check_out penuh (0 kamar Standard)
+        BookingRequest.objects.create(
+            requester_name='Pemesan Penuh',
+            requester_wa='081233334444',
+            requester_nik='3603123456780099',
+            rooms_requested=3,
+            room_type_preference='Standard',
+            check_in=self.check_in,
+            check_out=self.check_out,
+            status=BookingRequest.STATUS_MENUNGGU,
+        )
+
+        # Cek /api/availability/ ketika kamar penuh/kurang -> harus menyertakan 5 recommended_periods
+        res_avail = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=Standard&rooms_requested=2'
+        )
+        self.assertEqual(res_avail.status_code, 200)
+        self.assertEqual(res_avail.data['available_rooms_count'], 0)
+        self.assertFalse(res_avail.data['is_sufficient'])
+        self.assertEqual(len(res_avail.data['recommended_periods']), 5)
+        for rec in res_avail.data['recommended_periods']:
+            self.assertGreaterEqual(rec['available_rooms_count'], 2)
+            # Pastikan periode rekomendasi tidak beririsan dengan pesanan penuh
+            rec_in = date.fromisoformat(rec['check_in'])
+            rec_out = date.fromisoformat(rec['check_out'])
+            self.assertFalse(rec_in < self.check_out and rec_out > self.check_in)
+
+        # Cek elemen UI rekomendasi di halaman publik (/pesan-kamar/)
+        res_public_page = self.client.get('/pesan-kamar/')
+        self.assertEqual(res_public_page.status_code, 200)
+        public_html = res_public_page.content.decode('utf-8')
+        self.assertIn('publicRecommendedPeriodsBox', public_html)
+        self.assertIn('renderPublicRecommendedPeriods', public_html)
+        self.assertIn('applyPublicRecommendedPeriod', public_html)
+
+        # Cek elemen UI rekomendasi di halaman Request Kuota Kamar Diklat (/pemesanan/diklat-to/)
+        self.client.force_login(self.to_user)
+        res_to_page = self.client.get('/pemesanan/diklat-to/')
+        self.assertEqual(res_to_page.status_code, 200)
+        to_html = res_to_page.content.decode('utf-8')
+        self.assertIn('toRecommendedPeriodsBox', to_html)
+        self.assertIn('renderTORecommendedPeriods', to_html)
+        self.assertIn('applyTORecommendedPeriod', to_html)
+
+
+

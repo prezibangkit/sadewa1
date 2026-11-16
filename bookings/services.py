@@ -72,6 +72,239 @@ def get_available_beds(check_in, check_out, room_type=None, building_id=None, ex
     return beds_query.order_by('room__building__order', 'room__building__name', 'room__number', 'code')
 
 
+def _normalize_room_type_pref(room_type):
+    """
+    Menormalisasi preferensi tipe kamar menjadi 'Executive', 'Standard', atau 'Semua Type'.
+    """
+    rt = str(room_type or '').strip().lower()
+    if rt in ('standar', 'standard'):
+        return 'Standard'
+    if rt in ('executive', 'eksekutif'):
+        return 'Executive'
+    return 'Semua Type'
+
+
+def get_pending_rooms_breakdown(
+    check_in,
+    check_out,
+    exclude_to_assignment_id=None,
+    exclude_booking_request_id=None,
+):
+    """
+    Menghitung jumlah kamar yang sedang dipesan dan masih menunggu konfirmasi
+    (baik dari pemesanan publik BookingRequest berstatus 'Menunggu' maupun
+    Request Kuota Kamar Diklat TOAssignment yang menunggu konfirmasi / memiliki
+    sisa kuota tambahan yang belum dialokasikan) pada periode tanggal yang beririsan.
+    """
+    breakdown = {
+        'Executive': 0,
+        'Standard': 0,
+        'Semua Type': 0,
+        'total': 0,
+    }
+
+    # 1. Pemesanan publik / internal (BookingRequest) berstatus Menunggu
+    bk_qs = (
+        BookingRequest.objects.filter(
+            status=BookingRequest.STATUS_MENUNGGU,
+            check_in__lt=check_out,
+            check_out__gt=check_in,
+        )
+        .prefetch_related('reservations')
+    )
+    if exclude_booking_request_id:
+        try:
+            bk_qs = bk_qs.exclude(id=int(exclude_booking_request_id))
+        except (ValueError, TypeError):
+            pass
+
+    for bk in bk_qs:
+        active_rsv_rooms = len({
+            r.room_id
+            for r in bk.reservations.all()
+            if r.room_id and r.status not in ('Batal', 'Selesai', 'Check Out Dipercepat')
+        })
+        unalloc = max(0, (bk.rooms_requested or 0) - active_rsv_rooms)
+        if unalloc > 0:
+            pref = _normalize_room_type_pref(bk.room_type_preference)
+            breakdown[pref] += unalloc
+            breakdown['total'] += unalloc
+
+    # 2. Request Kuota Kamar Diklat (TOAssignment) berstatus Menunggu atau kuota tambahan belum dialokasikan
+    to_qs = (
+        TOAssignment.objects.filter(
+            status__in=[TOAssignment.STATUS_MENUNGGU, TOAssignment.STATUS_KONFIRMASI],
+            check_in__lt=check_out,
+            check_out__gt=check_in,
+        )
+        .prefetch_related('rooms')
+    )
+    if exclude_to_assignment_id:
+        try:
+            to_qs = to_qs.exclude(id=int(exclude_to_assignment_id))
+        except (ValueError, TypeError):
+            pass
+
+    for to_req in to_qs:
+        allocated_count = len(to_req.rooms.all()) if to_req.status == TOAssignment.STATUS_KONFIRMASI else 0
+        unalloc = max(0, (to_req.rooms_requested or 0) - allocated_count)
+        if unalloc > 0:
+            pref = _normalize_room_type_pref(to_req.room_type_preference)
+            breakdown[pref] += unalloc
+            breakdown['total'] += unalloc
+
+    return breakdown
+
+
+def compute_quota_adjusted_counts(
+    exec_room_bed_counts,
+    std_room_bed_counts,
+    pending_breakdown,
+    room_type=None,
+):
+    """
+    Mengurangi jumlah kamar & bed tersedia fisik dengan kuota pesanan berstatus Menunggu.
+    Kamar dengan kapasitas bed lebih besar (2 bed) diprioritaskan untuk mencadangkan pesanan
+    yang sedang menunggu konfirmasi.
+    """
+    exec_sorted = sorted((int(c) for c in exec_room_bed_counts if c > 0), reverse=True)
+    std_sorted = sorted((int(c) for c in std_room_bed_counts if c > 0), reverse=True)
+
+    r_exec = max(0, int(pending_breakdown.get('Executive', 0) or 0))
+    r_std = max(0, int(pending_breakdown.get('Standard', 0) or 0))
+    r_any = max(0, int(pending_breakdown.get('Semua Type', 0) or 0))
+
+    exec_deducted = min(len(exec_sorted), r_exec)
+    std_deducted = min(len(std_sorted), r_std)
+
+    rem_exec = exec_sorted[exec_deducted:]
+    rem_std = std_sorted[std_deducted:]
+
+    # Pesanan bertipe 'Semua Type' mengurangi sisa Standard terlebih dahulu lalu overflow ke Executive
+    any_from_std = min(len(rem_std), r_any)
+    rem_std = rem_std[any_from_std:]
+    r_any_left = r_any - any_from_std
+
+    any_from_exec = min(len(rem_exec), r_any_left)
+    rem_exec = rem_exec[any_from_exec:]
+
+    norm_type = _normalize_room_type_pref(room_type)
+    if norm_type == 'Executive':
+        available_rooms_count = len(rem_exec)
+        available_beds_count = sum(rem_exec)
+        deducted_for_type = exec_deducted + any_from_exec
+    elif norm_type == 'Standard':
+        available_rooms_count = len(rem_std)
+        available_beds_count = sum(rem_std)
+        deducted_for_type = std_deducted + any_from_std
+    else:
+        available_rooms_count = len(rem_exec) + len(rem_std)
+        available_beds_count = sum(rem_exec) + sum(rem_std)
+        deducted_for_type = exec_deducted + std_deducted + any_from_std + any_from_exec
+
+    return {
+        'available_rooms_count': available_rooms_count,
+        'available_beds_count': available_beds_count,
+        'pending_rooms_deducted': deducted_for_type,
+        'total_pending_rooms_deducted': exec_deducted + std_deducted + any_from_std + any_from_exec,
+        'exec_available_rooms': len(rem_exec),
+        'std_available_rooms': len(rem_std),
+        'exec_available_beds': sum(rem_exec),
+        'std_available_beds': sum(rem_std),
+    }
+
+
+def get_effective_room_availability(
+    check_in,
+    check_out,
+    room_type=None,
+    building_id=None,
+    exclude_to_assignment_id=None,
+    exclude_reservation_id=None,
+    exclude_booking_request_id=None,
+    capacity_mode='Sharing Room',
+):
+    """
+    Menghitung ketersediaan kamar & bed efektif pada rentang tanggal check_in s.d check_out,
+    setelah otomatis dikurangi pesanan kamar berstatus 'Menunggu' (baik dari formulir publik
+    maupun Request Kuota Kamar Diklat / TO) yang periodenya beririsan.
+    """
+    phys_beds = list(
+        get_available_beds(
+            check_in,
+            check_out,
+            room_type=None,
+            building_id=building_id,
+            exclude_to_assignment_id=exclude_to_assignment_id,
+            exclude_reservation_id=exclude_reservation_id,
+        )
+    )
+
+    is_single_mode = (str(capacity_mode or '').strip() == 'Single Room')
+    if is_single_mode and phys_beds:
+        candidate_room_ids = list({b.room_id for b in phys_beds})
+        occ_rsv_qs = Reservation.objects.filter(
+            room_id__in=candidate_room_ids,
+            status=BookingRequest.STATUS_KONFIRMASI,
+            check_in__lt=check_out,
+            check_out__gt=check_in,
+        )
+        if exclude_reservation_id:
+            try:
+                occ_rsv_qs = occ_rsv_qs.exclude(id=int(exclude_reservation_id))
+            except (ValueError, TypeError):
+                pass
+        if exclude_to_assignment_id:
+            try:
+                occ_rsv_qs = occ_rsv_qs.exclude(to_assignment_id=int(exclude_to_assignment_id))
+            except (ValueError, TypeError):
+                pass
+        occupied_room_ids = set(occ_rsv_qs.values_list('room_id', flat=True))
+    else:
+        occupied_room_ids = set()
+
+    exec_rooms = {}
+    std_rooms = {}
+    for b in phys_beds:
+        r_id = b.room_id
+        if is_single_mode and r_id in occupied_room_ids:
+            continue
+        r_type = b.room.building.room_type
+        target_map = exec_rooms if r_type == 'Executive' else std_rooms
+        if is_single_mode:
+            target_map[r_id] = 1
+        else:
+            target_map[r_id] = target_map.get(r_id, 0) + 1
+
+    norm_type = _normalize_room_type_pref(room_type)
+    if norm_type == 'Executive':
+        physical_rooms_count = len(exec_rooms)
+        physical_beds_count = sum(exec_rooms.values())
+    elif norm_type == 'Standard':
+        physical_rooms_count = len(std_rooms)
+        physical_beds_count = sum(std_rooms.values())
+    else:
+        physical_rooms_count = len(exec_rooms) + len(std_rooms)
+        physical_beds_count = sum(exec_rooms.values()) + sum(std_rooms.values())
+
+    pending_breakdown = get_pending_rooms_breakdown(
+        check_in,
+        check_out,
+        exclude_to_assignment_id=exclude_to_assignment_id,
+        exclude_booking_request_id=exclude_booking_request_id,
+    )
+    adjusted = compute_quota_adjusted_counts(
+        list(exec_rooms.values()),
+        list(std_rooms.values()),
+        pending_breakdown,
+        room_type=room_type,
+    )
+    adjusted['physical_available_rooms_count'] = physical_rooms_count
+    adjusted['physical_available_beds_count'] = physical_beds_count
+    adjusted['pending_breakdown'] = pending_breakdown
+    return adjusted
+
+
 @transaction.atomic
 def create_reservation_atomic(
     guest_name,

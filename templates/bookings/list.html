@@ -119,6 +119,14 @@
                                 {% endif %}
 
                                 {% if is_admin_or_petugas %}
+                                {% if req.status == 'Menunggu' %}
+                                <button type="button" onclick="cancelSingleBooking({{ req.id }}, '{{ req.code|escapejs }}', '{{ req.requester_name|escapejs }}')"
+                                    class="px-2 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold rounded-lg text-[11px] border border-amber-200 transition inline-flex items-center space-x-1 cursor-pointer"
+                                    title="Batalkan permohonan pemesanan ini dan kembalikan kuota kamar">
+                                    <i class="fa-solid fa-ban text-[10px]"></i>
+                                    <span>Batal</span>
+                                </button>
+                                {% endif %}
                                 <button type="button" onclick="deleteSingleBooking({{ req.id }}, '{{ req.code|escapejs }}', '{{ req.requester_name|escapejs }}')"
                                     class="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg text-[11px] border border-rose-200 transition inline-flex items-center space-x-1"
                                     title="Hapus permohonan ini">
@@ -973,7 +981,7 @@
         updateSelectedCounter();
 
         try {
-            const res = await fetch(`/api/availability/?from=${encodeURIComponent(checkIn)}&to=${encodeURIComponent(checkOut)}`);
+            const res = await fetch(`/api/availability/?from=${encodeURIComponent(checkIn)}&to=${encodeURIComponent(checkOut)}&exclude_booking_id=${encodeURIComponent(bookingId)}`);
             const data = await res.json();
             const buildings = data.buildings || [];
             currentBookingData.buildings = buildings;
@@ -1349,6 +1357,31 @@
             alert('Terjadi kesalahan jaringan saat menghapus pemesanan.');
         } finally {
             if (btn) btn.disabled = false;
+        }
+    }
+
+    async function cancelSingleBooking(id, code, name) {
+        const confirmMsg = `BATALKAN PERMOHONAN PEMESANAN?\n\nKode: ${code}\nNama Pemohon: ${name}\n\nStatus permohonan akan diubah menjadi 'Batal' dan kuota ketersediaan kamar akan otomatis kembali normal. Lanjutkan?`;
+        if (!confirm(confirmMsg)) return;
+
+        try {
+            const res = await fetch(`/api/bookings/${id}/status/`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ status: 'Batal' })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message || 'Permohonan pemesanan berhasil dibatalkan.');
+                window.location.reload();
+            } else {
+                alert('Gagal: ' + (data.error || 'Terjadi kesalahan saat membatalkan pemesanan.'));
+            }
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat membatalkan pemesanan.');
         }
     }
 

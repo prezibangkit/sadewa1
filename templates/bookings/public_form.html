@@ -398,6 +398,40 @@
 
                     <div id="availCountPill" class="hidden px-3 py-1.5 rounded-xl font-black text-xs whitespace-nowrap border"></div>
 
+
+
+                </div>
+
+
+
+                <!-- Box 5 Rekomendasi Periode Tanggal yang Tersedia -->
+
+                <div id="publicRecommendedPeriodsBox" class="hidden p-4 rounded-xl bg-amber-950/35 border border-amber-700/70 space-y-3">
+
+                    <div class="flex items-start gap-2.5">
+
+                        <i class="fa-solid fa-calendar-days text-amber-400 text-base mt-0.5"></i>
+
+                        <div>
+
+                            <h5 id="publicRecommendedPeriodsTitle" class="text-xs font-extrabold text-amber-300">
+
+                                Rekomendasi 5 Periode Tanggal yang Tersedia
+
+                            </h5>
+
+                            <p id="publicRecommendedPeriodsDesc" class="text-[11px] text-amber-200/80">
+
+                                Kamar pada tanggal yang dipilih penuh atau tidak mencukupi. Klik salah satu rekomendasi periode berikut untuk memilihnya secara otomatis:
+
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <div id="publicRecommendedPeriodsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2"></div>
+
                 </div>
 
 
@@ -1221,6 +1255,120 @@
 
 
 
+        function escPublicHtml(val) {
+
+            return String(val || '').replace(/[&<>"']/g, (m) => ({
+
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+
+            }[m]));
+
+        }
+
+
+
+        function renderPublicRecommendedPeriods(periods, availRoomsCount, roomsRequested) {
+
+            const recBox = document.getElementById('publicRecommendedPeriodsBox');
+
+            const recList = document.getElementById('publicRecommendedPeriodsList');
+
+            const recTitle = document.getElementById('publicRecommendedPeriodsTitle');
+
+            const recDesc = document.getElementById('publicRecommendedPeriodsDesc');
+
+            if (!recBox || !recList) return;
+
+
+
+            if ((availRoomsCount > 0 && availRoomsCount >= roomsRequested) || !periods || periods.length === 0) {
+
+                recBox.classList.add('hidden');
+
+                recList.innerHTML = '';
+
+                return;
+
+            }
+
+
+
+            recBox.classList.remove('hidden');
+
+            if (availRoomsCount === 0) {
+
+                recTitle.innerText = 'Kamar Penuh pada Tanggal Terpilih — Berikut 5 Rekomendasi Periode Tanggal yang Tersedia:';
+
+                recDesc.innerText = 'Tidak ada kamar yang tersedia pada periode tersebut. Klik salah satu rekomendasi periode di bawah ini untuk memilihnya otomatis:';
+
+            } else {
+
+                recTitle.innerText = `Hanya Tersedia ${availRoomsCount} dari ${roomsRequested} Kamar — Berikut 5 Rekomendasi Periode Tanggal Alternatif:`;
+
+                recDesc.innerText = 'Jumlah kamar tersedia kurang dari jumlah yang dipesan. Klik salah satu periode di bawah ini untuk memilihnya otomatis:';
+
+            }
+
+
+
+            recList.innerHTML = periods.map((p, idx) => `
+
+                <div class="p-2.5 rounded-xl bg-slate-950 border border-amber-700/60 flex flex-col justify-between gap-2 hover:border-blue-500 transition">
+
+                    <div>
+
+                        <div class="flex items-center justify-between mb-1">
+
+                            <span class="px-1.5 py-0.5 rounded bg-amber-900/70 text-amber-300 text-[9px] font-black">
+
+                                Rekomendasi #${idx + 1}
+
+                            </span>
+
+                            <span class="text-[9px] font-semibold text-slate-400">${p.nights} Malam</span>
+
+                        </div>
+
+                        <p class="text-[11px] font-extrabold text-white">${escPublicHtml(p.check_in_label)} &rarr; ${escPublicHtml(p.check_out_label)}</p>
+
+                        <p class="text-[10px] font-bold text-emerald-400 mt-0.5">
+
+                            <i class="fa-solid fa-door-open mr-1"></i>${p.available_rooms_count} Kamar (${p.available_beds_count} Bed)
+
+                        </p>
+
+                    </div>
+
+                    <button type="button" onclick="applyPublicRecommendedPeriod('${p.check_in}', '${p.check_out}')"
+
+                        class="w-full py-1.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold transition flex items-center justify-center gap-1 cursor-pointer">
+
+                        <i class="fa-solid fa-calendar-check"></i>
+
+                        <span>Pilih Periode Ini</span>
+
+                    </button>
+
+                </div>
+
+            `).join('');
+
+        }
+
+
+
+        function applyPublicRecommendedPeriod(checkInIso, checkOutIso) {
+
+            checkInInput.value = checkInIso;
+
+            checkOutInput.value = checkOutIso;
+
+            updateAvailabilityInfo();
+
+        }
+
+
+
         async function updateAvailabilityInfo() {
 
             const fromDate = checkInInput.value;
@@ -1229,9 +1377,11 @@
 
             const roomType = roomTypeSelect.value;
 
+            const reqCount = Math.max(1, parseInt(roomsCountInput.value || '1', 10) || 1);
 
 
-            if (!fromDate || !toDate || !roomType) {
+
+            if (!fromDate || !toDate) {
 
                 latestAvailableRooms = null;
 
@@ -1246,6 +1396,8 @@
                 availDesc.innerText = 'Tentukan periode tanggal menginap (Check-In & Check-Out) dan jenis kamar (Standard atau Executive) untuk melihat jumlah kamar yang tersedia.';
 
                 availCountPill.classList.add('hidden');
+
+                renderPublicRecommendedPeriods([], 0, reqCount);
 
                 return;
 
@@ -1269,21 +1421,41 @@
 
                 availCountPill.classList.add('hidden');
 
+                renderPublicRecommendedPeriods([], 0, reqCount);
+
                 return;
 
             }
 
 
 
+            const queryRoomType = roomType || 'ALL';
+
+            const labelRoomType = roomType || 'Semua Tipe';
+
+
+
             availTitle.innerText = 'Mengecek Ketersediaan Kamar...';
 
-            availDesc.innerText = `Memeriksa ketersediaan kamar jenis ${roomType}...`;
+            availDesc.innerText = `Memeriksa ketersediaan kamar jenis ${labelRoomType}...`;
 
 
 
             try {
 
-                const res = await fetch(`/api/availability/?from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}&room_type=${encodeURIComponent(roomType)}`);
+                const params = new URLSearchParams({
+
+                    from: fromDate,
+
+                    to: toDate,
+
+                    room_type: queryRoomType,
+
+                    rooms_requested: String(reqCount),
+
+                });
+
+                const res = await fetch(`/api/availability/?${params.toString()}`);
 
                 const data = await res.json();
 
@@ -1297,9 +1469,11 @@
 
                 latestAvailableRooms = roomCount;
 
+                roomsCountInput.removeAttribute('max');
 
 
-                if (roomCount > 0) {
+
+                if (roomCount > 0 && roomCount >= reqCount) {
 
                     availabilityBox.className = 'p-4 bg-emerald-950/30 border border-emerald-800/70 rounded-xl flex items-center justify-between gap-3';
 
@@ -1307,7 +1481,7 @@
 
                     availTitle.className = 'font-bold text-emerald-300 text-xs';
 
-                    availTitle.innerText = `Kamar ${roomType} Tersedia`;
+                    availTitle.innerText = `Kamar ${labelRoomType} Tersedia`;
 
                     availDesc.innerText = `Terdapat ${roomCount} kamar (${bedCount} bed) yang tersedia pada periode ${fromDate} s.d ${toDate}.`;
 
@@ -1317,7 +1491,23 @@
 
                     availCountPill.classList.remove('hidden');
 
-                    roomsCountInput.max = roomCount;
+                } else if (roomCount > 0) {
+
+                    availabilityBox.className = 'p-4 bg-amber-950/40 border border-amber-700/80 rounded-xl flex items-center justify-between gap-3';
+
+                    availIcon.className = 'w-9 h-9 rounded-xl bg-amber-900/60 text-amber-300 flex items-center justify-center text-base flex-shrink-0';
+
+                    availTitle.className = 'font-bold text-amber-300 text-xs';
+
+                    availTitle.innerText = `Kamar ${labelRoomType} Tersedia Sebagian (${roomCount} dari ${reqCount} Kamar)`;
+
+                    availDesc.innerText = `Hanya tersedia ${roomCount} kamar (${bedCount} bed) pada periode ${fromDate} s.d ${toDate}, kurang dari ${reqCount} kamar yang diminta.`;
+
+                    availCountPill.className = 'px-3 py-1.5 rounded-xl font-black text-xs whitespace-nowrap bg-amber-950 text-amber-300 border border-amber-700';
+
+                    availCountPill.innerText = `${roomCount} / ${reqCount} Kamar`;
+
+                    availCountPill.classList.remove('hidden');
 
                 } else {
 
@@ -1327,9 +1517,9 @@
 
                     availTitle.className = 'font-bold text-rose-300 text-xs';
 
-                    availTitle.innerText = `Kamar ${roomType} Penuh`;
+                    availTitle.innerText = `Kamar ${labelRoomType} Penuh`;
 
-                    availDesc.innerText = `Tidak ada kamar jenis ${roomType} yang tersedia pada periode ${fromDate} s.d ${toDate}.`;
+                    availDesc.innerText = `Tidak ada kamar jenis ${labelRoomType} yang tersedia pada periode ${fromDate} s.d ${toDate}.`;
 
                     availCountPill.className = 'px-3 py-1.5 rounded-xl font-black text-xs whitespace-nowrap bg-rose-950 text-rose-300 border border-rose-700';
 
@@ -1338,6 +1528,10 @@
                     availCountPill.classList.remove('hidden');
 
                 }
+
+
+
+                renderPublicRecommendedPeriods(data.recommended_periods || [], roomCount, reqCount);
 
             } catch (e) {
 
@@ -1426,6 +1620,14 @@
         checkOutInput.addEventListener('input', updateAvailabilityInfo);
 
         roomTypeSelect.addEventListener('change', updateAvailabilityInfo);
+
+
+
+        roomsCountInput.addEventListener('change', updateAvailabilityInfo);
+
+
+
+        roomsCountInput.addEventListener('input', updateAvailabilityInfo);
 
 
 
@@ -1645,7 +1847,25 @@
 
                     alertBox.innerText = data.error || data.detail || 'Terjadi kesalahan saat memproses data.';
 
+
+
                     alertBox.classList.remove('hidden');
+
+
+
+                    if (Array.isArray(data.recommended_periods)) {
+
+                        renderPublicRecommendedPeriods(
+
+                            data.recommended_periods,
+
+                            typeof data.available_rooms_count === 'number' ? data.available_rooms_count : 0,
+
+                            parseInt(roomsCountInput.value, 10) || 1
+
+                        );
+
+                    }
 
                 }
 
