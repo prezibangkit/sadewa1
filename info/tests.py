@@ -2,8 +2,8 @@ from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.core.files.uploadedfile import SimpleUploadedFile
-from .models import InventoryItem, HouseholdItem, HouseholdStockIn, HouseholdStockOut, Facility, Documentation, Document
-from rooms.models import Room, Building
+from .models import InventoryItem, RoomItemType, HouseholdItem, HouseholdStockIn, HouseholdStockOut, Facility, Documentation, Document
+from rooms.models import Room, Building, Bed
 
 User = get_user_model()
 
@@ -63,6 +63,489 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertContains(response, 'Kasur Springbed Single')
         self.assertContains(response, 'Sapu Ijuk Standar')
         self.assertContains(response, 'Janoko-101')
+
+    def test_multi_input_inventory_in_single_room(self):
+        """
+        Memastikan fitur Multi Input Daftar Barang dalam 1 Kamar:
+        - Banyak barang dapat diinput sekaligus untuk satu kamar terpilih
+        - Dropdown nama barang dan kondisi tersimpan dengan benar
+        """
+        response = self.client.post(reverse('inventory_rooms'), {
+            'action': 'multi_add',
+            'room_id': self.room.id,
+            'item_names[]': ['Kasur Single Bed', 'Bantal & Sarung', 'AC (Air Conditioner)'],
+            'quantities[]': ['1', '2', '1'],
+            'conditions[]': ['Baik', 'Baik', 'Rusak Ringan'],
+            'notes[]': ['Kamar Utama', 'Warna Putih', 'Perlu service freon'],
+        })
+        self.assertEqual(response.status_code, 302)
+
+        items = InventoryItem.objects.filter(room=self.room).order_by('item_name')
+        self.assertEqual(items.count(), 3)
+
+        ac_item = items.filter(item_name='AC (Air Conditioner)').first()
+        self.assertIsNotNone(ac_item)
+        self.assertEqual(ac_item.quantity, 1)
+        self.assertEqual(ac_item.condition, 'Rusak Ringan')
+        self.assertEqual(ac_item.notes, 'Perlu service freon')
+
+        bantal_item = items.filter(item_name='Bantal & Sarung').first()
+        self.assertIsNotNone(bantal_item)
+        self.assertEqual(bantal_item.quantity, 2)
+        self.assertEqual(bantal_item.condition, 'Baik')
+
+    def test_admin_manage_room_item_types_crud(self):
+        """
+        Memastikan pengaturan dropdown jenis barang hanya dan dapat dilakukan oleh Admin:
+        - Tambah jenis barang baru
+        - Ubah nama jenis barang
+        - Hapus jenis barang dari dropdown
+        """
+        # 1. Admin Menambah Jenis Barang Baru
+        add_res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'manage_type_add',
+            'type_name': 'Dispenser Air Panas',
+            'default_condition': 'Baik'
+        })
+        self.assertEqual(add_res.status_code, 302)
+        created_type = RoomItemType.objects.filter(name='Dispenser Air Panas').first()
+        self.assertIsNotNone(created_type)
+        self.assertEqual(created_type.default_condition, 'Baik')
+
+        # 2. Admin Mengubah Jenis Barang
+        edit_res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'manage_type_edit',
+            'type_id': created_type.id,
+            'type_name': 'Dispenser Air Galon Bawah',
+            'default_condition': 'Rusak Ringan'
+        })
+        self.assertEqual(edit_res.status_code, 302)
+        created_type.refresh_from_db()
+        self.assertEqual(created_type.name, 'Dispenser Air Galon Bawah')
+        self.assertEqual(created_type.default_condition, 'Rusak Ringan')
+
+        # 3. Admin Menghapus Jenis Barang
+        del_res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'manage_type_delete',
+            'type_id': created_type.id
+        })
+        self.assertEqual(del_res.status_code, 302)
+        self.assertFalse(RoomItemType.objects.filter(id=created_type.id).exists())
+
+    def test_non_admin_cannot_manage_room_item_types(self):
+        """
+        Memastikan pengguna non-admin (misal Petugas / Tamu) tidak dapat
+        mengubah atau menghapus dropdown jenis barang.
+        """
+        petugas = User.objects.create_user(
+            username='petugas_kamar',
+            password='password123',
+            role='Petugas'
+        )
+        self.client.login(username='petugas_kamar', password='password123')
+
+        res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'manage_type_add',
+            'type_name': 'Barang Ilegal Petugas',
+            'default_condition': 'Baik'
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertFalse(RoomItemType.objects.filter(name='Barang Ilegal Petugas').exists())
+
+    def test_room_inventory_dropdown_elements_rendered(self):
+        """
+        Memastikan halaman Daftar Inventaris Ruangan memuat dropdown jenis barang,
+        pilihan kondisi, serta tombol multi input dan tombol atur jenis barang bagi admin.
+        """
+        res = self.client.get(reverse('inventory_rooms'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Multi Input Inventaris Kamar')
+        self.assertContains(res, 'Atur Jenis Barang')
+        self.assertContains(res, '+ Gedung / Ruangan')
+        self.assertContains(res, 'id="multiAddModal"')
+        self.assertContains(res, 'id="manageTypesModal"')
+        self.assertContains(res, 'id="addRoomModal"')
+        self.assertContains(res, 'loadStandardRoomItems')
+        self.assertContains(res, 'Kasur Single Bed')
+        # Memastikan keterangan lantai ter-render dengan benar (Lantai 1) dan bukan kosong/Lantai -
+        self.assertContains(res, '(Lantai 1)')
+        self.assertNotContains(res, '(Lantai -)')
+
+    def test_room_floor_property_calculation(self):
+        """
+        Memastikan perhitungan properti Room.floor berjalan akurat
+        untuk nomor kamar standar dan pola teks custom lantai.
+        """
+        r101 = Room(building=self.building, number='101', key='Janoko-101')
+        r205 = Room(building=self.building, number='205', key='Janoko-205')
+        r310 = Room(building=self.building, number='310', key='Janoko-310')
+        r_custom_lt = Room(building=self.building, number='Ruang Rapat (Lt 2)', key='Janoko-Ruang Rapat (Lt 2)')
+        r_custom_lantai = Room(building=self.building, number='Aula Utama (Lantai 3)', key='Janoko-Aula')
+        r_custom_l = Room(building=self.building, number='L4-Laboratorium', key='Janoko-Lab')
+
+        self.assertEqual(r101.floor, '1')
+        self.assertEqual(r205.floor, '2')
+        self.assertEqual(r310.floor, '3')
+        self.assertEqual(r_custom_lt.floor, '2')
+        self.assertEqual(r_custom_lantai.floor, '3')
+        self.assertEqual(r_custom_l.floor, '4')
+
+    def test_admin_add_room_location_existing_building(self):
+        """
+        Memastikan Admin dapat menambahkan ruangan/kamar baru pada gedung eksisting
+        langsung dari halaman Daftar Inventaris Ruangan.
+        """
+        response = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add_room_location',
+            'building_choice': 'existing',
+            'new_room_building_id': self.building.id,
+            'new_room_number': '109',
+            'new_room_floor': '1',
+            'new_room_bed_count': '2',
+        })
+        self.assertEqual(response.status_code, 302)
+
+        new_room = Room.objects.filter(building=self.building, number='109').first()
+        self.assertIsNotNone(new_room)
+        self.assertEqual(new_room.key, f"{self.building.name}-109")
+        self.assertEqual(new_room.floor, '1')
+        self.assertEqual(new_room.bed_count, 2)
+        self.assertEqual(new_room.beds.count(), 2)
+
+    def test_admin_add_room_location_new_building_ajax(self):
+        """
+        Memastikan Admin dapat menambahkan Gedung Baru sekaligus Ruangan Baru
+        melalui request AJAX (modal popup) tanpa reload halaman.
+        Serta memastikan Tipe Gedung bersifat opsional (default ke Standard).
+        """
+        # 1. Tipe gedung dikosongkan (opsional) -> otomatis Standard
+        response = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add_room_location',
+            'building_choice': 'new',
+            'new_building_name': 'Gedung Diklat Antariksa',
+            'new_building_type': '',  # Kosong / opsional
+            'new_room_number': 'Ruang Rapat',
+            'new_room_floor': '2',
+            'new_room_bed_count': '0',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data.get('status'), 'ok')
+        self.assertIn('room', data)
+        self.assertEqual(data['room']['building_name'], 'Gedung Diklat Antariksa')
+        self.assertEqual(data['room']['floor'], '2')
+
+        created_b = Building.objects.filter(name='Gedung Diklat Antariksa').first()
+        self.assertIsNotNone(created_b)
+        self.assertEqual(created_b.room_type, Building.TYPE_STANDARD)
+        created_r = Room.objects.filter(building=created_b).first()
+        self.assertIsNotNone(created_r)
+        self.assertEqual(created_r.floor, '2')
+        self.assertEqual(created_r.bed_count, 0)
+
+    def test_admin_add_building_only_and_executive_type_graceful_fallback(self):
+        """
+        Memastikan Admin dapat menambahkan Gedung saja tanpa mengisi nomor ruangan:
+        - Tipe Executive pada gedung non-executive melakukan fallback aman ke Standard
+        - Otomatis dibuatkan entri Room representasi agar langsung tampil di dropdown Multi Input
+        - JSON response menyertakan objek 'room' dan 'building'
+        """
+        response = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add_room_location',
+            'building_choice': 'new',
+            'new_building_name': 'Gedung Serbaguna BP3',
+            'new_building_type': 'Executive',  # Bukan gedung executive resmi
+            'new_room_number': '',  # Tanpa nomor ruangan
+            'new_room_floor': '2',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data.get('status'), 'ok')
+        self.assertIn('building', data)
+        self.assertIn('room', data)
+        self.assertEqual(data['building']['name'], 'Gedung Serbaguna BP3')
+        self.assertEqual(data['building']['room_type'], Building.TYPE_STANDARD)
+        self.assertEqual(data['room']['building_name'], 'Gedung Serbaguna BP3')
+        self.assertEqual(data['room']['floor'], '2')
+
+        created_b = Building.objects.filter(name='Gedung Serbaguna BP3').first()
+        self.assertIsNotNone(created_b)
+        self.assertEqual(created_b.room_type, Building.TYPE_STANDARD)
+        created_r = Room.objects.filter(building=created_b).first()
+        self.assertIsNotNone(created_r)
+        self.assertEqual(created_r.number, 'Lantai 2')
+        self.assertEqual(created_r.key, 'Gedung Serbaguna BP3')
+        self.assertEqual(created_r.bed_count, 0)
+        self.assertEqual(data['room']['id'], created_r.id)
+
+    def test_multi_input_after_adding_building_location(self):
+        """
+        Menguji alur integrasi lengkap:
+        1. Admin menambah Gedung/Ruangan baru dari modal Multi Input (tanpa nomor ruangan)
+        2. Langsung melakukan Multi Input barang ke room.id yang baru dibuat
+        3. Memastikan Gedung orphan yang sudah ada sebelumnya otomatis muncul di dropdown saat GET
+        4. Memastikan nilai room_id='gudang' tersimpan aman ke Gudang Umum (room=None)
+        """
+        # Buat gedung orphan terlebih dahulu (simulasi RUANG MAKAN yang belum punya Room)
+        orphan_b = Building.objects.create(name='RUANG MAKAN TEST', room_type=Building.TYPE_STANDARD, visible=True)
+        get_res = self.client.get(reverse('inventory_rooms'))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertTrue(Room.objects.filter(building=orphan_b, number='Lantai 1').exists())
+        self.assertContains(get_res, 'RUANG MAKAN TEST')
+
+        # 1. Tambah gedung baru dari Multi Input
+        add_res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add_room_location',
+            'building_choice': 'new',
+            'new_building_name': 'Aula Nusantara',
+            'new_building_type': '',
+            'new_room_number': '',
+            'new_room_floor': '1',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(add_res.status_code, 200)
+        room_id = add_res.json()['room']['id']
+
+        # 2. Submit multi_add ke room_id baru
+        multi_res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'multi_add',
+            'room_id': room_id,
+            'item_names[]': ['Meja Rapat', 'Kursi Lipat'],
+            'quantities[]': ['4', '20'],
+            'conditions[]': ['Baik', 'Baik'],
+            'notes[]': ['Kayu Jati', 'Stainless'],
+        })
+        self.assertEqual(multi_res.status_code, 302)
+        self.assertTrue(InventoryItem.objects.filter(room_id=room_id, item_name='Meja Rapat', quantity=4).exists())
+        self.assertTrue(InventoryItem.objects.filter(room_id=room_id, item_name='Kursi Lipat', quantity=20).exists())
+
+        # 3. Submit multi_add ke Gudang Umum ('gudang')
+        gudang_res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'multi_add',
+            'room_id': 'gudang',
+            'item_names[]': ['Sapuan Cadangan'],
+            'quantities[]': ['5'],
+            'conditions[]': ['Baik'],
+            'notes[]': ['Stok cadangan'],
+        })
+        self.assertEqual(gudang_res.status_code, 302)
+        self.assertTrue(InventoryItem.objects.filter(room__isnull=True, item_name='Sapuan Cadangan', quantity=5).exists())
+
+
+    def test_non_admin_cannot_add_room_location(self):
+        """
+        Memastikan pengguna non-admin (misal Petugas / Tamu) ditolak ketika
+        mencoba menambahkan gedung atau ruangan baru.
+        """
+        petugas = User.objects.create_user(
+            username='petugas_inv',
+            password='password123',
+            role='Petugas'
+        )
+        self.client.login(username='petugas_inv', password='password123')
+
+        res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add_room_location',
+            'building_choice': 'existing',
+            'new_room_building_id': self.building.id,
+            'new_room_number': '999',
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertFalse(Room.objects.filter(number='999').exists())
+
+        # Uji via AJAX
+        res_ajax = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add_room_location',
+            'is_ajax': '1',
+            'building_choice': 'existing',
+            'new_room_building_id': self.building.id,
+            'new_room_number': '999',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_ajax.status_code, 403)
+
+    def test_admin_add_building_manual_type(self):
+        """
+        Memastikan tipe gedung dapat diinput manual oleh Admin (misal: 'Fasilitas Umum', 'Ruang Rapat').
+        """
+        res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add_room_location',
+            'building_choice': 'new',
+            'new_building_name': 'Gedung Simulator C',
+            'new_building_type': 'Fasilitas Umum',
+            'new_room_number': 'Sim-01',
+            'new_room_floor': '1',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data.get('status'), 'ok')
+        self.assertEqual(data['building']['room_type'], 'Fasilitas Umum')
+
+        b = Building.objects.filter(name='Gedung Simulator C').first()
+        self.assertIsNotNone(b)
+        self.assertEqual(b.room_type, 'Fasilitas Umum')
+
+    def test_admin_delete_room_location_success(self):
+        """
+        Memastikan Admin dapat menghapus pilihan penempatan kamar/ruangan inventaris:
+        - Ruangan terhapus dari database
+        - Barang inventaris di ruangan tersebut berpindah aman ke Gudang Umum (room=None)
+        - Gedung non-inti yang tidak lagi memiliki ruangan otomatis terhapus
+        """
+        custom_b = Building.objects.create(name='Pos Satpam Utama', room_type='Keamanan', is_asrama=False, visible=True)
+        custom_r = Room.objects.create(building=custom_b, number='Pos-1', key='Pos Satpam Utama-Pos-1', status=Room.STATUS_TERSEDIA, bed_count=0)
+        inv = InventoryItem.objects.create(room=custom_r, item_name='Senter Patroli', quantity=2, condition='Baik')
+
+        res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'delete_room_location',
+            'room_id': custom_r.id,
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data.get('status'), 'ok')
+        self.assertEqual(data.get('deleted_room_id'), custom_r.id)
+        self.assertTrue(data.get('deleted_building'))
+
+        # Verifikasi kamar terhapus
+        self.assertFalse(Room.objects.filter(id=custom_r.id).exists())
+        # Verifikasi barang dialihkan ke Gudang Umum (room=None)
+        inv.refresh_from_db()
+        self.assertIsNone(inv.room)
+        # Verifikasi gedung non-inti yatim piatu ikut terhapus
+        self.assertFalse(Building.objects.filter(id=custom_b.id).exists())
+
+    def test_admin_delete_room_location_blocked_if_occupied_or_reserved(self):
+        """
+        Memastikan ruangan inventaris yang sedang terisi penghuni atau memiliki reservasi aktif
+        tidak dapat dihapus.
+        """
+        from bookings.models import Reservation
+        from datetime import date, timedelta
+
+        inv_bldg = Building.objects.create(name='Pusat Logistik', room_type='Standard', is_asrama=False, visible=True)
+        # 1. Ruangan terisi penghuni
+        occ_room = Room.objects.create(building=inv_bldg, number='Log-1', key='Pusat Logistik-Log-1', status=Room.STATUS_TERISI)
+        res_occ = self.client.post(reverse('inventory_rooms'), {
+            'action': 'delete_room_location',
+            'room_id': occ_room.id,
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_occ.status_code, 400)
+        self.assertIn('sedang terisi penghuni', res_occ.json().get('message', ''))
+        self.assertTrue(Room.objects.filter(id=occ_room.id).exists())
+
+        # 2. Ruangan dengan reservasi aktif
+        rsv_room = Room.objects.create(building=inv_bldg, number='Log-2', key='Pusat Logistik-Log-2', status=Room.STATUS_TERSEDIA)
+        rsv_bed = Bed.objects.create(room=rsv_room, code='A')
+        Reservation.objects.create(
+            guest_name='Tamu Test',
+            guest_wa='08123456789',
+            room=rsv_room,
+            bed=rsv_bed,
+            check_in=date.today(),
+            check_out=date.today() + timedelta(days=2),
+            status='Sudah Dikonfirmasi'
+        )
+        res_rsv = self.client.post(reverse('inventory_rooms'), {
+            'action': 'delete_room_location',
+            'room_id': rsv_room.id,
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_rsv.status_code, 400)
+        self.assertIn('memiliki reservasi aktif', res_rsv.json().get('message', ''))
+        self.assertTrue(Room.objects.filter(id=rsv_room.id).exists())
+
+    def test_inventory_building_not_added_to_mapping_room(self):
+        """
+        Memastikan penambahan dan penghapusan gedung dari menu INVENTARIS:
+        - Gedung inventaris otomatis tersimpan dengan is_asrama=False
+        - TIDAK ikut ditambahkan ke Mapping Room (get_mapping_buildings_data)
+        - Muncul di dropdown Inventaris
+        - Dapat dihapus via delete_building_location tanpa mengganggu Mapping Room
+        """
+        from rooms.views import get_mapping_buildings_data
+
+        initial_mapping = [b.name for b in get_mapping_buildings_data()]
+
+        # 1. Tambah gedung dari menu inventaris
+        res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'add_room_location',
+            'building_choice': 'new',
+            'new_building_name': 'Kantin & Ruang Makan',
+            'new_building_type': 'Fasilitas',
+            'new_room_number': 'Area Utama',
+            'new_room_floor': '1',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res.status_code, 200)
+
+        created_b = Building.objects.filter(name='Kantin & Ruang Makan').first()
+        self.assertIsNotNone(created_b)
+        self.assertFalse(created_b.is_asrama)
+
+        # 2. Verifikasi gedung TIDAK ada di mapping room
+        after_add_mapping = [b.name for b in get_mapping_buildings_data()]
+        self.assertNotIn('Kantin & Ruang Makan', after_add_mapping)
+        self.assertEqual(len(after_add_mapping), len(initial_mapping))
+
+        # 3. Verifikasi gedung muncul di inventaris (ter-escape di HTML sebagai &amp;)
+        inv_res = self.client.get(reverse('inventory_rooms'))
+        self.assertContains(inv_res, 'Kantin &amp; Ruang Makan')
+
+        # 4. Hapus gedung inventaris via delete_building_location
+        del_res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'delete_building_location',
+            'building_id': created_b.id,
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(del_res.status_code, 200)
+        self.assertFalse(Building.objects.filter(id=created_b.id).exists())
+
+        # Mapping room tetap aman
+        after_del_mapping = [b.name for b in get_mapping_buildings_data()]
+        self.assertEqual(after_del_mapping, initial_mapping)
+
+    def test_asrama_room_and_building_protected_from_deletion_in_inventory(self):
+        """
+        Memastikan kamar asrama dan gedung asrama (Mapping Room) terlindungi
+        dan tidak dapat dihapus dari menu Inventaris.
+        """
+        # Coba hapus kamar asrama Janoko-101 dari menu inventaris
+        res_room = self.client.post(reverse('inventory_rooms'), {
+            'action': 'delete_room_location',
+            'room_id': self.room.id,
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_room.status_code, 400)
+        self.assertIn('kamar asrama', res_room.json().get('message', '').lower())
+        self.assertTrue(Room.objects.filter(id=self.room.id).exists())
+
+        # Coba hapus gedung asrama Janoko dari menu inventaris
+        res_bldg = self.client.post(reverse('inventory_rooms'), {
+            'action': 'delete_building_location',
+            'building_id': self.building.id,
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_bldg.status_code, 400)
+        self.assertIn('gedung asrama', res_bldg.json().get('message', '').lower())
+        self.assertTrue(Building.objects.filter(id=self.building.id).exists())
+
+    def test_non_admin_cannot_delete_room_location(self):
+        """
+        Memastikan pengguna non-admin (misal Petugas / Tamu) ditolak ketika
+        mencoba menghapus pilihan kamar/ruangan.
+        """
+        petugas = User.objects.create_user(
+            username='petugas_del',
+            password='password123',
+            role='Petugas'
+        )
+        self.client.login(username='petugas_del', password='password123')
+
+        test_room = Room.objects.create(building=self.building, number='Safe-1', key='Gatotkaca-Safe-1', status=Room.STATUS_TERSEDIA)
+
+        res = self.client.post(reverse('inventory_rooms'), {
+            'action': 'delete_room_location',
+            'room_id': test_room.id,
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res.status_code, 403)
+        self.assertTrue(Room.objects.filter(id=test_room.id).exists())
+
 
     def test_household_add_item_zero_stock(self):
         # Test adding a brand new household item with 0 initial stock

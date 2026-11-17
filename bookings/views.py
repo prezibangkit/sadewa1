@@ -4220,7 +4220,7 @@ def bulk_checkin_view(request):
         .prefetch_related('reservations', 'reservations__room', 'reservations__bed', 'reservations__room__building')
         .order_by('-created_at')[:25]
     )
-    buildings = list(Building.objects.filter(visible=True).order_by('order', 'name'))
+    buildings = list(Building.objects.filter(visible=True, is_asrama=True).order_by('order', 'name'))
     return render(request, 'bookings/bulk_checkin.html', {
         'recent_bulk_bookings': recent_bulk_bookings,
         'buildings': buildings,
@@ -4294,7 +4294,7 @@ class BulkCheckInAvailabilityAPIView(APIView):
 
         # Kelompokkan per Gedung -> Kamar -> Bed
         buildings_map = {}
-        all_buildings_qs = Building.objects.filter(visible=True).order_by('order', 'name')
+        all_buildings_qs = Building.objects.filter(visible=True, is_asrama=True).order_by('order', 'name')
         if room_type in ('Executive', 'Standard'):
             all_buildings_qs = all_buildings_qs.filter(room_type=room_type)
 

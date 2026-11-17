@@ -25,7 +25,7 @@ class RoomOccupancySummaryAPIView(APIView):
         include_hidden_param = request.query_params.get('include_hidden', '').strip().lower()
         show_hidden = (include_hidden_param == 'true') and is_admin
 
-        buildings_qs = Building.objects.all().order_by('order', 'name')
+        buildings_qs = Building.objects.filter(is_asrama=True).order_by('order', 'name')
         if not show_hidden:
             buildings_qs = buildings_qs.filter(visible=True)
 
@@ -41,9 +41,9 @@ class RoomOccupancySummaryAPIView(APIView):
         total_bed = 0
         total_bed_terisi = 0
 
-        # Hitung statistik ringkasan kartu HANYA dari gedung yang aktif (visible=True)
-        # agar gedung yang di-hide tidak mendistorsi kapasitas kamar aktif di dashboard
-        visible_buildings_for_totals = Building.objects.filter(visible=True)
+        # Hitung statistik ringkasan kartu HANYA dari gedung asrama yang aktif (visible=True, is_asrama=True)
+        # agar gedung non-asrama (inventaris) atau yang di-hide tidak mendistorsi kapasitas kamar aktif di dashboard
+        visible_buildings_for_totals = Building.objects.filter(visible=True, is_asrama=True)
         for vb in visible_buildings_for_totals:
             vb_rooms = vb.rooms.all()
             vb_beds = Bed.objects.filter(room__building=vb)
@@ -206,7 +206,7 @@ class RoomCreateAPIView(APIView):
         if not building_id or not raw_number:
             return Response({'error': 'Gedung dan nomor kamar wajib diisi.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        building = get_object_or_404(Building, pk=building_id)
+        building = get_object_or_404(Building, pk=building_id, is_asrama=True)
 
         number_list = [n.strip() for n in re.split(r'[,;\n]+', raw_number) if n.strip()]
         if not number_list:
@@ -875,8 +875,9 @@ def get_mapping_buildings_data():
     """
     Menyiapkan daftar gedung dan pemetaan kamar (termasuk pembagian lantai/sayap Gatotkaca & Tetuko).
     Digunakan bersama oleh room_mapping_view dan display_fullscreen_view.
+    Hanya gedung asrama hunian aktif (visible=True, is_asrama=True) yang dimuat di mapping room.
     """
-    buildings_qs = Building.objects.filter(visible=True).prefetch_related('rooms', 'rooms__beds').order_by('order', 'name')
+    buildings_qs = Building.objects.filter(visible=True, is_asrama=True).prefetch_related('rooms', 'rooms__beds').order_by('order', 'name')
 
     def extract_room_number(room):
         m = re.search(r'\d+', str(room.number))
@@ -971,7 +972,7 @@ def get_mapping_buildings_data():
 def room_mapping_view(request):
     """
     Halaman Mapping Kamar & Detail Penghuni.
-    Gedung yang di-hide dari dashboard tidak dimunculkan di halaman ini.
+    Gedung non-asrama atau yang di-hide dari dashboard tidak dimunculkan di halaman ini.
     Secara otomatis memperbarui okupansi melalui auto check-in & auto check-out.
     Gedung Gatotkaca dan Tetuko dibagi menjadi Lantai 1 & Lantai 2 dengan Sayap Kiri & Sayap Kanan.
     """
@@ -981,7 +982,7 @@ def room_mapping_view(request):
     except Exception:
         pass
 
-    all_buildings = Building.objects.filter(visible=True).order_by('order', 'name')
+    all_buildings = Building.objects.filter(visible=True, is_asrama=True).order_by('order', 'name')
     is_admin = bool(request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ['admin', 'petugas'] or can_do(request.user, 'tbl_mapping_room', 'edit') or can_do(request.user, 'room_management', 'add'))
     buildings = get_mapping_buildings_data()
 

@@ -17,6 +17,7 @@ class Building(models.Model):
 
     name = models.CharField(max_length=50, unique=True, verbose_name="Nama Gedung")
     room_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default=TYPE_STANDARD, verbose_name="Tipe Kamar")
+    is_asrama = models.BooleanField(default=True, verbose_name="Gedung Asrama (Mapping Room / Okupansi)")
     visible = models.BooleanField(default=True, verbose_name="Tampilkan di Dashboard/Display")
     order = models.IntegerField(default=0, verbose_name="Urutan")
 
@@ -80,6 +81,42 @@ class Room(models.Model):
 
     def __str__(self):
         return f"{self.key} - {self.get_status_display()}"
+
+    @property
+    def floor(self):
+        """
+        Mengembalikan keterangan nomor lantai kamar/ruangan (contoh: '1', '2', '3').
+        Mendeteksi penanda eksplisit seperti 'Lt 2', 'Lantai 2', 'L2' pada nomor atau kode,
+        atau mendeteksi nomor kamar (misal 101-122 -> '1', 201-224 -> '2').
+        """
+        import re
+        text = f"{self.number} {self.key}"
+        # Cek penanda eksplisit seperti 'Lantai 2', 'Lt 2', 'Lt.2'
+        m_explicit = re.search(r'(?:lantai|lt\.?)\s*(\d+)', text, re.IGNORECASE)
+        if m_explicit:
+            return m_explicit.group(1)
+        # Cek penanda seperti 'L1', 'L2'
+        m_l = re.search(r'\bL(\d+)\b', text, re.IGNORECASE)
+        if m_l:
+            return m_l.group(1)
+
+        # Cek angka numerik pada nomor kamar
+        m_num = re.search(r'\d+', str(self.number))
+        if m_num:
+            digits = m_num.group()
+            # Standar hotel/asrama: 3+ digit (101->'1', 204->'2', 1102->'11')
+            if len(digits) >= 3:
+                f = digits[:-2].lstrip('0')
+                return f if f else '1'
+            elif len(digits) == 2:
+                if digits.startswith('0'):
+                    return '1'
+                return digits[0]
+            elif len(digits) == 1:
+                return '1'
+
+        return '1'
+
 
 
 class Bed(models.Model):

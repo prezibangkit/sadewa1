@@ -5,6 +5,7 @@ from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from decimal import Decimal
+from django.utils import timezone
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from .models import RoomTariff, InvoiceMeta, InvoiceSetting
@@ -152,6 +153,106 @@ class RentRecapTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response['Content-Type'], 'application/pdf')
         self.assertTrue(len(response.content) > 1000)
+
+    def test_rent_recap_active_occupant_count_not_based_on_creation_date(self):
+        """
+        Memastikan Pengguna Aktif pada kartu kamar di Rekapitulasi Sewa Kamar
+        dihitung berdasarkan periode tanggal check-in/check-out, BUKAN tanggal pemesanan (created_at).
+        """
+        import datetime as dt
+        today = timezone.localdate()
+
+        # 1. Tamu Masa Depan (Pesanan baru dibuat hari ini, check-in 10 hari lagi) -> BUKAN Pengguna Aktif
+        rsv_future = Reservation.objects.create(
+            guest_name='Tamu Masa Depan',
+            training_name='Diklat Mendatang',
+            room=self.room,
+            bed=self.bed,
+            check_in=today + dt.timedelta(days=10),
+            check_out=today + dt.timedelta(days=15),
+            status='Sudah Dikonfirmasi'
+        )
+
+        # 2. Tamu Aktif Hari Ini (check-in kemarin, check-out lusa) -> PENGGUNA AKTIF
+        rsv_current = Reservation.objects.create(
+            guest_name='Tamu Aktif Saat Ini',
+            training_name='Diklat Berjalan',
+            room=self.room,
+            bed=self.bed,
+            check_in=today - dt.timedelta(days=1),
+            check_out=today + dt.timedelta(days=2),
+            status='Sudah Dikonfirmasi'
+        )
+
+        # 3. Tamu Masa Lalu (check-out 5 hari lalu, status konfirmasi belum selesai) -> BUKAN Pengguna Aktif
+        rsv_past = Reservation.objects.create(
+            guest_name='Tamu Masa Lalu',
+            training_name='Diklat Lampau',
+            room=self.room,
+            bed=self.bed,
+            check_in=today - dt.timedelta(days=8),
+            check_out=today - dt.timedelta(days=5),
+            status='Sudah Dikonfirmasi'
+        )
+
+        # 4. Tamu Batal (check-in hari ini tapi dibatalkan) -> BUKAN Pengguna Aktif
+        rsv_batal = Reservation.objects.create(
+            guest_name='Tamu Batal',
+            training_name='Diklat Dibatalkan',
+            room=self.room,
+            bed=self.bed,
+            check_in=today,
+            check_out=today + dt.timedelta(days=3),
+            status='Batal'
+        )
+
+        # Panggil halaman Rekapitulasi Sewa Kamar tanpa filter tanggal (kondisi realtime)
+        response = self.client.get(reverse('rent_recap'))
+        self.assertEqual(response.status_code, 200)
+
+        # Hanya 1 orang yang aktif (yaitu rsv_current yang check_in <= today <= check_out)
+        self.assertEqual(response.context['active_count'], 1)
+        self.assertContains(response, 'id="statActiveCount">1</span>')
+        self.assertContains(response, 'Pengguna Aktif Kamar')
+
+        items_by_name = {item['guest_name']: item for item in response.context['items']}
+        self.assertTrue(items_by_name['Tamu Aktif Saat Ini']['is_active'])
+        self.assertEqual(items_by_name['Tamu Aktif Saat Ini']['guest_status'], 'Aktif')
+
+        self.assertFalse(items_by_name['Tamu Masa Depan']['is_active'])
+        self.assertEqual(items_by_name['Tamu Masa Depan']['guest_status'], 'Mendatang')
+
+        self.assertFalse(items_by_name['Tamu Masa Lalu']['is_active'])
+        self.assertEqual(items_by_name['Tamu Masa Lalu']['guest_status'], 'Selesai')
+
+    def test_rent_recap_active_occupant_count_with_period_filter(self):
+        """
+        Memastikan jika ada filter periode tanggal check-in/out, pengguna aktif dihitung
+        sesuai jumlah penghuni pada periode tanggal check-in/check-out yang dipilih.
+        """
+        import datetime as dt
+        today = timezone.localdate()
+
+        rsv1 = Reservation.objects.create(
+            guest_name='Peserta Periode Target',
+            training_name='Diklat Spesifik',
+            room=self.room,
+            bed=self.bed,
+            check_in=dt.date(2027, 5, 10),
+            check_out=dt.date(2027, 5, 15),
+            status='Sudah Dikonfirmasi'
+        )
+
+        # Filter periode 2027-05-01 s.d 2027-05-31
+        res = self.client.get(reverse('rent_recap'), {
+            'start_date': '2027-05-01',
+            'end_date': '2027-05-31'
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['active_count'], 1)
+        self.assertEqual(len(res.context['items']), 1)
+        self.assertTrue(res.context['items'][0]['is_active'])
+        self.assertEqual(res.context['items'][0]['guest_status'], 'Aktif')
 
     def test_invoice_meta_update_deposit_extrabed_admin_fee_by_petugas(self):
         petugas = User.objects.create_user(

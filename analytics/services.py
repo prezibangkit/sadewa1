@@ -50,9 +50,9 @@ def calculate_analytics_summary(
     attendance_14_days = []
     shifts_summary = {}
 
-    visible_buildings = Building.objects.filter(visible=True)
-    visible_rooms = Room.objects.filter(building__visible=True)
-    visible_beds = Bed.objects.filter(room__building__visible=True)
+    visible_buildings = Building.objects.filter(visible=True, is_asrama=True)
+    visible_rooms = Room.objects.filter(building__visible=True, building__is_asrama=True)
+    visible_beds = Bed.objects.filter(room__building__visible=True, room__building__is_asrama=True)
 
     # 1. Filter Kamar & Bed pada Gedung Visible (Jika diizinkan Okupansi)
     if user_can_view_occupancy:

@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
 from django.db import transaction
-from django.db.models import Sum, Q
+from django.db.models import Sum, Q, Max
 from django.utils import timezone
 from access.models import MenuPermission, ActionPermission
 from access.permissions import (
@@ -16,10 +16,10 @@ from access.permissions import (
 from accounts.models import User
 from .models import (
     Facility, Documentation, Document,
-    InventoryItem, HouseholdItem, HouseholdStockIn, HouseholdStockOut,
+    InventoryItem, RoomItemType, HouseholdItem, HouseholdStockIn, HouseholdStockOut,
     OvertimeReport, NeedReport
 )
-from rooms.models import Room, Building
+from rooms.models import Room, Building, Bed, EXECUTIVE_BUILDINGS
 from display.models import ChangeStamp
 
 
@@ -735,10 +735,68 @@ def inventory_rooms_view(request):
     """
     Submenu: Daftar Inventaris Ruangan.
     Menampilkan dan mengelola data inventaris barang per kamar/gedung asrama.
+    Mendukung multi input daftar barang dalam 1 kamar, pilihan nama barang dari dropdown,
+    keterangan kondisi dengan dropdown, dan pengaturan jenis barang oleh admin.
     """
+    is_admin = bool(request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin' or getattr(request.user, 'is_admin', False))
+
     if request.method == 'POST':
         action = request.POST.get('action')
-        if action == 'add':
+
+        # 1. Multi Input Daftar Barang dalam 1 Kamar
+        if action == 'multi_add':
+            room_id = request.POST.get('room_id', '').strip()
+            room = Room.objects.filter(pk=room_id).select_related('building').first() if (room_id and room_id.isdigit()) else None
+            room_label = f"Kamar {room.key} ({room.building.name})" if room else "Gudang Umum / Belum Ditempatkan"
+
+            item_names = request.POST.getlist('item_names[]')
+            quantities = request.POST.getlist('quantities[]')
+            conditions = request.POST.getlist('conditions[]')
+            notes_list = request.POST.getlist('notes[]')
+
+            # Fallback jika dikirim tanpa kurung siku
+            if not item_names:
+                item_names = request.POST.getlist('item_names')
+                quantities = request.POST.getlist('quantities')
+                conditions = request.POST.getlist('conditions')
+                notes_list = request.POST.getlist('notes')
+
+            saved_items = []
+            if item_names:
+                with transaction.atomic():
+                    for idx, name in enumerate(item_names):
+                        name_str = (name or '').strip()
+                        if not name_str:
+                            continue
+                        try:
+                            qty = int(quantities[idx]) if idx < len(quantities) else 1
+                            qty = max(1, qty)
+                        except (ValueError, TypeError):
+                            qty = 1
+
+                        cond = conditions[idx].strip() if idx < len(conditions) and conditions[idx] else 'Baik'
+                        if cond not in ['Baik', 'Rusak Ringan', 'Rusak Berat']:
+                            cond = 'Baik'
+
+                        note = notes_list[idx].strip() if idx < len(notes_list) and notes_list[idx] else ''
+
+                        inv_item = InventoryItem.objects.create(
+                            item_name=name_str,
+                            room=room,
+                            quantity=qty,
+                            condition=cond,
+                            notes=note
+                        )
+                        saved_items.append(inv_item)
+
+            if saved_items:
+                messages.success(request, f'Berhasil menambahkan {len(saved_items)} item inventaris ke {room_label}.')
+            else:
+                messages.error(request, 'Gagal: Minimal satu baris nama barang wajib dipilih atau diisi.')
+            return redirect('inventory_rooms')
+
+        # 2. Tambah Single Item (Backward Compatible)
+        elif action == 'add':
             item_name = request.POST.get('item_name', '').strip()
             room_id = request.POST.get('room_id', '').strip()
             try:
@@ -748,7 +806,7 @@ def inventory_rooms_view(request):
             condition = request.POST.get('condition', 'Baik')
             notes = request.POST.get('notes', '').strip()
 
-            room = Room.objects.filter(pk=room_id).first() if room_id else None
+            room = Room.objects.filter(pk=room_id).first() if (room_id and room_id.isdigit()) else None
             if item_name:
                 InventoryItem.objects.create(
                     item_name=item_name,
@@ -762,12 +820,13 @@ def inventory_rooms_view(request):
                 messages.error(request, 'Gagal: Nama barang inventaris wajib diisi.')
             return redirect('inventory_rooms')
 
+        # 3. Edit Item
         elif action == 'edit':
             item_id = request.POST.get('item_id')
             item = get_object_or_404(InventoryItem, pk=item_id)
             item.item_name = request.POST.get('item_name', item.item_name).strip()
             room_id = request.POST.get('room_id', '').strip()
-            item.room = Room.objects.filter(pk=room_id).first() if room_id else None
+            item.room = Room.objects.filter(pk=room_id).first() if (room_id and room_id.isdigit()) else None
             try:
                 item.quantity = max(1, int(request.POST.get('quantity', item.quantity) or 1))
             except (ValueError, TypeError):
@@ -778,15 +837,417 @@ def inventory_rooms_view(request):
             messages.success(request, f'Inventaris "{item.item_name}" berhasil diperbarui.')
             return redirect('inventory_rooms')
 
+        # 4. Pengaturan Dropdown Jenis Barang oleh Admin (Tambah)
+        elif action == 'manage_type_add':
+            if not is_admin:
+                messages.error(request, 'Akses ditolak: Hanya Admin yang berwenang mengatur jenis barang.')
+                return redirect('inventory_rooms')
+
+            type_name = request.POST.get('type_name', '').strip()
+            default_cond = request.POST.get('default_condition', 'Baik').strip()
+            if type_name:
+                obj, created = RoomItemType.objects.get_or_create(
+                    name=type_name,
+                    defaults={'default_condition': default_cond, 'is_active': True}
+                )
+                if not created and not obj.is_active:
+                    obj.is_active = True
+                    obj.default_condition = default_cond
+                    obj.save()
+                    messages.success(request, f'Jenis barang "{type_name}" berhasil diaktifkan kembali.')
+                elif not created:
+                    messages.warning(request, f'Jenis barang "{type_name}" sudah terdaftar sebelumnya.')
+                else:
+                    messages.success(request, f'Jenis barang "{type_name}" berhasil ditambahkan ke pilihan dropdown.')
+            else:
+                messages.error(request, 'Gagal: Nama jenis barang tidak boleh kosong.')
+            return redirect('inventory_rooms')
+
+        # 5. Pengaturan Dropdown Jenis Barang oleh Admin (Edit)
+        elif action == 'manage_type_edit':
+            if not is_admin:
+                messages.error(request, 'Akses ditolak: Hanya Admin yang berwenang mengatur jenis barang.')
+                return redirect('inventory_rooms')
+
+            type_id = request.POST.get('type_id')
+            item_type = get_object_or_404(RoomItemType, pk=type_id)
+            new_name = request.POST.get('type_name', '').strip()
+            default_cond = request.POST.get('default_condition', item_type.default_condition).strip()
+            if new_name:
+                item_type.name = new_name
+                item_type.default_condition = default_cond
+                item_type.save()
+                messages.success(request, f'Jenis barang berhasil diperbarui menjadi "{new_name}".')
+            else:
+                messages.error(request, 'Gagal: Nama jenis barang tidak boleh kosong.')
+            return redirect('inventory_rooms')
+
+        # 6. Pengaturan Dropdown Jenis Barang oleh Admin (Hapus)
+        elif action == 'manage_type_delete':
+            if not is_admin:
+                messages.error(request, 'Akses ditolak: Hanya Admin yang berwenang mengatur jenis barang.')
+                return redirect('inventory_rooms')
+
+            type_id = request.POST.get('type_id')
+            item_type = get_object_or_404(RoomItemType, pk=type_id)
+            name_deleted = item_type.name
+            item_type.delete()
+            messages.success(request, f'Jenis barang "{name_deleted}" berhasil dihapus dari pilihan dropdown.')
+            return redirect('inventory_rooms')
+
+        # 7. Tambah Nama Gedung/Ruangan oleh Admin pada Penempatan Kamar / Ruangan
+        elif action == 'add_room_location':
+            is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('is_ajax') == '1'
+            if not is_admin:
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': 'Akses ditolak: Hanya Admin yang dapat menambahkan gedung/ruangan.'}, status=403)
+                messages.error(request, 'Akses ditolak: Hanya Admin yang dapat menambahkan gedung/ruangan.')
+                return redirect('inventory_rooms')
+
+            building_choice = request.POST.get('building_choice', 'existing').strip()
+            sel_building_id = request.POST.get('new_room_building_id', '').strip()
+            new_building_name = request.POST.get('new_building_name', '').strip()
+            new_building_type = request.POST.get('new_building_type', '').strip()
+            room_name = request.POST.get('new_room_number', '').strip()
+            floor_input = request.POST.get('new_room_floor', '').strip()
+            bed_count_str = request.POST.get('new_room_bed_count', '2').strip()
+
+            try:
+                # Tentukan Gedung (Building)
+                building = None
+                if building_choice == 'new' or not sel_building_id:
+                    if not new_building_name:
+                        err_msg = 'Nama gedung baru tidak boleh kosong.'
+                        if is_ajax:
+                            return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                        messages.error(request, err_msg)
+                        return redirect('inventory_rooms')
+
+                    # Cek jika gedung sudah ada sebelumnya
+                    building = Building.objects.filter(name__iexact=new_building_name).first()
+                    if not building:
+                        # Tipe Gedung diinput manual (opsional: default ke Standard jika kosong)
+                        if not new_building_type:
+                            b_type = Building.TYPE_STANDARD
+                        elif new_building_type.strip().lower() == 'executive':
+                            if new_building_name in EXECUTIVE_BUILDINGS:
+                                b_type = Building.TYPE_EXECUTIVE
+                            else:
+                                b_type = Building.TYPE_STANDARD
+                        else:
+                            # Tipe kustom dari input manual (maks. 20 karakter)
+                            b_type = new_building_type[:20]
+
+                        max_order = Building.objects.aggregate(m=Max('order'))['m'] or 0
+                        building = Building.objects.create(
+                            name=new_building_name,
+                            room_type=b_type,
+                            is_asrama=False,  # BUKAN gedung asrama hunian: tidak akan ditambahkan ke Mapping Room
+                            visible=False,    # Tidak muncul sebagai gedung asrama di Dashboard/Display
+                            order=max_order + 1
+                        )
+                    else:
+                        CORE_BUILDINGS = {'Gatotkaca', 'Arjuna', 'Kresna', 'Janoko', 'Abimanyu', 'Tetuko'}
+                        if building.name not in CORE_BUILDINGS and building.is_asrama:
+                            building.is_asrama = False
+                            building.visible = False
+                            building.save(update_fields=['is_asrama', 'visible'])
+                else:
+                    building = Building.objects.filter(pk=sel_building_id).first()
+                    if not building:
+                        err_msg = 'Gedung terpilih tidak ditemukan.'
+                        if is_ajax:
+                            return JsonResponse({'status': 'error', 'message': err_msg}, status=404)
+                        messages.error(request, err_msg)
+                        return redirect('inventory_rooms')
+
+                import re
+                if not room_name:
+                    # Pengguna hanya mengisi Nama Gedung tanpa mengisi Nomor/Nama Ruangan:
+                    # Otomatis buat Room representasi area/lantai gedung tersebut agar langsung muncul di dropdown penempatan
+                    floor_val = floor_input or '1'
+                    formatted_number = f"Lantai {floor_val}"[:20]
+                    room_key = f"{building.name}"[:50]
+                    conflict_other = Room.objects.filter(key=room_key).exclude(building=building).exists()
+                    conflict_same_diff = Room.objects.filter(building=building, key=room_key).exclude(number=formatted_number).exists()
+                    if conflict_other or conflict_same_diff:
+                        room_key = f"{building.name} (Lt {floor_val})"[:50]
+                    bed_count_str = '0'
+                else:
+                    # Format nomor kamar jika bukan murni angka dan diberi lantai
+                    formatted_number = room_name
+                    has_num = bool(re.search(r'\d+', room_name))
+                    if not has_num and floor_input:
+                        formatted_number = f"{room_name} (Lt {floor_input})"
+
+                    # Jaga agar panjang teks tidak melebihi batas field model Room
+                    if len(formatted_number) > 20:
+                        formatted_number = formatted_number[:20]
+
+                    room_key = f"{building.name}-{formatted_number}"
+                    if len(room_key) > 50:
+                        room_key = room_key[:50]
+
+                # Cek apakah ruangan sudah ada
+                existing_room = Room.objects.filter(building=building, number=formatted_number).first()
+                if not existing_room:
+                    existing_room = Room.objects.filter(key=room_key).first()
+
+                if existing_room:
+                    warn_msg = f'Kamar/Ruangan "{existing_room.key}" sudah terdaftar di sistem dan siap dipilih.'
+                    if is_ajax:
+                        return JsonResponse({
+                            'status': 'ok',
+                            'message': warn_msg,
+                            'room': {
+                                'id': existing_room.id,
+                                'key': existing_room.key,
+                                'building_id': existing_room.building_id,
+                                'building_name': existing_room.building.name,
+                                'floor': existing_room.floor,
+                                'label': f"{existing_room.key} • Gedung {existing_room.building.name} (Lantai {existing_room.floor})"
+                            },
+                            'building': {
+                                'id': building.id,
+                                'name': building.name,
+                                'room_type': building.room_type,
+                                'is_asrama': building.is_asrama,
+                            }
+                        })
+                    messages.warning(request, warn_msg)
+                    return redirect('inventory_rooms')
+
+                try:
+                    bed_count = int(bed_count_str) if bed_count_str else 0
+                    bed_count = max(0, bed_count)
+                except (ValueError, TypeError):
+                    bed_count = 0
+
+                is_single = (bed_count == 1) or (room_key == 'Arjuna-102')
+
+                # Bed hanya dibuat jika gedung ini adalah gedung asrama hunian (bukan gedung inventaris fasilitas)
+                create_beds = building.is_asrama and (bed_count > 0)
+
+                with transaction.atomic():
+                    new_room = Room.objects.create(
+                        building=building,
+                        number=formatted_number,
+                        key=room_key,
+                        status=Room.STATUS_TERSEDIA,
+                        bed_count=bed_count if create_beds else 0,
+                        single_bed_only=is_single if create_beds else False
+                    )
+                    if create_beds:
+                        if is_single:
+                            Bed.objects.create(room=new_room, code='A')
+                        elif bed_count > 1:
+                            codes = ['A', 'B']
+                            for c in codes[:min(bed_count, 2)]:
+                                Bed.objects.create(room=new_room, code=c)
+
+                success_msg = f'Berhasil menambahkan ruangan "{new_room.key}" di Gedung {building.name} (Lantai {new_room.floor}).'
+                if is_ajax:
+                    return JsonResponse({
+                        'status': 'ok',
+                        'message': success_msg,
+                        'room': {
+                            'id': new_room.id,
+                            'key': new_room.key,
+                            'building_id': building.id,
+                            'building_name': building.name,
+                            'floor': new_room.floor,
+                            'label': f"{new_room.key} • Gedung {building.name} (Lantai {new_room.floor})"
+                        },
+                        'building': {
+                            'id': building.id,
+                            'name': building.name,
+                            'room_type': building.room_type,
+                            'is_asrama': building.is_asrama,
+                        }
+                    })
+
+                messages.success(request, success_msg)
+                return redirect('inventory_rooms')
+
+            except Exception as e:
+                err_msg = f'Gagal menambahkan gedung/ruangan: {str(e)}'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+        # 8. Hapus Pilihan Penempatan Kamar / Ruangan oleh Admin
+        elif action == 'delete_room_location':
+            is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('is_ajax') == '1'
+            if not is_admin:
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': 'Akses ditolak: Hanya Admin yang dapat menghapus pilihan ruangan.'}, status=403)
+                messages.error(request, 'Akses ditolak: Hanya Admin yang dapat menghapus pilihan ruangan.')
+                return redirect('inventory_rooms')
+
+            del_room_id = request.POST.get('room_id', '').strip()
+            if not del_room_id or not del_room_id.isdigit():
+                err_msg = 'Pilih kamar/ruangan yang valid untuk dihapus.'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+            room = Room.objects.filter(pk=del_room_id).select_related('building').first()
+            if not room:
+                err_msg = 'Kamar/ruangan yang dipilih tidak ditemukan.'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=404)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+            # PROTEKSI: Kamar Asrama tidak boleh dihapus dari menu Inventaris!
+            CORE_BUILDINGS = {'Gatotkaca', 'Arjuna', 'Kresna', 'Janoko', 'Abimanyu', 'Tetuko'}
+            if room.building.is_asrama or room.building.name in CORE_BUILDINGS:
+                err_msg = f"Kamar '{room.key}' adalah kamar asrama yang terdaftar pada sistem Mapping Room. Kamar asrama tidak dapat dihapus melalui menu Inventaris."
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+            # Cek status okupansi penghuni aktif
+            if room.status == Room.STATUS_TERISI or room.beds.filter(is_occupied=True).exists():
+                err_msg = f"Kamar/Ruangan '{room.key}' sedang terisi penghuni. Lakukan checkout terlebih dahulu sebelum menghapus."
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+            # Cek reservasi aktif
+            from bookings.models import Reservation
+            has_active_rsv = Reservation.objects.filter(
+                room=room,
+                status__in=['Menunggu', 'Sudah Dikonfirmasi']
+            ).exists()
+            if has_active_rsv:
+                err_msg = f"Kamar/Ruangan '{room.key}' memiliki reservasi aktif sehingga belum dapat dihapus."
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+            try:
+                building = room.building
+                room_key = room.key
+                room_id_deleted = room.id
+                building_id = building.id
+                building_name = building.name
+
+                with transaction.atomic():
+                    # Hapus kamar (barang inventaris dengan room ini otomatis ter-set room=NULL / Gudang Umum)
+                    room.delete()
+
+                    # Jika gedung inventaris (bukan asrama) tidak memiliki ruangan lagi, hapus juga gedungnya
+                    deleted_building = False
+                    if not building.is_asrama and building.name not in CORE_BUILDINGS and building.rooms.count() == 0:
+                        building.delete()
+                        deleted_building = True
+
+                success_msg = f"Pilihan ruangan '{room_key}' berhasil dihapus dari inventaris."
+                if is_ajax:
+                    return JsonResponse({
+                        'status': 'ok',
+                        'message': success_msg,
+                        'deleted_room_id': room_id_deleted,
+                        'deleted_room_key': room_key,
+                        'deleted_building': deleted_building,
+                        'deleted_building_id': building_id if deleted_building else None,
+                        'deleted_building_name': building_name if deleted_building else None,
+                    })
+
+                messages.success(request, success_msg)
+                return redirect('inventory_rooms')
+
+            except Exception as e:
+                err_msg = f'Gagal menghapus ruangan: {str(e)}'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+        # 9. Hapus Gedung Inventaris oleh Admin
+        elif action == 'delete_building_location':
+            is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('is_ajax') == '1'
+            if not is_admin:
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': 'Akses ditolak: Hanya Admin yang dapat menghapus gedung.'}, status=403)
+                messages.error(request, 'Akses ditolak: Hanya Admin yang dapat menghapus gedung.')
+                return redirect('inventory_rooms')
+
+            del_bldg_id = request.POST.get('building_id', '').strip()
+            if not del_bldg_id or not del_bldg_id.isdigit():
+                err_msg = 'Pilih gedung inventaris yang valid untuk dihapus.'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+            bldg = Building.objects.filter(pk=del_bldg_id).first()
+            if not bldg:
+                err_msg = 'Gedung tidak ditemukan.'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=404)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+            CORE_BUILDINGS = {'Gatotkaca', 'Arjuna', 'Kresna', 'Janoko', 'Abimanyu', 'Tetuko'}
+            if bldg.is_asrama or bldg.name in CORE_BUILDINGS:
+                err_msg = f"Gedung '{bldg.name}' adalah gedung asrama hunian yang terdaftar pada Mapping Room. Gedung asrama tidak dapat dihapus dari menu Inventaris."
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
+            try:
+                bldg_name = bldg.name
+                bldg_id = bldg.id
+                deleted_room_ids = list(bldg.rooms.values_list('id', flat=True))
+
+                with transaction.atomic():
+                    # Pindahkan barang inventaris di seluruh ruangan gedung ini ke Gudang Umum (room=None)
+                    InventoryItem.objects.filter(room__building=bldg).update(room=None)
+                    bldg.rooms.all().delete()
+                    bldg.delete()
+
+                success_msg = f"Gedung inventaris '{bldg_name}' beserta seluruh pilihan ruangannya berhasil dihapus dari inventaris."
+                if is_ajax:
+                    return JsonResponse({
+                        'status': 'ok',
+                        'message': success_msg,
+                        'deleted_building_id': bldg_id,
+                        'deleted_building_name': bldg_name,
+                        'deleted_room_ids': deleted_room_ids,
+                    })
+
+                messages.success(request, success_msg)
+                return redirect('inventory_rooms')
+
+            except Exception as e:
+                err_msg = f'Gagal menghapus gedung: {str(e)}'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+                messages.error(request, err_msg)
+                return redirect('inventory_rooms')
+
     # Filter parameters
     q = request.POST.get('q') if request.method == 'POST' else request.GET.get('q', '').strip()
     building_id = request.GET.get('building')
     room_id = request.GET.get('room')
     condition = request.GET.get('condition', '')
 
-    # Filter items hanya dari gedung aktif (visible) atau barang tanpa ruangan
+    # Filter items: barang tanpa ruangan, atau dari gedung asrama aktif (visible=True), atau dari gedung inventaris non-asrama (is_asrama=False)
+    valid_building_q = Q(is_asrama=False) | Q(visible=True)
+    valid_room_building_q = Q(room__building__is_asrama=False) | Q(room__building__visible=True)
+
     items_qs = InventoryItem.objects.select_related('room', 'room__building').filter(
-        Q(room__isnull=True) | Q(room__building__visible=True)
+        Q(room__isnull=True) | valid_room_building_q
     )
 
     if q:
@@ -798,9 +1259,9 @@ def inventory_rooms_view(request):
     if condition:
         items_qs = items_qs.filter(condition=condition)
 
-    # Summary Statistics (Hanya dari gedung aktif / visible)
+    # Summary Statistics
     visible_items_all = InventoryItem.objects.filter(
-        Q(room__isnull=True) | Q(room__building__visible=True)
+        Q(room__isnull=True) | valid_room_building_q
     )
     total_items = visible_items_all.count()
     total_qty = visible_items_all.aggregate(total=Sum('quantity'))['total'] or 0
@@ -808,13 +1269,35 @@ def inventory_rooms_view(request):
     total_damaged = total_qty - total_good
     total_rooms = visible_items_all.filter(room__isnull=False).values('room').distinct().count()
 
-    buildings = Building.objects.filter(visible=True).order_by('order', 'name')
-    rooms = Room.objects.filter(building__visible=True).select_related('building').order_by('building__order', 'number')
+    # Auto-heal: pastikan setiap gedung aktif/inventaris yang belum memiliki Room tetap muncul di dropdown Penempatan Kamar / Ruangan
+    for orphan_b in Building.objects.filter(valid_building_q, rooms__isnull=True):
+        default_key = orphan_b.name[:50]
+        if Room.objects.filter(key=default_key).exists():
+            default_key = f"{orphan_b.name}-Lt1"[:50]
+        if not Room.objects.filter(key=default_key).exists():
+            Room.objects.create(
+                building=orphan_b,
+                number='Lantai 1',
+                key=default_key,
+                status=Room.STATUS_TERSEDIA,
+                bed_count=0,
+                single_bed_only=False
+            )
+
+    buildings = Building.objects.filter(valid_building_q).order_by('order', 'name')
+    rooms = Room.objects.filter(Q(building__is_asrama=False) | Q(building__visible=True)).select_related('building').order_by('building__order', 'number')
+
+    # Ambil jenis barang master untuk dropdown
+    item_types = RoomItemType.get_active_types()
+    all_item_types = RoomItemType.objects.all().order_by('order', 'name') if is_admin else []
 
     context = {
         'items': items_qs,
         'buildings': buildings,
         'rooms': rooms,
+        'item_types': item_types,
+        'all_item_types': all_item_types,
+        'is_admin': is_admin,
         'selected_building': building_id,
         'selected_room': room_id,
         'selected_condition': condition,

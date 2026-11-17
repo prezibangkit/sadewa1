@@ -411,7 +411,57 @@ def invoice_detail_print_view(request, pk):
     })
 
 
-def _prepare_invoice_dict(inv, today=None):
+def is_reservation_active_for_period(rsv, today=None, start_date=None, end_date=None):
+    """
+    Menghitung keaktifan penghuni kamar berdasarkan periode tanggal check-in/check-out,
+    bukan tanggal pemesanan (created_at).
+    """
+    if not rsv:
+        return False, 'Tidak Aktif'
+    if today is None:
+        today = timezone.localdate()
+
+    if rsv.status == 'Batal':
+        return False, 'Batal'
+    if rsv.status == 'Check Out Dipercepat':
+        return False, 'Checkout Cepat'
+    if rsv.status == 'Selesai':
+        return False, 'Selesai'
+    if rsv.status != 'Sudah Dikonfirmasi':
+        return False, rsv.status or 'Tidak Aktif'
+
+    ci = rsv.check_in
+    co = rsv.check_out
+    if not ci or not co:
+        return False, 'Tidak Aktif'
+
+    # Jika ada filter periode tanggal (start_date dan/atau end_date)
+    if start_date or end_date:
+        is_overlapping = True
+        if start_date and co < start_date:
+            is_overlapping = False
+        if end_date and ci > end_date:
+            is_overlapping = False
+
+        if is_overlapping:
+            return True, 'Aktif'
+        elif start_date and co < start_date:
+            return False, 'Selesai'
+        elif end_date and ci > end_date:
+            return False, 'Mendatang'
+        else:
+            return False, 'Tidak Aktif'
+
+    # Tanpa filter tanggal: aktif jika hari ini berada di antara check_in dan check_out
+    if ci <= today <= co:
+        return True, 'Aktif'
+    elif today < ci:
+        return False, 'Mendatang'
+    else:
+        return False, 'Selesai'
+
+
+def _prepare_invoice_dict(inv, today=None, start_date=None, end_date=None):
     if today is None:
         today = timezone.localdate()
     rsv = getattr(inv, 'reservation', None)
@@ -445,22 +495,10 @@ def _prepare_invoice_dict(inv, today=None):
         else:
             room_type = rsv.room_type or 'Standard'
 
-    # 5. Status Keaktifan Penghuni (Aktif vs Tidak Aktif / Selesai)
-    is_active = False
-    guest_status_label = 'Tidak Aktif'
-    if rsv:
-        if rsv.status == 'Sudah Dikonfirmasi' and rsv.check_out >= today:
-            is_active = True
-            guest_status_label = 'Aktif'
-        elif rsv.status == 'Sudah Dikonfirmasi':
-            is_active = True
-            guest_status_label = 'Aktif'
-        elif rsv.status == 'Selesai':
-            guest_status_label = 'Selesai'
-        elif rsv.status == 'Batal':
-            guest_status_label = 'Batal'
-        elif rsv.status == 'Check Out Dipercepat':
-            guest_status_label = 'Checkout Cepat'
+    # 5. Status Keaktifan Penghuni (Aktif vs Tidak Aktif / Selesai / Mendatang)
+    is_active, guest_status_label = is_reservation_active_for_period(
+        rsv, today=today, start_date=start_date, end_date=end_date
+    )
 
     check_in_str = rsv.check_in.strftime('%d/%m/%Y') if (rsv and rsv.check_in) else '-'
     check_out_str = rsv.check_out.strftime('%d/%m/%Y') if (rsv and rsv.check_out) else '-'
@@ -512,6 +550,10 @@ def _get_filtered_invoices_queryset(request):
     guest_status = request.GET.get('guest_status') or request.POST.get('guest_status') or ''
     room_type = request.GET.get('room_type') or request.POST.get('room_type') or ''
 
+    today = timezone.localdate()
+    sd = None
+    ed = None
+
     # Filter Periode Tanggal
     if start_date:
         try:
@@ -543,8 +585,17 @@ def _get_filtered_invoices_queryset(request):
     # Filter Status Penghuni (Aktif / Tidak Aktif)
     if guest_status == 'Aktif':
         qs = qs.filter(reservation__status='Sudah Dikonfirmasi')
+        if not sd and not ed:
+            qs = qs.filter(reservation__check_in__lte=today, reservation__check_out__gte=today)
     elif guest_status == 'Tidak Aktif':
-        qs = qs.filter(reservation__status__in=['Selesai', 'Check Out Dipercepat', 'Batal'])
+        if not sd and not ed:
+            qs = qs.filter(
+                Q(reservation__status__in=['Selesai', 'Check Out Dipercepat', 'Batal']) |
+                Q(reservation__check_out__lt=today) |
+                Q(reservation__check_in__gt=today)
+            )
+        else:
+            qs = qs.filter(reservation__status__in=['Selesai', 'Check Out Dipercepat', 'Batal'])
 
     # Filter Type Kamar
     if room_type in ['Executive', 'Standard']:
@@ -562,6 +613,7 @@ def rent_recap_view(request):
     Laporan Rekap Sewa Kamar Asrama (F-IV-3):
     - Kolom Check In & Check Out, Alamat, Nama Diklat
     - Filter berdasarkan periode tanggal, Nama Penghuni, Nama Diklat/Alamat, Penghuni Aktif/Tidak Aktif, Type Kamar
+    - Penghitungan Pengguna Aktif Kamar dihitung berdasarkan periode tanggal check-in/check-out, bukan tanggal pemesanan
     - Dukungan export PDF dan Excel dengan pemilihan baris & kolom
     """
     if not can_view(request.user, 'rent_recap'):
@@ -571,13 +623,28 @@ def rent_recap_view(request):
     qs = _get_filtered_invoices_queryset(request)
     today = timezone.localdate()
 
+    start_date_str = request.GET.get('start_date', '')
+    end_date_str = request.GET.get('end_date', '')
+    sd = None
+    ed = None
+    if start_date_str:
+        try:
+            sd = datetime.strptime(start_date_str, '%Y-%m-%d').date()
+        except ValueError:
+            pass
+    if end_date_str:
+        try:
+            ed = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+        except ValueError:
+            pass
+
     items = []
     total_revenue_lunas = Decimal('0')
     total_tagihan_all = Decimal('0')
     active_count = 0
 
     for inv in qs:
-        item = _prepare_invoice_dict(inv, today=today)
+        item = _prepare_invoice_dict(inv, today=today, start_date=sd, end_date=ed)
         items.append(item)
         if inv.paid_status == InvoiceMeta.PAID_LUNAS:
             total_revenue_lunas += inv.total_due
@@ -586,8 +653,8 @@ def rent_recap_view(request):
             active_count += 1
 
     filters = {
-        'start_date': request.GET.get('start_date', ''),
-        'end_date': request.GET.get('end_date', ''),
+        'start_date': start_date_str,
+        'end_date': end_date_str,
         'q_name': request.GET.get('q_name', ''),
         'q_diklat_alamat': request.GET.get('q_diklat_alamat', ''),
         'guest_status': request.GET.get('guest_status', ''),
@@ -638,17 +705,30 @@ def rent_recap_export_view(request):
         qs = qs.filter(id__in=selected_ids)
 
     today = timezone.localdate()
+    start_date = request.GET.get('start_date') or request.POST.get('start_date') or ''
+    end_date = request.GET.get('end_date') or request.POST.get('end_date') or ''
+    sd = None
+    ed = None
+    if start_date:
+        try:
+            sd = datetime.strptime(start_date, '%Y-%m-%d').date()
+        except ValueError:
+            pass
+    if end_date:
+        try:
+            ed = datetime.strptime(end_date, '%Y-%m-%d').date()
+        except ValueError:
+            pass
+
     invoices_data = []
     total_lunas = Decimal('0')
 
     for inv in qs:
-        item = _prepare_invoice_dict(inv, today=today)
+        item = _prepare_invoice_dict(inv, today=today, start_date=sd, end_date=ed)
         invoices_data.append(item)
         if inv.paid_status == InvoiceMeta.PAID_LUNAS:
             total_lunas += inv.total_due
 
-    start_date = request.GET.get('start_date') or request.POST.get('start_date') or ''
-    end_date = request.GET.get('end_date') or request.POST.get('end_date') or ''
     if start_date and end_date:
         period_str = f"{start_date} s.d {end_date}"
     elif start_date:

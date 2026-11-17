@@ -43,13 +43,13 @@
 
         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
             <div class="flex items-center justify-between">
-                <span class="text-xs text-slate-500 font-bold uppercase tracking-wider">Penghuni Aktif</span>
+                <span class="text-xs text-slate-500 font-bold uppercase tracking-wider">Pengguna Aktif Kamar</span>
                 <span class="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-sm">
                     <i class="fa-solid fa-users"></i>
                 </span>
             </div>
-            <h3 class="text-2xl font-black text-sky-600 mt-2">{{ active_count }} <span class="text-sm font-normal text-slate-500">Penghuni</span></h3>
-            <p class="text-[11px] text-slate-400 mt-1">Sedang menginap di asrama</p>
+            <h3 class="text-2xl font-black text-sky-600 mt-2"><span id="statActiveCount">{{ active_count }}</span> <span class="text-sm font-normal text-slate-500">Penghuni</span></h3>
+            <p class="text-[11px] text-slate-400 mt-1">{% if filters.start_date or filters.end_date %}Penghuni aktif periode Check In s.d Out{% else %}Sedang menginap (Check In s.d Out){% endif %}</p>
         </div>
     </div>
 

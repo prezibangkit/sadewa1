@@ -18,10 +18,24 @@
                 <span>Barang Rumah Tangga</span>
             </a>
         </div>
-        <div class="flex items-center gap-2">
-            <button onclick="openAddModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
-                <i class="fa-solid fa-plus"></i>
-                <span>Tambah Inventaris Ruangan</span>
+        <div class="flex flex-wrap items-center gap-2">
+            {% if is_admin %}
+            <button onclick="openAddRoomModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg shadow-sm transition" title="Tambah Gedung atau Ruangan Penempatan Baru">
+                <i class="fa-solid fa-plus-circle text-emerald-300"></i>
+                <span>+ Gedung / Ruangan</span>
+            </button>
+            <button onclick="openManageTypesModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-sliders text-amber-400"></i>
+                <span>Atur Jenis Barang</span>
+            </button>
+            {% endif %}
+            <button onclick="openMultiAddModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
+                <i class="fa-solid fa-layer-group"></i>
+                <span>Multi Input Inventaris Kamar</span>
+            </button>
+            <button onclick="openAddModal()" class="inline-flex items-center gap-2 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200 shadow-sm transition" title="Input Barang Satuan">
+                <i class="fa-solid fa-plus text-indigo-600"></i>
+                <span>Input Satuan</span>
             </button>
         </div>
     </div>
@@ -101,7 +115,7 @@
                 <select name="room" id="roomFilter" class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     <option value="">Semua Kamar</option>
                     {% for r in rooms %}
-                    <option value="{{ r.id }}" data-building="{{ r.building_id }}" {% if selected_room == r.id|stringformat:"s" %}selected{% endif %}>{{ r.key }}</option>
+                    <option value="{{ r.id }}" data-building="{{ r.building_id }}" {% if selected_room == r.id|stringformat:"s" %}selected{% endif %}>{{ r.key }} (Lantai {{ r.floor }})</option>
                     {% endfor %}
                 </select>
             </div>
@@ -161,7 +175,7 @@
                                 <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                                     {{ item.room.key }}
                                 </span>
-                                <span class="text-[10px] text-slate-400">({{ item.room.building.name }})</span>
+                                <span class="text-[10px] text-slate-400">({{ item.room.building.name }} - Lantai {{ item.room.floor }})</span>
                             </div>
                             {% else %}
                             <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600">Gudang Umum / Asrama</span>
@@ -209,13 +223,298 @@
     </div>
 </div>
 
-<!-- Modal Tambah Inventaris Ruangan -->
+<!-- ========================================================================= -->
+<!-- 1. MODAL MULTI INPUT INVENTARIS KAMAR                                     -->
+<!-- ========================================================================= -->
+<div id="multiAddModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn border border-slate-200">
+        <!-- Header Modal -->
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-indigo-50/80 to-slate-50">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-layer-group text-lg"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm sm:text-base text-slate-800">Multi Input Inventaris Fasilitas Kamar</h4>
+                    <p class="text-[11px] text-slate-500">Tambahkan banyak barang perlengkapan sekaligus dalam satu kamar asrama</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeMultiAddModal()" class="w-8 h-8 rounded-lg bg-white hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition border border-slate-200">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+
+        <form method="post" action="{% url 'inventory_rooms' %}" id="multiAddForm" class="flex-1 flex flex-col overflow-hidden">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="multi_add">
+
+            <div class="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1">
+                <!-- Pemilihan Kamar Penempatan -->
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label class="block text-xs font-bold text-slate-700">
+                            <i class="fa-solid fa-door-open text-indigo-600 mr-1"></i> Penempatan Kamar / Ruangan <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] text-slate-500 hidden sm:inline">Seluruh daftar barang di bawah akan dialokasikan ke lokasi ini</span>
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <select name="room_id" id="multi_room_id" required onchange="handleRoomSelectChange(this)" class="flex-1 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white text-slate-800">
+                            <option value="">-- Pilih Kamar Asrama / Ruangan --</option>
+                            {% if is_admin %}
+                            <option value="__add_new_room__" class="font-bold text-emerald-700 bg-emerald-50">+ Tambah Gedung / Ruangan Baru...</option>
+                            <option value="__manage_rooms__" class="font-bold text-rose-700 bg-rose-50">&#128465; Kelola / Hapus Pilihan Ruangan...</option>
+                            {% endif %}
+                            <option value="gudang">Gudang Umum / Belum Ditempatkan</option>
+                            {% for r in rooms %}
+                            <option value="{{ r.id }}" data-is-asrama="{% if r.building.is_asrama %}1{% else %}0{% endif %}">{{ r.key }} &bull; Gedung {{ r.building.name }} (Lantai {{ r.floor }}){% if not r.building.is_asrama %} {% endif %}</option>
+                            {% endfor %}
+                        </select>
+                        {% if is_admin %}
+                        <button type="button" onclick="openAddRoomModal('multi_room_id')" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5 whitespace-nowrap" title="Tambah Gedung atau Ruangan Baru">
+                            <i class="fa-solid fa-plus-circle"></i>
+                            <span>+ Tambah Gedung / Ruangan</span>
+                        </button>
+                        <button type="button" id="btnDeleteSelectedRoomMulti" onclick="deleteSelectedRoomFromPlacement('multi_room_id')" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap hidden" title="Hapus Kamar/Ruangan yang sedang dipilih dari pilihan dropdown">
+                            <i class="fa-solid fa-trash-can text-rose-600"></i>
+                            <span>Hapus Pilihan Ini</span>
+                        </button>
+                        <button type="button" onclick="openManageRoomsModal()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap" title="Buka Daftar Semua Ruangan untuk Hapus Pilihan">
+                            <i class="fa-solid fa-list-check text-slate-600"></i>
+                            <span>Kelola Pilihan</span>
+                        </button>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Bar Aksi Kontrol Tabel Cepat -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-clipboard-list text-indigo-600"></i>
+                            <span>Daftar Barang yang Dimasukkan</span>
+                        </span>
+                        <span id="multiRowCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-700">
+                            0 Baris
+                        </span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onclick="loadStandardRoomItems()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg transition flex items-center gap-1.5 shadow-xs" title="Mengisi otomatis checklist seluruh barang standar asrama">
+                            <i class="fa-solid fa-wand-magic-sparkles text-emerald-600"></i>
+                            <span>+ Muat Semua Barang Standar Kamar</span>
+                        </button>
+                        <button type="button" onclick="addMultiRow()" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg transition flex items-center gap-1.5 shadow-xs">
+                            <i class="fa-solid fa-plus text-indigo-600"></i>
+                            <span>+ Tambah Baris</span>
+                        </button>
+                        <button type="button" onclick="clearMultiRows()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 text-xs font-semibold rounded-lg transition" title="Bersihkan tabel">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tabel Dinamis Multi-Baris -->
+                <div class="border border-slate-200 rounded-xl overflow-hidden shadow-xs bg-white">
+                    <div class="overflow-x-auto max-h-[46vh]">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200 sticky top-0 z-10 shadow-2xs">
+                                <tr>
+                                    <th class="py-3 px-3 w-10 text-center">No</th>
+                                    <th class="py-3 px-3 min-w-[240px]">Nama Barang / Sarana</th>
+                                    <th class="py-3 px-3 w-24 text-center">Jumlah</th>
+                                    <th class="py-3 px-3 w-36 text-center">Kondisi</th>
+                                    <th class="py-3 px-3 min-w-[180px]">Keterangan / Spesifikasi</th>
+                                    <th class="py-3 px-3 w-12 text-center">Hapus</th>
+                                </tr>
+                            </thead>
+                            <tbody id="multiItemTableBody" class="divide-y divide-slate-100 bg-white">
+                                <!-- Baris tabel dirender secara dinamis via JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="multiTableEmptyState" class="hidden p-8 text-center text-slate-400 space-y-2">
+                        <i class="fa-solid fa-boxes-stacked text-3xl text-slate-300 block"></i>
+                        <p class="text-xs font-medium">Belum ada baris barang. Klik <strong>+ Tambah Baris</strong> atau <strong>+ Muat Semua Barang Standar Kamar</strong> di atas.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Modal -->
+            <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <span class="text-xs text-slate-500">
+                    <i class="fa-solid fa-circle-info text-indigo-500 mr-1"></i> Nama barang dapat dipilih dari dropdown atau diketik manual.
+                </span>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeMultiAddModal()" class="px-4 py-2 bg-white hover:bg-slate-100 text-slate-600 text-xs font-bold rounded-xl border border-slate-200 transition">
+                        Batal
+                    </button>
+                    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Simpan Seluruh Inventaris Kamar</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 2. MODAL PENGATURAN DROPDOWN JENIS BARANG (KHUSUS ADMIN)                  -->
+<!-- ========================================================================= -->
+{% if is_admin %}
+<div id="manageTypesModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn border border-slate-200">
+        <!-- Header Modal -->
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-900 to-slate-800 text-white">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-sm font-bold">
+                    <i class="fa-solid fa-sliders text-base"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm sm:text-base text-white">Pengaturan Dropdown Jenis Barang</h4>
+                    <p class="text-[11px] text-slate-300">Admin dapat menambah, mengubah, atau menghapus pilihan nama barang pada dropdown kamar</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeManageTypesModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition border border-slate-700">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+
+        <div class="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1">
+            <!-- Form Tambah Jenis Barang Baru -->
+            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                <h5 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <i class="fa-solid fa-plus-circle text-indigo-600"></i>
+                    <span>Tambah Jenis Barang Baru ke Dropdown</span>
+                </h5>
+                <form method="post" action="{% url 'inventory_rooms' %}" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="manage_type_add">
+                    <div class="sm:col-span-7">
+                        <input type="text" name="type_name" required placeholder="Nama barang (misal: Televisi, Dispenser, Kipas Angin...)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <select name="default_condition" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-medium text-slate-700">
+                            <option value="Baik" selected>Baik</option>
+                            <option value="Rusak Ringan">Rusak Ringan</option>
+                            <option value="Rusak Berat">Rusak Berat</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <button type="submit" class="w-full h-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition shadow-xs flex items-center justify-center gap-1 whitespace-nowrap">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Tambah</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tabel Daftar Jenis Barang yang Sudah Ada -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-700">
+                        Daftar Pilihan Dropdown Saat Ini ({{ all_item_types|length }} item)
+                    </span>
+                    <span class="text-[11px] text-slate-400">Diurutkan sesuai susunan standar</span>
+                </div>
+
+                <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-xs">
+                    <div class="max-h-[38vh] overflow-y-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-slate-700 uppercase font-bold text-[10px] tracking-wider sticky top-0 z-10 border-b border-slate-200">
+                                <tr>
+                                    <th class="py-2.5 px-3 w-10 text-center">No</th>
+                                    <th class="py-2.5 px-3">Nama Jenis Barang</th>
+                                    <th class="py-2.5 px-3 w-32 text-center">Kondisi Bawaan</th>
+                                    <th class="py-2.5 px-3 w-24 text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 bg-white">
+                                {% for itype in all_item_types %}
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="py-2.5 px-3 text-center text-slate-400 font-bold">{{ forloop.counter }}</td>
+                                    <td class="py-2.5 px-3 font-semibold text-slate-800">{{ itype.name }}</td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if itype.default_condition == 'Baik' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% elif itype.default_condition == 'Rusak Ringan' %}bg-amber-50 text-amber-700 border border-amber-200{% else %}bg-rose-50 text-rose-700 border border-rose-200{% endif %}">
+                                            {{ itype.default_condition }}
+                                        </span>
+                                    </td>
+                                    <td class="py-2.5 px-3 text-center">
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            <button type="button" onclick="openEditTypeModal('{{ itype.id }}', '{{ itype.name|escapejs }}', '{{ itype.default_condition|escapejs }}')" class="p-1 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition" title="Ubah Nama">
+                                                <i class="fa-regular fa-pen-to-square"></i>
+                                            </button>
+                                            <button type="button" onclick="confirmDeleteType('{{ itype.id }}', '{{ itype.name|escapejs }}')" class="p-1 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded transition" title="Hapus dari Dropdown">
+                                                <i class="fa-regular fa-trash-can"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="4" class="py-6 text-center text-slate-400 text-xs">
+                                        Belum ada jenis barang terdaftar.
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+            <button type="button" onclick="closeManageTypesModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition">
+                Tutup Pengaturan
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Ubah Jenis Barang Cepat -->
+<div id="editTypeModal" class="fixed inset-0 z-60 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden border border-slate-200 p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h5 class="font-bold text-xs text-slate-800">Ubah Jenis Barang</h5>
+            <button type="button" onclick="closeEditTypeModal()" class="text-slate-400 hover:text-slate-600 text-base leading-none">&times;</button>
+        </div>
+        <form method="post" action="{% url 'inventory_rooms' %}" class="space-y-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="manage_type_edit">
+            <input type="hidden" name="type_id" id="edit_type_id">
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Nama Jenis Barang</label>
+                <input type="text" name="type_name" id="edit_type_name" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Kondisi Bawaan / Default</label>
+                <select name="default_condition" id="edit_type_default_condition" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    <option value="Baik">Baik</option>
+                    <option value="Rusak Ringan">Rusak Ringan</option>
+                    <option value="Rusak Berat">Rusak Berat</option>
+                </select>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeEditTypeModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg">Batal</button>
+                <button type="submit" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs">Simpan</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
+<!-- 3. MODAL TAMBAH INVENTARIS SATUAN (DENGAN DROPDOWN NAMA & KONDISI)        -->
+<!-- ========================================================================= -->
 <div id="addModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-fadeIn">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-fadeIn border border-slate-200">
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
             <h4 class="font-bold text-sm text-slate-800 flex items-center gap-2">
                 <i class="fa-solid fa-plus-circle text-indigo-600"></i>
-                <span>Tambah Inventaris Ruangan</span>
+                <span>Tambah Inventaris Ruangan (Satuan)</span>
             </h4>
             <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-600 transition">
                 <i class="fa-solid fa-xmark"></i>
@@ -226,46 +525,66 @@
             <input type="hidden" name="action" value="add">
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Barang / Sarana <span class="text-rose-500">*</span></label>
-                <input type="text" name="item_name" required placeholder="Contoh: Kasur Single Bed, Lemari 2 Pintu, Meja Belajar..." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                <select name="item_name" id="add_item_name_select" required onchange="handleAddSingleItemSelect(this)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-medium text-slate-800">
+                    <option value="">-- Pilih Nama Barang dari Dropdown --</option>
+                    {% for t in item_types %}
+                    <option value="{{ t.name }}" data-condition="{{ t.default_condition }}">{{ t.name }}</option>
+                    {% endfor %}
+                    <option value="__custom__">+ Ketik Nama Lainnya...</option>
+                </select>
+                <input type="text" id="add_custom_item_name" placeholder="Ketik nama barang baru..." class="hidden mt-1.5 w-full px-3 py-2 text-xs rounded-xl border border-indigo-300 bg-indigo-50/40 focus:ring-2 focus:ring-indigo-500 focus:outline-none" oninput="syncAddCustomItemName(this)">
             </div>
             <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Penempatan Kamar / Ruangan</label>
-                <select name="room_id" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                <div class="flex items-center justify-between mb-1">
+                    <label class="block text-xs font-semibold text-slate-700">Penempatan Kamar / Ruangan</label>
+                    {% if is_admin %}
+                    <button type="button" onclick="openAddRoomModal('add_room_id')" class="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1 transition">
+                        <i class="fa-solid fa-circle-plus"></i> + Tambah Baru
+                    </button>
+                    {% endif %}
+                </div>
+                <select name="room_id" id="add_room_id" onchange="handleRoomSelectChange(this)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-medium text-slate-800">
                     <option value="">Gudang Umum / Belum Ditempatkan</option>
+                    {% if is_admin %}
+                    <option value="__add_new_room__" class="font-bold text-emerald-700 bg-emerald-50">+ Tambah Gedung / Ruangan Baru...</option>
+                    <option value="__manage_rooms__" class="font-bold text-rose-700 bg-rose-50">&#128465; Kelola / Hapus Pilihan Ruangan...</option>
+                    {% endif %}
                     {% for r in rooms %}
-                    <option value="{{ r.id }}">{{ r.key }} ({{ r.building.name }})</option>
+                    <option value="{{ r.id }}" data-is-asrama="{% if r.building.is_asrama %}1{% else %}0{% endif %}">{{ r.key }} &bull; Gedung {{ r.building.name }} {% if not r.building.is_asrama %} {% endif %}</option>
                     {% endfor %}
                 </select>
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Unit <span class="text-rose-500">*</span></label>
-                    <input type="number" name="quantity" value="1" min="1" required class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    <input type="number" name="quantity" value="1" min="1" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold text-center">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kondisi</label>
-                    <select name="condition" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
-                        <option value="Baik" selected>Baik</option>
-                        <option value="Rusak Ringan">Rusak Ringan</option>
-                        <option value="Rusak Berat">Rusak Berat</option>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan Kondisi</label>
+                    <select name="condition" id="add_condition_select" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-semibold text-slate-700">
+                        <option value="Baik" selected class="text-emerald-700 font-semibold">Baik</option>
+                        <option value="Rusak Ringan" class="text-amber-700 font-semibold">Rusak Ringan</option>
+                        <option value="Rusak Berat" class="text-rose-700 font-semibold">Rusak Berat</option>
                     </select>
                 </div>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan / Catatan Tambahan</label>
-                <textarea name="notes" rows="2" placeholder="Catatan merek, tipe, atau spesifikasi barang..." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+                <textarea name="notes" rows="2" placeholder="Catatan merek, tipe, atau spesifikasi barang..." class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
             </div>
             <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-                <button type="button" onclick="closeAddModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg transition">Batal</button>
-                <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">Simpan Inventaris</button>
+                <button type="button" onclick="closeAddModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition">Batal</button>
+                <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition">Simpan Inventaris</button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- Modal Edit Inventaris Ruangan -->
+<!-- ========================================================================= -->
+<!-- 4. MODAL UBAH INVENTARIS RUANGAN (DENGAN DROPDOWN NAMA & KONDISI)         -->
+<!-- ========================================================================= -->
 <div id="editModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-fadeIn">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-fadeIn border border-slate-200">
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
             <h4 class="font-bold text-sm text-slate-800 flex items-center gap-2">
                 <i class="fa-regular fa-pen-to-square text-blue-600"></i>
@@ -281,67 +600,646 @@
             <input type="hidden" name="item_id" id="edit_item_id">
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Barang / Sarana <span class="text-rose-500">*</span></label>
-                <input type="text" name="item_name" id="edit_item_name" required class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                <select name="item_name" id="edit_item_name_select" required onchange="handleEditSingleItemSelect(this)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-medium text-slate-800">
+                    <option value="">-- Pilih Nama Barang dari Dropdown --</option>
+                    {% for t in item_types %}
+                    <option value="{{ t.name }}">{{ t.name }}</option>
+                    {% endfor %}
+                    <option value="__custom__">+ Ketik Nama Lainnya...</option>
+                </select>
+                <input type="text" id="edit_custom_item_name" placeholder="Ketik nama barang..." class="hidden mt-1.5 w-full px-3 py-2 text-xs rounded-xl border border-indigo-300 bg-indigo-50/40 focus:ring-2 focus:ring-indigo-500 focus:outline-none" oninput="syncEditCustomItemName(this)">
             </div>
             <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">Penempatan Kamar / Ruangan</label>
-                <select name="room_id" id="edit_room_id" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                <div class="flex items-center justify-between mb-1">
+                    <label class="block text-xs font-semibold text-slate-700">Penempatan Kamar / Ruangan</label>
+                    {% if is_admin %}
+                    <button type="button" onclick="openAddRoomModal('edit_room_id')" class="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1 transition">
+                        <i class="fa-solid fa-circle-plus"></i> + Tambah Baru
+                    </button>
+                    {% endif %}
+                </div>
+                <select name="room_id" id="edit_room_id" onchange="handleRoomSelectChange(this)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-medium text-slate-800">
                     <option value="">Gudang Umum / Belum Ditempatkan</option>
+                    {% if is_admin %}
+                    <option value="__add_new_room__" class="font-bold text-emerald-700 bg-emerald-50">+ Tambah Gedung / Ruangan Baru...</option>
+                    <option value="__manage_rooms__" class="font-bold text-rose-700 bg-rose-50">&#128465; Kelola / Hapus Pilihan Ruangan...</option>
+                    {% endif %}
                     {% for r in rooms %}
-                    <option value="{{ r.id }}">{{ r.key }} ({{ r.building.name }})</option>
+                    <option value="{{ r.id }}" data-is-asrama="{% if r.building.is_asrama %}1{% else %}0{% endif %}">{{ r.key }} &bull; Gedung {{ r.building.name }} (Lantai {{ r.floor }}){% if not r.building.is_asrama %} {% endif %}</option>
                     {% endfor %}
                 </select>
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Unit <span class="text-rose-500">*</span></label>
-                    <input type="number" name="quantity" id="edit_quantity" min="1" required class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    <input type="number" name="quantity" id="edit_quantity" min="1" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold text-center">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kondisi</label>
-                    <select name="condition" id="edit_condition" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
-                        <option value="Baik">Baik</option>
-                        <option value="Rusak Ringan">Rusak Ringan</option>
-                        <option value="Rusak Berat">Rusak Berat</option>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan Kondisi</label>
+                    <select name="condition" id="edit_condition" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-semibold text-slate-700">
+                        <option value="Baik" class="text-emerald-700 font-semibold">Baik</option>
+                        <option value="Rusak Ringan" class="text-amber-700 font-semibold">Rusak Ringan</option>
+                        <option value="Rusak Berat" class="text-rose-700 font-semibold">Rusak Berat</option>
                     </select>
                 </div>
             </div>
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan / Catatan Tambahan</label>
-                <textarea name="notes" id="edit_notes" rows="2" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+                <textarea name="notes" id="edit_notes" rows="2" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
             </div>
             <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-                <button type="button" onclick="closeEditModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg transition">Batal</button>
-                <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">Simpan Perubahan</button>
+                <button type="button" onclick="closeEditModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition">Batal</button>
+                <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm transition">Simpan Perubahan</button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- Form Hapus Hidden -->
+<!-- ========================================================================= -->
+<!-- 5. MODAL TAMBAH GEDUNG / RUANGAN OLEH ADMIN                               -->
+<!-- ========================================================================= -->
+<div id="addRoomModal" class="fixed inset-0 z-[70] hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-fadeIn border border-slate-200">
+        <!-- Header Modal -->
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-emerald-50 to-slate-50">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-building-circle-check text-base"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm sm:text-base text-slate-800">Tambah Gedung / Ruangan Penempatan</h4>
+                    <p class="text-[11px] text-slate-500">Daftarkan gedung baru atau ruangan/kamar untuk penempatan inventaris</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeAddRoomModal()" class="w-8 h-8 rounded-lg bg-white hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition border border-slate-200">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <form id="addRoomForm" method="post" action="{% url 'inventory_rooms' %}" class="p-5 sm:p-6 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_room_location">
+            <input type="hidden" id="addRoomTargetSelectId" value="">
+
+            <!-- Pilihan Gedung -->
+            <div class="space-y-2">
+                <label class="block text-xs font-bold text-slate-700">
+                    <i class="fa-solid fa-building text-emerald-600 mr-1"></i> Gedung <span class="text-rose-500">*</span>
+                </label>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-slate-50 cursor-pointer">
+                        <input type="radio" name="building_choice" value="existing" checked onchange="toggleBuildingInputMode(this.value)" class="text-emerald-600 focus:ring-emerald-500">
+                        <span class="font-semibold text-slate-700">Pilih Gedung Terdaftar</span>
+                    </label>
+                    <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-slate-50 cursor-pointer">
+                        <input type="radio" name="building_choice" value="new" onchange="toggleBuildingInputMode(this.value)" class="text-emerald-600 focus:ring-emerald-500">
+                        <span class="font-semibold text-slate-700">+ Buat Gedung Baru</span>
+                    </label>
+                </div>
+
+                <!-- Dropdown Gedung Eksisting -->
+                <div id="existingBuildingContainer">
+                    <div class="flex items-center gap-2">
+                        <select name="new_room_building_id" id="new_room_building_id" onchange="handleBuildingSelectChange(this)" class="flex-1 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white text-slate-800">
+                            {% for b in buildings %}
+                            <option value="{{ b.id }}" data-is-asrama="{% if b.is_asrama %}1{% else %}0{% endif %}">{{ b.name }} ({{ b.room_type }}){% if not b.is_asrama %} [Inventaris]{% endif %}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" id="btnDeleteSelectedBuilding" onclick="deleteSelectedBuildingFromModal()" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl transition hidden whitespace-nowrap" title="Hapus gedung inventaris terpilih beserta seluruh ruangannya">
+                            <i class="fa-solid fa-trash-can mr-1"></i> Hapus Gedung
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Input Gedung Baru -->
+                <div id="newBuildingContainer" class="hidden space-y-2 pt-1">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Gedung Baru <span class="text-rose-500">*</span></label>
+                        <input type="text" name="new_building_name" id="new_building_name" placeholder="Contoh: Gedung Diklat, Aula Serbaguna, Kantor..." class="w-full px-3 py-2 text-xs rounded-xl border border-emerald-300 bg-emerald-50/30 focus:ring-2 focus:ring-emerald-500 focus:outline-none font-semibold">
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-[11px] font-semibold text-slate-600">Tipe Gedung <span class="text-slate-400 font-normal">(Input Manual, Opsional)</span></label>
+                            <span class="text-[10px] text-slate-400">Default: Standard</span>
+                        </div>
+                        <input type="text" name="new_building_type" id="new_building_type" placeholder="Ketik tipe gedung (misal: Standard, Fasilitas, Umum, VIP...)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white text-slate-800 font-medium">
+                        <p class="text-[10px] text-slate-400 mt-1">Ketik manual tipe gedung (opsional, jika dikosongkan otomatis disetel bertipe Standard).</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detail Ruangan / Kamar -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                        <i class="fa-solid fa-door-closed text-emerald-600 mr-1"></i> Nomor / Nama Ruangan
+                    </label>
+                    <input type="text" name="new_room_number" id="new_room_number" placeholder="Contoh: 107, 205, Ruang Rapat..." class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none font-semibold text-slate-800">
+                    <span class="text-[10px] text-slate-400 mt-0.5 block">Format angka atau nama. Boleh kosong jika hanya buat gedung baru.</span>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                        <i class="fa-solid fa-stairs text-emerald-600 mr-1"></i> Keterangan Lantai <span class="text-slate-400 font-normal">(Opsional)</span>
+                    </label>
+                    <select name="new_room_floor" id="new_room_floor" class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white text-slate-800">
+                        <option value="1" selected>Lantai 1</option>
+                        <option value="2">Lantai 2</option>
+                        <option value="3">Lantai 3</option>
+                        <option value="4">Lantai 4</option>
+                        <option value="5">Lantai 5</option>
+                    </select>
+                    <span class="text-[10px] text-slate-400 mt-0.5 block">Ditampilkan di dropdown penempatan</span>
+                </div>
+            </div>
+
+            <!-- Jumlah Bed / Tipe Kamar -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                    <i class="fa-solid fa-bed text-emerald-600 mr-1"></i> Kapasitas Bed (Tempat Tidur)
+                </label>
+                <select name="new_room_bed_count" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white font-medium text-slate-800">
+                    <option value="2" selected>2 Bed (Standar Kamar Asrama - Bed A & B)</option>
+                    <option value="1">1 Bed (Single Bed Only)</option>
+                    <option value="3">3 Bed</option>
+                    <option value="4">4 Bed</option>
+                    <option value="0">0 Bed (Ruangan Non-Kamar / Fasilitas Umum / Gudang)</option>
+                </select>
+            </div>
+
+            <div id="addRoomAlert" class="hidden p-3 rounded-xl text-xs"></div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeAddRoomModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition">Batal</button>
+                <button type="submit" id="addRoomSubmitBtn" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Simpan Ruangan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 6. MODAL KELOLA / HAPUS PILIHAN PENEMPATAN KAMAR / RUANGAN (KHUSUS ADMIN) -->
+<!-- ========================================================================= -->
+<div id="manageRoomsModal" class="fixed inset-0 z-[75] hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn border border-slate-200">
+        <!-- Header Modal -->
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-rose-50 to-slate-50">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-door-open text-base"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm sm:text-base text-slate-800">Kelola Pilihan Penempatan Kamar / Ruangan</h4>
+                    <p class="text-[11px] text-slate-500">Hapus pilihan kamar/ruangan dari daftar dropdown penempatan inventaris</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeManageRoomsModal()" class="w-8 h-8 rounded-lg bg-white hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition border border-slate-200">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <div class="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1">
+            <!-- Search bar -->
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input type="text" id="manageRoomsSearch" oninput="filterManageRoomsList(this.value)" placeholder="Cari nama kamar atau gedung..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500 focus:outline-none">
+            </div>
+
+            <div id="manageRoomsAlert" class="hidden p-3 rounded-xl text-xs"></div>
+
+            <!-- List of rooms -->
+            <div class="border border-slate-200 rounded-xl overflow-hidden shadow-xs bg-white">
+                <div class="overflow-x-auto max-h-[42vh]">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200 sticky top-0 z-10">
+                            <tr>
+                                <th class="py-2.5 px-3">Kode / Ruangan</th>
+                                <th class="py-2.5 px-3">Gedung</th>
+                                <th class="py-2.5 px-3 text-center">Tipe</th>
+                                <th class="py-2.5 px-3 text-center">Lantai</th>
+                                <th class="py-2.5 px-3 text-center w-24">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="manageRoomsTableBody" class="divide-y divide-slate-100 bg-white">
+                            {% for r in rooms %}
+                            <tr class="hover:bg-slate-50 transition manage-room-row" data-search="{{ r.key|lower }} {{ r.building.name|lower }}" data-room-id="{{ r.id }}" data-is-asrama="{% if r.building.is_asrama %}1{% else %}0{% endif %}">
+                                <td class="py-2.5 px-3 font-bold text-slate-800">{{ r.key }}</td>
+                                <td class="py-2.5 px-3 text-slate-600">{{ r.building.name }} <span class="text-[10px] text-slate-400">({{ r.building.room_type }})</span></td>
+                                <td class="py-2.5 px-3 text-center">
+                                    {% if r.building.is_asrama %}
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title="Kamar Asrama Hunian (Terkoneksi ke Mapping Room)">
+                                        <i class="fa-solid fa-hotel text-[9px]"></i> Asrama
+                                    </span>
+                                    {% else %}
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Ruangan Penempatan Khusus Inventaris">
+                                        <i class="fa-solid fa-boxes-stacked text-[9px]"></i> Inventaris
+                                    </span>
+                                    {% endif %}
+                                </td>
+                                <td class="py-2.5 px-3 text-center font-medium text-slate-600">Lantai {{ r.floor }}</td>
+                                <td class="py-2.5 px-3 text-center">
+                                    {% if not r.building.is_asrama %}
+                                    <button type="button" onclick="confirmDeleteRoomLocation('{{ r.id }}', '{{ r.key|escapejs }}')" class="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition" title="Hapus pilihan ruangan inventaris ini">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                    </button>
+                                    {% else %}
+                                    <span class="text-[11px] text-slate-400 font-medium italic flex items-center justify-center gap-1" title="Kamar asrama hunian dikelola melalui menu Mapping Room">
+                                        <i class="fa-solid fa-lock text-[10px]"></i> Asrama
+                                    </span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="5" class="p-6 text-center text-slate-400">Belum ada data kamar / ruangan.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- List of custom inventory buildings (Non-Asrama) -->
+            <div class="mt-4 pt-3 border-t border-slate-200">
+                <div class="mb-2">
+                    <h5 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-building text-slate-600"></i>
+                        <span>Daftar Gedung Khusus Inventaris (Non-Asrama)</span>
+                    </h5>
+                    <p class="text-[11px] text-slate-500">Gedung-gedung ini murni digunakan untuk penempatan barang inventaris dan tidak terdaftar di Mapping Room.</p>
+                </div>
+                <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-xs">
+                    <div class="overflow-x-auto max-h-[25vh]">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200 sticky top-0 z-10">
+                                <tr>
+                                    <th class="py-2 px-3">Nama Gedung</th>
+                                    <th class="py-2 px-3">Tipe</th>
+                                    <th class="py-2 px-3 text-center">Jumlah Ruangan</th>
+                                    <th class="py-2 px-3 text-center w-28">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="manageBuildingsTableBody" class="divide-y divide-slate-100 bg-white">
+                                {% for b in buildings %}
+                                {% if not b.is_asrama %}
+                                <tr class="hover:bg-slate-50 transition manage-bldg-row" data-bldg-id="{{ b.id }}">
+                                    <td class="py-2 px-3 font-bold text-slate-800">{{ b.name }}</td>
+                                    <td class="py-2 px-3 text-slate-600">{{ b.room_type }}</td>
+                                    <td class="py-2 px-3 text-center text-slate-600 font-medium">{{ b.rooms.count }} Ruangan</td>
+                                    <td class="py-2 px-3 text-center">
+                                        <button type="button" onclick="confirmDeleteBuildingLocation('{{ b.id }}', '{{ b.name|escapejs }}')" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 mx-auto" title="Hapus gedung inventaris ini beserta seluruh ruangannya">
+                                            <i class="fa-solid fa-trash-can text-[10px]"></i> Hapus Gedung
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% endif %}
+                                {% empty %}
+                                <tr>
+                                    <td colspan="4" class="p-4 text-center text-slate-400 text-xs">Belum ada gedung inventaris non-asrama.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end">
+            <button type="button" onclick="closeManageRoomsModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold rounded-xl transition">
+                Tutup
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Form Hapus Hidden Inventaris Ruangan -->
 <form id="deleteForm" method="post" action="" class="hidden">
     {% csrf_token %}
 </form>
 
+<!-- Form Hapus Hidden Jenis Barang (Admin) -->
+<form id="deleteTypeForm" method="post" action="{% url 'inventory_rooms' %}" class="hidden">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="manage_type_delete">
+    <input type="hidden" name="type_id" id="delete_type_id_input">
+</form>
+
+<!-- ========================================================================= -->
+<!-- JAVASCRIPT: LOGIKA MULTI INPUT, DROPDOWN NAMA, KONDISI & PENGATURAN ADMIN -->
+<!-- ========================================================================= -->
 <script>
+// Data Master Jenis Barang untuk Dropdown
+const availableItemTypes = [
+    {% for t in item_types %}
+    { name: "{{ t.name|escapejs }}", condition: "{{ t.default_condition|escapejs }}" },
+    {% endfor %}
+];
+
+function escapeHtml(text) {
+    if (!text) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+// ---------------------------------------------------------------------------
+// 1. LOGIKA MULTI INPUT DAFTAR BARANG DALAM 1 KAMAR
+// ---------------------------------------------------------------------------
+function openMultiAddModal() {
+    const modal = document.getElementById('multiAddModal');
+    if (modal) modal.classList.remove('hidden');
+
+    const sel = document.getElementById('multi_room_id');
+    const btnDelete = document.getElementById('btnDeleteSelectedRoomMulti');
+    if (btnDelete && sel) {
+        if (sel.value && sel.value !== 'gudang' && !sel.value.startsWith('__')) {
+            btnDelete.classList.remove('hidden');
+        } else {
+            btnDelete.classList.add('hidden');
+        }
+    }
+
+    const tbody = document.getElementById('multiItemTableBody');
+    if (tbody && tbody.children.length === 0) {
+        // Otomatis tambahkan 3 baris awal jika kosong
+        addMultiRow();
+        addMultiRow();
+        addMultiRow();
+    }
+    updateMultiRowNumbers();
+}
+
+function closeMultiAddModal() {
+    const modal = document.getElementById('multiAddModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function createMultiRowHtml(rowNumber, selectedName = '', selectedQty = 1, selectedCondition = 'Baik', note = '') {
+    let optionsHtml = '<option value="">-- Pilih Nama Barang --</option>';
+    let nameFound = false;
+
+    availableItemTypes.forEach(t => {
+        const isSel = (selectedName && selectedName === t.name) ? 'selected' : '';
+        if (isSel) nameFound = true;
+        optionsHtml += `<option value="${escapeHtml(t.name)}" data-condition="${escapeHtml(t.condition)}" ${isSel}>${escapeHtml(t.name)}</option>`;
+    });
+
+    const isCustom = selectedName && !nameFound;
+    optionsHtml += `<option value="__custom__" ${isCustom ? 'selected' : ''}>+ Ketik Nama Lainnya...</option>`;
+
+    return `
+    <tr class="multi-row border-b border-slate-100 hover:bg-slate-50/70 transition">
+        <td class="py-2.5 px-3 text-center text-slate-400 font-bold text-xs row-number">${rowNumber}</td>
+        <td class="py-2.5 px-3">
+            <select name="item_names[]" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-medium text-slate-800 item-select" onchange="handleItemSelectChange(this)" required>
+                ${optionsHtml}
+            </select>
+            <input type="text" placeholder="Ketik nama barang baru..." value="${isCustom ? escapeHtml(selectedName) : ''}" class="custom-name-input ${isCustom ? '' : 'hidden'} mt-1 w-full px-2.5 py-1 text-xs rounded-lg border border-indigo-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-indigo-50/50" oninput="handleCustomNameInput(this)">
+        </td>
+        <td class="py-2.5 px-3 text-center">
+            <input type="number" name="quantities[]" value="${selectedQty}" min="1" required class="w-20 text-center px-2 py-1.5 text-xs font-bold rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+        </td>
+        <td class="py-2.5 px-3 text-center">
+            <select name="conditions[]" class="w-32 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-semibold text-slate-700 condition-select">
+                <option value="Baik" ${selectedCondition === 'Baik' ? 'selected' : ''} class="text-emerald-700 font-semibold">Baik</option>
+                <option value="Rusak Ringan" ${selectedCondition === 'Rusak Ringan' ? 'selected' : ''} class="text-amber-700 font-semibold">Rusak Ringan</option>
+                <option value="Rusak Berat" ${selectedCondition === 'Rusak Berat' ? 'selected' : ''} class="text-rose-700 font-semibold">Rusak Berat</option>
+            </select>
+        </td>
+        <td class="py-2.5 px-3">
+            <input type="text" name="notes[]" value="${escapeHtml(note)}" placeholder="Merek/spesifikasi..." class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+        </td>
+        <td class="py-2.5 px-3 text-center">
+            <button type="button" onclick="removeMultiRow(this)" class="w-7 h-7 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center transition mx-auto" title="Hapus Baris">
+                <i class="fa-solid fa-trash-can text-xs"></i>
+            </button>
+        </td>
+    </tr>
+    `;
+}
+
+function addMultiRow(name = '', qty = 1, cond = 'Baik', note = '') {
+    const tbody = document.getElementById('multiItemTableBody');
+    if (!tbody) return;
+    const rowNum = tbody.children.length + 1;
+    tbody.insertAdjacentHTML('beforeend', createMultiRowHtml(rowNum, name, qty, cond, note));
+    updateMultiRowNumbers();
+}
+
+function removeMultiRow(btn) {
+    const tr = btn.closest('tr');
+    if (tr) {
+        tr.remove();
+        updateMultiRowNumbers();
+    }
+}
+
+function clearMultiRows() {
+    const tbody = document.getElementById('multiItemTableBody');
+    if (tbody) {
+        tbody.innerHTML = '';
+        updateMultiRowNumbers();
+    }
+}
+
+function loadStandardRoomItems() {
+    const tbody = document.getElementById('multiItemTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    availableItemTypes.forEach((t, idx) => {
+        tbody.insertAdjacentHTML('beforeend', createMultiRowHtml(idx + 1, t.name, 1, t.condition || 'Baik', ''));
+    });
+    updateMultiRowNumbers();
+}
+
+function updateMultiRowNumbers() {
+    const tbody = document.getElementById('multiItemTableBody');
+    const badge = document.getElementById('multiRowCountBadge');
+    const emptyState = document.getElementById('multiTableEmptyState');
+    if (!tbody) return;
+
+    const rows = tbody.querySelectorAll('.multi-row');
+    rows.forEach((r, idx) => {
+        const numCell = r.querySelector('.row-number');
+        if (numCell) numCell.innerText = idx + 1;
+    });
+
+    if (badge) badge.innerText = `${rows.length} Baris`;
+    if (emptyState) {
+        if (rows.length === 0) {
+            emptyState.classList.remove('hidden');
+        } else {
+            emptyState.classList.add('hidden');
+        }
+    }
+}
+
+function handleItemSelectChange(sel) {
+    const tr = sel.closest('tr');
+    if (!tr) return;
+    const customInp = tr.querySelector('.custom-name-input');
+    const condSel = tr.querySelector('.condition-select');
+
+    if (sel.value === '__custom__') {
+        if (customInp) {
+            customInp.classList.remove('hidden');
+            customInp.focus();
+        }
+    } else {
+        if (customInp) {
+            customInp.classList.add('hidden');
+            customInp.value = '';
+        }
+        // Atur kondisi default jika ada dari data-condition
+        const opt = sel.options[sel.selectedIndex];
+        const defaultCond = opt ? opt.getAttribute('data-condition') : null;
+        if (defaultCond && condSel) {
+            condSel.value = defaultCond;
+        }
+    }
+}
+
+function handleCustomNameInput(inp) {
+    const tr = inp.closest('tr');
+    if (!tr) return;
+    const sel = tr.querySelector('.item-select');
+    if (sel && sel.value === '__custom__') {
+        // Pastikan nama kustom disertakan
+        let customOpt = sel.querySelector('option[data-is-temp="1"]');
+        if (!customOpt) {
+            customOpt = document.createElement('option');
+            customOpt.setAttribute('data-is-temp', '1');
+            sel.appendChild(customOpt);
+        }
+        customOpt.value = inp.value;
+        customOpt.innerText = inp.value ? `Kustom: ${inp.value}` : '+ Ketik Nama Lainnya...';
+        customOpt.selected = true;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. MODAL TAMBAH SATUAN & UBAH SATUAN
+// ---------------------------------------------------------------------------
 function openAddModal() {
-    document.getElementById('addModal').classList.remove('hidden');
+    const modal = document.getElementById('addModal');
+    if (modal) modal.classList.remove('hidden');
 }
 function closeAddModal() {
-    document.getElementById('addModal').classList.add('hidden');
+    const modal = document.getElementById('addModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function handleAddSingleItemSelect(sel) {
+    const customInp = document.getElementById('add_custom_item_name');
+    const condSel = document.getElementById('add_condition_select');
+    if (sel.value === '__custom__') {
+        if (customInp) {
+            customInp.classList.remove('hidden');
+            customInp.focus();
+        }
+    } else {
+        if (customInp) {
+            customInp.classList.add('hidden');
+            customInp.value = '';
+        }
+        const opt = sel.options[sel.selectedIndex];
+        const defaultCond = opt ? opt.getAttribute('data-condition') : null;
+        if (defaultCond && condSel) condSel.value = defaultCond;
+    }
+}
+
+function syncAddCustomItemName(inp) {
+    const sel = document.getElementById('add_item_name_select');
+    if (sel && (sel.value === '__custom__' || sel.querySelector('option[data-is-temp="1"]'))) {
+        let customOpt = sel.querySelector('option[data-is-temp="1"]');
+        if (!customOpt) {
+            customOpt = document.createElement('option');
+            customOpt.setAttribute('data-is-temp', '1');
+            sel.appendChild(customOpt);
+        }
+        customOpt.value = inp.value;
+        customOpt.innerText = inp.value ? `Kustom: ${inp.value}` : '+ Ketik Nama Lainnya...';
+        customOpt.selected = true;
+    }
 }
 
 function openEditModal(id, name, roomId, qty, condition, notes) {
     document.getElementById('edit_item_id').value = id;
-    document.getElementById('edit_item_name').value = name;
     document.getElementById('edit_room_id').value = roomId;
     document.getElementById('edit_quantity').value = qty;
     document.getElementById('edit_condition').value = condition;
     document.getElementById('edit_notes').value = notes;
+
+    const sel = document.getElementById('edit_item_name_select');
+    const customInp = document.getElementById('edit_custom_item_name');
+
+    if (sel) {
+        // Cek apakah nama ada di opsi dropdown
+        let found = false;
+        for (let i = 0; i < sel.options.length; i++) {
+            if (sel.options[i].value === name) {
+                sel.selectedIndex = i;
+                found = true;
+                break;
+            }
+        }
+        if (found) {
+            if (customInp) {
+                customInp.classList.add('hidden');
+                customInp.value = '';
+            }
+        } else {
+            // Nama kustom
+            sel.value = '__custom__';
+            if (customInp) {
+                customInp.classList.remove('hidden');
+                customInp.value = name;
+                syncEditCustomItemName(customInp);
+            }
+        }
+    }
+
     document.getElementById('editModal').classList.remove('hidden');
 }
+
 function closeEditModal() {
     document.getElementById('editModal').classList.add('hidden');
+}
+
+function handleEditSingleItemSelect(sel) {
+    const customInp = document.getElementById('edit_custom_item_name');
+    if (sel.value === '__custom__') {
+        if (customInp) {
+            customInp.classList.remove('hidden');
+            customInp.focus();
+        }
+    } else {
+        if (customInp) {
+            customInp.classList.add('hidden');
+            customInp.value = '';
+        }
+    }
+}
+
+function syncEditCustomItemName(inp) {
+    const sel = document.getElementById('edit_item_name_select');
+    if (sel) {
+        let customOpt = sel.querySelector('option[data-is-temp="1"]');
+        if (!customOpt) {
+            customOpt = document.createElement('option');
+            customOpt.setAttribute('data-is-temp', '1');
+            sel.appendChild(customOpt);
+        }
+        customOpt.value = inp.value;
+        customOpt.innerText = inp.value ? `Kustom: ${inp.value}` : '+ Ketik Nama Lainnya...';
+        customOpt.selected = true;
+    }
 }
 
 function confirmDelete(id, name) {
@@ -351,5 +1249,565 @@ function confirmDelete(id, name) {
         form.submit();
     }
 }
+
+// ---------------------------------------------------------------------------
+// 3. LOGIKA PENGATURAN JENIS BARANG OLEH ADMIN
+// ---------------------------------------------------------------------------
+function openManageTypesModal() {
+    const modal = document.getElementById('manageTypesModal');
+    if (modal) modal.classList.remove('hidden');
+}
+function closeManageTypesModal() {
+    const modal = document.getElementById('manageTypesModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function openEditTypeModal(id, name, defaultCond) {
+    document.getElementById('edit_type_id').value = id;
+    document.getElementById('edit_type_name').value = name;
+    document.getElementById('edit_type_default_condition').value = defaultCond || 'Baik';
+    const modal = document.getElementById('editTypeModal');
+    if (modal) modal.classList.remove('hidden');
+}
+function closeEditTypeModal() {
+    const modal = document.getElementById('editTypeModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function confirmDeleteType(id, name) {
+    if (confirm('Apakah Anda yakin ingin menghapus jenis barang "' + name + '" dari daftar dropdown?\n(Catatan: Barang yang sudah tercatat di ruangan tidak akan terhapus)')) {
+        document.getElementById('delete_type_id_input').value = id;
+        document.getElementById('deleteTypeForm').submit();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. LOGIKA TAMBAH GEDUNG / RUANGAN OLEH ADMIN
+// ---------------------------------------------------------------------------
+let currentTargetRoomSelectId = null;
+
+function openAddRoomModal(targetSelectId = null) {
+    currentTargetRoomSelectId = targetSelectId;
+    const roomForm = document.getElementById('addRoomForm');
+    if (roomForm) {
+        roomForm.reset();
+    }
+    toggleBuildingInputMode('existing');
+    const targetInput = document.getElementById('addRoomTargetSelectId');
+    if (targetInput) targetInput.value = targetSelectId || '';
+    const alertBox = document.getElementById('addRoomAlert');
+    if (alertBox) {
+        alertBox.classList.add('hidden');
+        alertBox.innerHTML = '';
+    }
+    const modal = document.getElementById('addRoomModal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        handleBuildingSelectChange(document.getElementById('new_room_building_id'));
+        const numInput = document.getElementById('new_room_number');
+        if (numInput) numInput.focus();
+    }
+}
+
+function closeAddRoomModal() {
+    const modal = document.getElementById('addRoomModal');
+    if (modal) modal.classList.add('hidden');
+    const alertBox = document.getElementById('addRoomAlert');
+    if (alertBox) {
+        alertBox.classList.add('hidden');
+        alertBox.innerHTML = '';
+    }
+    // Jika select sebelumnya memilih opsi __add_new_room__, reset pilihan
+    if (currentTargetRoomSelectId) {
+        const sel = document.getElementById(currentTargetRoomSelectId);
+        if (sel && sel.value === '__add_new_room__') {
+            sel.value = '';
+        }
+    }
+}
+
+function toggleBuildingInputMode(mode) {
+    const existingDiv = document.getElementById('existingBuildingContainer');
+    const newDiv = document.getElementById('newBuildingContainer');
+    const newBuildingNameInput = document.getElementById('new_building_name');
+    if (mode === 'new') {
+        if (existingDiv) existingDiv.classList.add('hidden');
+        if (newDiv) newDiv.classList.remove('hidden');
+        if (newBuildingNameInput) {
+            newBuildingNameInput.required = true;
+            newBuildingNameInput.focus();
+        }
+    } else {
+        if (existingDiv) existingDiv.classList.remove('hidden');
+        if (newDiv) newDiv.classList.add('hidden');
+        if (newBuildingNameInput) newBuildingNameInput.required = false;
+    }
+}
+
+function handleRoomSelectChange(selectElem) {
+    if (selectElem.value === '__add_new_room__') {
+        openAddRoomModal(selectElem.id);
+        selectElem.value = '';
+    } else if (selectElem.value === '__manage_rooms__') {
+        openManageRoomsModal();
+        selectElem.value = '';
+    }
+
+    if (selectElem.id === 'multi_room_id') {
+        const btnDelete = document.getElementById('btnDeleteSelectedRoomMulti');
+        if (btnDelete) {
+            const selectedOpt = selectElem.options[selectElem.selectedIndex];
+            const isAsrama = selectedOpt ? selectedOpt.getAttribute('data-is-asrama') === '1' : true;
+            // Tombol hapus pilihan hanya aktif untuk ruangan khusus inventaris (bukan kamar asrama)
+            if (selectElem.value && selectElem.value !== 'gudang' && !selectElem.value.startsWith('__') && !isAsrama) {
+                btnDelete.classList.remove('hidden');
+            } else {
+                btnDelete.classList.add('hidden');
+            }
+        }
+    }
+}
+
+function handleBuildingSelectChange(bSel) {
+    const btnDel = document.getElementById('btnDeleteSelectedBuilding');
+    if (!btnDel) return;
+    if (bSel && bSel.selectedIndex >= 0) {
+        const opt = bSel.options[bSel.selectedIndex];
+        const isAsrama = opt ? opt.getAttribute('data-is-asrama') === '1' : true;
+        if (bSel.value && !isAsrama) {
+            btnDel.classList.remove('hidden');
+        } else {
+            btnDel.classList.add('hidden');
+        }
+    } else {
+        btnDel.classList.add('hidden');
+    }
+}
+
+function deleteSelectedBuildingFromModal() {
+    const bSel = document.getElementById('new_room_building_id');
+    if (!bSel || !bSel.value) return;
+    const bId = bSel.value;
+    const bOpt = bSel.options[bSel.selectedIndex];
+    const bName = bOpt ? bOpt.textContent.trim() : `Gedung #${bId}`;
+    confirmDeleteBuildingLocation(bId, bName);
+}
+
+function confirmDeleteBuildingLocation(buildingId, buildingName) {
+    if (!buildingId) return;
+    const cleanName = buildingName || ('Gedung ID ' + buildingId);
+    if (!confirm(`Apakah Anda yakin ingin menghapus gedung "${cleanName}" beserta SELURUH ruangannya?\n\nPerhatian: Gedung dan seluruh ruangannya akan dihapus dari pilihan penempatan inventaris. Jika ada data inventaris yang tercatat di gedung ini, barang tersebut akan otomatis dialokasikan ke Gudang Umum.`)) {
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('action', 'delete_building_location');
+    formData.append('building_id', buildingId);
+    formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+
+    fetch('{% url "inventory_rooms" %}', {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            // 1. Hapus opsi gedung dari seluruh select gedung di halaman
+            ['new_room_building_id', 'buildingFilter'].forEach(bSelId => {
+                const bSel = document.getElementById(bSelId);
+                if (bSel) {
+                    const bOpt = bSel.querySelector(`option[value="${buildingId}"]`);
+                    if (bOpt) bOpt.remove();
+                }
+            });
+
+            // Sembunyikan tombol hapus gedung di modal
+            const btnDelBldg = document.getElementById('btnDeleteSelectedBuilding');
+            if (btnDelBldg) btnDelBldg.classList.add('hidden');
+
+            // 2. Hapus opsi ruangan milik gedung ini dari semua select kamar
+            const roomIds = data.deleted_room_ids || [];
+            const targetSelectIds = ['multi_room_id', 'add_room_id', 'edit_room_id', 'roomFilter'];
+            targetSelectIds.forEach(id => {
+                const sel = document.getElementById(id);
+                if (sel) {
+                    roomIds.forEach(rId => {
+                        const opt = sel.querySelector(`option[value="${rId}"]`);
+                        if (opt) {
+                            const wasSelected = opt.selected;
+                            opt.remove();
+                            if (wasSelected) sel.value = '';
+                        }
+                    });
+                }
+            });
+
+            // 3. Hapus baris dari tabel modal kelola ruangan
+            roomIds.forEach(rId => {
+                const row = document.querySelector(`.manage-room-row[data-room-id="${rId}"]`);
+                if (row) row.remove();
+            });
+
+            // 4. Hapus baris dari tabel modal kelola gedung
+            const bldgRow = document.querySelector(`.manage-bldg-row[data-bldg-id="${buildingId}"]`);
+            if (bldgRow) bldgRow.remove();
+
+            // Sembunyikan tombol hapus pilihan jika select yang aktif kosong
+            const multiSel = document.getElementById('multi_room_id');
+            if (multiSel && (!multiSel.value || multiSel.value === 'gudang')) {
+                const btnDelete = document.getElementById('btnDeleteSelectedRoomMulti');
+                if (btnDelete) btnDelete.classList.add('hidden');
+            }
+
+            showToastNotification(data.message || 'Gedung inventaris berhasil dihapus.', 'success');
+        } else {
+            showToastNotification(data.message || 'Gagal menghapus gedung.', 'error');
+            alert(data.message || 'Gagal menghapus gedung.');
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        showToastNotification('Terjadi kesalahan jaringan saat menghapus gedung.', 'error');
+    });
+}
+
+function deleteSelectedRoomFromPlacement(selectId) {
+    const sel = document.getElementById(selectId);
+    if (!sel || !sel.value || sel.value === 'gudang' || sel.value.startsWith('__')) return;
+    const roomId = sel.value;
+    const selectedOption = sel.options[sel.selectedIndex];
+    const roomLabel = selectedOption ? selectedOption.textContent.trim() : `Ruangan #${roomId}`;
+    confirmDeleteRoomLocation(roomId, roomLabel, selectId);
+}
+
+function openManageRoomsModal() {
+    const modal = document.getElementById('manageRoomsModal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        const searchInput = document.getElementById('manageRoomsSearch');
+        if (searchInput) {
+            searchInput.value = '';
+            filterManageRoomsList('');
+            searchInput.focus();
+        }
+    }
+}
+
+function closeManageRoomsModal() {
+    const modal = document.getElementById('manageRoomsModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function filterManageRoomsList(keyword) {
+    const query = (keyword || '').toLowerCase().trim();
+    const rows = document.querySelectorAll('.manage-room-row');
+    rows.forEach(row => {
+        const text = (row.getAttribute('data-search') || '').toLowerCase();
+        if (!query || text.includes(query)) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+
+function confirmDeleteRoomLocation(roomId, roomLabel, activeSelectId = null) {
+    if (!roomId) return;
+    const displayName = roomLabel || ('ID ' + roomId);
+    if (!confirm(`Apakah Anda yakin ingin menghapus pilihan "${displayName}" dari daftar penempatan kamar/ruangan?\n\nPerhatian: Opsi ruangan ini akan dihapus dari pilihan dropdown. Jika ada data inventaris yang tercatat di ruangan ini, barang tersebut akan otomatis dialokasikan ke Gudang Umum.`)) {
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('action', 'delete_room_location');
+    formData.append('room_id', roomId);
+    formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+
+    fetch('{% url "inventory_rooms" %}', {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            // 1. Hapus option dari seluruh select penempatan kamar di halaman
+            const targetSelectIds = ['multi_room_id', 'add_room_id', 'edit_room_id', 'roomFilter'];
+            targetSelectIds.forEach(id => {
+                const sel = document.getElementById(id);
+                if (sel) {
+                    const opt = sel.querySelector(`option[value="${roomId}"]`);
+                    if (opt) {
+                        const wasSelected = opt.selected;
+                        opt.remove();
+                        if (wasSelected) {
+                            sel.value = '';
+                            if (id === 'multi_room_id') {
+                                const btnDelete = document.getElementById('btnDeleteSelectedRoomMulti');
+                                if (btnDelete) btnDelete.classList.add('hidden');
+                            }
+                        }
+                    }
+                }
+            });
+
+            // 2. Hapus baris dari tabel modal kelola ruangan
+            const rowInManageModal = document.querySelector(`.manage-room-row[data-room-id="${roomId}"]`);
+            if (rowInManageModal) {
+                rowInManageModal.remove();
+            }
+
+            // 3. Bersihkan gedung jika gedung non-inti kosong dan ikut terhapus
+            if (data.deleted_building && data.deleted_building_id) {
+                ['new_room_building_id', 'buildingFilter'].forEach(bSelId => {
+                    const bSel = document.getElementById(bSelId);
+                    if (bSel) {
+                        const bOpt = bSel.querySelector(`option[value="${data.deleted_building_id}"]`);
+                        if (bOpt) bOpt.remove();
+                    }
+                });
+                const bldgRow = document.querySelector(`.manage-bldg-row[data-bldg-id="${data.deleted_building_id}"]`);
+                if (bldgRow) bldgRow.remove();
+            }
+
+            // Sembunyikan tombol hapus pilihan jika select yang aktif adalah kamar yang dihapus
+            const multiSel = document.getElementById('multi_room_id');
+            if (multiSel && (!multiSel.value || multiSel.value === 'gudang' || multiSel.value === roomId)) {
+                const btnDelete = document.getElementById('btnDeleteSelectedRoomMulti');
+                if (btnDelete) btnDelete.classList.add('hidden');
+            }
+
+            showToastNotification(data.message || 'Pilihan ruangan berhasil dihapus.', 'success');
+        } else {
+            showToastNotification(data.message || 'Gagal menghapus pilihan ruangan.', 'error');
+            alert(data.message || 'Gagal menghapus pilihan ruangan.');
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        showToastNotification('Terjadi kesalahan jaringan saat menghapus pilihan ruangan.', 'error');
+    });
+}
+
+function showToastNotification(message, type = 'success') {
+    const toast = document.createElement('div');
+    toast.className = `fixed bottom-5 right-5 z-[100] px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transition-all duration-300 transform translate-y-5 opacity-0 ${type === 'success' ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`;
+    toast.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i><span>${escapeHtml(message)}</span>`;
+    document.body.appendChild(toast);
+    setTimeout(() => {
+        toast.classList.remove('translate-y-5', 'opacity-0');
+    }, 10);
+    setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-5');
+        setTimeout(() => toast.remove(), 300);
+    }, 3500);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const roomForm = document.getElementById('addRoomForm');
+    if (!roomForm) return;
+
+    roomForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        const submitBtn = document.getElementById('addRoomSubmitBtn');
+        const alertBox = document.getElementById('addRoomAlert');
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Menyimpan...';
+        }
+        if (alertBox) alertBox.classList.add('hidden');
+
+        const formData = new FormData(roomForm);
+        const postUrl = roomForm.getAttribute('action') || '{% url "inventory_rooms" %}';
+
+        fetch(postUrl, {
+            method: 'POST',
+            body: formData,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(async res => {
+            const rawText = await res.text();
+            try {
+                return JSON.parse(rawText);
+            } catch (parseErr) {
+                throw new Error('Respons server tidak berformat JSON (HTTP ' + res.status + ')');
+            }
+        })
+        .then(data => {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fa-solid fa-check"></i> Simpan Ruangan';
+            }
+
+            if (data.status === 'ok') {
+                const targetSelectId = currentTargetRoomSelectId;
+
+                if (data.room) {
+                    const room = data.room;
+                    // Tambahkan option baru ke semua select penempatan kamar yang ada di halaman
+                    const isAsrama = data.building ? Boolean(data.building.is_asrama) : false;
+                    const targetSelectIds = ['multi_room_id', 'add_room_id', 'edit_room_id', 'roomFilter'];
+                    targetSelectIds.forEach(id => {
+                        const sel = document.getElementById(id);
+                        if (sel) {
+                            let opt = sel.querySelector(`option[value="${room.id}"]`);
+                            if (!opt) {
+                                opt = document.createElement('option');
+                                opt.value = room.id;
+                                opt.setAttribute('data-is-asrama', isAsrama ? '1' : '0');
+                                const suffix = !isAsrama ? ' [Lokasi Inventaris]' : '';
+                                opt.textContent = id === 'roomFilter' ? `${room.key} (Lantai ${room.floor})${suffix}` : `${room.label}${suffix}`;
+                                if (id === 'roomFilter') {
+                                    opt.setAttribute('data-building', room.building_id || '');
+                                }
+                                sel.appendChild(opt);
+                            }
+                        }
+                    });
+
+                    // Tambahkan baris baru ke modal Kelola Pilihan Ruangan
+                    const manageTable = document.getElementById('manageRoomsTableBody');
+                    if (manageTable) {
+                        const tr = document.createElement('tr');
+                        tr.className = 'hover:bg-slate-50 transition manage-room-row';
+                        tr.setAttribute('data-search', `${(room.key || '').toLowerCase()} ${(room.building_name || '').toLowerCase()}`);
+                        tr.setAttribute('data-room-id', room.id);
+                        tr.setAttribute('data-is-asrama', isAsrama ? '1' : '0');
+                        const bTypeBadge = data.building ? `(${escapeHtml(data.building.room_type)})` : '';
+                        const catBadge = isAsrama
+                            ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"><i class="fa-solid fa-hotel text-[9px]"></i> Asrama</span>'
+                            : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"><i class="fa-solid fa-boxes-stacked text-[9px]"></i> Inventaris</span>';
+                        const actionBtn = isAsrama
+                            ? '<span class="text-[11px] text-slate-400 font-medium italic flex items-center justify-center gap-1"><i class="fa-solid fa-lock text-[10px]"></i> Asrama</span>'
+                            : `<button type="button" onclick="confirmDeleteRoomLocation('${room.id}', '${escapeHtml(room.key)}')" class="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition" title="Hapus pilihan ruangan ini"><i class="fa-solid fa-trash-can text-xs"></i></button>`;
+
+                        tr.innerHTML = `
+                            <td class="py-2.5 px-3 font-bold text-slate-800">${escapeHtml(room.key)}</td>
+                            <td class="py-2.5 px-3 text-slate-600">${escapeHtml(room.building_name)} <span class="text-[10px] text-slate-400">${bTypeBadge}</span></td>
+                            <td class="py-2.5 px-3 text-center">${catBadge}</td>
+                            <td class="py-2.5 px-3 text-center font-medium text-slate-600">Lantai ${escapeHtml(room.floor || 1)}</td>
+                            <td class="py-2.5 px-3 text-center">${actionBtn}</td>
+                        `;
+                        manageTable.prepend(tr);
+                    }
+
+                    // Tambahkan ke tabel modal Kelola Gedung Inventaris jika gedung baru non-asrama dibuat
+                    if (data.building && !data.building.is_asrama) {
+                        const bTable = document.getElementById('manageBuildingsTableBody');
+                        if (bTable) {
+                            const emptyCell = bTable.querySelector('td[colspan]');
+                            if (emptyCell && emptyCell.parentElement) {
+                                emptyCell.parentElement.remove();
+                            }
+                            if (!bTable.querySelector(`.manage-bldg-row[data-bldg-id="${data.building.id}"]`)) {
+                                const bTr = document.createElement('tr');
+                                bTr.className = 'hover:bg-slate-50 transition manage-bldg-row';
+                                bTr.setAttribute('data-bldg-id', data.building.id);
+                                bTr.innerHTML = `
+                                    <td class="py-2 px-3 font-bold text-slate-800">${escapeHtml(data.building.name)}</td>
+                                    <td class="py-2 px-3 text-slate-600">${escapeHtml(data.building.room_type)}</td>
+                                    <td class="py-2 px-3 text-center text-slate-600 font-medium">1 Ruangan</td>
+                                    <td class="py-2 px-3 text-center">
+                                        <button type="button" onclick="confirmDeleteBuildingLocation('${data.building.id}', '${escapeHtml(data.building.name)}')" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 mx-auto" title="Hapus gedung inventaris ini beserta seluruh ruangannya">
+                                            <i class="fa-solid fa-trash-can text-[10px]"></i> Hapus Gedung
+                                        </button>
+                                    </td>
+                                `;
+                                bTable.prepend(bTr);
+                            }
+                        }
+                    }
+
+                    // Update juga select gedung di modal addRoomForm jika ada gedung baru dibuat
+                    if (room.building_id && room.building_name) {
+                        const bSel = document.getElementById('new_room_building_id');
+                        if (bSel && !bSel.querySelector(`option[value="${room.building_id}"]`)) {
+                            const bOpt = document.createElement('option');
+                            bOpt.value = room.building_id;
+                            bOpt.setAttribute('data-is-asrama', isAsrama ? '1' : '0');
+                            const bSuffix = !isAsrama ? ' [Inventaris]' : '';
+                            bOpt.textContent = data.building ? `${data.building.name} (${data.building.room_type})${bSuffix}` : room.building_name;
+                            bSel.appendChild(bOpt);
+                        }
+                        const filterBSel = document.getElementById('buildingFilter');
+                        if (filterBSel && !filterBSel.querySelector(`option[value="${room.building_id}"]`)) {
+                            const fbOpt = document.createElement('option');
+                            fbOpt.value = room.building_id;
+                            const bSuffix = !isAsrama ? ' [Inventaris]' : '';
+                            fbOpt.textContent = data.building ? `${data.building.name} (${data.building.room_type})${bSuffix}` : room.building_name;
+                            filterBSel.appendChild(fbOpt);
+                        }
+                    }
+                } else if (data.building) {
+                    const b = data.building;
+                    const bSel = document.getElementById('new_room_building_id');
+                    if (bSel && !bSel.querySelector(`option[value="${b.id}"]`)) {
+                        const bOpt = document.createElement('option');
+                        bOpt.value = b.id;
+                        bOpt.textContent = `${b.name} (${b.room_type})`;
+                        bSel.appendChild(bOpt);
+                    }
+                    const filterBSel = document.getElementById('buildingFilter');
+                    if (filterBSel && !filterBSel.querySelector(`option[value="${b.id}"]`)) {
+                        const fbOpt = document.createElement('option');
+                        fbOpt.value = b.id;
+                        fbOpt.textContent = `${b.name} (${b.room_type})`;
+                        filterBSel.appendChild(fbOpt);
+                    }
+                }
+
+                // Tutup modal tambah ruangan terlebih dahulu agar opsi ter-reset tidak menimpa pilihan
+                closeAddRoomModal();
+
+                // Pilih ruangan yang baru ditambahkan di select target (default ke multi_room_id)
+                const targetId = targetSelectId || 'multi_room_id';
+                const activeSel = document.getElementById(targetId);
+                if (activeSel && data.room) {
+                    activeSel.value = String(data.room.id);
+                    if (targetId === 'multi_room_id') {
+                        const btnDelete = document.getElementById('btnDeleteSelectedRoomMulti');
+                        const isAsramaAdded = data.building ? Boolean(data.building.is_asrama) : false;
+                        if (btnDelete) {
+                            if (!isAsramaAdded) {
+                                btnDelete.classList.remove('hidden');
+                            } else {
+                                btnDelete.classList.add('hidden');
+                            }
+                        }
+                    }
+                }
+
+                // Notifikasi visual kecil
+                showToastNotification(data.message || 'Berhasil disimpan!', 'success');
+            } else {
+                if (alertBox) {
+                    alertBox.className = 'p-3 rounded-xl text-xs bg-rose-50 text-rose-700 border border-rose-200';
+                    alertBox.textContent = data.message || 'Terjadi kesalahan saat menambahkan ruangan.';
+                    alertBox.classList.remove('hidden');
+                }
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fa-solid fa-check"></i> Simpan Ruangan';
+            }
+            if (alertBox) {
+                alertBox.className = 'p-3 rounded-xl text-xs bg-rose-50 text-rose-700 border border-rose-200';
+                alertBox.textContent = 'Terjadi kendala saat menyimpan. Silakan periksa kembali data Anda.';
+                alertBox.classList.remove('hidden');
+            }
+        });
+    });
+});
+
 </script>
 {% endblock %}

@@ -188,6 +188,57 @@ class Document(models.Model):
         return f"{self.title} ({self.category})"
 
 
+class RoomItemType(models.Model):
+    """
+    Master Jenis Barang Inventaris Fasilitas & Perlengkapan Kamar Asrama.
+    Dikelola oleh Admin untuk pilihan dropdown pada input inventaris kamar.
+    """
+    name = models.CharField(max_length=150, unique=True, verbose_name="Nama / Jenis Barang")
+    default_condition = models.CharField(max_length=30, default='Baik', verbose_name="Kondisi Default")
+    is_active = models.BooleanField(default=True, verbose_name="Aktif")
+    order = models.IntegerField(default=0, verbose_name="Urutan")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Jenis Barang Inventaris Kamar"
+        verbose_name_plural = "Daftar Jenis Barang Inventaris Kamar"
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def get_active_types(cls):
+        """Mengambil semua jenis barang aktif, auto-seed default jika masih kosong."""
+        types = cls.objects.filter(is_active=True).order_by('order', 'name')
+        if not types.exists() and not cls.objects.exists():
+            default_items = [
+                'Kasur Single Bed',
+                'Bantal & Sarung',
+                'Guling & Sarung',
+                'Sprei Kasur',
+                'Selimut',
+                'Lemari Pakaian 2 Pintu',
+                'Meja Belajar',
+                'Kursi Belajar',
+                'AC (Air Conditioner)',
+                'Remote AC',
+                'Gantungan Baju (Hanger)',
+                'Tempat Sampah Kamar',
+                'Kaca / Cermin Dinding',
+                'Kunci Pintu Kamar',
+                'Lampu Penerangan Kamar',
+                'Stop Kontak / Colokan Listrik',
+                'Keset Kaki Kamar',
+                'Tirai / Gorden Jendela',
+            ]
+            for idx, item_name in enumerate(default_items, start=1):
+                cls.objects.create(name=item_name, order=idx)
+            types = cls.objects.filter(is_active=True).order_by('order', 'name')
+        return types
+
+
 class InventoryItem(models.Model):
     item_name = models.CharField(max_length=150, verbose_name="Nama Barang / Inventaris")
     room = models.ForeignKey('rooms.Room', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Lokasi Kamar")

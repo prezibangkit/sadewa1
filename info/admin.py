@@ -1,8 +1,16 @@
 from django.contrib import admin
 from .models import (
-    Facility, Documentation, Document, InventoryItem, OvertimeReport, NeedReport,
+    Facility, Documentation, Document, InventoryItem, RoomItemType, OvertimeReport, NeedReport,
     HouseholdItem, HouseholdStockIn, HouseholdStockOut, ItemLoan
 )
+
+
+@admin.register(RoomItemType)
+class RoomItemTypeAdmin(admin.ModelAdmin):
+    list_display = ('name', 'default_condition', 'is_active', 'order')
+    list_filter = ('is_active', 'default_condition')
+    search_fields = ('name',)
+    ordering = ('order', 'name')
 
 
 @admin.register(Facility)
