@@ -306,7 +306,6 @@ class CheckAvailabilityAPIView(APIView):
                 'rooms': rooms_list,
             })
 
-        physical_available_rooms_count = len({b['room_id'] for b in result})
         eff = get_effective_room_availability(
             check_in,
             check_out,
@@ -317,6 +316,7 @@ class CheckAvailabilityAPIView(APIView):
             exclude_booking_request_id=exclude_booking_id,
             capacity_mode=capacity_mode,
         )
+        physical_available_rooms_count = eff['physical_available_rooms_count']
         available_rooms_count = eff['available_rooms_count']
         available_count = eff['available_beds_count']
         is_sufficient = (available_rooms_count > 0) and (available_rooms_count >= rooms_requested)
@@ -919,6 +919,11 @@ class ReservationBulkCheckoutAPIView(APIView):
         ChangeStamp.bump('analytics')
 
         try:
+            process_auto_checkin_checkout()
+        except Exception:
+            pass
+
+        try:
             from accounts.services import cleanup_expired_resident_accounts
             cleanup_expired_resident_accounts()
         except Exception:
@@ -1117,11 +1122,11 @@ class ReservationChangeRoomAPIView(APIView):
             return res
 
         def _is_rsv_active_now(r_obj, setting_obj, today_dt, cur_time):
-            if setting_obj.auto_checkin_enabled:
-                checkin_due = (r_obj.check_in < today_dt) or (r_obj.check_in == today_dt and cur_time >= setting_obj.check_in_time)
+            if setting_obj.auto_checkout_enabled:
                 not_expired = (r_obj.check_out > today_dt) or (r_obj.check_out == today_dt and cur_time < setting_obj.check_out_time)
-                return checkin_due and not_expired
-            return (r_obj.check_in <= today_dt < r_obj.check_out)
+            else:
+                not_expired = (r_obj.check_out >= today_dt)
+            return (r_obj.status == BookingRequest.STATUS_KONFIRMASI) and not_expired
 
         with transaction.atomic():
             rsv = get_object_or_404(
@@ -1618,6 +1623,11 @@ class ReservationDeleteAPIView(APIView):
         ChangeStamp.bump('analytics')
 
         try:
+            process_auto_checkin_checkout()
+        except Exception:
+            pass
+
+        try:
             from accounts.services import cleanup_expired_resident_accounts
             cleanup_expired_resident_accounts()
         except Exception:
@@ -1933,7 +1943,7 @@ def booking_list_view(request):
                 output_field=models.IntegerField(),
             ),
             '-check_in'
-        )[:100]
+        )[:500]
     )
     is_admin = _can_manage_showcase_photos(request.user)
     is_admin_or_petugas = bool(
@@ -3828,6 +3838,8 @@ def actual_checkout_view(request):
 
         rsv.status = 'Selesai'
         rsv.save()
+        BedNight.objects.filter(reservation=rsv).delete()
+        process_auto_checkin_checkout()
 
         ChangeStamp.bump('sync')
         ChangeStamp.bump('analytics')
@@ -4050,6 +4062,26 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
         occupied_dates_by_bed.setdefault(b_id, set()).add(dt)
         occupied_dates_by_room.setdefault(r_id, set()).add(dt)
 
+    # Preload juga Reservation aktif pada rentang [min_date, max_date] agar kamar yang terisi sebagian tetap terdeteksi
+    active_rsv_intervals = (
+        Reservation.objects.filter(
+            room_id__in=eligible_room_ids,
+            status=BookingRequest.STATUS_KONFIRMASI,
+            check_in__lt=max_date,
+            check_out__gt=min_date,
+        )
+        .values_list('room_id', 'bed_id', 'check_in', 'check_out')
+    )
+    for r_id, b_id, r_in, r_out in active_rsv_intervals:
+        cur_dt = max(min_date, r_in)
+        end_dt = min(max_date, r_out)
+        while cur_dt < end_dt:
+            if r_id:
+                occupied_dates_by_room.setdefault(r_id, set()).add(cur_dt)
+            if b_id:
+                occupied_dates_by_bed.setdefault(b_id, set()).add(cur_dt)
+            cur_dt += timedelta(days=1)
+
     # Preload TOAssignment terkonfirmasi pada rentang [min_date, max_date]
     to_locks = (
         TOAssignment.objects.filter(
@@ -4131,8 +4163,8 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
             if to_locked:
                 continue
 
-            # Jika Single Room, kamar harus benar-benar kosong (tidak ada bed lain yang terisi di kamar tsb)
-            if is_single_mode and (r_id in manually_occupied_room_ids or (occupied_dates_by_room.get(r_id, set()) & cand_nights_set)):
+            # Kamar yang sudah terisi sebagian (ada bed lain yang terisi di kamar tsb) tidak dihitung sebagai kamar kosong
+            if r_id in manually_occupied_room_ids or (occupied_dates_by_room.get(r_id, set()) & cand_nights_set):
                 continue
 
             # Cek apakah bed ini kosong di seluruh malam cand_nights

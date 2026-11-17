@@ -40,12 +40,11 @@ def get_available_beds(check_in, check_out, room_type=None, building_id=None, ex
     allocated_to_room_ids = to_qs.values_list('rooms__id', flat=True).distinct()
 
     # Bed yang sedang terisi manual tanpa reservasi aktif (misal dari Mapping Kamar langsung)
-    beds_with_active_rsv_qs = (
+    beds_with_active_rsv = (
         BedNight.objects.exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+        .values_list('bed_id', flat=True)
+        .distinct()
     )
-    if exclude_reservation_id:
-        beds_with_active_rsv_qs = beds_with_active_rsv_qs.exclude(reservation_id=exclude_reservation_id)
-    beds_with_active_rsv = beds_with_active_rsv_qs.values_list('bed_id', flat=True).distinct()
     manually_occupied_bed_ids = (
         Bed.objects.filter(is_occupied=True)
         .exclude(id__in=beds_with_active_rsv)
@@ -228,6 +227,7 @@ def get_effective_room_availability(
     Menghitung ketersediaan kamar & bed efektif pada rentang tanggal check_in s.d check_out,
     setelah otomatis dikurangi pesanan kamar berstatus 'Menunggu' (baik dari formulir publik
     maupun Request Kuota Kamar Diklat / TO) yang periodenya beririsan.
+    Kamar yang sudah terisi sebagian (misal 1 bed sudah terisi) tidak dideteksi sebagai kamar kosong.
     """
     phys_beds = list(
         get_available_beds(
@@ -241,7 +241,10 @@ def get_effective_room_availability(
     )
 
     is_single_mode = (str(capacity_mode or '').strip() == 'Single Room')
-    if is_single_mode and phys_beds:
+    occupied_room_ids = set()
+    total_beds_by_room = {}
+
+    if phys_beds:
         candidate_room_ids = list({b.room_id for b in phys_beds})
         occ_rsv_qs = Reservation.objects.filter(
             room_id__in=candidate_room_ids,
@@ -260,21 +263,35 @@ def get_effective_room_availability(
             except (ValueError, TypeError):
                 pass
         occupied_room_ids = set(occ_rsv_qs.values_list('room_id', flat=True))
-    else:
-        occupied_room_ids = set()
+
+        all_room_beds = (
+            Bed.objects.filter(room_id__in=candidate_room_ids)
+            .exclude(Q(room__single_bed_only=True) & Q(code__iexact='B'))
+        )
+        for rb in all_room_beds:
+            total_beds_by_room[rb.room_id] = total_beds_by_room.get(rb.room_id, 0) + 1
+
+    avail_beds_by_room = {}
+    room_obj_by_id = {}
+    for b in phys_beds:
+        r_id = b.room_id
+        avail_beds_by_room.setdefault(r_id, []).append(b)
+        room_obj_by_id[r_id] = b.room
 
     exec_rooms = {}
     std_rooms = {}
-    for b in phys_beds:
-        r_id = b.room_id
-        if is_single_mode and r_id in occupied_room_ids:
+    for r_id, r_beds in avail_beds_by_room.items():
+        total_room_beds = total_beds_by_room.get(r_id, len(r_beds))
+        # Jika kamar sudah terisi sebagian (ada penghuni/reservasi aktif atau jumlah bed kosong < total bed kamar),
+        # jangan deteksi sebagai kamar kosong.
+        if r_id in occupied_room_ids or len(r_beds) < total_room_beds:
             continue
-        r_type = b.room.building.room_type
+        r_type = room_obj_by_id[r_id].building.room_type
         target_map = exec_rooms if r_type == 'Executive' else std_rooms
         if is_single_mode:
             target_map[r_id] = 1
         else:
-            target_map[r_id] = target_map.get(r_id, 0) + 1
+            target_map[r_id] = len(r_beds)
 
     norm_type = _normalize_room_type_pref(room_type)
     if norm_type == 'Executive':
@@ -388,7 +405,7 @@ def create_reservation_atomic(
     ]
     BedNight.objects.bulk_create(bed_nights)
 
-    # Evaluasi apakah bed langsung di-check-in / diisi sekarang
+    # Evaluasi apakah bed langsung di-check-in / diisi sekarang ke Mapping Room
     setting = BookingSetting.get_settings()
     now = timezone.localtime()
     today = now.date()
@@ -397,14 +414,22 @@ def create_reservation_atomic(
     if occupy_now is not None:
         should_occupy = bool(occupy_now)
     else:
-        if setting.auto_checkin_enabled:
-            # Check-in otomatis jika tanggal masuk sudah tiba dan waktu sudah mencapai jam check-in
-            checkin_due = (check_in < today) or (check_in == today and current_time >= setting.check_in_time)
-            # Pastikan juga belum lewat masa check-out
-            not_expired = (check_out > today) or (check_out == today and current_time < setting.check_out_time)
-            should_occupy = checkin_due and not_expired
-        else:
-            should_occupy = True
+        not_expired = (check_out > today) or (
+            check_out == today and (not setting.auto_checkout_enabled or current_time < setting.check_out_time)
+        )
+        has_other_current_rsv = (
+            Reservation.objects.filter(
+                bed=locked_bed,
+                status='Sudah Dikonfirmasi',
+                check_in__lte=today,
+                check_out__gt=today,
+            )
+            .exclude(id=reservation.id)
+            .exists()
+        )
+        # Jika tanggal check-in sudah tiba (check_in <= today) atau bed saat ini kosong
+        # tanpa penghuni aktif lain hari ini, langsung masukkan ke Mapping Room.
+        should_occupy = not_expired and ((check_in <= today) or (not locked_bed.is_occupied and not has_other_current_rsv))
 
     if should_occupy:
         locked_bed.is_occupied = True
@@ -525,39 +550,64 @@ def process_auto_checkin_checkout(now=None):
             to.status = TOAssignment.STATUS_SELESAI
             to.save()
 
-    # 2. AUTO CHECK-IN
-    if setting.auto_checkin_enabled:
-        # Reservasi berstatus 'Sudah Dikonfirmasi' dengan tanggal check_in <= today
-        confirmed_rsvs = Reservation.objects.filter(
-            status='Sudah Dikonfirmasi',
-            check_in__lte=today
-        ).select_related('room', 'bed')
+    # 2. AUTO CHECK-IN & SINKRONISASI DAFTAR RESERVASI KAMAR AKTIF KE MAPPING ROOM
+    # Seluruh reservasi berstatus 'Sudah Dikonfirmasi' yang belum berakhir masa sewanya
+    confirmed_rsvs = (
+        Reservation.objects.filter(status='Sudah Dikonfirmasi')
+        .select_related('room', 'bed')
+        .order_by('check_in', 'id')
+    )
 
-        for rsv in confirmed_rsvs:
-            # Jika hari ini adalah tanggal check_in, periksa apakah sudah mencapai jam check_in_time
-            if rsv.check_in == today and current_time < setting.check_in_time:
-                continue
-            # Lewati jika sudah kedaluwarsa (akan/sudah ditangani oleh auto-checkout)
-            if rsv.check_out < today or (rsv.check_out == today and current_time >= setting.check_out_time):
-                continue
+    # Pilih reservasi aktif utama per bed (prioritaskan yang periode menginapnya mencakup hari ini)
+    active_rsv_by_bed = {}
+    for rsv in confirmed_rsvs:
+        if not rsv.bed_id:
+            continue
+        # Lewati jika sudah kedaluwarsa (akan/sudah ditangani oleh auto-checkout)
+        if rsv.check_out < today or (
+            setting.auto_checkout_enabled and rsv.check_out == today and current_time >= setting.check_out_time
+        ):
+            continue
 
-            if rsv.bed:
-                bed = rsv.bed
-                # Jika bed belum ditandai terisi oleh tamu ini
-                if not bed.is_occupied or bed.current_occupant != rsv.guest_name:
-                    bed.is_occupied = True
-                    bed.current_occupant = rsv.guest_name
-                    bed.save()
-                    if rsv.room:
-                        affected_rooms.add(rsv.room)
-                    RoomHistory.objects.create(
-                        room=rsv.room,
-                        bed=rsv.bed,
-                        occupant_name=rsv.guest_name,
-                        action=f"Auto Check-In ({rsv.code})",
-                        by_user=None
-                    )
-                    checkin_count += 1
+        existing = active_rsv_by_bed.get(rsv.bed_id)
+        if existing is None:
+            active_rsv_by_bed[rsv.bed_id] = rsv
+        else:
+            existing_covers_today = (existing.check_in <= today < existing.check_out)
+            candidate_covers_today = (rsv.check_in <= today < rsv.check_out)
+            if candidate_covers_today and not existing_covers_today:
+                active_rsv_by_bed[rsv.bed_id] = rsv
+
+    for bed_id, rsv in active_rsv_by_bed.items():
+        bed = rsv.bed
+        if not bed:
+            continue
+
+        # Jika tanggal check-in sudah tiba (check_in <= today) atau bed saat ini belum terisi,
+        # sinkronkan penghuni dari Daftar Reservasi Kamar Aktif ke Mapping Room
+        should_sync_bed = (rsv.check_in <= today) or (not bed.is_occupied)
+        if should_sync_bed and (not bed.is_occupied or bed.current_occupant != rsv.guest_name):
+            bed.is_occupied = True
+            bed.current_occupant = rsv.guest_name
+            bed.save()
+            if rsv.room:
+                affected_rooms.add(rsv.room)
+            RoomHistory.objects.create(
+                room=rsv.room,
+                bed=bed,
+                occupant_name=rsv.guest_name,
+                action=f"Auto Check-In ({rsv.code})",
+                by_user=None
+            )
+            checkin_count += 1
+        elif bed.is_occupied and rsv.room and (
+            rsv.room.status != Room.STATUS_TERISI or rsv.guest_name not in (rsv.room.occupant_summary or '')
+        ):
+            affected_rooms.add(rsv.room)
+
+    # Pastikan setiap kamar yang memiliki bed terisi berstatus 'terisi' di Mapping Room
+    for rm in Room.objects.filter(beds__is_occupied=True).exclude(status=Room.STATUS_TERISI).distinct():
+        affected_rooms.add(rm)
 
     # Sinkronisasi status okupansi kamar yang terdampak
     for room in affected_rooms:

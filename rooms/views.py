@@ -19,6 +19,12 @@ class RoomOccupancySummaryAPIView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
+        try:
+            from bookings.services import process_auto_checkin_checkout
+            process_auto_checkin_checkout()
+        except Exception:
+            pass
+
         is_admin = request.user.is_authenticated and (
             request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin'
         )
@@ -164,6 +170,26 @@ class RoomStatusFastUpdateAPIView(APIView):
             elif new_status == Room.STATUS_TERSEDIA:
                 room.occupant_summary = ''
                 room.beds.update(is_occupied=False, current_occupant='')
+                try:
+                    from bookings.models import Reservation, BedNight, ActualCheckout
+                    for rsv in Reservation.objects.filter(room=room, status='Sudah Dikonfirmasi').select_related('bed'):
+                        if rsv.bed:
+                            ActualCheckout.objects.create(
+                                reservation=rsv,
+                                room=room,
+                                bed=rsv.bed,
+                                guest_name=rsv.guest_name,
+                                check_in=rsv.check_in,
+                                scheduled_checkout=rsv.check_out,
+                                source='Mapping_Room',
+                                checked_out_by=request.user if request.user.is_authenticated else None,
+                                note='Kamar diubah menjadi Tersedia dari Mapping Room',
+                            )
+                        rsv.status = 'Selesai'
+                        rsv.save()
+                        BedNight.objects.filter(reservation=rsv).delete()
+                except Exception:
+                    pass
             elif occupant_name:
                 room.occupant_summary = occupant_name
             room.save()
@@ -528,6 +554,31 @@ class BedOccupantUpdateAPIView(APIView):
             bed.save()
             refresh_room_occupancy(bed.room)
 
+            try:
+                from bookings.models import Reservation, BedNight, ActualCheckout
+                active_rsvs = list(Reservation.objects.filter(bed=bed, status='Sudah Dikonfirmasi'))
+                if old_name:
+                    matched_rsvs = [r for r in active_rsvs if r.guest_name.strip().lower() == old_name.strip().lower()] or active_rsvs
+                else:
+                    matched_rsvs = active_rsvs
+                for rsv in matched_rsvs:
+                    ActualCheckout.objects.create(
+                        reservation=rsv,
+                        room=bed.room,
+                        bed=bed,
+                        guest_name=rsv.guest_name,
+                        check_in=rsv.check_in,
+                        scheduled_checkout=rsv.check_out,
+                        source='Mapping_Room',
+                        checked_out_by=request.user if request.user.is_authenticated else None,
+                        note='Bed dikosongkan langsung dari Mapping Room',
+                    )
+                    rsv.status = 'Selesai'
+                    rsv.save()
+                    BedNight.objects.filter(reservation=rsv).delete()
+            except Exception:
+                pass
+
             RoomHistory.objects.create(
                 room=bed.room,
                 bed=bed,
@@ -555,13 +606,10 @@ class BedOccupantUpdateAPIView(APIView):
             if is_rename and old_name:
                 try:
                     from bookings.models import Reservation
-                    from django.utils import timezone
-                    today = timezone.localdate()
                     Reservation.objects.filter(
                         bed=bed,
                         guest_name__iexact=old_name,
-                        check_in__lte=today,
-                        check_out__gte=today
+                        status='Sudah Dikonfirmasi',
                     ).update(guest_name=occupant_name)
                 except Exception:
                     pass
@@ -877,6 +925,12 @@ def get_mapping_buildings_data():
     Digunakan bersama oleh room_mapping_view dan display_fullscreen_view.
     Hanya gedung asrama hunian aktif (visible=True, is_asrama=True) yang dimuat di mapping room.
     """
+    try:
+        from bookings.services import process_auto_checkin_checkout
+        process_auto_checkin_checkout()
+    except Exception:
+        pass
+
     buildings_qs = Building.objects.filter(visible=True, is_asrama=True).prefetch_related('rooms', 'rooms__beds').order_by('order', 'name')
 
     def extract_room_number(room):

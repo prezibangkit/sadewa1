@@ -4161,185 +4161,62 @@ class BookingCollisionAndStatusTest(TestCase):
 
 
     def test_auto_checkin_when_entry_date_arrives(self):
-
-
-
         """
-
-
-
-        Pengujian otomatisasi Check-In sesuai tanggal masuk (F-PK):
-
-
-
-        1. Reservasi yang dibuat untuk tanggal masa depan tidak langsung mengisi kartu bed.
-
-
-
-        2. Saat tanggal masuk dan jam check-in tiba, proses auto check-in otomatis
-
-
-
-           menandai bed terisi dan mencatat histori kamar.
-
-
-
+        Pengujian sinkronisasi Daftar Reservasi Kamar Aktif ke Mapping Room & Auto Check-In (F-PK):
+        1. Reservasi aktif yang masuk ke Daftar Reservasi Kamar Aktif pada bed kosong langsung masuk ke Mapping Room.
+        2. Jika terdapat reservasi aktif di Daftar Reservasi Kamar Aktif yang bed-nya belum terisi di Mapping Room,
+           proses auto check-in otomatis menandai bed terisi, memperbarui status kamar menjadi terisi,
+           dan mencatat histori kamar.
         """
-
-
-
         import datetime as dt
-
-
-
         today = date.today()
-
-
-
         tomorrow = today + timedelta(days=1)
-
-
-
         next_week = today + timedelta(days=7)
 
-
-
-
-
-
-
         setting = BookingSetting.get_settings()
-
-
-
         setting.check_in_time = dt.time(14, 0)
-
-
-
         setting.check_out_time = dt.time(12, 0)
-
-
-
         setting.save()
 
-
-
-
-
-
-
-        # Buat reservasi untuk besok s.d minggu depan (tanggal masa depan)
-
-
-
+        # 1. Buat reservasi aktif pada bed kosong -> langsung masuk ke Mapping Room
         rsv_future = create_reservation_atomic(
-
-
-
             guest_name='Tamu Besok',
-
-
-
             room=self.room,
-
-
-
             bed=self.bed,
-
-
-
             check_in=tomorrow,
-
-
-
             check_out=next_week
-
-
-
         )
-
-
-
         self.assertEqual(rsv_future.status, BookingRequest.STATUS_KONFIRMASI)
-
-
-
         self.bed.refresh_from_db()
+        self.room.refresh_from_db()
+        self.assertTrue(self.bed.is_occupied)
+        self.assertEqual(self.bed.current_occupant, 'Tamu Besok')
+        self.assertEqual(self.room.status, Room.STATUS_TERISI)
 
-
-
-        # Bed belum terisi karena tanggal masuk belum tiba
-
-
-
-        self.assertFalse(self.bed.is_occupied)
-
-
-
-
-
-
-
-        # Simulasikan tanggal masuk tiba (check_in diubah menjadi hari ini dan waktu sekarang >= 14:00)
-
-
+        # 2. Simulasikan reservasi aktif yang belum tersinkron ke Mapping Room (mis. is_occupied=False)
+        self.bed.is_occupied = False
+        self.bed.current_occupant = ''
+        self.bed.save()
+        self.room.status = Room.STATUS_TERSEDIA
+        self.room.occupant_summary = ''
+        self.room.save()
 
         rsv_future.check_in = today
-
-
-
         rsv_future.save()
 
-
-
-
-
-
-
-        # Simulasikan waktu eksekusi pada jam 14:30 hari ini
-
-
-
-        simulated_now = dt.datetime.combine(today, dt.time(14, 30))
-
-
-
+        # Pastikan bahkan sebelum jam 14:00 (mis. pukul 09:00), reservasi aktif langsung masuk ke Mapping Room
+        simulated_now = dt.datetime.combine(today, dt.time(9, 0))
         sync_res = process_auto_checkin_checkout(now=simulated_now)
-
-
-
         self.assertGreaterEqual(sync_res['checkin_count'], 1)
 
-
-
-
-
-
-
         self.bed.refresh_from_db()
-
-
-
+        self.room.refresh_from_db()
         self.assertTrue(self.bed.is_occupied)
-
-
-
         self.assertEqual(self.bed.current_occupant, 'Tamu Besok')
-
-
-
-
-
-
+        self.assertEqual(self.room.status, Room.STATUS_TERISI)
 
         history = RoomHistory.objects.filter(room=self.room, bed=self.bed, occupant_name='Tamu Besok').first()
-
-
-
         self.assertIsNotNone(history)
-
-
-
         self.assertIn('Auto Check-In', history.action)
 
 
@@ -6814,6 +6691,122 @@ class PendingQuotaAndRecommendedPeriodsTests(TestCase):
         self.assertIn('toRecommendedPeriodsBox', to_html)
         self.assertIn('renderTORecommendedPeriods', to_html)
         self.assertIn('applyTORecommendedPeriod', to_html)
+
+    def test_partially_occupied_rooms_not_detected_as_empty_rooms_becomes_zero(self):
+        """
+        Jika sisa kamar masing-masing sudah terisi sebagian (misal 2 kamar masing-masing terisi 1 orang),
+        maka pada Ketersediaan Kamar (baik dari Form Publik maupun Form Request Kuota Kamar Diklat)
+        tidak boleh terdeteksi sebagai kamar kosong (ketersediaan kamar menjadi 0).
+        """
+        client = APIClient()
+        to_client = APIClient()
+        to_client.force_authenticate(user=self.to_user)
+
+        # Isi 1 bed (Bed A) di masing-masing 2 kamar Executive (Arjuna-201 dan Arjuna-202)
+        exec_rooms = list(Room.objects.filter(building=self.bldg_exec).order_by('number'))
+        self.assertEqual(len(exec_rooms), 2)
+        for idx, rm in enumerate(exec_rooms, start=1):
+            bed_a = Bed.objects.get(room=rm, code='A')
+            create_reservation_atomic(
+                guest_name=f'Penghuni Sebagian Exec {idx}',
+                room=rm,
+                bed=bed_a,
+                check_in=self.check_in,
+                check_out=self.check_out,
+                gender='Laki-laki',
+                by_user=self.admin,
+            )
+
+        # 1. Cek Ketersediaan Kamar Executive (Sharing Room & Single Room) -> harus 0 kamar (bukan 2 kamar)
+        res_avail_exec = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=Executive&rooms_requested=1&capacity_mode=Sharing+Room'
+        )
+        self.assertEqual(res_avail_exec.status_code, 200)
+        self.assertEqual(res_avail_exec.data['available_rooms_count'], 0)
+        self.assertEqual(res_avail_exec.data['available_count'], 0)
+        self.assertFalse(res_avail_exec.data['is_sufficient'])
+        self.assertEqual(len(res_avail_exec.data['recommended_periods']), 5)
+
+        # 2. Submit dari Form Publik untuk 1 kamar Executive -> ditolak karena ketersediaan kamar = 0
+        res_pub_exec = client.post(
+            '/api/bookings/public/',
+            {
+                'requester_name': 'Pemohon Publik Exec',
+                'requester_wa': '081277778888',
+                'requester_nik': '3603123456780077',
+                'institution_address': 'Umum',
+                'check_in': self.check_in.isoformat(),
+                'check_out': self.check_out.isoformat(),
+                'room_type_preference': 'Executive',
+                'rooms_requested': 1,
+            },
+            format='json',
+        )
+        self.assertEqual(res_pub_exec.status_code, 400)
+        self.assertEqual(res_pub_exec.data['available_rooms_count'], 0)
+
+        # 3. Submit dari Form Request Kuota Kamar Diklat (TO) untuk 1 kamar Executive -> ditolak karena ketersediaan kamar = 0
+        res_to_exec = to_client.post(
+            '/api/bookings/to-requests/',
+            {
+                'training_name': 'Diklat Uji Kamar Sebagian',
+                'check_in': self.check_in.isoformat(),
+                'check_out': self.check_out.isoformat(),
+                'room_type_preference': 'Executive',
+                'rooms_requested': 1,
+                'fill_mode': 'Sharing Room',
+                'gender_split': 'Sesama Jenis',
+            },
+            format='json',
+        )
+        self.assertEqual(res_to_exec.status_code, 400)
+        self.assertEqual(res_to_exec.data['available_rooms_count'], 0)
+
+        # 4. Untuk Gedung Standard (3 kamar: 101, 102, 103), isi 1 orang di 2 kamar (101 & 102), sisakan 103 kosong penuh
+        std_rooms = list(Room.objects.filter(building=self.bldg_std).order_by('number'))
+        for idx, rm in enumerate(std_rooms[:2], start=1):
+            bed_a = Bed.objects.get(room=rm, code='A')
+            create_reservation_atomic(
+                guest_name=f'Penghuni Sebagian Std {idx}',
+                room=rm,
+                bed=bed_a,
+                check_in=self.check_in,
+                check_out=self.check_out,
+                gender='Laki-laki',
+                by_user=self.admin,
+            )
+
+        res_avail_std = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_avail_std.status_code, 200)
+        # Hanya 1 kamar yang benar-benar kosong (Tetuko-103)
+        self.assertEqual(res_avail_std.data['available_rooms_count'], 1)
+        self.assertEqual(res_avail_std.data['available_count'], 2)
+
+        # Jika kamar ke-3 (Tetuko-103) juga diisi 1 orang, maka ketersediaan Standard dan Semua Type menjadi 0
+        bed_103_a = Bed.objects.get(room=std_rooms[2], code='A')
+        create_reservation_atomic(
+            guest_name='Penghuni Sebagian Std 3',
+            room=std_rooms[2],
+            bed=bed_103_a,
+            check_in=self.check_in,
+            check_out=self.check_out,
+            gender='Laki-laki',
+            by_user=self.admin,
+        )
+
+        res_avail_std_zero = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_avail_std_zero.data['available_rooms_count'], 0)
+        self.assertEqual(res_avail_std_zero.data['available_count'], 0)
+
+        res_avail_all_zero = client.get(
+            f'/api/availability/?from={self.check_in.isoformat()}&to={self.check_out.isoformat()}&room_type=ALL'
+        )
+        self.assertEqual(res_avail_all_zero.data['available_rooms_count'], 0)
+        self.assertEqual(res_avail_all_zero.data['available_count'], 0)
 
 
 
