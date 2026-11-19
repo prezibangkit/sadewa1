@@ -154,6 +154,22 @@ ACCESS_CATALOG = [
         'level': 0,
     },
     {
+        'key': 'current_trainings',
+        'label': 'Sub Menu: Diklat Saat Ini',
+        'category': 'submenu',
+        'menubar_key': 'menubar_pemesanan',
+        'parent_key': 'menubar_pemesanan',
+        'level': 0,
+    },
+    {
+        'key': 'tbl_current_trainings',
+        'label': 'Tabel: Daftar Diklat Saat Ini (Peserta & PIC)',
+        'category': 'table',
+        'menubar_key': 'menubar_pemesanan',
+        'parent_key': 'current_trainings',
+        'level': 0,
+    },
+    {
         'key': 'booking_list',
         'label': 'Sub Menu: Daftar Pemesanan',
         'category': 'submenu',
@@ -800,6 +816,7 @@ PATH_ACCESS_MAP = [
     ('/administrasi/akun/', 'accounts', 'tbl_accounts'),
     ('/kamar/mapping/', 'mapping_room', 'tbl_mapping_room'),
     ('/kamar/riwayat/', 'room_history', 'tbl_room_history'),
+    ('/pemesanan/diklat-saat-ini/', 'current_trainings', 'tbl_current_trainings'),
     ('/pemesanan/daftar/', 'booking_list', 'tbl_booking_list'),
     ('/pemesanan/checkin-massal/', 'bulk_checkin', 'tbl_bulk_checkin'),
     ('/pemesanan/diklat-to/', 'to_quota_list', 'tbl_to_quota'),
@@ -959,8 +976,8 @@ def get_default_view_for_role(role, menu_key):
     if role in ('Admin', 'Petugas', 'Keuangan', 'Monitoring', 'UPU', 'CS'):
         return True
 
-    # Menu informasi Petugas Hari Ini (dan grup menubar_presensi) dapat dilihat oleh seluruh role aktif secara bawaan
-    if menu_key in ('menubar_presensi', 'today_officers', 'tbl_today_officers'):
+    # Menu informasi Petugas Hari Ini (dan grup menubar_presensi) serta Diklat Saat Ini dapat dilihat oleh seluruh role aktif secara bawaan
+    if menu_key in ('menubar_presensi', 'today_officers', 'tbl_today_officers', 'current_trainings', 'tbl_current_trainings'):
         return True
 
     if role == 'Teknisi':

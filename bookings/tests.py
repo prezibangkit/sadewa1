@@ -6809,4 +6809,172 @@ class PendingQuotaAndRecommendedPeriodsTests(TestCase):
         self.assertEqual(res_avail_all_zero.data['available_count'], 0)
 
 
+class CurrentTrainingsMenubarTest(TestCase):
+    """
+    Pengujian menubar 'Diklat Saat Ini' (/pemesanan/diklat-saat-ini/):
+    - Menampilkan nama-nama diklat yang sedang berjalan
+    - Menampilkan jumlah peserta tiap diklat
+    - Menampilkan informasi PIC (Training Officer / PIC Rombongan)
+    - Mendukung pembaruan informasi nama diklat & PIC oleh Admin/Petugas/TO
+    """
+    def setUp(self):
+        from django.utils import timezone
+        self.today = timezone.localdate()
+        self.admin = User.objects.create_user(
+            username='admin_diklat',
+            password='password123',
+            role='Admin',
+            full_name='Admin Asrama',
+            status='active',
+            is_superuser=True,
+        )
+        self.to_user = User.objects.create_user(
+            username='to_risma',
+            password='password123',
+            role='TO',
+            full_name='Risma Putri Dewanti',
+            phone_wa='082139386925',
+            status='active',
+        )
+        self.bldg = Building.objects.create(
+            name='Tetuko',
+            room_type=Building.TYPE_STANDARD,
+            visible=True,
+            is_asrama=True,
+        )
+        self.room1 = Room.objects.create(building=self.bldg, number='101', key='Tetuko-101')
+        self.bed1a = Bed.objects.create(room=self.room1, code='A')
+        self.bed1b = Bed.objects.create(room=self.room1, code='B')
+
+        self.room2 = Room.objects.create(building=self.bldg, number='102', key='Tetuko-102')
+        self.bed2a = Bed.objects.create(room=self.room2, code='A')
+        self.bed2b = Bed.objects.create(room=self.room2, code='B')
+
+        self.room3 = Room.objects.create(building=self.bldg, number='103', key='Tetuko-103')
+        self.bed3a = Bed.objects.create(room=self.room3, code='A')
+        self.bed3b = Bed.objects.create(room=self.room3, code='B')
+
+        # 1. Diklat dari TOAssignment (Sedang Berjalan)
+        self.to_running = TOAssignment.objects.create(
+            to_user=self.to_user,
+            training_name='Pelayanan Garbarata Refreshment Angkatan I',
+            rooms_requested=1,
+            check_in=self.today - timedelta(days=1),
+            check_out=self.today + timedelta(days=2),
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        self.to_running.rooms.add(self.room1)
+        create_reservation_atomic(
+            guest_name='Peserta Garbarata 1',
+            room=self.room1,
+            bed=self.bed1a,
+            check_in=self.to_running.check_in,
+            check_out=self.to_running.check_out,
+            to_assignment=self.to_running,
+            training_name=self.to_running.training_name,
+            gender='Laki-laki',
+            by_user=self.to_user,
+        )
+        create_reservation_atomic(
+            guest_name='Peserta Garbarata 2',
+            room=self.room1,
+            bed=self.bed1b,
+            check_in=self.to_running.check_in,
+            check_out=self.to_running.check_out,
+            to_assignment=self.to_running,
+            training_name=self.to_running.training_name,
+            gender='Perempuan',
+            by_user=self.to_user,
+        )
+
+        # 2. Diklat dari Check In Massal / BookingRequest (Sedang Berjalan)
+        self.bk_massal = BookingRequest.objects.create(
+            requester_name='Bpk. Hendra',
+            requester_wa='081299998888',
+            institution_address='Diklat Avsec Nasional Angkatan X',
+            rooms_requested=1,
+            room_type_preference='Standard',
+            check_in=self.today - timedelta(days=2),
+            check_out=self.today + timedelta(days=3),
+            note='Check In Massal (1 Penghuni, 1 Kamar) | Diklat: Diklat Avsec Nasional Angkatan X | PIC: Bpk. Hendra',
+            status=BookingRequest.STATUS_KONFIRMASI,
+            source='CheckIn_Massal',
+            created_by=self.admin,
+        )
+        create_reservation_atomic(
+            guest_name='Peserta Avsec 1',
+            room=self.room2,
+            bed=self.bed2a,
+            check_in=self.bk_massal.check_in,
+            check_out=self.bk_massal.check_out,
+            booking_request=self.bk_massal,
+            training_name='Diklat Avsec Nasional Angkatan X',
+            institution='Otoritas Bandara (PIC: Bpk. Hendra)',
+            gender='Laki-laki',
+            by_user=self.admin,
+        )
+
+        # 3. Diklat yang Sudah Selesai (tidak tampil pada filter default 'running')
+        self.to_completed = TOAssignment.objects.create(
+            to_user=self.to_user,
+            training_name='Diklat Masa Lalu Selesai',
+            rooms_requested=1,
+            check_in=self.today - timedelta(days=10),
+            check_out=self.today - timedelta(days=5),
+            status=TOAssignment.STATUS_SELESAI,
+        )
+
+    def test_current_trainings_menubar_and_view_content(self):
+        from django.urls import reverse
+        self.client.force_login(self.admin)
+        url = reverse('current_trainings')
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        # Pastikan menubar "Diklat Saat Ini" muncul di sidebar
+        self.assertContains(res, 'Diklat Saat Ini')
+        self.assertContains(res, url)
+
+        # Pastikan nama-nama diklat yang sedang berjalan, jumlah peserta, dan PIC tampil
+        self.assertContains(res, 'Pelayanan Garbarata Refreshment Angkatan I')
+        self.assertContains(res, 'Risma Putri Dewanti')
+        self.assertContains(res, '2 Peserta')
+
+        self.assertContains(res, 'Diklat Avsec Nasional Angkatan X')
+        self.assertContains(res, 'Bpk. Hendra')
+        self.assertContains(res, '1 Peserta')
+
+        # Diklat yang sudah selesai tidak masuk daftar default 'running'
+        self.assertNotContains(res, 'Diklat Masa Lalu Selesai')
+
+        # Cek ringkasan statistik di context
+        summary = res.context['summary']
+        self.assertEqual(summary['running_count'], 2)
+        self.assertEqual(summary['running_participants_total'], 3)
+        self.assertEqual(summary['running_male_total'], 2)
+        self.assertEqual(summary['running_female_total'], 1)
+        self.assertEqual(summary['running_pics_count'], 2)
+
+    def test_update_training_name_and_pic_from_current_trainings_page(self):
+        from django.urls import reverse
+        self.client.force_login(self.admin)
+        url = reverse('current_trainings')
+        res_post = self.client.post(url, {
+            'action': 'update_training_info',
+            'source_type': 'TO',
+            'item_id': self.to_running.id,
+            'training_name': 'Pelayanan Garbarata Refreshment Angkatan II',
+            'pic_name': 'Ibu Dewi Sartika',
+            'pic_phone': '081355556666',
+        }, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+        self.assertContains(res_post, 'Pelayanan Garbarata Refreshment Angkatan II')
+        self.assertContains(res_post, 'Ibu Dewi Sartika')
+
+        self.to_running.refresh_from_db()
+        self.assertEqual(self.to_running.training_name, 'Pelayanan Garbarata Refreshment Angkatan II')
+        self.assertIn('PIC: Ibu Dewi Sartika', self.to_running.note)
+
+
+
 

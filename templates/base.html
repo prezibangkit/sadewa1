@@ -148,10 +148,16 @@
             {% endif %}
 
             <!-- Group 3: Pemesanan -->
-            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_pemesanan %}
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_pemesanan or user_perms.current_trainings %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Pemesanan</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.current_trainings %}
+                    <a href="{% url 'current_trainings' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/pemesanan/diklat-saat-ini' in request.path or request.resolver_match.url_name == 'current_trainings' %}bg-slate-800 text-white font-medium{% endif %}">
+                        <i class="fa-solid fa-graduation-cap w-5 text-cyan-400"></i>
+                        <span>Diklat Saat Ini</span>
+                    </a>
+                    {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.booking_list %}
                     <a href="{% url 'booking_list' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-solid fa-calendar-check w-5 text-sky-400"></i>

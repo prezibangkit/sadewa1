@@ -5124,3 +5124,780 @@ class BookingFormPhotoDetailAPIView(APIView):
             'message': f"Foto '{title}' berhasil dihapus.",
             'results': all_items,
         })
+
+
+def _format_wa_phone_number(phone):
+    """
+    Mengubah nomor telepon lokal (08xxx) menjadi format internasional (628xxx) untuk tautan wa.me.
+    """
+    if not phone or str(phone).strip() == '-':
+        return ''
+    digits = re.sub(r'[^0-9]', '', str(phone))
+    if not digits:
+        return ''
+    if digits.startswith('0'):
+        return '62' + digits[1:]
+    if digits.startswith('8'):
+        return '62' + digits
+    return digits
+
+
+def _extract_note_tag(note_text, tag_name):
+    """
+    Mengekstrak nilai tag seperti 'Diklat: ...' atau 'PIC: ...' dari string catatan yang dipisahkan oleh '|' atau baris baru.
+    """
+    if not note_text:
+        return ''
+    pattern = rf'(?:^|[|\n])\s*{re.escape(tag_name)}\s*:\s*([^|\n]+)'
+    m = re.search(pattern, str(note_text), flags=re.IGNORECASE)
+    return m.group(1).strip() if m else ''
+
+
+def _set_note_tag(note_text, tag_name, new_value):
+    """
+    Memperbarui atau menambahkan tag 'Tag: Nilai' pada string catatan yang dipisahkan oleh ' | '.
+    """
+    raw = str(note_text or '').strip()
+    parts = [p.strip() for p in raw.split('|') if p.strip()] if raw else []
+    tag_prefix_lower = f"{tag_name.lower()}:"
+    updated = False
+    new_parts = []
+    for p in parts:
+        if p.lower().startswith(tag_prefix_lower):
+            if new_value:
+                new_parts.append(f"{tag_name}: {new_value}")
+            updated = True
+        else:
+            new_parts.append(p)
+    if not updated and new_value:
+        new_parts.append(f"{tag_name}: {new_value}")
+    return ' | '.join(new_parts)
+
+
+def _extract_pic_from_inst(inst_text):
+    """
+    Mengekstrak nama PIC dari kolom institution reservasi seperti 'UPG (PIC: SUCI)' atau 'PIC: SUCI'.
+    """
+    if not inst_text:
+        return ''
+    text = str(inst_text).strip()
+    m1 = re.search(r'\(PIC\s*:\s*([^)]+)\)', text, flags=re.IGNORECASE)
+    if m1:
+        return m1.group(1).strip()
+    m2 = re.match(r'^PIC\s*:\s*(.+)$', text, flags=re.IGNORECASE)
+    if m2:
+        return m2.group(1).strip()
+    return ''
+
+
+def _clean_inst_without_pic(inst_text):
+    """
+    Membersihkan teks '(PIC: ...)' dari nama instansi peserta agar tampilan instansi lebih rapi.
+    """
+    if not inst_text:
+        return '-'
+    cleaned = re.sub(r'\s*\(PIC\s*:\s*[^)]+\)', '', str(inst_text), flags=re.IGNORECASE).strip()
+    if re.match(r'^PIC\s*:\s*.+$', cleaned, flags=re.IGNORECASE):
+        return '-'
+    return cleaned or '-'
+
+
+def get_current_trainings_data(selected_date=None, status_filter='running', search_q='', user=None):
+    """
+    Mengumpulkan dan menggabungkan seluruh data Diklat (Pelatihan / Rombongan) di Asrama SADEWA
+    dari:
+    1. Request Kuota Kamar Diklat / Training Officer (TOAssignment)
+    2. Pemesanan Rombongan / Check-In Massal (BookingRequest)
+    3. Reservasi Kamar yang mencantumkan Nama Diklat (Reservation)
+
+    Mengembalikan informasi lengkap untuk setiap diklat:
+    - Nama Diklat (training_name)
+    - Jumlah Peserta (participants_count, male_count, female_count, bed_capacity, rooms_count)
+    - PIC / Penanggung Jawab (pic_name, pic_phone, pic_wa, pic_role, pic_photo_url)
+    - Periode Pelaksanaan (check_in, check_out, duration_days, remaining_days)
+    - Gedung & Nomor Kamar yang digunakan
+    - Daftar Peserta lengkap
+    """
+    if selected_date is None:
+        selected_date = timezone.localdate()
+
+    all_rsvs = list(
+        Reservation.objects.select_related(
+            'room', 'bed', 'room__building', 'booking_request', 'booking_request__created_by'
+        )
+        .exclude(status=BookingRequest.STATUS_BATAL)
+        .filter(Q(room__isnull=True) | Q(room__building__visible=True))
+        .order_by('room__building__order', 'room__building__name', 'room__number', 'bed__code', 'id')
+    )
+
+    rsvs_by_to_id = {}
+    rsvs_by_room_id = {}
+    rsvs_by_bk_id = {}
+    for rsv in all_rsvs:
+        if rsv.to_assignment_id:
+            rsvs_by_to_id.setdefault(rsv.to_assignment_id, []).append(rsv)
+        if rsv.room_id:
+            rsvs_by_room_id.setdefault(rsv.room_id, []).append(rsv)
+        if rsv.booking_request_id:
+            rsvs_by_bk_id.setdefault(rsv.booking_request_id, []).append(rsv)
+
+    consumed_rsv_ids = set()
+    all_trainings = []
+
+    is_staff = bool(
+        user and getattr(user, 'is_authenticated', False) and (
+            user.is_superuser
+            or str(getattr(user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            or can_do(user, 'tbl_current_trainings', 'edit')
+            or can_do(user, 'tbl_to_quota', 'edit')
+        )
+    )
+
+    # =========================================================================
+    # 1. SUMBER 1: KUOTA KAMAR DIKLAT - TRAINING OFFICER (TOAssignment)
+    # =========================================================================
+    to_qs = (
+        TOAssignment.objects.select_related('to_user', 'confirmed_by')
+        .prefetch_related('rooms', 'rooms__building')
+        .exclude(status=TOAssignment.STATUS_BATAL)
+        .order_by('-check_in', '-id')
+    )
+
+    for to_req in to_qs:
+        allocated_rooms = [
+            rm for rm in to_req.rooms.all()
+            if getattr(rm.building, 'visible', True)
+        ]
+        allocated_rooms.sort(key=lambda r: (getattr(r.building, 'order', 0), getattr(r.building, 'name', ''), r.number))
+        allocated_room_ids = {rm.id for rm in allocated_rooms}
+
+        linked_rsvs_dict = {}
+        for rsv in rsvs_by_to_id.get(to_req.id, []):
+            linked_rsvs_dict[rsv.id] = rsv
+        for rm_id in allocated_room_ids:
+            for rsv in rsvs_by_room_id.get(rm_id, []):
+                if rsv.id not in linked_rsvs_dict and not rsv.to_assignment_id:
+                    if rsv.check_in < to_req.check_out and rsv.check_out > to_req.check_in:
+                        linked_rsvs_dict[rsv.id] = rsv
+
+        linked_rsvs = list(linked_rsvs_dict.values())
+        for rsv in linked_rsvs:
+            consumed_rsv_ids.add(rsv.id)
+
+        training_name = (to_req.training_name or '').strip() or f"Diklat {to_req.code}"
+
+        # Informasi PIC (Training Officer atau custom PIC di catatan)
+        custom_pic = _extract_note_tag(to_req.note, 'PIC')
+        custom_pic_wa = _extract_note_tag(to_req.note, 'WA PIC')
+        to_user = to_req.to_user
+        default_to_name = (to_user.full_name or to_user.username or '-').strip() if to_user else '-'
+        pic_name = custom_pic or default_to_name
+        pic_username = to_user.username if to_user else ''
+        raw_phone = custom_pic_wa or (getattr(to_user, 'phone_wa', '') or '').strip()
+        pic_phone = '' if raw_phone == '-' else raw_phone
+        pic_wa = _format_wa_phone_number(pic_phone)
+        pic_role = 'Training Officer (TO)'
+        pic_photo_url = ''
+        if to_user and getattr(to_user, 'profile_photo', None):
+            try:
+                if bool(to_user.profile_photo):
+                    pic_photo_url = to_user.profile_photo.url
+            except Exception:
+                pic_photo_url = ''
+
+        # Kamar & Gedung
+        rsv_rooms = {rsv.room for rsv in linked_rsvs if rsv.room}
+        combined_rooms_map = {rm.id: rm for rm in allocated_rooms}
+        for rm in rsv_rooms:
+            if rm.id not in combined_rooms_map:
+                combined_rooms_map[rm.id] = rm
+        combined_rooms = sorted(
+            combined_rooms_map.values(),
+            key=lambda r: (getattr(r.building, 'order', 0), getattr(r.building, 'name', ''), r.number)
+        )
+        buildings_set = []
+        seen_bldgs = set()
+        for rm in combined_rooms:
+            b_name = rm.building.name if rm.building else ''
+            if b_name and b_name not in seen_bldgs:
+                seen_bldgs.add(b_name)
+                buildings_set.append(b_name)
+
+        rooms_count = len(combined_rooms) if combined_rooms else (to_req.rooms_requested or 0)
+        is_single = (to_req.fill_mode == 'Single Room')
+        if combined_rooms:
+            bed_capacity = sum((1 if (is_single or rm.single_bed_only) else 2) for rm in combined_rooms)
+        else:
+            bed_capacity = (to_req.rooms_requested or 0) * (1 if is_single else 2)
+
+        participants_list = []
+        male_count = 0
+        female_count = 0
+        for rsv in linked_rsvs:
+            if rsv.gender == 'Laki-laki':
+                male_count += 1
+            elif rsv.gender == 'Perempuan':
+                female_count += 1
+            participants_list.append({
+                'rsv_id': rsv.id,
+                'rsv_code': rsv.code,
+                'guest_name': rsv.guest_name,
+                'gender': rsv.gender or '-',
+                'institution': _clean_inst_without_pic(rsv.institution),
+                'guest_wa': rsv.guest_wa if (rsv.guest_wa and rsv.guest_wa != '-') else '-',
+                'room_key': rsv.room.key if rsv.room else '-',
+                'room_number': rsv.room.number if rsv.room else '-',
+                'building_name': rsv.room.building.name if (rsv.room and rsv.room.building) else '-',
+                'bed_code': rsv.bed.code if rsv.bed else '-',
+                'status': rsv.status,
+            })
+
+        participants_count = len(participants_list)
+
+        # Evaluasi status berjalan terhadap selected_date
+        is_active_status = to_req.status in (TOAssignment.STATUS_KONFIRMASI, TOAssignment.STATUS_MENUNGGU)
+        if is_active_status and (to_req.check_in <= selected_date <= to_req.check_out):
+            running_state = 'running'
+            running_label = 'Sedang Berjalan'
+        elif is_active_status and (to_req.check_in > selected_date):
+            running_state = 'upcoming'
+            running_label = 'Akan Datang'
+        else:
+            running_state = 'completed'
+            running_label = 'Selesai'
+
+        duration_days = max(1, (to_req.check_out - to_req.check_in).days)
+        remaining_days = max(0, (to_req.check_out - selected_date).days) if running_state == 'running' else 0
+        can_edit_item = bool(is_staff or (user and getattr(user, 'is_authenticated', False) and to_req.to_user_id == user.id))
+
+        all_trainings.append({
+            'uid': f"TO-{to_req.id}",
+            'item_id': to_req.id,
+            'source_type': 'TO',
+            'source_label': 'Kuota Diklat (TO)',
+            'code': to_req.code or f"TO-{to_req.id}",
+            'training_name': training_name,
+            'pic_name': pic_name,
+            'pic_username': pic_username,
+            'pic_phone': pic_phone,
+            'pic_wa': pic_wa,
+            'pic_role': pic_role,
+            'pic_photo_url': pic_photo_url,
+            'participants_count': participants_count,
+            'male_count': male_count,
+            'female_count': female_count,
+            'bed_capacity': bed_capacity,
+            'rooms_count': rooms_count,
+            'rooms_requested': to_req.rooms_requested or rooms_count,
+            'room_type': to_req.get_room_type_preference_display() if hasattr(to_req, 'get_room_type_preference_display') else to_req.room_type_preference,
+            'fill_mode': to_req.fill_mode,
+            'buildings_list': buildings_set,
+            'buildings_str': ', '.join(buildings_set) if buildings_set else '-',
+            'room_keys': [rm.key for rm in combined_rooms],
+            'room_keys_str': ', '.join(rm.key for rm in combined_rooms) if combined_rooms else '-',
+            'check_in': to_req.check_in,
+            'check_out': to_req.check_out,
+            'check_in_str': to_req.check_in.strftime('%d/%m/%Y'),
+            'check_out_str': to_req.check_out.strftime('%d/%m/%Y'),
+            'duration_days': duration_days,
+            'remaining_days': remaining_days,
+            'status': to_req.status,
+            'running_state': running_state,
+            'running_label': running_label,
+            'share_token': to_req.share_token,
+            'share_path': f"/diklat/{to_req.share_token}/" if to_req.share_token else '',
+            'export_excel_url': f"/diklat/export/?item_id={to_req.id}&format=excel",
+            'export_pdf_url': f"/diklat/export/?item_id={to_req.id}&format=pdf",
+            'participants': participants_list,
+            'participants_json': json.dumps(participants_list),
+            'can_edit': can_edit_item,
+        })
+
+    # =========================================================================
+    # 2. SUMBER 2: CHECK IN MASSAL / PEMESANAN ROMBONGAN DIKLAT (BookingRequest)
+    # =========================================================================
+    bk_qs = (
+        BookingRequest.objects.select_related('created_by')
+        .exclude(status=BookingRequest.STATUS_BATAL)
+        .order_by('-check_in', '-id')
+    )
+
+    for bk in bk_qs:
+        bk_rsvs = [r for r in rsvs_by_bk_id.get(bk.id, []) if r.id not in consumed_rsv_ids]
+        note_diklat = _extract_note_tag(bk.note, 'Diklat')
+        rsv_training = next(((r.training_name or '').strip() for r in bk_rsvs if (r.training_name or '').strip()), '')
+
+        is_diklat_booking = (
+            bk.source == 'CheckIn_Massal'
+            or bool(note_diklat)
+            or bool(rsv_training)
+        )
+        if not is_diklat_booking:
+            continue
+
+        for rsv in bk_rsvs:
+            consumed_rsv_ids.add(rsv.id)
+
+        inst_addr = (bk.institution_address or '').strip()
+        if inst_addr == '-':
+            inst_addr = ''
+        training_name = rsv_training or note_diklat or inst_addr or bk.requester_name or f"Diklat {bk.code}"
+
+        note_pic = _extract_note_tag(bk.note, 'PIC')
+        inst_pic = next((_extract_pic_from_inst(r.institution) for r in bk_rsvs if _extract_pic_from_inst(r.institution)), '')
+        pic_name = note_pic or inst_pic or (bk.requester_name or '').strip()
+        if not pic_name and bk.created_by:
+            pic_name = (bk.created_by.full_name or bk.created_by.username or '-').strip()
+        pic_name = pic_name or '-'
+
+        raw_phone = (bk.requester_wa or '').strip()
+        if raw_phone in ('', '-'):
+            raw_phone = next(((r.guest_wa or '').strip() for r in bk_rsvs if (r.guest_wa or '').strip() not in ('', '-')), '')
+        if raw_phone in ('', '-') and bk.created_by:
+            raw_phone = (getattr(bk.created_by, 'phone_wa', '') or '').strip()
+        pic_phone = '' if raw_phone == '-' else raw_phone
+        pic_wa = _format_wa_phone_number(pic_phone)
+        pic_role = 'PIC Check-In Massal' if bk.source == 'CheckIn_Massal' else 'PIC Rombongan'
+        pic_photo_url = ''
+        if bk.created_by and getattr(bk.created_by, 'profile_photo', None):
+            try:
+                if bool(bk.created_by.profile_photo):
+                    pic_photo_url = bk.created_by.profile_photo.url
+            except Exception:
+                pic_photo_url = ''
+
+        unique_rooms_map = {}
+        for rsv in bk_rsvs:
+            if rsv.room and rsv.room_id not in unique_rooms_map:
+                unique_rooms_map[rsv.room_id] = rsv.room
+        combined_rooms = sorted(
+            unique_rooms_map.values(),
+            key=lambda r: (getattr(r.building, 'order', 0), getattr(r.building, 'name', ''), r.number)
+        )
+        buildings_set = []
+        seen_bldgs = set()
+        for rm in combined_rooms:
+            b_name = rm.building.name if rm.building else ''
+            if b_name and b_name not in seen_bldgs:
+                seen_bldgs.add(b_name)
+                buildings_set.append(b_name)
+
+        rooms_count = len(combined_rooms) if combined_rooms else (bk.rooms_requested or 0)
+
+        participants_list = []
+        male_count = 0
+        female_count = 0
+        for rsv in bk_rsvs:
+            if rsv.gender == 'Laki-laki':
+                male_count += 1
+            elif rsv.gender == 'Perempuan':
+                female_count += 1
+            participants_list.append({
+                'rsv_id': rsv.id,
+                'rsv_code': rsv.code,
+                'guest_name': rsv.guest_name,
+                'gender': rsv.gender or '-',
+                'institution': _clean_inst_without_pic(rsv.institution),
+                'guest_wa': rsv.guest_wa if (rsv.guest_wa and rsv.guest_wa != '-') else '-',
+                'room_key': rsv.room.key if rsv.room else '-',
+                'room_number': rsv.room.number if rsv.room else '-',
+                'building_name': rsv.room.building.name if (rsv.room and rsv.room.building) else '-',
+                'bed_code': rsv.bed.code if rsv.bed else '-',
+                'status': rsv.status,
+            })
+
+        participants_count = len(participants_list)
+        cap_mode = _extract_note_tag(bk.note, 'Kapasitas') or 'Sharing Room'
+        bed_capacity = max(participants_count, rooms_count * (1 if cap_mode == 'Single Room' else 2))
+
+        has_active_rsv = any(r.status == BookingRequest.STATUS_KONFIRMASI for r in bk_rsvs) if bk_rsvs else (bk.status in (BookingRequest.STATUS_KONFIRMASI, BookingRequest.STATUS_MENUNGGU))
+        is_active_status = bk.status in (BookingRequest.STATUS_KONFIRMASI, BookingRequest.STATUS_MENUNGGU) and has_active_rsv
+
+        if is_active_status and (bk.check_in <= selected_date <= bk.check_out):
+            running_state = 'running'
+            running_label = 'Sedang Berjalan'
+        elif is_active_status and (bk.check_in > selected_date):
+            running_state = 'upcoming'
+            running_label = 'Akan Datang'
+        else:
+            running_state = 'completed'
+            running_label = 'Selesai'
+
+        duration_days = max(1, (bk.check_out - bk.check_in).days)
+        remaining_days = max(0, (bk.check_out - selected_date).days) if running_state == 'running' else 0
+        rsv_ids_csv = ','.join(str(r['rsv_id']) for r in participants_list)
+
+        all_trainings.append({
+            'uid': f"BK-{bk.id}",
+            'item_id': bk.id,
+            'source_type': 'Booking',
+            'source_label': 'Check-In Massal' if bk.source == 'CheckIn_Massal' else 'Pemesanan Diklat',
+            'code': bk.code,
+            'training_name': training_name,
+            'pic_name': pic_name,
+            'pic_username': bk.created_by.username if bk.created_by else '',
+            'pic_phone': pic_phone,
+            'pic_wa': pic_wa,
+            'pic_role': pic_role,
+            'pic_photo_url': pic_photo_url,
+            'participants_count': participants_count,
+            'male_count': male_count,
+            'female_count': female_count,
+            'bed_capacity': bed_capacity,
+            'rooms_count': rooms_count,
+            'rooms_requested': bk.rooms_requested or rooms_count,
+            'room_type': bk.room_type_preference,
+            'fill_mode': cap_mode,
+            'buildings_list': buildings_set,
+            'buildings_str': ', '.join(buildings_set) if buildings_set else '-',
+            'room_keys': [rm.key for rm in combined_rooms],
+            'room_keys_str': ', '.join(rm.key for rm in combined_rooms) if combined_rooms else '-',
+            'check_in': bk.check_in,
+            'check_out': bk.check_out,
+            'check_in_str': bk.check_in.strftime('%d/%m/%Y'),
+            'check_out_str': bk.check_out.strftime('%d/%m/%Y'),
+            'duration_days': duration_days,
+            'remaining_days': remaining_days,
+            'status': bk.status if has_active_rsv else 'Selesai',
+            'running_state': running_state,
+            'running_label': running_label,
+            'share_token': '',
+            'share_path': '',
+            'export_excel_url': f"/pemesanan/reservasi/export/?selected_ids={rsv_ids_csv}&format=excel&title={training_name}" if rsv_ids_csv else '',
+            'export_pdf_url': f"/pemesanan/reservasi/export/?selected_ids={rsv_ids_csv}&format=pdf&title={training_name}" if rsv_ids_csv else '',
+            'participants': participants_list,
+            'participants_json': json.dumps(participants_list),
+            'can_edit': is_staff,
+        })
+
+    # =========================================================================
+    # 3. SUMBER 3: RESERVASI MANDIRI YANG MEMILIKI NAMA DIKLAT (Reservation)
+    # =========================================================================
+    standalone_groups = {}
+    for rsv in all_rsvs:
+        if rsv.id in consumed_rsv_ids:
+            continue
+        t_name = (rsv.training_name or '').strip()
+        if not t_name:
+            continue
+        norm_key = t_name.lower()
+        standalone_groups.setdefault(norm_key, []).append(rsv)
+
+    for norm_key, group_rsvs in standalone_groups.items():
+        first_rsv = group_rsvs[0]
+        training_name = first_rsv.training_name.strip()
+
+        inst_pic = next((_extract_pic_from_inst(r.institution) for r in group_rsvs if _extract_pic_from_inst(r.institution)), '')
+        bk_requester = next(((r.booking_request.requester_name or '').strip() for r in group_rsvs if r.booking_request and (r.booking_request.requester_name or '').strip()), '')
+        first_inst = next((_clean_inst_without_pic(r.institution) for r in group_rsvs if _clean_inst_without_pic(r.institution) != '-'), '')
+        pic_name = inst_pic or bk_requester or first_inst or first_rsv.guest_name or '-'
+
+        raw_phone = next(((r.booking_request.requester_wa or '').strip() for r in group_rsvs if r.booking_request and (r.booking_request.requester_wa or '').strip() not in ('', '-')), '')
+        if not raw_phone:
+            raw_phone = next(((r.guest_wa or '').strip() for r in group_rsvs if (r.guest_wa or '').strip() not in ('', '-')), '')
+        pic_phone = '' if raw_phone == '-' else raw_phone
+        pic_wa = _format_wa_phone_number(pic_phone)
+
+        unique_rooms_map = {}
+        for rsv in group_rsvs:
+            if rsv.room and rsv.room_id not in unique_rooms_map:
+                unique_rooms_map[rsv.room_id] = rsv.room
+        combined_rooms = sorted(
+            unique_rooms_map.values(),
+            key=lambda r: (getattr(r.building, 'order', 0), getattr(r.building, 'name', ''), r.number)
+        )
+        buildings_set = []
+        seen_bldgs = set()
+        for rm in combined_rooms:
+            b_name = rm.building.name if rm.building else ''
+            if b_name and b_name not in seen_bldgs:
+                seen_bldgs.add(b_name)
+                buildings_set.append(b_name)
+
+        rooms_count = len(combined_rooms) or 1
+        min_ci = min(r.check_in for r in group_rsvs)
+        max_co = max(r.check_out for r in group_rsvs)
+
+        participants_list = []
+        male_count = 0
+        female_count = 0
+        for rsv in group_rsvs:
+            if rsv.gender == 'Laki-laki':
+                male_count += 1
+            elif rsv.gender == 'Perempuan':
+                female_count += 1
+            participants_list.append({
+                'rsv_id': rsv.id,
+                'rsv_code': rsv.code,
+                'guest_name': rsv.guest_name,
+                'gender': rsv.gender or '-',
+                'institution': _clean_inst_without_pic(rsv.institution),
+                'guest_wa': rsv.guest_wa if (rsv.guest_wa and rsv.guest_wa != '-') else '-',
+                'room_key': rsv.room.key if rsv.room else '-',
+                'room_number': rsv.room.number if rsv.room else '-',
+                'building_name': rsv.room.building.name if (rsv.room and rsv.room.building) else '-',
+                'bed_code': rsv.bed.code if rsv.bed else '-',
+                'status': rsv.status,
+            })
+
+        participants_count = len(participants_list)
+        has_running = any(r.status == BookingRequest.STATUS_KONFIRMASI and (r.check_in <= selected_date <= r.check_out) for r in group_rsvs)
+        has_upcoming = any(r.status == BookingRequest.STATUS_KONFIRMASI and (r.check_in > selected_date) for r in group_rsvs)
+
+        if has_running:
+            running_state = 'running'
+            running_label = 'Sedang Berjalan'
+            status_val = BookingRequest.STATUS_KONFIRMASI
+        elif has_upcoming:
+            running_state = 'upcoming'
+            running_label = 'Akan Datang'
+            status_val = BookingRequest.STATUS_KONFIRMASI
+        else:
+            running_state = 'completed'
+            running_label = 'Selesai'
+            status_val = 'Selesai'
+
+        duration_days = max(1, (max_co - min_ci).days)
+        remaining_days = max(0, (max_co - selected_date).days) if running_state == 'running' else 0
+        rsv_ids_csv = ','.join(str(r['rsv_id']) for r in participants_list)
+
+        all_trainings.append({
+            'uid': f"RSV-{first_rsv.id}",
+            'item_id': first_rsv.id,
+            'rsv_ids_csv': rsv_ids_csv,
+            'source_type': 'Reservasi',
+            'source_label': 'Reservasi Diklat',
+            'code': first_rsv.code,
+            'training_name': training_name,
+            'pic_name': pic_name,
+            'pic_username': '',
+            'pic_phone': pic_phone,
+            'pic_wa': pic_wa,
+            'pic_role': 'Koordinator / PIC',
+            'pic_photo_url': '',
+            'participants_count': participants_count,
+            'male_count': male_count,
+            'female_count': female_count,
+            'bed_capacity': max(participants_count, rooms_count * 2),
+            'rooms_count': rooms_count,
+            'rooms_requested': rooms_count,
+            'room_type': first_rsv.room_type,
+            'fill_mode': 'Sharing Room',
+            'buildings_list': buildings_set,
+            'buildings_str': ', '.join(buildings_set) if buildings_set else '-',
+            'room_keys': [rm.key for rm in combined_rooms],
+            'room_keys_str': ', '.join(rm.key for rm in combined_rooms) if combined_rooms else '-',
+            'check_in': min_ci,
+            'check_out': max_co,
+            'check_in_str': min_ci.strftime('%d/%m/%Y'),
+            'check_out_str': max_co.strftime('%d/%m/%Y'),
+            'duration_days': duration_days,
+            'remaining_days': remaining_days,
+            'status': status_val,
+            'running_state': running_state,
+            'running_label': running_label,
+            'share_token': '',
+            'share_path': '',
+            'export_excel_url': f"/pemesanan/reservasi/export/?selected_ids={rsv_ids_csv}&format=excel&title={training_name}" if rsv_ids_csv else '',
+            'export_pdf_url': f"/pemesanan/reservasi/export/?selected_ids={rsv_ids_csv}&format=pdf&title={training_name}" if rsv_ids_csv else '',
+            'participants': participants_list,
+            'participants_json': json.dumps(participants_list),
+            'can_edit': is_staff,
+        })
+
+    # Urutkan: Sedang Berjalan (0), Akan Datang (1), Selesai (2), lalu berdasarkan jumlah peserta & tanggal check-in
+    state_order = {'running': 0, 'upcoming': 1, 'completed': 2}
+    all_trainings.sort(
+        key=lambda x: (
+            state_order.get(x['running_state'], 9),
+            -x['participants_count'],
+            -x['check_in'].toordinal() if x.get('check_in') else 0,
+        )
+    )
+
+    running_items = [t for t in all_trainings if t['running_state'] == 'running']
+    upcoming_items = [t for t in all_trainings if t['running_state'] == 'upcoming']
+    completed_items = [t for t in all_trainings if t['running_state'] == 'completed']
+
+    summary = {
+        'running_count': len(running_items),
+        'upcoming_count': len(upcoming_items),
+        'completed_count': len(completed_items),
+        'total_count': len(all_trainings),
+        'running_participants_total': sum(t['participants_count'] for t in running_items),
+        'running_male_total': sum(t['male_count'] for t in running_items),
+        'running_female_total': sum(t['female_count'] for t in running_items),
+        'running_rooms_total': sum(t['rooms_count'] for t in running_items),
+        'running_pics_count': len({t['pic_name'].lower() for t in running_items if t['pic_name'] and t['pic_name'] != '-'}),
+    }
+
+    # Filter berdasarkan status_filter
+    norm_status = (status_filter or 'running').strip().lower()
+    if norm_status == 'running':
+        filtered = list(running_items)
+    elif norm_status == 'upcoming':
+        filtered = list(upcoming_items)
+    elif norm_status == 'completed':
+        filtered = list(completed_items)
+    else:
+        filtered = list(all_trainings)
+
+    # Filter berdasarkan pencarian teks (Nama Diklat, PIC, Kode, Gedung, Kamar)
+    q_clean = (search_q or '').strip().lower()
+    if q_clean:
+        filtered = [
+            t for t in filtered
+            if q_clean in t['training_name'].lower()
+            or q_clean in t['pic_name'].lower()
+            or q_clean in t['pic_phone'].lower()
+            or q_clean in t['code'].lower()
+            or q_clean in t['buildings_str'].lower()
+            or q_clean in t['room_keys_str'].lower()
+        ]
+
+    return {
+        'trainings': filtered,
+        'running_trainings': running_items,
+        'all_trainings': all_trainings,
+        'summary': summary,
+    }
+
+
+@login_required
+def current_trainings_view(request):
+    """
+    Halaman Menubar 'Diklat Saat Ini' (/pemesanan/diklat-saat-ini/):
+    Menampilkan informasi lengkap mengenai:
+    - Nama-nama diklat yang sedang berjalan
+    - Jumlah peserta masing-masing diklat (beserta rincian Laki-laki/Perempuan, kamar, dan daftar peserta)
+    - Informasi PIC / Penanggung Jawab (beserta nomor WhatsApp / telepon)
+    """
+    if not (
+        request.user.is_superuser
+        or str(getattr(request.user, 'role', '')).lower() == 'admin'
+        or can_view(request.user, 'current_trainings')
+    ):
+        messages.error(request, 'Anda tidak memiliki hak akses untuk membuka menu Diklat Saat Ini.')
+        return redirect('dashboard')
+
+    process_auto_checkin_checkout()
+
+    if request.method == 'POST' and request.POST.get('action') == 'update_training_info':
+        source_type = (request.POST.get('source_type') or '').strip()
+        item_id_raw = (request.POST.get('item_id') or '').strip()
+        new_training_name = (request.POST.get('training_name') or '').strip()
+        new_pic_name = (request.POST.get('pic_name') or '').strip()
+        new_pic_phone = (request.POST.get('pic_phone') or '').strip()
+        rsv_ids_csv = (request.POST.get('rsv_ids_csv') or '').strip()
+
+        is_staff_allowed = bool(
+            request.user.is_superuser
+            or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu')
+            or can_do(request.user, 'tbl_current_trainings', 'edit')
+            or can_do(request.user, 'tbl_to_quota', 'edit')
+        )
+
+        if not new_training_name:
+            messages.error(request, 'Nama Diklat tidak boleh kosong.')
+            return redirect(request.get_full_path())
+
+        if source_type == 'TO' and item_id_raw.isdigit():
+            to_req = TOAssignment.objects.select_related('to_user').filter(pk=int(item_id_raw)).first()
+            if to_req and (is_staff_allowed or to_req.to_user_id == request.user.id):
+                with transaction.atomic():
+                    to_req.training_name = new_training_name
+                    if new_pic_name:
+                        default_to_name = (to_req.to_user.full_name or to_req.to_user.username or '').strip() if to_req.to_user else ''
+                        if new_pic_name != default_to_name:
+                            to_req.note = _set_note_tag(to_req.note, 'PIC', new_pic_name)
+                        else:
+                            to_req.note = _set_note_tag(to_req.note, 'PIC', '')
+                    if new_pic_phone and to_req.to_user:
+                        to_req.to_user.phone_wa = new_pic_phone
+                        to_req.to_user.save(update_fields=['phone_wa'])
+                    to_req.save()
+                    to_req.reservations.all().update(training_name=new_training_name)
+                ChangeStamp.bump('sync')
+                messages.success(request, f"Informasi Diklat '{new_training_name}' & PIC berhasil diperbarui.")
+            else:
+                messages.error(request, 'Anda tidak memiliki izin untuk mengubah data diklat ini.')
+
+        elif source_type == 'Booking' and item_id_raw.isdigit() and is_staff_allowed:
+            bk = BookingRequest.objects.filter(pk=int(item_id_raw)).first()
+            if bk:
+                with transaction.atomic():
+                    if bk.source == 'CheckIn_Massal':
+                        bk.institution_address = new_training_name
+                    if new_pic_name:
+                        bk.requester_name = new_pic_name
+                        bk.note = _set_note_tag(bk.note, 'PIC', new_pic_name)
+                    if new_pic_phone:
+                        bk.requester_wa = new_pic_phone
+                    bk.note = _set_note_tag(bk.note, 'Diklat', new_training_name)
+                    bk.save()
+                    bk.reservations.all().update(training_name=new_training_name)
+                ChangeStamp.bump('sync')
+                messages.success(request, f"Informasi Diklat '{new_training_name}' & PIC berhasil diperbarui.")
+
+        elif source_type == 'Reservasi' and is_staff_allowed:
+            ids = [int(x) for x in rsv_ids_csv.split(',') if x.strip().isdigit()]
+            if not ids and item_id_raw.isdigit():
+                ids = [int(item_id_raw)]
+            if ids:
+                with transaction.atomic():
+                    rsv_qs = Reservation.objects.filter(id__in=ids)
+                    rsv_qs.update(training_name=new_training_name)
+                    if new_pic_name:
+                        for r in rsv_qs:
+                            base_inst = _clean_inst_without_pic(r.institution)
+                            r.institution = f"{base_inst} (PIC: {new_pic_name})" if base_inst != '-' else f"PIC: {new_pic_name}"
+                            if new_pic_phone:
+                                r.guest_wa = new_pic_phone
+                            r.save(update_fields=['institution', 'guest_wa'])
+                ChangeStamp.bump('sync')
+                messages.success(request, f"Informasi Diklat '{new_training_name}' & PIC berhasil diperbarui.")
+        else:
+            messages.error(request, 'Anda tidak memiliki izin untuk mengubah data diklat ini.')
+
+        return redirect(request.get_full_path())
+
+    today = timezone.localdate()
+    date_str = (request.GET.get('date') or '').strip()
+    selected_date = today
+    if date_str:
+        try:
+            selected_date = date.fromisoformat(date_str)
+        except ValueError:
+            selected_date = today
+
+    status_filter = (request.GET.get('status') or 'running').strip().lower()
+    if status_filter not in ('running', 'upcoming', 'completed', 'all'):
+        status_filter = 'running'
+
+    search_q = (request.GET.get('q') or '').strip()
+
+    data = get_current_trainings_data(
+        selected_date=selected_date,
+        status_filter=status_filter,
+        search_q=search_q,
+        user=request.user,
+    )
+
+    can_view_table = bool(
+        request.user.is_superuser
+        or str(getattr(request.user, 'role', '')).lower() == 'admin'
+        or can_view(request.user, 'tbl_current_trainings')
+    )
+
+    return render(request, 'bookings/current_trainings.html', {
+        'trainings': data['trainings'],
+        'running_trainings': data['running_trainings'],
+        'summary': data['summary'],
+        'today': today,
+        'selected_date': selected_date,
+        'is_today': selected_date == today,
+        'status_filter': status_filter,
+        'search_q': search_q,
+        'can_view_table': can_view_table,
+    })
+

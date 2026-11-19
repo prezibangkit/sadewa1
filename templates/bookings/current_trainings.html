@@ -1,0 +1,804 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Diklat Saat Ini - SADEWA{% endblock %}
+{% block header_title %}Informasi Diklat Saat Ini (Nama Diklat, Jumlah Peserta &amp; PIC){% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- =================================================================== -->
+    <!-- HEADER & RINGKASAN STATISTIK DIKLAT SAAT INI                        -->
+    <!-- =================================================================== -->
+    <div class="bg-gradient-to-r from-slate-900 via-blue-950 to-cyan-900 rounded-3xl p-5 sm:p-7 text-white shadow-xl relative overflow-hidden border border-slate-800">
+        <div class="absolute -right-8 -bottom-10 opacity-10 text-9xl pointer-events-none">
+            <i class="fa-solid fa-graduation-cap"></i>
+        </div>
+
+        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/30 text-cyan-300 text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-graduation-cap text-amber-400"></i>
+                    <span>Monitoring Diklat &amp; Rombongan Penghuni Asrama</span>
+                </div>
+                <h3 class="text-xl sm:text-2xl font-black tracking-tight text-white flex flex-wrap items-center gap-2.5">
+                    <span>Diklat Saat Ini:</span>
+                    <span class="text-amber-400">{% if is_today %}Hari Ini ({{ today|date:"l, d F Y" }}){% else %}{{ selected_date|date:"l, d F Y" }}{% endif %}</span>
+                </h3>
+                <p class="text-xs text-slate-300 mt-1">
+                    Daftar nama-nama diklat yang sedang berjalan di Asrama BP3 Curug beserta jumlah peserta, alokasi kamar, dan PIC (Penanggung Jawab).
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.to_quota_list %}
+                <a href="{% url 'to_quota_list' %}"
+                    class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-950/50 transition flex items-center gap-2">
+                    <i class="fa-solid fa-users-rectangle"></i>
+                    <span>Kuota Kamar Diklat (TO)</span>
+                </a>
+                {% endif %}
+                {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.bulk_checkin %}
+                <a href="{% url 'bulk_checkin' %}"
+                    class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-950/50 transition flex items-center gap-2">
+                    <i class="fa-solid fa-users-gear"></i>
+                    <span>Check In Massal</span>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Kartu Metrik Ringkasan -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-slate-800/80 text-xs">
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-cyan-400 block font-medium flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                    <span>Diklat Sedang Berjalan</span>
+                </span>
+                <span class="text-xl sm:text-2xl font-black text-white mt-0.5 block">
+                    {{ summary.running_count }} <span class="text-xs font-normal text-slate-400">diklat</span>
+                </span>
+            </div>
+
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-emerald-400 block font-medium">Total Peserta Diklat Aktif</span>
+                <span class="text-xl sm:text-2xl font-black text-emerald-400 mt-0.5 block">
+                    {{ summary.running_participants_total }} <span class="text-xs font-normal text-slate-400">peserta</span>
+                </span>
+                <span class="text-[10px] text-slate-400 block mt-0.5">
+                    L: {{ summary.running_male_total }} &bull; P: {{ summary.running_female_total }}
+                </span>
+            </div>
+
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-amber-400 block font-medium">Kamar Terpakai Diklat</span>
+                <span class="text-xl sm:text-2xl font-black text-amber-400 mt-0.5 block">
+                    {{ summary.running_rooms_total }} <span class="text-xs font-normal text-slate-400">kamar</span>
+                </span>
+            </div>
+
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-indigo-300 block font-medium">Total PIC / Training Officer</span>
+                <span class="text-xl sm:text-2xl font-black text-indigo-300 mt-0.5 block">
+                    {{ summary.running_pics_count }} <span class="text-xs font-normal text-slate-400">PIC aktif</span>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- BAR PENCARIAN, FILTER TANGGAL & TAB STATUS DIKLAT                   -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                <a href="?date={{ selected_date|date:'Y-m-d' }}&status=running{% if search_q %}&q={{ search_q|urlencode }}{% endif %}"
+                    class="px-3.5 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 {% if status_filter == 'running' %}bg-blue-600 text-white shadow-xs{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    <span class="w-2 h-2 rounded-full {% if status_filter == 'running' %}bg-emerald-300 animate-pulse{% else %}bg-emerald-500{% endif %}"></span>
+                    <span>Sedang Berjalan ({{ summary.running_count }})</span>
+                </a>
+                <a href="?date={{ selected_date|date:'Y-m-d' }}&status=upcoming{% if search_q %}&q={{ search_q|urlencode }}{% endif %}"
+                    class="px-3.5 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 {% if status_filter == 'upcoming' %}bg-blue-600 text-white shadow-xs{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    <i class="fa-regular fa-calendar-plus text-[11px]"></i>
+                    <span>Akan Datang ({{ summary.upcoming_count }})</span>
+                </a>
+                <a href="?date={{ selected_date|date:'Y-m-d' }}&status=completed{% if search_q %}&q={{ search_q|urlencode }}{% endif %}"
+                    class="px-3.5 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 {% if status_filter == 'completed' %}bg-blue-600 text-white shadow-xs{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    <i class="fa-solid fa-clock-rotate-left text-[11px]"></i>
+                    <span>Selesai ({{ summary.completed_count }})</span>
+                </a>
+                <a href="?date={{ selected_date|date:'Y-m-d' }}&status=all{% if search_q %}&q={{ search_q|urlencode }}{% endif %}"
+                    class="px-3.5 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 {% if status_filter == 'all' %}bg-blue-600 text-white shadow-xs{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    <i class="fa-solid fa-layer-group text-[11px]"></i>
+                    <span>Semua ({{ summary.total_count }})</span>
+                </a>
+            </div>
+
+            <span class="text-xs font-bold text-slate-600 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200">
+                Menampilkan <strong>{{ trainings|length }}</strong> Diklat
+            </span>
+        </div>
+
+        <form method="GET" class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+            <!-- Tanggal Acuan -->
+            <div class="md:col-span-3">
+                <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                    <i class="fa-regular fa-calendar text-blue-600"></i>
+                    <span>Tanggal Pemantauan</span>
+                </label>
+                <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+            </div>
+
+            <!-- Status Diklat -->
+            <div class="md:col-span-3">
+                <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                    <i class="fa-solid fa-signal text-emerald-600"></i>
+                    <span>Status Pelaksanaan</span>
+                </label>
+                <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+                    <option value="running" {% if status_filter == 'running' %}selected{% endif %}>Sedang Berjalan ({{ summary.running_count }})</option>
+                    <option value="upcoming" {% if status_filter == 'upcoming' %}selected{% endif %}>Akan Datang ({{ summary.upcoming_count }})</option>
+                    <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Selesai / Riwayat ({{ summary.completed_count }})</option>
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Semua Status ({{ summary.total_count }})</option>
+                </select>
+            </div>
+
+            <!-- Pencarian Nama Diklat / PIC / Kamar -->
+            <div class="md:col-span-6 flex items-center gap-2">
+                <div class="flex-1">
+                    <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                        <i class="fa-solid fa-magnifying-glass text-blue-600"></i>
+                        <span>Cari Nama Diklat / Nama PIC / Gedung / Kamar</span>
+                    </label>
+                    <input type="text" name="q" value="{{ search_q }}" placeholder="Ketik nama diklat, nama PIC, nomor WA, atau gedung..."
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+                </div>
+                <button type="submit" class="mt-5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-filter"></i>
+                    <span>Filter</span>
+                </button>
+                {% if search_q or status_filter != 'running' or not is_today %}
+                <a href="{% url 'current_trainings' %}" class="mt-5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold rounded-xl transition" title="Reset ke Diklat Saat Ini">
+                    <i class="fa-solid fa-rotate-left"></i>
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- KARTU INFORMASI DIKLAT SAAT INI                                     -->
+    <!-- =================================================================== -->
+    <div>
+        <div class="flex items-center justify-between mb-3">
+            <div>
+                <h4 class="font-extrabold text-base text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-graduation-cap text-blue-600"></i>
+                    <span>
+                        {% if status_filter == 'running' %}
+                        Daftar Diklat yang Sedang Berjalan ({% if is_today %}Hari Ini{% else %}{{ selected_date|date:"d M Y" }}{% endif %})
+                        {% elif status_filter == 'upcoming' %}
+                        Daftar Diklat yang Akan Datang
+                        {% elif status_filter == 'completed' %}
+                        Riwayat Diklat Selesai
+                        {% else %}
+                        Daftar Seluruh Kegiatan Diklat
+                        {% endif %}
+                    </span>
+                </h4>
+                <p class="text-xs text-slate-500 mt-0.5">Informasi nama diklat, jumlah peserta aktif, alokasi kamar, dan kontak PIC</p>
+            </div>
+        </div>
+
+        {% if trainings %}
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {% for item in trainings %}
+            <div class="bg-white rounded-3xl border-2 {% if item.running_state == 'running' %}border-blue-200 hover:border-blue-400{% else %}border-slate-200{% endif %} shadow-sm hover:shadow-xl transition duration-300 overflow-hidden flex flex-col justify-between">
+                <div>
+                    <!-- Header Kartu Diklat -->
+                    <div class="px-5 py-3.5 bg-gradient-to-r {% if item.running_state == 'running' %}from-slate-900 via-blue-950 to-indigo-950{% elif item.running_state == 'upcoming' %}from-amber-900 to-slate-900{% else %}from-slate-800 to-slate-700{% endif %} text-white flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-lg bg-white/15 text-cyan-300 border border-white/10">
+                                {{ item.code }}
+                            </span>
+                            <span class="text-[10px] font-semibold text-slate-300 bg-white/10 px-2 py-0.5 rounded-md">
+                                {{ item.source_label }}
+                            </span>
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            {% if item.running_state == 'running' %}
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500 text-white shadow-xs">
+                                <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                                <span>Sedang Berjalan</span>
+                            </span>
+                            {% elif item.running_state == 'upcoming' %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-400 text-slate-950">
+                                <i class="fa-regular fa-clock"></i>
+                                <span>Akan Datang</span>
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-600 text-slate-200">
+                                <i class="fa-solid fa-check"></i>
+                                <span>Selesai</span>
+                            </span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Isi Utama Kartu: Nama Diklat, Jumlah Peserta & PIC -->
+                    <div class="p-5 space-y-4">
+                        <!-- 1. Nama Diklat -->
+                        <div>
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-blue-600 block mb-0.5">
+                                        Nama Diklat / Kegiatan
+                                    </span>
+                                    <h5 class="font-black text-sm sm:text-base text-slate-900 leading-snug">
+                                        {{ item.training_name }}
+                                    </h5>
+                                </div>
+                                {% if item.can_edit %}
+                                <button type="button"
+                                    onclick="openEditTrainingModal('{{ item.source_type|escapejs }}', '{{ item.item_id }}', '{{ item.training_name|escapejs }}', '{{ item.pic_name|escapejs }}', '{{ item.pic_phone|escapejs }}', '{{ item.rsv_ids_csv|default:''|escapejs }}')"
+                                    class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition flex-shrink-0 cursor-pointer"
+                                    title="Ubah Nama Diklat / PIC">
+                                    <i class="fa-solid fa-pen-to-square text-xs"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 mt-2 text-[11px] text-slate-600 font-medium">
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700">
+                                    <i class="fa-regular fa-calendar-check text-blue-600"></i>
+                                    <span>{{ item.check_in_str }} &rarr; {{ item.check_out_str }}</span>
+                                </span>
+                                <span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 font-bold text-[10px]">
+                                    {{ item.duration_days }} Hari
+                                </span>
+                                {% if item.running_state == 'running' %}
+                                <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-[10px]">
+                                    {% if item.remaining_days == 0 %}Checkout Hari Ini{% else %}Sisa {{ item.remaining_days }} Hari{% endif %}
+                                </span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- 2. Jumlah Peserta & Alokasi Kamar -->
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-base font-black flex-shrink-0 shadow-xs">
+                                    <i class="fa-solid fa-users"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block">Jumlah Peserta</span>
+                                    <span class="text-lg font-black text-emerald-950 leading-tight block">
+                                        {{ item.participants_count }} <span class="text-xs font-semibold text-emerald-700">Orang</span>
+                                    </span>
+                                    <span class="text-[10px] font-semibold text-emerald-700 block">
+                                        L: {{ item.male_count }} &bull; P: {{ item.female_count }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="p-3 rounded-2xl bg-blue-50/70 border border-blue-200 flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center text-base font-black flex-shrink-0 shadow-xs">
+                                    <i class="fa-solid fa-bed"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-blue-800 block">Alokasi Kamar</span>
+                                    <span class="text-lg font-black text-blue-950 leading-tight block">
+                                        {{ item.rooms_count }} <span class="text-xs font-semibold text-blue-700">Kamar</span>
+                                    </span>
+                                    <span class="text-[10px] font-semibold text-blue-700 truncate block" title="{{ item.buildings_str }}">
+                                        {{ item.buildings_str }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. Informasi PIC (Penanggung Jawab) -->
+                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    {% if item.pic_photo_url %}
+                                    <img src="{{ item.pic_photo_url }}" alt="{{ item.pic_name }}"
+                                        class="w-9 h-9 rounded-full object-cover border border-slate-300 flex-shrink-0">
+                                    {% else %}
+                                    <div class="w-9 h-9 rounded-full bg-indigo-600 text-white font-black text-xs flex items-center justify-center flex-shrink-0 shadow-2xs">
+                                        {{ item.pic_name|make_list|first|upper }}
+                                    </div>
+                                    {% endif %}
+                                    <div class="min-w-0">
+                                        <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-600 block">
+                                            PIC / Penanggung Jawab
+                                        </span>
+                                        <p class="font-extrabold text-xs sm:text-sm text-slate-900 truncate" title="{{ item.pic_name }}">
+                                            {{ item.pic_name }}
+                                        </p>
+                                        <span class="text-[10px] text-slate-500 block">
+                                            {{ item.pic_role }}{% if item.pic_username %} (@{{ item.pic_username }}){% endif %}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {% if item.pic_phone %}
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    {% if item.pic_wa %}
+                                    <a href="https://wa.me/{{ item.pic_wa }}" target="_blank" rel="noopener"
+                                        class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1 shadow-2xs transition"
+                                        title="Hubungi PIC via WhatsApp ({{ item.pic_phone }})">
+                                        <i class="fa-brands fa-whatsapp text-xs"></i>
+                                        <span>WA</span>
+                                    </a>
+                                    {% endif %}
+                                    <a href="tel:{{ item.pic_phone }}"
+                                        class="p-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-[10px] font-bold transition"
+                                        title="Telepon PIC ({{ item.pic_phone }})">
+                                        <i class="fa-solid fa-phone"></i>
+                                    </a>
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            {% if item.pic_phone %}
+                            <div class="pt-1.5 border-t border-slate-200/80 flex items-center justify-between text-[11px]">
+                                <span class="text-slate-500">Kontak PIC:</span>
+                                <span class="font-mono font-bold text-slate-800">{{ item.pic_phone }}</span>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Lokasi Gedung & Kamar Ringkas -->
+                        {% if item.room_keys %}
+                        <div class="text-[11px]">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                                Kamar Digunakan ({{ item.room_keys|length }} Kamar):
+                            </span>
+                            <div class="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
+                                {% for rk in item.room_keys|slice:":10" %}
+                                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-semibold text-[10px]">
+                                    {{ rk }}
+                                </span>
+                                {% endfor %}
+                                {% if item.room_keys|length > 10 %}
+                                <span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px]">
+                                    +{{ item.room_keys|length|add:"-10" }} lainnya
+                                </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Footer Kartu Aksi -->
+                <div class="px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <button type="button"
+                        onclick="openParticipantsModal('{{ item.uid|escapejs }}')"
+                        class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] transition flex items-center gap-1.5 shadow-2xs cursor-pointer">
+                        <i class="fa-solid fa-users-viewfinder"></i>
+                        <span>Daftar Peserta ({{ item.participants_count }})</span>
+                    </button>
+
+                    <div class="flex items-center gap-1.5">
+                        {% if item.share_path %}
+                        <a href="{{ item.share_path }}" target="_blank"
+                            class="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] transition flex items-center gap-1"
+                            title="Buka Link Form Daftar Peserta Diklat">
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                            <span>Form</span>
+                        </a>
+                        {% endif %}
+                        {% if item.export_excel_url and item.participants_count > 0 %}
+                        <a href="{{ item.export_excel_url }}"
+                            class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition flex items-center gap-1"
+                            title="Export Daftar Peserta ke Excel">
+                            <i class="fa-solid fa-file-excel"></i>
+                        </a>
+                        {% endif %}
+                        {% if item.export_pdf_url and item.participants_count > 0 %}
+                        <a href="{{ item.export_pdf_url }}"
+                            class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] transition flex items-center gap-1"
+                            title="Export Daftar Peserta ke PDF">
+                            <i class="fa-solid fa-file-pdf"></i>
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3 shadow-xs">
+            <div class="w-16 h-16 rounded-2xl bg-cyan-50 text-cyan-600 flex items-center justify-center text-3xl mx-auto">
+                <i class="fa-solid fa-graduation-cap"></i>
+            </div>
+            <div>
+                <h5 class="font-extrabold text-base text-slate-800">Tidak Ada Diklat ditemukan</h5>
+                <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                    Belum ada data kegiatan diklat untuk filter yang dipilih pada tanggal <strong>{{ selected_date|date:"d F Y" }}</strong>.
+                </p>
+            </div>
+            <div class="pt-2 flex flex-wrap items-center justify-center gap-2">
+                {% if status_filter != 'all' %}
+                <a href="?date={{ selected_date|date:'Y-m-d' }}&status=all"
+                    class="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition">
+                    <i class="fa-solid fa-layer-group"></i>
+                    <span>Lihat Semua Status Diklat</span>
+                </a>
+                {% endif %}
+                {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.to_quota_list %}
+                <a href="{% url 'to_quota_list' %}"
+                    class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Kelola Kuota Kamar Diklat (TO)</span>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TABEL REKAPITULASI DIKLAT SAAT INI                                  -->
+    <!-- =================================================================== -->
+    {% if can_view_table %}
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h4 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-table-list text-blue-600"></i>
+                    <span>Tabel Informasi Diklat Saat Ini ({{ selected_date|date:"d F Y" }})</span>
+                </h4>
+                <p class="text-xs text-slate-500">Rekapitulasi Nama Diklat yang sedang berjalan, Jumlah Peserta, dan PIC</p>
+            </div>
+            <span class="text-xs font-semibold text-slate-600 bg-white px-3 py-1 rounded-lg border border-slate-200">
+                Total: <strong>{{ trainings|length }}</strong> Diklat
+            </span>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3.5 px-4 w-12 text-center">No</th>
+                        <th class="py-3.5 px-4">Nama Diklat</th>
+                        <th class="py-3.5 px-4 text-center">Jumlah Peserta</th>
+                        <th class="py-3.5 px-4">PIC (Penanggung Jawab)</th>
+                        <th class="py-3.5 px-4">Periode Pelaksanaan</th>
+                        <th class="py-3.5 px-4">Gedung &amp; Kamar</th>
+                        <th class="py-3.5 px-4 text-center">Status</th>
+                        <th class="py-3.5 px-4 text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for item in trainings %}
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="py-3.5 px-4 text-center font-semibold text-slate-400">{{ forloop.counter }}</td>
+
+                        <!-- Nama Diklat -->
+                        <td class="py-3.5 px-4">
+                            <div class="flex items-center gap-1.5 mb-0.5">
+                                <span class="font-mono font-bold text-[10px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                    {{ item.code }}
+                                </span>
+                                <span class="text-[10px] text-slate-400 font-medium">{{ item.source_label }}</span>
+                            </div>
+                            <p class="font-extrabold text-slate-900 text-xs sm:text-sm">{{ item.training_name }}</p>
+                        </td>
+
+                        <!-- Jumlah Peserta -->
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-black text-xs">
+                                <i class="fa-solid fa-users text-emerald-600"></i>
+                                <span>{{ item.participants_count }} Peserta</span>
+                            </span>
+                            <span class="block text-[10px] text-slate-500 mt-1 font-medium">
+                                L: {{ item.male_count }} &bull; P: {{ item.female_count }}
+                            </span>
+                        </td>
+
+                        <!-- PIC -->
+                        <td class="py-3.5 px-4">
+                            <div class="font-extrabold text-slate-800 text-xs">{{ item.pic_name }}</div>
+                            <div class="text-[10px] text-slate-400">{{ item.pic_role }}</div>
+                            {% if item.pic_phone %}
+                            <div class="flex items-center gap-1.5 mt-1">
+                                <span class="font-mono text-[11px] font-bold text-slate-700">{{ item.pic_phone }}</span>
+                                {% if item.pic_wa %}
+                                <a href="https://wa.me/{{ item.pic_wa }}" target="_blank" rel="noopener"
+                                    class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1 transition">
+                                    <i class="fa-brands fa-whatsapp"></i> WA
+                                </a>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+                        </td>
+
+                        <!-- Periode -->
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <div class="font-bold text-slate-800">{{ item.check_in_str }} &rarr; {{ item.check_out_str }}</div>
+                            <div class="text-[10px] text-slate-500 mt-0.5">
+                                Durasi: {{ item.duration_days }} Hari
+                                {% if item.running_state == 'running' %}
+                                &bull; <span class="text-emerald-700 font-bold">{% if item.remaining_days == 0 %}Checkout Hari Ini{% else %}Sisa {{ item.remaining_days }} Hari{% endif %}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+
+                        <!-- Gedung & Kamar -->
+                        <td class="py-3.5 px-4">
+                            <div class="font-bold text-blue-700 text-xs">{{ item.rooms_count }} Kamar ({{ item.room_type }})</div>
+                            <div class="text-[11px] text-slate-600 font-medium truncate max-w-[200px]" title="{{ item.buildings_str }}">
+                                Gedung: {{ item.buildings_str }}
+                            </div>
+                        </td>
+
+                        <!-- Status -->
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            {% if item.running_state == 'running' %}
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span>Sedang Berjalan</span>
+                            </span>
+                            {% elif item.running_state == 'upcoming' %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                <i class="fa-regular fa-clock"></i>
+                                <span>Akan Datang</span>
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                <i class="fa-solid fa-check"></i>
+                                <span>Selesai</span>
+                            </span>
+                            {% endif %}
+                        </td>
+
+                        <!-- Aksi -->
+                        <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1">
+                                <button type="button"
+                                    onclick="openParticipantsModal('{{ item.uid|escapejs }}')"
+                                    class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-[11px] transition cursor-pointer"
+                                    title="Lihat Rincian Peserta">
+                                    <i class="fa-solid fa-users mr-1"></i>Peserta
+                                </button>
+                                {% if item.can_edit %}
+                                <button type="button"
+                                    onclick="openEditTrainingModal('{{ item.source_type|escapejs }}', '{{ item.item_id }}', '{{ item.training_name|escapejs }}', '{{ item.pic_name|escapejs }}', '{{ item.pic_phone|escapejs }}', '{{ item.rsv_ids_csv|default:''|escapejs }}')"
+                                    class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                                    title="Ubah Nama Diklat / PIC">
+                                    <i class="fa-solid fa-pen text-[11px]"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-10 text-slate-400">
+                            <i class="fa-solid fa-graduation-cap text-3xl mb-2 text-slate-300 block"></i>
+                            Belum ada data diklat untuk ditampilkan.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL DAFTAR PESERTA DIKLAT                                             -->
+<!-- ======================================================================= -->
+<div id="participantsModal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4" onclick="closeParticipantsModal()">
+    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+        <div class="p-4 sm:p-5 bg-slate-900 text-white flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                    <span id="modalDiklatCode" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30"></span>
+                    <span class="text-[11px] text-slate-300">PIC: <strong id="modalDiklatPic" class="text-white"></strong></span>
+                </div>
+                <h4 id="modalDiklatTitle" class="font-black text-sm sm:text-base text-white truncate mt-1">Daftar Peserta Diklat</h4>
+            </div>
+            <button type="button" onclick="closeParticipantsModal()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer flex-shrink-0">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <div class="p-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex-1 min-w-[200px]">
+                <input type="text" id="modalParticipantSearch" oninput="filterModalParticipants()"
+                    placeholder="Cari nama peserta, kamar, atau instansi..."
+                    class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            </div>
+            <span id="modalParticipantCountBadge" class="px-3 py-1 rounded-xl bg-emerald-100 text-emerald-800 font-bold">
+                0 Peserta
+            </span>
+        </div>
+
+        <div class="flex-1 overflow-y-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider sticky top-0 border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4 w-12 text-center">No</th>
+                        <th class="py-3 px-4">Nama Peserta</th>
+                        <th class="py-3 px-4">Jenis Kelamin</th>
+                        <th class="py-3 px-4">Gedung &amp; Kamar / Bed</th>
+                        <th class="py-3 px-4">Instansi / Unit Kerja</th>
+                        <th class="py-3 px-4">No. WA</th>
+                    </tr>
+                </thead>
+                <tbody id="modalParticipantsTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+
+        <div class="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
+            <button type="button" onclick="closeParticipantsModal()"
+                class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs transition cursor-pointer">
+                Tutup
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL UBAH NAMA DIKLAT & PIC                                            -->
+<!-- ======================================================================= -->
+<div id="editTrainingModal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4" onclick="closeEditTrainingModal()">
+    <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+        <div class="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <h4 class="font-bold text-xs sm:text-sm text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-pen-to-square text-blue-600"></i>
+                <span>Ubah Informasi Diklat &amp; PIC</span>
+            </h4>
+            <button type="button" onclick="closeEditTrainingModal()" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <form method="POST" class="p-5 space-y-4 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_training_info">
+            <input type="hidden" name="source_type" id="editSourceType">
+            <input type="hidden" name="item_id" id="editItemId">
+            <input type="hidden" name="rsv_ids_csv" id="editRsvIdsCsv">
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Nama Diklat <span class="text-red-500">*</span></label>
+                <input type="text" name="training_name" id="editTrainingName" required
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800 font-semibold">
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Nama PIC (Penanggung Jawab)</label>
+                <input type="text" name="pic_name" id="editPicName"
+                    placeholder="Masukkan nama PIC / Training Officer..."
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">No. WhatsApp / Telepon PIC</label>
+                <input type="text" name="pic_phone" id="editPicPhone"
+                    placeholder="Contoh: 081234567890"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800 font-mono">
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeEditTrainingModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs transition cursor-pointer">
+                    Simpan Perubahan
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    const trainingsMap = {
+        {% for item in trainings %}
+        "{{ item.uid|escapejs }}": {
+            code: "{{ item.code|escapejs }}",
+            training_name: "{{ item.training_name|escapejs }}",
+            pic_name: "{{ item.pic_name|escapejs }}",
+            participants: {{ item.participants_json|safe }}
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    };
+
+    let activeModalParticipants = [];
+
+    function escHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function openParticipantsModal(uid) {
+        const data = trainingsMap[uid];
+        if (!data) return;
+        document.getElementById('modalDiklatCode').innerText = data.code;
+        document.getElementById('modalDiklatTitle').innerText = data.training_name;
+        document.getElementById('modalDiklatPic').innerText = data.pic_name;
+        document.getElementById('modalParticipantSearch').value = '';
+        activeModalParticipants = data.participants || [];
+        renderModalParticipants(activeModalParticipants);
+        document.getElementById('participantsModal').classList.remove('hidden');
+    }
+
+    function closeParticipantsModal() {
+        document.getElementById('participantsModal').classList.add('hidden');
+    }
+
+    function filterModalParticipants() {
+        const q = (document.getElementById('modalParticipantSearch').value || '').trim().toLowerCase();
+        if (!q) {
+            renderModalParticipants(activeModalParticipants);
+            return;
+        }
+        const filtered = activeModalParticipants.filter(p =>
+            (p.guest_name || '').toLowerCase().includes(q) ||
+            (p.room_key || '').toLowerCase().includes(q) ||
+            (p.institution || '').toLowerCase().includes(q) ||
+            (p.gender || '').toLowerCase().includes(q)
+        );
+        renderModalParticipants(filtered);
+    }
+
+    function renderModalParticipants(list) {
+        const tbody = document.getElementById('modalParticipantsTableBody');
+        const badge = document.getElementById('modalParticipantCountBadge');
+        badge.innerText = `${list.length} Peserta`;
+
+        if (!list.length) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="py-10 text-center text-slate-400">
+                        Belum ada daftar peserta terdaftar pada diklat ini.
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        tbody.innerHTML = list.map((p, idx) => `
+            <tr class="hover:bg-slate-50">
+                <td class="py-2.5 px-4 text-center font-semibold text-slate-400">${idx + 1}</td>
+                <td class="py-2.5 px-4 font-bold text-slate-800">${escHtml(p.guest_name)}</td>
+                <td class="py-2.5 px-4">${escHtml(p.gender)}</td>
+                <td class="py-2.5 px-4">
+                    <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[11px]">
+                        ${escHtml(p.room_key)} (Bed ${escHtml(p.bed_code)})
+                    </span>
+                </td>
+                <td class="py-2.5 px-4 text-slate-600">${escHtml(p.institution)}</td>
+                <td class="py-2.5 px-4 font-mono text-slate-700">${escHtml(p.guest_wa)}</td>
+            </tr>
+        `).join('');
+    }
+
+    function openEditTrainingModal(sourceType, itemId, trainingName, picName, picPhone, rsvIdsCsv) {
+        document.getElementById('editSourceType').value = sourceType;
+        document.getElementById('editItemId').value = itemId;
+        document.getElementById('editTrainingName').value = trainingName;
+        document.getElementById('editPicName').value = picName === '-' ? '' : picName;
+        document.getElementById('editPicPhone').value = picPhone === '-' ? '' : picPhone;
+        document.getElementById('editRsvIdsCsv').value = rsvIdsCsv || '';
+        document.getElementById('editTrainingModal').classList.remove('hidden');
+    }
+
+    function closeEditTrainingModal() {
+        document.getElementById('editTrainingModal').classList.add('hidden');
+    }
+</script>
+{% endblock %}

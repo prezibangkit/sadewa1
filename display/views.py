@@ -192,6 +192,9 @@ def display_fullscreen_view(request):
     paid_items = PaidFoodItem.objects.filter(is_available=True).order_by('category', 'name')[:8]
     allergies = FoodAllergy.objects.all().order_by('-id')[:6]
     trainings = BookingRequest.objects.filter(status__in=[BookingRequest.STATUS_KONFIRMASI, BookingRequest.STATUS_MENUNGGU]).order_by('-check_in')[:6]
+    from bookings.views import get_current_trainings_data
+    current_trainings_data = get_current_trainings_data(selected_date=today, status_filter='running')
+    current_trainings = current_trainings_data.get('running_trainings', [])
 
     # Data Polling Makanan Hari Ini (1 query agregasi)
     from django.db.models import Count
@@ -294,6 +297,7 @@ def display_fullscreen_view(request):
         'paid_items': paid_items,
         'allergies': allergies,
         'trainings': trainings,
+        'current_trainings': current_trainings,
         'poll_results': poll_results,
         'qc_inspections': qc_inspections,
         'documents': documents,

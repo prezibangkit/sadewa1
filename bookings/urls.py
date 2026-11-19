@@ -4,6 +4,7 @@ from . import views
 urlpatterns = [
     path('pesan-kamar/', views.public_booking_page, name='public_booking'),
     path('pesan-kamar/invoice/<str:code>/', views.public_booking_invoice_view, name='public_booking_invoice'),
+    path('pemesanan/diklat-saat-ini/', views.current_trainings_view, name='current_trainings'),
     path('pemesanan/daftar/', views.booking_list_view, name='booking_list'),
     path('pemesanan/checkin-massal/', views.bulk_checkin_view, name='bulk_checkin'),
     path('pemesanan/diklat-to/', views.to_quota_list_view, name='to_quota_list'),
