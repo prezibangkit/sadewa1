@@ -1920,12 +1920,109 @@ def public_booking_invoice_view(request, code):
     return render(request, 'bookings/public_invoice_not_found.html', {'query_code': code_clean}, status=404)
 
 
+def _get_filtered_reservations_queryset(request):
+    """
+    Menyaring queryset Reservation pada Daftar Reservasi Kamar Aktif
+    dengan parameter pencarian yang selaras dengan Rekap Sewa:
+    - start_date & end_date (periode tanggal Check-In / Check-Out)
+    - q_name (Nama Penghuni / ID Reservasi / Nomor Kamar)
+    - q_diklat_alamat (Nama Diklat / Alamat / Unit Kerja)
+    - guest_status (Aktif / Tidak Aktif)
+    - room_type (Executive / Standard)
+    """
+    qs = Reservation.objects.select_related(
+        'room', 'bed', 'room__building', 'to_assignment', 'booking_request'
+    ).filter(
+        Q(room__isnull=True) | Q(room__building__visible=True)
+    )
+
+    start_date = (request.GET.get('start_date') or request.POST.get('start_date') or '').strip()
+    end_date = (request.GET.get('end_date') or request.POST.get('end_date') or '').strip()
+    q_name = (request.GET.get('q_name') or request.POST.get('q_name') or '').strip()
+    q_diklat_alamat = (request.GET.get('q_diklat_alamat') or request.POST.get('q_diklat_alamat') or '').strip()
+    guest_status = (request.GET.get('guest_status') or request.POST.get('guest_status') or '').strip()
+    room_type = (request.GET.get('room_type') or request.POST.get('room_type') or '').strip()
+
+    today = timezone.localdate()
+    sd = None
+    ed = None
+
+    # 1. Filter Periode Tanggal Check-In / Check-Out
+    if start_date:
+        try:
+            sd = datetime.strptime(start_date, '%Y-%m-%d').date()
+            qs = qs.filter(check_out__gte=sd)
+        except ValueError:
+            pass
+    if end_date:
+        try:
+            ed = datetime.strptime(end_date, '%Y-%m-%d').date()
+            qs = qs.filter(check_in__lte=ed)
+        except ValueError:
+            pass
+
+    # 2. Filter Nama Penghuni (juga mendukung pencarian Kode Reservasi atau Nomor Kamar)
+    if q_name:
+        qs = qs.filter(
+            Q(guest_name__icontains=q_name) |
+            Q(code__icontains=q_name) |
+            Q(room__key__icontains=q_name)
+        )
+
+    # 3. Filter Nama Diklat / Alamat / Unit Kerja
+    if q_diklat_alamat:
+        qs = qs.filter(
+            Q(training_name__icontains=q_diklat_alamat) |
+            Q(to_assignment__training_name__icontains=q_diklat_alamat) |
+            Q(booking_request__note__icontains=q_diklat_alamat) |
+            Q(institution__icontains=q_diklat_alamat) |
+            Q(booking_request__institution_address__icontains=q_diklat_alamat)
+        )
+
+    # 4. Filter Status Penghuni (Aktif / Tidak Aktif)
+    if guest_status == 'Aktif':
+        qs = qs.filter(status='Sudah Dikonfirmasi')
+        if not sd and not ed:
+            qs = qs.filter(check_in__lte=today, check_out__gte=today)
+    elif guest_status == 'Tidak Aktif':
+        if not sd and not ed:
+            qs = qs.filter(
+                Q(status__in=['Selesai', 'Check Out Dipercepat', 'Batal']) |
+                Q(check_out__lt=today) |
+                Q(check_in__gt=today)
+            )
+        else:
+            qs = qs.filter(status__in=['Selesai', 'Check Out Dipercepat', 'Batal'])
+    elif guest_status in ('Sudah Dikonfirmasi', 'Selesai', 'Check Out Dipercepat', 'Batal'):
+        qs = qs.filter(status=guest_status)
+
+    # 5. Filter Type Kamar
+    if room_type in ('Executive', 'Standard'):
+        qs = qs.filter(
+            Q(room_type=room_type) |
+            Q(room__building__room_type=room_type)
+        )
+
+    filters = {
+        'start_date': start_date,
+        'end_date': end_date,
+        'q_name': q_name,
+        'q_diklat_alamat': q_diklat_alamat,
+        'guest_status': guest_status,
+        'room_type': room_type,
+    }
+    return qs, filters, sd, ed, today
+
+
 @login_required
 def booking_list_view(request):
     """
     Daftar seluruh pemesanan dan reservasi kamar, termasuk Request Kuota Kamar Diklat (TO).
     Secara otomatis mengevaluasi dan menjalankan Auto Check-In & Auto Check-Out.
+    Dilengkapi filter pencarian komprehensif seperti pada Rekap Sewa.
     """
+    from billing.views import is_reservation_active_for_period
+
     # Jalankan proses auto check-in dan auto check-out sistem
     process_auto_checkin_checkout()
     booking_setting = BookingSetting.get_settings()
@@ -1933,10 +2030,10 @@ def booking_list_view(request):
     requests_list = BookingRequest.objects.prefetch_related(
         'reservations', 'reservations__room', 'reservations__bed', 'reservations__room__building'
     ).exclude(status=BookingRequest.STATUS_KONFIRMASI).order_by('-created_at')[:100]
+
+    rsv_qs, filters, sd, ed, today = _get_filtered_reservations_queryset(request)
     reservations = list(
-        Reservation.objects.select_related('room', 'bed', 'room__building', 'to_assignment', 'booking_request').filter(
-            Q(room__isnull=True) | Q(room__building__visible=True)
-        ).order_by(
+        rsv_qs.order_by(
             models.Case(
                 models.When(status=BookingRequest.STATUS_KONFIRMASI, then=0),
                 default=1,
@@ -1945,6 +2042,34 @@ def booking_list_view(request):
             '-check_in'
         )[:500]
     )
+
+    active_rsv_count = 0
+    for rsv in reservations:
+        # Siapkan informasi Nama Diklat & Alamat/Instansi untuk tampilan tabel dan pencarian
+        diklat_val = ''
+        if rsv.training_name:
+            diklat_val = rsv.training_name.strip()
+        elif rsv.to_assignment and rsv.to_assignment.training_name:
+            diklat_val = rsv.to_assignment.training_name.strip()
+        elif rsv.booking_request and rsv.booking_request.note:
+            diklat_val = rsv.booking_request.note.strip()
+        rsv.display_training_name = diklat_val
+
+        inst_val = ''
+        if rsv.institution:
+            inst_val = rsv.institution.strip()
+        elif rsv.booking_request and rsv.booking_request.institution_address:
+            inst_val = rsv.booking_request.institution_address.strip()
+        rsv.display_institution = inst_val
+
+        is_act, guest_lbl = is_reservation_active_for_period(rsv, today=today, start_date=sd, end_date=ed)
+        rsv.is_active_guest = is_act
+        rsv.guest_status_label = guest_lbl
+        if is_act:
+            active_rsv_count += 1
+
+    has_active_filters = any(bool(v) for v in filters.values())
+
     is_admin = _can_manage_showcase_photos(request.user)
     is_admin_or_petugas = bool(
         request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or can_do(request.user, 'tbl_booking_list', 'edit')
@@ -1961,6 +2086,10 @@ def booking_list_view(request):
     return render(request, 'bookings/list.html', {
         'requests': requests_list,
         'reservations': reservations,
+        'total_rsv_count': len(reservations),
+        'active_rsv_count': active_rsv_count,
+        'filters': filters,
+        'has_active_filters': has_active_filters,
         'to_requests': to_requests,
         'is_admin': is_admin,
         'is_admin_or_petugas': is_admin_or_petugas,
@@ -2343,13 +2472,10 @@ def reservation_export_view(request):
             except ValueError:
                 pass
 
-    qs = Reservation.objects.select_related('room', 'bed', 'room__building', 'to_assignment')
     if selected_ids:
-        qs = qs.filter(id__in=selected_ids)
+        qs = Reservation.objects.select_related('room', 'bed', 'room__building', 'to_assignment').filter(id__in=selected_ids)
     else:
-        qs = qs.filter(
-            Q(room__isnull=True) | Q(room__building__visible=True)
-        )
+        qs, _, _, _, _ = _get_filtered_reservations_queryset(request)
 
     # Urutkan berdasarkan gedung, kamar, bed, dan check-in agar tamu sekamar berdampingan
     reservations = list(qs.order_by(

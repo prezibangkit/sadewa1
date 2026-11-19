@@ -217,7 +217,10 @@
 
 {% block extra_scripts %}
 <script>
+    let _dashboardLoading = false;
     async function loadDashboardData() {
+        if (_dashboardLoading) return;
+        _dashboardLoading = true;
         const toggleEl = document.getElementById('toggleHiddenBuildings');
         const includeHidden = toggleEl ? toggleEl.checked : false;
         try {
@@ -297,6 +300,8 @@
             tbody.innerHTML = html;
         } catch (e) {
             console.error('Gagal memuat data:', e);
+        } finally {
+            _dashboardLoading = false;
         }
     }
 
@@ -389,7 +394,16 @@
         toggleEl.addEventListener('change', loadDashboardData);
     }
     loadDashboardData();
-    // Auto-refresh interval 5 detik
-    setInterval(loadDashboardData, 5000);
+    // Auto-refresh interval 5 detik saat tab aktif
+    setInterval(() => {
+        if (!document.hidden) {
+            loadDashboardData();
+        }
+    }, 5000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            loadDashboardData();
+        }
+    });
 </script>
 {% endblock %}

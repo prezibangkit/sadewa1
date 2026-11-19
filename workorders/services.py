@@ -104,19 +104,32 @@ def sync_damage_reports_to_lapor_pa(report, save=True):
             return new_text + "\n" + "\n".join(manual_lines)
         return new_text
 
-    report.item9_laporan_kerusakan = merge_text(texts['kerusakan_text'], report.item9_laporan_kerusakan)
-    report.item10_laporan_perbaikan = merge_text(texts['perbaikan_text'], report.item10_laporan_perbaikan)
-    report.item11_catatan_temuan = merge_text(texts['temuan_text'], report.item11_catatan_temuan, prefix_bullet="• [Temuan Kerusakan]")
-    report.catatan_masa_lampau = merge_text(texts['masa_lampau_text'], report.catatan_masa_lampau)
+    new_item9 = merge_text(texts['kerusakan_text'], report.item9_laporan_kerusakan)
+    new_item10 = merge_text(texts['perbaikan_text'], report.item10_laporan_perbaikan)
+    new_item11 = merge_text(texts['temuan_text'], report.item11_catatan_temuan, prefix_bullet="• [Temuan Kerusakan]")
+    new_lampau = merge_text(texts['masa_lampau_text'], report.catatan_masa_lampau)
 
-    if save:
-        report.save(update_fields=[
-            'item9_laporan_kerusakan',
-            'item10_laporan_perbaikan',
-            'item11_catatan_temuan',
-            'catatan_masa_lampau',
-            'updated_at'
-        ])
+    has_changed = (
+        new_item9 != report.item9_laporan_kerusakan
+        or new_item10 != report.item10_laporan_perbaikan
+        or new_item11 != report.item11_catatan_temuan
+        or new_lampau != report.catatan_masa_lampau
+    )
+
+    report.item9_laporan_kerusakan = new_item9
+    report.item10_laporan_perbaikan = new_item10
+    report.item11_catatan_temuan = new_item11
+    report.catatan_masa_lampau = new_lampau
+
+    if save and (has_changed or not report.pdf_file):
+        if has_changed:
+            report.save(update_fields=[
+                'item9_laporan_kerusakan',
+                'item10_laporan_perbaikan',
+                'item11_catatan_temuan',
+                'catatan_masa_lampau',
+                'updated_at'
+            ])
         try:
             save_lapor_pa_pdf_file(report)
         except Exception as e:

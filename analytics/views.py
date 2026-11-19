@@ -6,7 +6,13 @@ from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.core.exceptions import ValidationError
-from access.permissions import can_view, can_do, get_role_view_permission
+from access.permissions import (
+    can_view,
+    can_do,
+    get_role_view_permission,
+    build_permission_cache,
+    get_request_permission_cache,
+)
 from .models import AnalyticsSetting
 from .services import calculate_analytics_summary
 
@@ -25,17 +31,19 @@ class AnalyticsSummaryAPIView(APIView):
 
         if user:
             is_admin = user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin'
-            can_occupancy = is_admin or can_view(user, 'menubar_kamar') or can_view(user, 'dashboard')
-            can_maintenance = is_admin or can_view(user, 'menubar_pemeliharaan') or can_view(user, 'damage_report')
-            can_revenue = is_admin or can_view(user, 'menubar_keuangan') or can_view(user, 'invoices')
-            can_attendance = is_admin or can_view(user, 'menubar_presensi') or can_view(user, 'attendance')
+            cache = None if is_admin else get_request_permission_cache(request, user)
+            can_occupancy = is_admin or can_view(user, 'menubar_kamar', cache=cache) or can_view(user, 'dashboard', cache=cache)
+            can_maintenance = is_admin or can_view(user, 'menubar_pemeliharaan', cache=cache) or can_view(user, 'damage_report', cache=cache)
+            can_revenue = is_admin or can_view(user, 'menubar_keuangan', cache=cache) or can_view(user, 'invoices', cache=cache)
+            can_attendance = is_admin or (can_view(user, 'menubar_presensi', cache=cache) and can_view(user, 'attendance', cache=cache))
         elif role_param and role_param.lower() != 'global':
             r = role_param
             is_admin = str(r).lower() == 'admin'
-            can_occupancy = is_admin or get_role_view_permission(r, 'menubar_kamar') or get_role_view_permission(r, 'dashboard')
-            can_maintenance = is_admin or get_role_view_permission(r, 'menubar_pemeliharaan') or get_role_view_permission(r, 'damage_report')
-            can_revenue = is_admin or get_role_view_permission(r, 'menubar_keuangan') or get_role_view_permission(r, 'invoices')
-            can_attendance = is_admin or get_role_view_permission(r, 'menubar_presensi') or get_role_view_permission(r, 'attendance')
+            cache = None if is_admin else build_permission_cache(roles=[r])
+            can_occupancy = is_admin or get_role_view_permission(r, 'menubar_kamar', cache=cache) or get_role_view_permission(r, 'dashboard', cache=cache)
+            can_maintenance = is_admin or get_role_view_permission(r, 'menubar_pemeliharaan', cache=cache) or get_role_view_permission(r, 'damage_report', cache=cache)
+            can_revenue = is_admin or get_role_view_permission(r, 'menubar_keuangan', cache=cache) or get_role_view_permission(r, 'invoices', cache=cache)
+            can_attendance = is_admin or (get_role_view_permission(r, 'menubar_presensi', cache=cache) and get_role_view_permission(r, 'attendance', cache=cache))
         else:
             # Default display layar umum tanpa login
             can_occupancy = True
@@ -140,30 +148,30 @@ def analytics_page_view(request):
     """
     user = request.user
     is_admin = user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin'
+    cache = None if is_admin else get_request_permission_cache(request, user)
     can_edit = (
         is_admin or
-        can_do(user, 'tbl_analytics', 'edit') or
-        can_do(user, 'analytics', 'edit')
+        can_do(user, 'tbl_analytics', 'edit', cache=cache) or
+        can_do(user, 'analytics', 'edit', cache=cache)
     )
     can_occupancy = (
         is_admin or
-        can_view(user, 'menubar_kamar') or
-        can_view(user, 'dashboard')
+        can_view(user, 'menubar_kamar', cache=cache) or
+        can_view(user, 'dashboard', cache=cache)
     )
     can_maintenance = (
         is_admin or
-        can_view(user, 'menubar_pemeliharaan') or
-        can_view(user, 'damage_report')
+        can_view(user, 'menubar_pemeliharaan', cache=cache) or
+        can_view(user, 'damage_report', cache=cache)
     )
     can_revenue = (
         is_admin or
-        can_view(user, 'menubar_keuangan') or
-        can_view(user, 'invoices')
+        can_view(user, 'menubar_keuangan', cache=cache) or
+        can_view(user, 'invoices', cache=cache)
     )
     can_attendance = (
         is_admin or
-        can_view(user, 'menubar_presensi') or
-        can_view(user, 'attendance')
+        (can_view(user, 'menubar_presensi', cache=cache) and can_view(user, 'attendance', cache=cache))
     )
     setting = AnalyticsSetting.get_settings()
     return render(request, 'analytics/diagram.html', {

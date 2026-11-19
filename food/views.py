@@ -454,15 +454,18 @@ def food_poll_view(request):
     """
     Polling Makanan Harian (F-MK-2).
     """
+    from django.db.models import Count
     today = timezone.localdate()
-    menus = FoodMenu.objects.filter(is_active=True)
-    my_vote = MenuPoll.objects.filter(date=today, voter=request.user).first()
+    menus = list(FoodMenu.objects.filter(is_active=True))
+    my_vote = MenuPoll.objects.filter(date=today, voter=request.user).select_related('menu').first()
     
-    # Hitung perolehan suara hari ini
-    poll_results = []
-    for m in menus:
-        cnt = MenuPoll.objects.filter(date=today, menu=m).count()
-        poll_results.append({'menu': m, 'votes': cnt})
+    # Hitung perolehan suara hari ini dengan 1 query agregasi
+    vote_map = dict(
+        MenuPoll.objects.filter(date=today)
+        .values_list('menu_id')
+        .annotate(cnt=Count('id'))
+    )
+    poll_results = [{'menu': m, 'votes': vote_map.get(m.id, 0)} for m in menus]
 
     return render(request, 'food/poll.html', {
         'menus': menus,

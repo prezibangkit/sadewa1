@@ -20,7 +20,7 @@ if not exist "%PYTHON_EXE%" (
 
 :: Jika dipanggil dengan parameter --silent (untuk AutoRun Background)
 if "%1"=="--silent" (
-    "%PYTHON_EXE%" -u manage.py runserver %HOST%:%PORT% > "%~dp0server_autorun.log" 2>&1
+    "%PYTHON_EXE%" -u manage.py runserver %HOST%:%PORT% --noreload > "%~dp0server_autorun.log" 2>&1
     exit /b
 )
 
@@ -44,7 +44,7 @@ echo.
 echo =========================================================================
 echo.
 
-"%PYTHON_EXE%" manage.py runserver %HOST%:%PORT%
+"%PYTHON_EXE%" manage.py runserver %HOST%:%PORT% --noreload
 
 echo.
 echo Server telah berhenti.

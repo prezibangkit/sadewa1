@@ -6,8 +6,9 @@ from .utils import parse_user_agent, get_client_ip, get_friendly_page_name
 EXCLUDED_PREFIXES = (
     '/static/',
     '/media/',
-    '/api/live-status/',
-    '/api/display/live/',
+    '/api/',
+    '/sw.js',
+    '/manifest.json',
     '/favicon.ico',
 )
 
@@ -27,10 +28,16 @@ class ActiveUserTrackingMiddleware:
 
         user = getattr(request, 'user', None)
         if user and user.is_authenticated:
-            # Lewati aset statis, media, dan polling internal live monitor
+            # Lewati aset statis, media, API/AJAX polling, dan aset PWA
             for prefix in EXCLUDED_PREFIXES:
                 if path.startswith(prefix):
                     return response
+
+            if (
+                request.headers.get('x-requested-with') == 'XMLHttpRequest'
+                or 'application/json' in request.headers.get('Accept', '')
+            ):
+                return response
 
             # Pastikan session_key terinisialisasi
             if not request.session.session_key:

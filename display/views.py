@@ -193,12 +193,15 @@ def display_fullscreen_view(request):
     allergies = FoodAllergy.objects.all().order_by('-id')[:6]
     trainings = BookingRequest.objects.filter(status__in=[BookingRequest.STATUS_KONFIRMASI, BookingRequest.STATUS_MENUNGGU]).order_by('-check_in')[:6]
 
-    # Data Polling Makanan Hari Ini
-    active_food_menus = FoodMenu.objects.filter(is_active=True)
-    poll_results = []
-    for m in active_food_menus:
-        cnt = MenuPoll.objects.filter(date=today, menu=m).count()
-        poll_results.append({'menu': m, 'votes': cnt})
+    # Data Polling Makanan Hari Ini (1 query agregasi)
+    from django.db.models import Count
+    active_food_menus = list(FoodMenu.objects.filter(is_active=True))
+    vote_map = dict(
+        MenuPoll.objects.filter(date=today)
+        .values_list('menu_id')
+        .annotate(cnt=Count('id'))
+    )
+    poll_results = [{'menu': m, 'votes': vote_map.get(m.id, 0)} for m in active_food_menus]
 
     # Data QC Permakanan Hari Ini
     qc_inspections = FoodQCInspection.objects.filter(date=today).select_related('inspector').order_by('meal_time')
@@ -248,21 +251,23 @@ def display_fullscreen_view(request):
     target_occupancy = AnalyticsSetting.get_settings().target_occupancy
 
     # Evaluasi hak akses diagram untuk scope/user saat ini
-    from access.permissions import can_view, get_role_view_permission
+    from access.permissions import can_view, get_role_view_permission, build_permission_cache, get_request_permission_cache
     user = request.user if request.user.is_authenticated else None
     if user:
         is_admin_user = user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin'
-        disp_can_occupancy = is_admin_user or can_view(user, 'menubar_kamar') or can_view(user, 'dashboard')
-        disp_can_maintenance = is_admin_user or can_view(user, 'menubar_pemeliharaan') or can_view(user, 'damage_report')
-        disp_can_revenue = is_admin_user or can_view(user, 'menubar_keuangan') or can_view(user, 'invoices')
-        disp_can_attendance = is_admin_user or can_view(user, 'menubar_presensi') or can_view(user, 'attendance')
+        perm_cache = None if is_admin_user else get_request_permission_cache(request, user)
+        disp_can_occupancy = is_admin_user or can_view(user, 'menubar_kamar', cache=perm_cache) or can_view(user, 'dashboard', cache=perm_cache)
+        disp_can_maintenance = is_admin_user or can_view(user, 'menubar_pemeliharaan', cache=perm_cache) or can_view(user, 'damage_report', cache=perm_cache)
+        disp_can_revenue = is_admin_user or can_view(user, 'menubar_keuangan', cache=perm_cache) or can_view(user, 'invoices', cache=perm_cache)
+        disp_can_attendance = is_admin_user or (can_view(user, 'menubar_presensi', cache=perm_cache) and can_view(user, 'attendance', cache=perm_cache))
     elif requested_scope and requested_scope.lower() != 'global':
         r = requested_scope
         is_admin_role = str(r).lower() == 'admin'
-        disp_can_occupancy = is_admin_role or get_role_view_permission(r, 'menubar_kamar') or get_role_view_permission(r, 'dashboard')
-        disp_can_maintenance = is_admin_role or get_role_view_permission(r, 'menubar_pemeliharaan') or get_role_view_permission(r, 'damage_report')
-        disp_can_revenue = is_admin_role or get_role_view_permission(r, 'menubar_keuangan') or get_role_view_permission(r, 'invoices')
-        disp_can_attendance = is_admin_role or get_role_view_permission(r, 'menubar_presensi') or get_role_view_permission(r, 'attendance')
+        perm_cache = None if is_admin_role else build_permission_cache(roles=[r])
+        disp_can_occupancy = is_admin_role or get_role_view_permission(r, 'menubar_kamar', cache=perm_cache) or get_role_view_permission(r, 'dashboard', cache=perm_cache)
+        disp_can_maintenance = is_admin_role or get_role_view_permission(r, 'menubar_pemeliharaan', cache=perm_cache) or get_role_view_permission(r, 'damage_report', cache=perm_cache)
+        disp_can_revenue = is_admin_role or get_role_view_permission(r, 'menubar_keuangan', cache=perm_cache) or get_role_view_permission(r, 'invoices', cache=perm_cache)
+        disp_can_attendance = is_admin_role or (get_role_view_permission(r, 'menubar_presensi', cache=perm_cache) and get_role_view_permission(r, 'attendance', cache=perm_cache))
     else:
         disp_can_occupancy = True
         disp_can_maintenance = True

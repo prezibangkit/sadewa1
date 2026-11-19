@@ -3,10 +3,16 @@ from django.db.models import Q
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from datetime import timedelta
+import sys
+import time
 from rooms.models import Room, Bed, Building, RoomHistory
 from rooms.views import refresh_room_occupancy
 from .models import Reservation, BedNight, BookingRequest, ActualCheckout, TOAssignment, BookingSetting
-from notifications.services import send_whatsapp_notification
+from notifications.services import send_whatsapp_notification, clean_target_destination
+
+_last_auto_sync_mono = 0.0
+_last_auto_sync_date = None
+_last_auto_sync_stamp = None
 
 
 def get_available_beds(check_in, check_out, room_type=None, building_id=None, exclude_to_assignment_id=None, exclude_reservation_id=None):
@@ -454,8 +460,8 @@ def create_reservation_atomic(
             by_user=by_user if (by_user and getattr(by_user, 'is_authenticated', False)) else None
         )
 
-    # Kirim notifikasi WA jika ada nomor tujuan (Aturan B5)
-    if guest_wa:
+    # Kirim notifikasi WA jika ada nomor tujuan yang valid (Aturan B5)
+    if guest_wa and str(guest_wa).strip() not in ('', '-') and clean_target_destination(guest_wa):
         msg = (
             f"Halo {guest_name}, reservasi Anda di Asrama BP3 Curug telah BERHASIL dikonfirmasi.\n"
             f"Kode Reservasi: {reservation.code}\n"
@@ -467,7 +473,7 @@ def create_reservation_atomic(
     return reservation
 
 
-def process_auto_checkin_checkout(now=None):
+def process_auto_checkin_checkout(now=None, force=False):
     """
     Menjalankan proses otomatisasi Check-In dan Check-Out berdasarkan
     jadwal reservasi dan pengaturan jam operasional (BookingSetting).
@@ -476,13 +482,22 @@ def process_auto_checkin_checkout(now=None):
     - Auto Check-In: Tamu yang reservasinya berstatus 'Sudah Dikonfirmasi' otomatis di-checkin saat tanggal
       masuk tiba (sesuai check_in_time), bed ditandai terisi dan okupansi di-refresh.
     """
+    global _last_auto_sync_mono, _last_auto_sync_date, _last_auto_sync_stamp
     from display.models import ChangeStamp
 
+    is_auto_call = (now is None and not force and 'test' not in sys.argv)
     if now is None:
         now = timezone.localtime()
 
     today = now.date()
     current_time = now.time()
+
+    if is_auto_call:
+        mono_now = time.monotonic()
+        if _last_auto_sync_date == today and (mono_now - _last_auto_sync_mono) < 20.0:
+            return {'checkout_count': 0, 'checkin_count': 0, 'throttled': True}
+        _last_auto_sync_mono = mono_now
+        _last_auto_sync_date = today
 
     setting = BookingSetting.get_settings()
     checkout_count = 0

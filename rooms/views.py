@@ -5,11 +5,11 @@ from rest_framework import status
 from django.shortcuts import render, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Count
 import re
 from .models import Building, Room, Bed, RoomHold, RoomHistory
 from display.models import ChangeStamp, DashboardColumnConfig
-from access.permissions import can_do
+from access.permissions import can_do, get_request_permission_cache
 
 
 class RoomOccupancySummaryAPIView(APIView):
@@ -31,12 +31,31 @@ class RoomOccupancySummaryAPIView(APIView):
         include_hidden_param = request.query_params.get('include_hidden', '').strip().lower()
         show_hidden = (include_hidden_param == 'true') and is_admin
 
-        buildings_qs = Building.objects.filter(is_asrama=True).order_by('order', 'name')
-        if not show_hidden:
-            buildings_qs = buildings_qs.filter(visible=True)
+        all_asrama_buildings = list(Building.objects.filter(is_asrama=True).order_by('order', 'name'))
 
         col_config = DashboardColumnConfig.objects.first()
         columns = col_config.columns if col_config else {}
+
+        # Agregasi jumlah kamar per gedung & status dalam 1 query
+        room_counts_by_bldg = {}
+        for row in Room.objects.filter(building__is_asrama=True).values('building_id', 'status').annotate(cnt=Count('id')):
+            b_id = row['building_id']
+            st = row['status']
+            cnt = row['cnt']
+            b_map = room_counts_by_bldg.setdefault(b_id, {'total': 0})
+            b_map['total'] += cnt
+            b_map[st] = b_map.get(st, 0) + cnt
+
+        # Agregasi jumlah bed per gedung & keterisian dalam 1 query
+        bed_counts_by_bldg = {}
+        for row in Bed.objects.filter(room__building__is_asrama=True).values('room__building_id', 'is_occupied').annotate(cnt=Count('id')):
+            b_id = row['room__building_id']
+            occ = row['is_occupied']
+            cnt = row['cnt']
+            b_map = bed_counts_by_bldg.setdefault(b_id, {'total': 0, 'occupied': 0})
+            b_map['total'] += cnt
+            if occ:
+                b_map['occupied'] += cnt
 
         summary_rows = []
         total_kamar = 0
@@ -47,33 +66,31 @@ class RoomOccupancySummaryAPIView(APIView):
         total_bed = 0
         total_bed_terisi = 0
 
-        # Hitung statistik ringkasan kartu HANYA dari gedung asrama yang aktif (visible=True, is_asrama=True)
-        # agar gedung non-asrama (inventaris) atau yang di-hide tidak mendistorsi kapasitas kamar aktif di dashboard
-        visible_buildings_for_totals = Building.objects.filter(visible=True, is_asrama=True)
-        for vb in visible_buildings_for_totals:
-            vb_rooms = vb.rooms.all()
-            vb_beds = Bed.objects.filter(room__building=vb)
+        for b in all_asrama_buildings:
+            r_stats = room_counts_by_bldg.get(b.id, {})
+            b_stats = bed_counts_by_bldg.get(b.id, {})
 
-            total_kamar += vb_rooms.count()
-            total_terisi += vb_rooms.filter(status=Room.STATUS_TERISI).count()
-            total_tersedia += vb_rooms.filter(status=Room.STATUS_TERSEDIA).count()
-            total_hold += vb_rooms.filter(status=Room.STATUS_HOLD).count()
-            total_rusak += vb_rooms.filter(status=Room.STATUS_RUSAK).count()
-            total_bed += vb_beds.count()
-            total_bed_terisi += vb_beds.filter(is_occupied=True).count()
+            kamar_count = r_stats.get('total', 0)
+            terisi_count = r_stats.get(Room.STATUS_TERISI, 0)
+            tersedia_count = r_stats.get(Room.STATUS_TERSEDIA, 0)
+            hold_count = r_stats.get(Room.STATUS_HOLD, 0)
+            rusak_count = r_stats.get(Room.STATUS_RUSAK, 0)
 
-        for b in buildings_qs:
-            b_rooms = b.rooms.all()
-            b_beds = Bed.objects.filter(room__building=b)
+            bed_count = b_stats.get('total', 0)
+            bed_terisi_count = b_stats.get('occupied', 0)
 
-            kamar_count = b_rooms.count()
-            terisi_count = b_rooms.filter(status=Room.STATUS_TERISI).count()
-            tersedia_count = b_rooms.filter(status=Room.STATUS_TERSEDIA).count()
-            hold_count = b_rooms.filter(status=Room.STATUS_HOLD).count()
-            rusak_count = b_rooms.filter(status=Room.STATUS_RUSAK).count()
+            # Hitung statistik ringkasan kartu HANYA dari gedung asrama yang aktif (visible=True, is_asrama=True)
+            if b.visible:
+                total_kamar += kamar_count
+                total_terisi += terisi_count
+                total_tersedia += tersedia_count
+                total_hold += hold_count
+                total_rusak += rusak_count
+                total_bed += bed_count
+                total_bed_terisi += bed_terisi_count
 
-            bed_count = b_beds.count()
-            bed_terisi_count = b_beds.filter(is_occupied=True).count()
+            if not show_hidden and not b.visible:
+                continue
 
             occ_pct = round((bed_terisi_count / bed_count * 100), 1) if bed_count > 0 else 0
 
@@ -1030,19 +1047,18 @@ def room_mapping_view(request):
     Secara otomatis memperbarui okupansi melalui auto check-in & auto check-out.
     Gedung Gatotkaca dan Tetuko dibagi menjadi Lantai 1 & Lantai 2 dengan Sayap Kiri & Sayap Kanan.
     """
-    try:
-        from bookings.services import process_auto_checkin_checkout
-        process_auto_checkin_checkout()
-    except Exception:
-        pass
-
-    all_buildings = Building.objects.filter(visible=True, is_asrama=True).order_by('order', 'name')
-    is_admin = bool(request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() in ['admin', 'petugas'] or can_do(request.user, 'tbl_mapping_room', 'edit') or can_do(request.user, 'room_management', 'add'))
+    perm_cache = get_request_permission_cache(request, request.user)
+    is_admin = bool(
+        request.user.is_superuser
+        or str(getattr(request.user, 'role', '')).lower() in ['admin', 'petugas']
+        or can_do(request.user, 'tbl_mapping_room', 'edit', cache=perm_cache)
+        or can_do(request.user, 'room_management', 'add', cache=perm_cache)
+    )
     buildings = get_mapping_buildings_data()
 
     return render(request, 'rooms/mapping.html', {
         'buildings': buildings,
-        'all_buildings': all_buildings,
+        'all_buildings': buildings,
         'is_admin': is_admin,
     })
 

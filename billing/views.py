@@ -329,18 +329,22 @@ class ToggleInvoiceSettingButtonAPIView(APIView):
         })
 
 
-def _ensure_invoices_for_reservations():
+def _ensure_invoices_for_reservations(need_tariff=True):
     """
     Pastikan setiap reservasi berstatus Sudah Dikonfirmasi / Selesai memiliki InvoiceMeta.
     """
+    missing_rsvs = list(
+        Reservation.objects.filter(
+            status__in=['Sudah Dikonfirmasi', 'Selesai'],
+            invoice_meta__isnull=True,
+        ).select_related('room', 'room__building')
+    )
+    if not missing_rsvs and not need_tariff:
+        return None
+
     tariff = RoomTariff.objects.filter(is_active=True).first()
     if not tariff:
         tariff = RoomTariff.objects.create()
-
-    missing_rsvs = Reservation.objects.filter(
-        status__in=['Sudah Dikonfirmasi', 'Selesai'],
-        invoice_meta__isnull=True,
-    ).select_related('room', 'room__building')
 
     for rsv in missing_rsvs:
         nights = max(1, (rsv.check_out - rsv.check_in).days)
@@ -533,7 +537,7 @@ def _prepare_invoice_dict(inv, today=None, start_date=None, end_date=None):
 
 def _get_filtered_invoices_queryset(request):
     """Filter queryset InvoiceMeta berdasarkan parameter pencarian."""
-    _ensure_invoices_for_reservations()
+    _ensure_invoices_for_reservations(need_tariff=False)
     qs = InvoiceMeta.objects.filter(deleted_at__isnull=True).select_related(
         'reservation',
         'reservation__room',

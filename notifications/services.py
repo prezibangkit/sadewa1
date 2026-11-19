@@ -1,9 +1,20 @@
 import re
+import sys
+import time
+import threading
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import close_old_connections
 from django.utils import timezone
 from .models import NotificationLog, NotificationSetting, InAppNotification
+
+_fonnte_device_cache = {}
+_FONNTE_DEVICE_CACHE_TTL = 60.0
+
+
+def clear_fonnte_device_cache():
+    _fonnte_device_cache.clear()
 
 
 def clean_target_destination(target):
@@ -60,10 +71,11 @@ def get_fonnte_token():
     return getattr(settings, 'FONNTE_TOKEN', '').strip()
 
 
-def check_fonnte_device_status(token=None):
+def check_fonnte_device_status(token=None, force_refresh=False):
     """
     Memeriksa status koneksi perangkat WhatsApp di gateway Fonnte via API /device.
     Mengembalikan dict informasi koneksi: status, device_status ('connect' / 'disconnect'), kuota, nama perangkat.
+    Hasil di-cache singkat (60 detik) di luar mode test agar halaman pengaturan tidak tertahan timeout jaringan.
     """
     if not token:
         token = get_fonnte_token()
@@ -76,13 +88,20 @@ def check_fonnte_device_status(token=None):
             'raw': {}
         }
 
+    is_testing = 'test' in sys.argv
+    now_mono = time.monotonic()
+    if not is_testing and not force_refresh:
+        cached = _fonnte_device_cache.get(token)
+        if cached and (now_mono - cached[0]) < _FONNTE_DEVICE_CACHE_TTL:
+            return cached[1]
+
     url = 'https://api.fonnte.com/device'
     headers = {'Authorization': token}
     try:
-        res = requests.post(url, headers=headers, timeout=8)
+        res = requests.post(url, headers=headers, timeout=5)
         if res.status_code == 200:
             data = res.json()
-            return {
+            result = {
                 'status': data.get('status', False),
                 'device_status': data.get('device_status', 'unknown'),
                 'device': data.get('device', ''),
@@ -94,19 +113,23 @@ def check_fonnte_device_status(token=None):
                 'raw': data
             }
         else:
-            return {
+            result = {
                 'status': False,
                 'device_status': 'error',
                 'reason': f'HTTP Error {res.status_code}',
                 'raw': {}
             }
     except Exception as e:
-        return {
+        result = {
             'status': False,
             'device_status': 'error',
             'reason': str(e),
             'raw': {}
         }
+
+    if not is_testing:
+        _fonnte_device_cache[token] = (now_mono, result)
+    return result
 
 
 def fetch_fonnte_whatsapp_groups(token=None):
@@ -255,12 +278,37 @@ def send_whatsapp_detailed(phone_number, message, booking_code=''):
         return False, str(e)
 
 
-def send_whatsapp_notification(phone_number, message, booking_code=''):
+def send_whatsapp_notification(phone_number, message, booking_code='', async_send=None):
     """
     Wrapper fungsi pengiriman pesan WhatsApp standar mengembalikan boolean.
+    Pada runtime server live (di luar unit test), pengiriman ke API Fonnte dijalankan
+    di background thread agar request pengguna dan transaksi database tidak tertahan
+    oleh latensi jaringan eksternal.
     """
-    is_success, _ = send_whatsapp_detailed(phone_number, message, booking_code=booking_code)
-    return is_success
+    if async_send is None:
+        async_send = ('test' not in sys.argv)
+
+    if not async_send:
+        is_success, _ = send_whatsapp_detailed(phone_number, message, booking_code=booking_code)
+        return is_success
+
+    clean_target = clean_target_destination(phone_number)
+    token = get_fonnte_token()
+    if not token or not clean_target:
+        is_success, _ = send_whatsapp_detailed(phone_number, message, booking_code=booking_code)
+        return is_success
+
+    def _bg_worker():
+        try:
+            close_old_connections()
+            send_whatsapp_detailed(phone_number, message, booking_code=booking_code)
+        except Exception:
+            pass
+        finally:
+            close_old_connections()
+
+    threading.Thread(target=_bg_worker, daemon=True).start()
+    return True
 
 
 def get_staff_wa_targets(category):

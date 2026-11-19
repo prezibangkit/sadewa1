@@ -5,14 +5,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#1e3a8a">
+    <link rel="icon" type="image/png" href="{% static 'image/logo1.png' %}">
     <link rel="manifest" href="{% url 'manifest' %}">
     <title>{% block title %}SADEWA - Asrama BP3 Curug{% endblock %}</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -643,7 +642,7 @@
             // 2. Kontrol Hak Akses HAPUS (delete)
             if (currentPageAccess.delete === false) {
                 mainEl.querySelectorAll('button, a, input[type="submit"]').forEach(el => {
-                    const txt = (el.innerText || el.value || el.title || '').toLowerCase();
+                    const txt = (el.textContent || el.value || el.title || '').toLowerCase();
                     const onclickAttr = (el.getAttribute('onclick') || '').toLowerCase();
                     if (
                         txt.includes('hapus') ||
@@ -662,7 +661,7 @@
             // 3. Kontrol Hak Akses UBAH (edit)
             if (currentPageAccess.edit === false) {
                 mainEl.querySelectorAll('button, a, input[type="submit"], select').forEach(el => {
-                    const txt = (el.innerText || el.value || el.title || '').toLowerCase();
+                    const txt = (el.textContent || el.value || el.title || '').toLowerCase();
                     const onclickAttr = (el.getAttribute('onclick') || '').toLowerCase();
                     if (
                         txt.includes('ubah') ||
@@ -690,7 +689,7 @@
             if (currentPageAccess.add === false) {
                 mainEl.querySelectorAll('button[type="submit"], button, input[type="submit"]').forEach(el => {
                     if (el.dataset.rbacIgnore === '1' || el.closest('[data-rbac-ignore="1"]')) return;
-                    const txt = (el.innerText || el.value || el.title || '').toLowerCase();
+                    const txt = (el.textContent || el.value || el.title || '').toLowerCase();
                     const onclickAttr = (el.getAttribute('onclick') || '').toLowerCase();
                     if (
                         txt.includes('tambah') ||
@@ -718,7 +717,15 @@
                 currentPageAccess.add === false ||
                 currentPageAccess.delete === false
             )) {
-                const obs = new MutationObserver(() => enforcePageRolePermissions());
+                let rbacRafPending = false;
+                const obs = new MutationObserver(() => {
+                    if (rbacRafPending) return;
+                    rbacRafPending = true;
+                    requestAnimationFrame(() => {
+                        rbacRafPending = false;
+                        enforcePageRolePermissions();
+                    });
+                });
                 obs.observe(mainEl, { childList: true, subtree: true });
             }
         });

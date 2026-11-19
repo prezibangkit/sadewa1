@@ -92,8 +92,8 @@ class User(AbstractUser):
         """
         try:
             cls.ensure_roles_seeded()
-            roles = RoleDefinition.objects.all()
-            if roles.exists():
+            roles = RoleDefinition.get_cached_list()
+            if roles:
                 return [(r.code, r.name) for r in sorted(roles, key=lambda x: (not x.is_system, x.name))]
         except Exception:
             pass
@@ -103,7 +103,7 @@ class User(AbstractUser):
     def ensure_roles_seeded(cls):
         """Memastikan data peran bawaan telah tersimpan di RoleDefinition."""
         try:
-            if not RoleDefinition.objects.exists():
+            if not RoleDefinition.get_cached_list():
                 RoleDefinition.ensure_default_roles()
         except Exception:
             pass
@@ -111,7 +111,7 @@ class User(AbstractUser):
     @property
     def role_badge_class(self):
         try:
-            rd = RoleDefinition.objects.filter(code=self.role).first()
+            rd = RoleDefinition.get_by_code(self.role)
             if rd:
                 return rd.badge_css
         except Exception:
@@ -134,7 +134,7 @@ class User(AbstractUser):
     @property
     def role_display_name(self):
         try:
-            rd = RoleDefinition.objects.filter(code=self.role).first()
+            rd = RoleDefinition.get_by_code(self.role)
             if rd:
                 return rd.name
         except Exception:
@@ -147,6 +147,10 @@ class RoleDefinition(models.Model):
     Definisi Peran (Role) yang dapat ditambah, diubah, dan dikelola secara dinamis
     langsung oleh Super Admin melalui aplikasi SADEWA.
     """
+    _cache_by_code = None
+    _cache_by_lower = None
+    _cache_list = None
+
     code = models.CharField(max_length=50, unique=True, verbose_name="Kode Peran")
     name = models.CharField(max_length=100, verbose_name="Nama Peran")
     description = models.TextField(blank=True, default='', verbose_name="Deskripsi / Tugas Pokok")
@@ -162,6 +166,48 @@ class RoleDefinition(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.code})"
+
+    @classmethod
+    def clear_cache(cls):
+        cls._cache_by_code = None
+        cls._cache_by_lower = None
+        cls._cache_list = None
+
+    @classmethod
+    def _ensure_cache(cls):
+        if cls._cache_list is None:
+            items = list(cls.objects.all())
+            if items:
+                cls._cache_list = items
+                cls._cache_by_code = {r.code: r for r in items}
+                cls._cache_by_lower = {r.code.lower(): r for r in items}
+            else:
+                return False
+        return True
+
+    @classmethod
+    def get_cached_list(cls):
+        if cls._ensure_cache():
+            return cls._cache_list
+        return []
+
+    @classmethod
+    def get_by_code(cls, code, case_insensitive=False):
+        if not code:
+            return None
+        if not cls._ensure_cache():
+            return None
+        if case_insensitive:
+            return cls._cache_by_lower.get(str(code).lower())
+        return cls._cache_by_code.get(code) or cls._cache_by_lower.get(str(code).lower())
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        self.__class__.clear_cache()
+
+    def delete(self, *args, **kwargs):
+        super().delete(*args, **kwargs)
+        self.__class__.clear_cache()
 
     @property
     def badge_css(self):
@@ -207,6 +253,7 @@ class RoleDefinition(models.Model):
                     'is_system': True,
                 }
             )
+        cls.clear_cache()
 
 
 class UserLiveSession(models.Model):

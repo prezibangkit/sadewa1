@@ -16,6 +16,7 @@ from .services import (
     clean_phone_number,
     clean_target_destination,
     check_fonnte_device_status,
+    clear_fonnte_device_cache,
     fetch_fonnte_whatsapp_groups,
     get_fonnte_token,
 )
@@ -385,6 +386,7 @@ def notification_settings_view(request):
             setting.sound_enabled = request.POST.get('sound_enabled') in ['1', 'on', 'true']
 
             setting.save()
+            clear_fonnte_device_cache()
             messages.success(request, 'Pengaturan notifikasi lonceng, nomor staf, target WA Grup, dan Token Fonnte berhasil disimpan!')
             return redirect('notification_settings')
 
@@ -470,6 +472,6 @@ def manifest_view(request):
     manifest_path = os.path.join(settings.BASE_DIR, 'static', 'manifest.json')
     if os.path.exists(manifest_path):
         response = FileResponse(open(manifest_path, 'rb'), content_type='application/json')
-        response['Cache-Control'] = 'no-cache'
+        response['Cache-Control'] = 'public, max-age=3600'
         return response
     return HttpResponse("{}", content_type='application/json')

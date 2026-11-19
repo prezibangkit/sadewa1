@@ -866,7 +866,7 @@ def _normalize_role(role_val):
         return role_map[r.lower()]
     try:
         from accounts.models import RoleDefinition
-        rd = RoleDefinition.objects.filter(code__iexact=r).first()
+        rd = RoleDefinition.get_by_code(r, case_insensitive=True)
         if rd:
             return rd.code
     except Exception:
@@ -877,23 +877,50 @@ def _normalize_role(role_val):
 def build_permission_cache(roles=None):
     """
     Memuat seluruh MenuPermission dan ActionPermission dalam 2 query database
+    menggunakan values_list (tanpa overhead instansiasi ribuan objek ORM)
     agar evaluasi matriks seluruh Menubar, Sub Menu, dan Tabel berjalan instan.
     """
     mp_qs = MenuPermission.objects.all()
     ap_qs = ActionPermission.objects.all()
     if roles:
-        mp_qs = mp_qs.filter(role__in=roles)
-        ap_qs = ap_qs.filter(role__in=roles)
+        role_set = set(roles)
+        if 'UPU' in role_set:
+            role_set.add('Petugas')
+        mp_qs = mp_qs.filter(role__in=list(role_set))
+        ap_qs = ap_qs.filter(role__in=list(role_set))
 
-    view_map = {}
-    for mp in mp_qs:
-        view_map[(mp.role, mp.menu_key)] = mp.custom_allowed
-
-    action_map = {}
-    for ap in ap_qs:
-        action_map[(ap.role, ap.menu_key, ap.action)] = ap.allowed
+    view_map = {
+        (role, menu_key): custom_allowed
+        for role, menu_key, custom_allowed in mp_qs.values_list('role', 'menu_key', 'custom_allowed')
+    }
+    action_map = {
+        (role, menu_key, action): allowed
+        for role, menu_key, action, allowed in ap_qs.values_list('role', 'menu_key', 'action', 'allowed')
+    }
 
     return {'view_map': view_map, 'action_map': action_map}
+
+
+def get_request_permission_cache(request, user=None):
+    """
+    Mengambil atau membuat cache hak akses per-request yang hanya memuat role pengguna
+    yang sedang login, sehingga tidak ada query berulang antara middleware, view, dan context processor.
+    """
+    if request is None:
+        return None
+    cache = getattr(request, '_perm_cache', None)
+    if cache is not None:
+        return cache
+    u = user or getattr(request, 'user', None)
+    if u and getattr(u, 'is_authenticated', False):
+        if getattr(u, 'is_superuser', False):
+            cache = {'view_map': {}, 'action_map': {}}
+        else:
+            role = _normalize_role(getattr(u, 'role', ''))
+            cache = build_permission_cache(roles=[role] if role else None)
+        request._perm_cache = cache
+        return cache
+    return None
 
 
 def get_default_view_for_role(role, menu_key):

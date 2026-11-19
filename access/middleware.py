@@ -2,7 +2,7 @@ import json
 from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.contrib import messages
-from .permissions import can_view, can_do, resolve_path_permissions
+from .permissions import can_view, can_do, resolve_path_permissions, get_request_permission_cache
 
 PUBLIC_PATH_PREFIXES = (
     '/login/',
@@ -23,6 +23,9 @@ PUBLIC_PATH_PREFIXES = (
     '/api/rooms/summary/',
     '/static/',
     '/media/',
+    '/sw.js',
+    '/manifest.json',
+    '/favicon.ico',
     '/admin/',
 )
 
@@ -83,12 +86,13 @@ class RoleAccessControlMiddleware:
             return self.get_response(request)
 
         # Evaluasi endpoint API internal untuk role selain Admin
+        perm_cache = get_request_permission_cache(request, user)
         if path.startswith('/api/'):
             api_rule = self._resolve_api_rule(path, request)
             if api_rule:
                 submenu_key, table_key, action = api_rule
-                allowed = can_do(user, submenu_key, action) and (
-                    can_do(user, table_key, action) if table_key else True
+                allowed = can_do(user, submenu_key, action, cache=perm_cache) and (
+                    can_do(user, table_key, action, cache=perm_cache) if table_key else True
                 )
                 if not allowed:
                     action_labels = {
@@ -105,7 +109,7 @@ class RoleAccessControlMiddleware:
             return self.get_response(request)
 
         # Evaluasi halaman (Menubar / Sub Menu / Tabel) untuk role selain Admin
-        page_access = resolve_path_permissions(user, path)
+        page_access = resolve_path_permissions(user, path, cache=perm_cache)
         if not page_access:
             return self.get_response(request)
 
