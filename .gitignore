@@ -12,6 +12,9 @@
 *.env
 local_settings.py
 secrets.json
+service_account.json
+credentials.json
+token.json
 
 # Pengecualian: Pertahankan template contoh konfigurasi agar ter-track di Git
 !.env.example
@@ -84,6 +87,7 @@ db.sqlite3
 *.sql
 *.sql.gz
 *.dump
+backups/
 
 # ------------------------------------------------------------------------------
 # 6. Unit Testing, Coverage & Type Checking
