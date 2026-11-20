@@ -2280,29 +2280,39 @@
         let html = '<option value="">-- Pilih Nomor Kamar & Bed Tersedia --</option>';
 
         (state.rooms || []).forEach(room => {
-            if (room.is_full_by_mode) return;
-            const genderConflict = (
+            if (room.is_full) return;
+
+            // Jika mode Sesama Jenis dan kamar sudah terisi oleh jenis kelamin lain,
+            // maka kamar tersebut tidak dapat dipilih untuk jenis kelamin saat ini.
+            const isRestrictedOpposite = (
                 state.gender_split === 'Sesama Jenis' &&
                 selectedGender &&
                 room.allowed_gender &&
+                room.allowed_gender !== 'Bebas' &&
                 room.allowed_gender !== selectedGender
             );
-            if (genderConflict) return;
 
-            const genderHint = room.allowed_gender
+            const genderHint = (room.allowed_gender && room.allowed_gender !== 'Bebas')
                 ? ` [Khusus ${room.allowed_gender}]`
-                : (state.gender_split === 'Sesama Jenis' ? ' [Kosong]' : '');
+                : (state.gender_split === 'Sesama Jenis' ? ' [Kamar Kosong]' : '');
 
-            room.beds.forEach(bed => {
-                if (!bed.is_occupied && !bed.is_locked_by_mode) {
+            (room.beds || []).forEach(bed => {
+                const isBedAvailable = (bed.is_selectable === true) || (!bed.is_occupied && !bed.locked_single);
+                if (!isBedAvailable) return;
+
+                if (isRestrictedOpposite) {
+                    html += `<option value="${bed.bed_id}" disabled>${escHtml(room.room_key)} - Bed ${escHtml(bed.bed_code)} (Gedung ${escHtml(room.building_name)} - ${escHtml(room.room_type)})${escHtml(genderHint)} - Tidak Sesuai JK (${escHtml(room.allowed_gender)})</option>`;
+                } else {
                     html += `<option value="${bed.bed_id}">${escHtml(room.room_key)} - Bed ${escHtml(bed.bed_code)} (Gedung ${escHtml(room.building_name)} - ${escHtml(room.room_type)})${escHtml(genderHint)}</option>`;
                 }
             });
         });
 
         selectEl.innerHTML = html;
-        if (prevVal && Array.from(selectEl.options).some(o => o.value === prevVal)) {
+        if (prevVal && Array.from(selectEl.options).some(o => o.value === prevVal && !o.disabled)) {
             selectEl.value = prevVal;
+        } else {
+            selectEl.value = '';
         }
     }
 

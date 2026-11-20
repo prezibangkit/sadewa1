@@ -33,6 +33,7 @@ urlpatterns = [
     path('api/reservations/delete/', views.ReservationDeleteAPIView.as_view(), name='api_delete_reservations'),
     path('api/reservations/<int:pk>/delete/', views.ReservationDeleteAPIView.as_view(), name='api_delete_reservation'),
     path('api/reservations/<int:pk>/change-room/', views.ReservationChangeRoomAPIView.as_view(), name='api_reservation_change_room'),
+    path('api/reservations/<int:pk>/change-dates/', views.ReservationChangeDatesAPIView.as_view(), name='api_reservation_change_dates'),
     path('api/bookings/to-requests/', views.TOQuotaRequestCreateAPIView.as_view(), name='api_to_request_create'),
     path('api/bookings/to-requests/<int:pk>/confirm/', views.TOQuotaConfirmAPIView.as_view(), name='api_to_request_confirm'),
     path('api/bookings/to-requests/<int:pk>/status/', views.TOQuotaStatusUpdateAPIView.as_view(), name='api_to_request_status'),

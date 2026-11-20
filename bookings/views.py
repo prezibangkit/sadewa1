@@ -1525,6 +1525,303 @@ class ReservationChangeRoomAPIView(APIView):
             })
 
 
+class ReservationChangeDatesAPIView(APIView):
+    """
+    API bagi Admin / Petugas untuk melihat informasi durasi & pemesanan (GET)
+    dan melakukan perubahan tanggal check-in, check-out, serta perpanjangan sewa (Extend)
+    pada Reservasi Kamar Aktif (POST).
+    """
+    authentication_classes = [CsrfExemptSessionAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def _has_permission(self, user):
+        return bool(
+            user.is_superuser or
+            str(getattr(user, 'role', '')).lower() in ('admin', 'petugas', 'upu') or
+            can_do(user, 'tbl_booking_list', 'edit')
+        )
+
+    def get(self, request, pk):
+        if not self._has_permission(request.user):
+            return Response(
+                {'error': 'Akses ditolak. Hanya Admin atau Petugas yang dapat melihat dan mengubah tanggal reservasi.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        rsv = get_object_or_404(
+            Reservation.objects.select_related('room', 'bed', 'room__building', 'to_assignment'),
+            pk=pk
+        )
+
+        # Cek apakah setelah tanggal check_out saat ini ada reservasi lain pada bed yang sama
+        next_booking = (
+            BedNight.objects.filter(bed=rsv.bed, date__gte=rsv.check_out)
+            .exclude(reservation=rsv)
+            .exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+            .select_related('reservation')
+            .order_by('date')
+            .first()
+        )
+
+        next_booking_info = None
+        max_extend_until = None
+        if next_booking:
+            next_booking_info = {
+                'date': next_booking.date.strftime('%d/%m/%Y'),
+                'date_iso': next_booking.date.strftime('%Y-%m-%d'),
+                'guest_name': next_booking.reservation.guest_name,
+                'code': next_booking.reservation.code,
+            }
+            max_extend_until = next_booking.date.strftime('%Y-%m-%d')
+
+        return Response({
+            'reservation_id': rsv.id,
+            'code': rsv.code,
+            'guest_name': rsv.guest_name,
+            'guest_wa': rsv.guest_wa,
+            'room_key': rsv.room.key if rsv.room else '',
+            'bed_code': rsv.bed.code if rsv.bed else '',
+            'building_name': rsv.room.building.name if (rsv.room and rsv.room.building) else '',
+            'room_type': rsv.room_type,
+            'check_in': rsv.check_in.strftime('%Y-%m-%d'),
+            'check_out': rsv.check_out.strftime('%Y-%m-%d'),
+            'check_in_formatted': rsv.check_in.strftime('%d/%m/%Y'),
+            'check_out_formatted': rsv.check_out.strftime('%d/%m/%Y'),
+            'duration_nights': (rsv.check_out - rsv.check_in).days,
+            'status': rsv.status,
+            'next_booking': next_booking_info,
+            'max_extend_until': max_extend_until,
+        })
+
+    def post(self, request, pk):
+        if not self._has_permission(request.user):
+            return Response(
+                {'error': 'Akses ditolak. Hanya Admin atau Petugas yang dapat mengubah tanggal reservasi.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        check_in_str = str(request.data.get('check_in', '')).strip()
+        check_out_str = str(request.data.get('check_out', '')).strip()
+        note = str(request.data.get('note', '')).strip()
+        notify_wa = bool(request.data.get('notify_wa', False))
+
+        if not check_in_str or not check_out_str:
+            return Response({'error': 'Tanggal Check-In dan Tanggal Check-Out wajib diisi.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            new_check_in = datetime.strptime(check_in_str, '%Y-%m-%d').date()
+            new_check_out = datetime.strptime(check_out_str, '%Y-%m-%d').date()
+        except ValueError:
+            return Response({'error': 'Format tanggal tidak valid. Gunakan format YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if new_check_in >= new_check_out:
+            return Response({'error': 'Tanggal Check-Out harus lebih besar dari Tanggal Check-In (minimal 1 malam menginap).'}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            rsv = get_object_or_404(
+                Reservation.objects.select_for_update().select_related('room', 'bed', 'room__building', 'to_assignment', 'booking_request'),
+                pk=pk
+            )
+
+            if rsv.status in ['Selesai', 'Batal', 'Check Out Dipercepat']:
+                return Response(
+                    {'error': f"Tidak dapat mengubah tanggal karena reservasi sudah berstatus '{rsv.status}'."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            old_check_in = rsv.check_in
+            old_check_out = rsv.check_out
+
+            if old_check_in == new_check_in and old_check_out == new_check_out:
+                return Response({'error': 'Tanggal Check-In dan Check-Out baru sama persis dengan tanggal saat ini.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Hitung daftar tanggal malam
+            def _get_nights(c_in, c_out):
+                d = c_in
+                nights = []
+                while d < c_out:
+                    nights.append(d)
+                    d += timedelta(days=1)
+                return nights
+
+            old_nights = _get_nights(old_check_in, old_check_out)
+            new_nights = _get_nights(new_check_in, new_check_out)
+
+            added_nights = set(new_nights) - set(old_nights)
+            removed_nights = set(old_nights) - set(new_nights)
+
+            # Validasi bentrok pada bed yang sama untuk malam yang baru ditambahkan
+            if added_nights:
+                conflicts = (
+                    BedNight.objects.filter(bed=rsv.bed, date__in=added_nights)
+                    .exclude(reservation=rsv)
+                    .exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+                    .select_related('reservation')
+                    .order_by('date')
+                )
+                if conflicts.exists():
+                    c = conflicts.first()
+                    return Response({
+                        'error': (
+                            f"Gagal memperpanjang/mengubah tanggal: Bed {rsv.room.key} (Bed {rsv.bed.code}) "
+                            f"sudah dipesan pada tanggal {c.date.strftime('%d/%m/%Y')} oleh {c.reservation.guest_name} "
+                            f"(ID: {c.reservation.code}). Silakan pilih tanggal lain atau gunakan fitur 'Ubah Kamar/Bed' "
+                            f"terlebih dahulu untuk memindahkan tamu."
+                        )
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
+                # Validasi jika kamar dialokasikan untuk TOAssignment lain
+                to_conflicts = TOAssignment.objects.filter(
+                    status=TOAssignment.STATUS_KONFIRMASI,
+                    rooms=rsv.room,
+                    check_in__lt=new_check_out,
+                    check_out__gt=new_check_in
+                ).exclude(id=rsv.to_assignment_id)
+                if to_conflicts.exists():
+                    tc = to_conflicts.first()
+                    return Response({
+                        'error': f"Kamar {rsv.room.key} telah dialokasikan untuk kegiatan Diklat/TO '{tc.training_name}' pada periode tersebut."
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Kunci objek Bed
+            locked_bed = Bed.objects.select_for_update().select_related('room', 'room__building').get(pk=rsv.bed_id)
+
+            # Hapus BedNight lama yang keluar dari rentang tanggal baru
+            if removed_nights:
+                BedNight.objects.filter(reservation=rsv, date__in=removed_nights).delete()
+
+            # Bersihkan BedNight berstatus batal/selesai pada tanggal baru agar tidak collision
+            if added_nights:
+                BedNight.objects.filter(
+                    bed=locked_bed,
+                    date__in=added_nights,
+                    reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat']
+                ).delete()
+                new_bns = [
+                    BedNight(bed=locked_bed, date=d, reservation=rsv)
+                    for d in sorted(added_nights)
+                ]
+                BedNight.objects.bulk_create(new_bns)
+
+            # Simpan perubahan tanggal pada Reservasi
+            rsv.check_in = new_check_in
+            rsv.check_out = new_check_out
+            rsv.save(update_fields=['check_in', 'check_out', 'updated_at'])
+
+            # Sinkronisasi ke BookingRequest jika berelasi 1-to-1
+            if rsv.booking_request:
+                br = rsv.booking_request
+                if br.reservations.count() <= 1:
+                    br.check_in = new_check_in
+                    br.check_out = new_check_out
+                    br.save(update_fields=['check_in', 'check_out', 'updated_at'])
+
+            # Evaluasi Keterisian Kamar / Bed (Mapping Room)
+            today = timezone.localdate()
+            setting = BookingSetting.get_settings()
+            now_time = timezone.localtime().time()
+
+            # Apakah reservasi ini aktif di hari ini
+            not_expired = (new_check_out > today) or (
+                new_check_out == today and (not setting.auto_checkout_enabled or now_time < setting.check_out_time)
+            )
+            is_active_today = not_expired and (new_check_in <= today)
+
+            if is_active_today:
+                if not locked_bed.is_occupied:
+                    locked_bed.is_occupied = True
+                    locked_bed.current_occupant = rsv.guest_name
+                    locked_bed.save(update_fields=['is_occupied', 'current_occupant'])
+            else:
+                has_other_today = Reservation.objects.filter(
+                    bed=locked_bed,
+                    status=BookingRequest.STATUS_KONFIRMASI,
+                    check_in__lte=today,
+                    check_out__gt=today
+                ).exclude(pk=rsv.pk).exists()
+                if not has_other_today and locked_bed.current_occupant == rsv.guest_name:
+                    locked_bed.is_occupied = False
+                    locked_bed.current_occupant = ''
+                    locked_bed.save(update_fields=['is_occupied', 'current_occupant'])
+
+            refresh_room_occupancy(locked_bed.room)
+
+            # Hitung selisih durasi
+            old_dur = len(old_nights)
+            new_dur = len(new_nights)
+            dur_diff = new_dur - old_dur
+            if dur_diff > 0:
+                diff_label = f"+{dur_diff} Malam (Extend)"
+            elif dur_diff < 0:
+                diff_label = f"{dur_diff} Malam (Dipersingkat)"
+            else:
+                diff_label = "Pergeseran Tanggal (Durasi Tetap)"
+
+            action_desc = (
+                f"Ubah/Extend ({rsv.code}): {new_check_in.strftime('%d/%m/%y')}-{new_check_out.strftime('%d/%m/%y')} [{diff_label}]"
+            )[:100]
+
+            RoomHistory.objects.create(
+                room=locked_bed.room,
+                bed=locked_bed,
+                occupant_name=rsv.guest_name,
+                action=action_desc,
+                by_user=request.user
+            )
+
+            # Audit Log
+            try:
+                from audit.models import AuditLog
+                AuditLog.objects.create(
+                    user=request.user,
+                    action="Ubah Tanggal / Extend Reservasi",
+                    target_model="Reservation",
+                    target_id=str(rsv.id),
+                    details={
+                        "code": rsv.code,
+                        "guest_name": rsv.guest_name,
+                        "room": locked_bed.room.key,
+                        "bed": locked_bed.code,
+                        "old_check_in": str(old_check_in),
+                        "old_check_out": str(old_check_out),
+                        "new_check_in": str(new_check_in),
+                        "new_check_out": str(new_check_out),
+                        "duration_change": dur_diff,
+                        "note": note,
+                    },
+                    ip_address=request.META.get('REMOTE_ADDR')
+                )
+            except Exception:
+                pass
+
+            ChangeStamp.bump('sync')
+            ChangeStamp.bump('analytics')
+
+            # Notifikasi WhatsApp Tamu jika dicentang
+            if notify_wa and rsv.guest_wa:
+                wa_msg = (
+                    f"Halo {rsv.guest_name}, jadwal sewa kamar Anda di Asrama BP3 Curug telah berhasil diperbarui.\n\n"
+                    f"• ID Reservasi: *{rsv.code}*\n"
+                    f"• Kamar: *{locked_bed.room.key} (Bed {locked_bed.code})*\n"
+                    f"• Periode Baru: *{new_check_in.strftime('%d/%m/%Y')} s.d {new_check_out.strftime('%d/%m/%Y')}* ({new_dur} Malam)\n"
+                )
+                if note:
+                    wa_msg += f"• Catatan: {note}\n"
+                wa_msg += "\nTerima kasih atas kunjungan Anda."
+                send_whatsapp_notification(rsv.guest_wa, wa_msg, booking_code=rsv.code)
+
+            return Response({
+                'status': 'success',
+                'message': f"Periode reservasi {rsv.code} ({rsv.guest_name}) berhasil diperbarui menjadi {new_check_in.strftime('%d/%m/%Y')} s.d {new_check_out.strftime('%d/%m/%Y')} ({diff_label}).",
+                'check_in': new_check_in.strftime('%Y-%m-%d'),
+                'check_out': new_check_out.strftime('%Y-%m-%d'),
+                'check_in_formatted': new_check_in.strftime('%d/%m/%Y'),
+                'check_out_formatted': new_check_out.strftime('%d/%m/%Y'),
+                'duration_nights': new_dur,
+                'diff_nights': dur_diff,
+            })
+
+
 class ReservationDeleteAPIView(APIView):
     """
     API bagi Admin / Petugas untuk menghapus satu atau beberapa Reservasi Kamar Aktif / Terkonfirmasi.

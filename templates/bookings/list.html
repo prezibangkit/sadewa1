@@ -364,8 +364,22 @@
                             </div>
                         </td>
                         <td class="py-3 px-4">{{ rsv.room.building.name }} ({{ rsv.room_type }})</td>
-                        <td class="py-3 px-4">{{ rsv.check_in|date:"d/m/Y" }}</td>
-                        <td class="py-3 px-4">{{ rsv.check_out|date:"d/m/Y" }}</td>
+                        <td class="py-3 px-4">
+                            <span id="rsvCheckIn-{{ rsv.id }}">{{ rsv.check_in|date:"d/m/Y" }}</span>
+                        </td>
+                        <td class="py-3 px-4">
+                            <div class="flex items-center space-x-1.5">
+                                <span class="font-semibold text-slate-800" id="rsvCheckOut-{{ rsv.id }}">{{ rsv.check_out|date:"d/m/Y" }}</span>
+                                {% if rsv.status == 'Sudah Dikonfirmasi' and is_admin_or_petugas %}
+                                <button type="button"
+                                    onclick="openChangeDatesModal({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|escapejs }}', '{{ rsv.bed.code|escapejs }}', '{{ rsv.check_in|date:'Y-m-d' }}', '{{ rsv.check_out|date:'Y-m-d' }}', '{{ rsv.guest_wa|default:''|escapejs }}')"
+                                    class="text-blue-600 hover:text-blue-800 p-1 rounded hover:bg-blue-50 transition cursor-pointer"
+                                    title="Klik untuk ubah tanggal check-in/out atau perpanjang masa sewa (extend)">
+                                    <i class="fa-solid fa-calendar-days text-[11px]"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
                         <td class="py-3 px-4 text-center">
                             {% if rsv.extra_bed %}
                             <span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-100 text-amber-700 font-bold">Ya</span>
@@ -385,6 +399,13 @@
                                     title="Ubah Nomor Kamar & Bed">
                                     <i class="fa-solid fa-bed text-[10px]"></i>
                                     <span>Ubah Kamar/Bed</span>
+                                </button>
+                                <button type="button"
+                                    onclick="openChangeDatesModal({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|escapejs }}', '{{ rsv.bed.code|escapejs }}', '{{ rsv.check_in|date:'Y-m-d' }}', '{{ rsv.check_out|date:'Y-m-d' }}', '{{ rsv.guest_wa|default:''|escapejs }}')"
+                                    class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold rounded-lg text-[11px] border border-blue-200 transition inline-flex items-center space-x-1 cursor-pointer"
+                                    title="Ubah Tanggal Check-In / Check-Out atau Perpanjang Sewa (Extend)">
+                                    <i class="fa-solid fa-calendar-days text-[10px]"></i>
+                                    <span>Ubah Tanggal / Extend</span>
                                 </button>
                                 <button type="button" onclick="singleCheckoutReservation({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|default:'-' }} (Bed {{ rsv.bed.code|default:'-' }})')"
                                     class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg text-[11px] border border-amber-200 transition inline-flex items-center space-x-1 cursor-pointer"
@@ -633,6 +654,157 @@
                     class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs shadow-sm transition inline-flex items-center space-x-1.5 cursor-pointer">
                     <i class="fa-solid fa-check"></i>
                     <span>Simpan Perubahan Kamar & Bed</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Ubah Tanggal Check-In/Out & Perpanjang Sewa (Extend) -->
+<div id="changeDatesModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col border border-slate-100">
+        <!-- Header Modal -->
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-lg shadow-sm">
+                    <i class="fa-solid fa-calendar-days"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-sm text-slate-800">Ubah Tanggal & Perpanjang Sewa Kamar</h3>
+                    <p class="text-[11px] text-slate-500">Sesuaikan tanggal check-in, check-out, atau perpanjang masa tinggal (extend)</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeChangeDatesModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer leading-none">&times;</button>
+        </div>
+
+        <form id="changeDatesForm" onsubmit="submitChangeDates(event)" class="space-y-4 text-xs overflow-y-auto pr-1 flex-1">
+            <input type="hidden" id="changeDatesRsvId">
+
+            <!-- Card Info Tamu & Posisi Saat Ini -->
+            <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
+                    <div>
+                        <span class="text-slate-400 text-[10px] block font-semibold uppercase">Nama Tamu / Penghuni</span>
+                        <strong id="changeDatesGuestName" class="text-sm font-bold text-slate-800"></strong>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-slate-400 text-[10px] block font-semibold uppercase">ID Reservasi</span>
+                        <span id="changeDatesRsvCode" class="font-mono font-bold text-blue-600 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded text-[11px]"></span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                    <div>
+                        <span class="text-slate-400 block text-[10px] uppercase font-semibold">Periode Saat Ini</span>
+                        <div id="changeDatesCurrentPeriod" class="font-bold text-slate-700"></div>
+                        <span id="changeDatesCurrentDuration" class="text-[10px] text-slate-500 font-medium"></span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block text-[10px] uppercase font-semibold">Kamar & Bed Ditempati</span>
+                        <div id="changeDatesCurrentRoom" class="font-bold text-blue-700 flex items-center space-x-1">
+                            <i class="fa-solid fa-door-closed text-[11px]"></i>
+                            <span></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tombol Opsi Cepat Extend (Perpanjang Check-Out) -->
+            <div class="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-amber-950 text-xs flex items-center gap-1.5">
+                        <i class="fa-solid fa-clock-rotate-left text-amber-600"></i>
+                        <span>Opsi Cepat Perpanjang (Extend):</span>
+                    </span>
+                    <button type="button" onclick="resetChangeDatesToOriginal()" class="text-[10px] text-amber-700 hover:text-amber-900 underline font-semibold cursor-pointer">
+                        Reset Tanggal
+                    </button>
+                </div>
+                <div class="flex flex-wrap gap-1.5 pt-0.5">
+                    <button type="button" onclick="quickExtendDays(1)" class="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">+1 Hari</button>
+                    <button type="button" onclick="quickExtendDays(2)" class="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">+2 Hari</button>
+                    <button type="button" onclick="quickExtendDays(3)" class="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">+3 Hari</button>
+                    <button type="button" onclick="quickExtendDays(5)" class="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">+5 Hari</button>
+                    <button type="button" onclick="quickExtendDays(7)" class="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">+7 Hari (1 Mgg)</button>
+                    <button type="button" onclick="quickExtendDays(14)" class="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">+14 Hari (2 Mgg)</button>
+                    <button type="button" onclick="quickExtendDays(30)" class="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer">+30 Hari (1 Bln)</button>
+                </div>
+            </div>
+
+            <!-- Form Edit Tanggal Check-In & Check-Out -->
+            <div class="p-3.5 bg-blue-50/50 border border-blue-200 rounded-xl space-y-3">
+                <div class="font-bold text-blue-950 text-xs flex items-center justify-between">
+                    <span class="flex items-center gap-1.5">
+                        <i class="fa-solid fa-calendar-check text-blue-600"></i>
+                        <span>Tentukan Tanggal Check-In & Check-Out Baru:</span>
+                    </span>
+                    <span id="changeDatesDurationBadge" class="text-[10px] text-blue-700 font-bold bg-blue-100 border border-blue-300 px-2 py-0.5 rounded-full">
+                        -
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Tanggal Check-In <span class="text-rose-500">*</span>:
+                        </label>
+                        <input type="date" id="changeDatesCheckInInput" required onchange="onDatesInputChange()"
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs font-semibold focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Tanggal Check-Out <span class="text-rose-500">*</span>:
+                        </label>
+                        <input type="date" id="changeDatesCheckOutInput" required onchange="onDatesInputChange()"
+                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs font-bold focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                    </div>
+                </div>
+
+                <!-- Info Perubahan Durasi -->
+                <div id="changeDatesSummaryBox" class="p-2.5 bg-white border border-blue-200 rounded-lg text-slate-700 text-xs flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] text-slate-400 block uppercase font-semibold">Ringkasan Perubahan:</span>
+                        <div id="changeDatesSummaryText" class="font-semibold text-slate-800"></div>
+                    </div>
+                    <div id="changeDatesDiffBadge" class="text-right"></div>
+                </div>
+
+                <!-- Warning jika ada jadwal pemesan berikutnya -->
+                <div id="changeDatesNextBookingWarning" class="hidden p-2.5 bg-amber-50 border border-amber-300 rounded-lg text-amber-900 text-[11px] flex items-start space-x-2">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5"></i>
+                    <div id="changeDatesNextBookingText"></div>
+                </div>
+            </div>
+
+            <!-- Catatan / Alasan Perubahan -->
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Alasan / Catatan Perubahan (Opsional):
+                </label>
+                <input type="text" id="changeDatesNoteInput" placeholder="Contoh: Tamu mengajukan perpanjangan sewa kegiatan diklat"
+                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs focus:outline-none focus:border-blue-500">
+            </div>
+
+            <!-- Opsi WhatsApp -->
+            <div id="changeDatesWaOption" class="flex items-center space-x-2 p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl">
+                <input type="checkbox" id="changeDatesNotifyWa" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+                <label for="changeDatesNotifyWa" class="text-[11px] font-semibold text-emerald-900 cursor-pointer select-none">
+                    Kirim pesan konfirmasi perubahan tanggal / extend ke WhatsApp Tamu (<span id="changeDatesWaNumber" class="font-mono"></span>)
+                </label>
+            </div>
+
+            <!-- Alert Error -->
+            <div id="changeDatesErrorAlert" class="hidden p-3 bg-rose-50 border border-rose-300 rounded-xl text-rose-800 text-xs font-medium space-y-1"></div>
+
+            <!-- Tombol Submit -->
+            <div class="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeChangeDatesModal()"
+                    class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" id="btnSubmitChangeDates"
+                    class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-md transition inline-flex items-center space-x-1.5 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Perubahan Tanggal</span>
                 </button>
             </div>
         </form>
@@ -2154,6 +2326,259 @@
         }
     }
 
+    // ==================== FITUR UBAH TANGGAL & EXTEND SEWA RESERVASI AKTIF ====================
+    let changeDatesOriginalState = {
+        rsvId: null,
+        code: '',
+        guestName: '',
+        roomKey: '',
+        bedCode: '',
+        checkIn: '',
+        checkOut: '',
+        guestWa: '',
+        nextBooking: null,
+        maxExtendUntil: null,
+    };
+
+    function parseISODate(str) {
+        if (!str) return null;
+        const parts = str.split('-');
+        if (parts.length === 3) {
+            return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        }
+        return new Date(str);
+    }
+
+    function formatISODate(d) {
+        if (!d || isNaN(d.getTime())) return '';
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
+    function formatDisplayDate(d) {
+        if (!d || isNaN(d.getTime())) return '-';
+        const day = String(d.getDate()).padStart(2, '0');
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const y = d.getFullYear();
+        return `${day}/${m}/${y}`;
+    }
+
+    function computeNightsDiff(checkInStr, checkOutStr) {
+        const dIn = parseISODate(checkInStr);
+        const dOut = parseISODate(checkOutStr);
+        if (!dIn || !dOut || isNaN(dIn.getTime()) || isNaN(dOut.getTime())) return 0;
+        const diffMs = dOut.getTime() - dIn.getTime();
+        return Math.round(diffMs / (1000 * 60 * 60 * 24));
+    }
+
+    async function openChangeDatesModal(rsvId, code, guestName, roomKey, bedCode, checkIn, checkOut, guestWa) {
+        changeDatesOriginalState = {
+            rsvId: rsvId,
+            code: code,
+            guestName: guestName,
+            roomKey: roomKey,
+            bedCode: bedCode,
+            checkIn: checkIn,
+            checkOut: checkOut,
+            guestWa: guestWa || '',
+            nextBooking: null,
+            maxExtendUntil: null,
+        };
+
+        document.getElementById('changeDatesRsvId').value = rsvId;
+        document.getElementById('changeDatesGuestName').innerText = guestName;
+        document.getElementById('changeDatesRsvCode').innerText = code;
+        
+        const origNights = computeNightsDiff(checkIn, checkOut);
+        const dIn = parseISODate(checkIn);
+        const dOut = parseISODate(checkOut);
+        document.getElementById('changeDatesCurrentPeriod').innerText = `${formatDisplayDate(dIn)} s.d ${formatDisplayDate(dOut)}`;
+        document.getElementById('changeDatesCurrentDuration').innerText = `Durasi: ${origNights} Malam`;
+        document.getElementById('changeDatesCurrentRoom').querySelector('span').innerText = `${roomKey} (Bed ${bedCode})`;
+
+        document.getElementById('changeDatesCheckInInput').value = checkIn;
+        document.getElementById('changeDatesCheckOutInput').value = checkOut;
+        document.getElementById('changeDatesNoteInput').value = '';
+
+        const errBox = document.getElementById('changeDatesErrorAlert');
+        errBox.classList.add('hidden');
+        errBox.innerText = '';
+
+        // Opsi WA
+        const waBox = document.getElementById('changeDatesWaOption');
+        const waNumSpan = document.getElementById('changeDatesWaNumber');
+        const waCheckbox = document.getElementById('changeDatesNotifyWa');
+        if (guestWa && guestWa.trim()) {
+            waBox.classList.remove('hidden');
+            waNumSpan.innerText = guestWa.trim();
+            waCheckbox.checked = true;
+        } else {
+            waBox.classList.add('hidden');
+            waCheckbox.checked = false;
+        }
+
+        const nextWarnBox = document.getElementById('changeDatesNextBookingWarning');
+        nextWarnBox.classList.add('hidden');
+
+        // Buka modal
+        document.getElementById('changeDatesModal').classList.remove('hidden');
+        onDatesInputChange();
+
+        // Fetch detail tambahan (cek pemesanan selanjutnya pada bed yang sama)
+        try {
+            const res = await fetch(`/api/reservations/${rsvId}/change-dates/`);
+            if (res.ok) {
+                const data = await res.json();
+                changeDatesOriginalState.nextBooking = data.next_booking;
+                changeDatesOriginalState.maxExtendUntil = data.max_extend_until;
+
+                if (data.next_booking) {
+                    nextWarnBox.classList.remove('hidden');
+                    document.getElementById('changeDatesNextBookingText').innerHTML = 
+                        `<strong>Catatan Ketersediaan:</strong> Bed ini telah dipesan oleh <strong>${data.next_booking.guest_name}</strong> (${data.next_booking.code}) mulai tanggal <strong>${data.next_booking.date}</strong>. Perpanjangan masa sewa pada bed ini maksimal sampai tanggal tersebut.`;
+                }
+            }
+        } catch (_) {}
+    }
+
+    function closeChangeDatesModal() {
+        document.getElementById('changeDatesModal').classList.add('hidden');
+    }
+
+    function resetChangeDatesToOriginal() {
+        document.getElementById('changeDatesCheckInInput').value = changeDatesOriginalState.checkIn;
+        document.getElementById('changeDatesCheckOutInput').value = changeDatesOriginalState.checkOut;
+        onDatesInputChange();
+    }
+
+    function quickExtendDays(days) {
+        const curCheckOutStr = document.getElementById('changeDatesCheckOutInput').value || changeDatesOriginalState.checkOut;
+        const dOut = parseISODate(curCheckOutStr);
+        if (!dOut || isNaN(dOut.getTime())) return;
+
+        dOut.setDate(dOut.getDate() + days);
+        document.getElementById('changeDatesCheckOutInput').value = formatISODate(dOut);
+        onDatesInputChange();
+    }
+
+    function onDatesInputChange() {
+        const cInStr = document.getElementById('changeDatesCheckInInput').value;
+        const cOutStr = document.getElementById('changeDatesCheckOutInput').value;
+        const errBox = document.getElementById('changeDatesErrorAlert');
+        const submitBtn = document.getElementById('btnSubmitChangeDates');
+        const durBadge = document.getElementById('changeDatesDurationBadge');
+        const summaryText = document.getElementById('changeDatesSummaryText');
+        const diffBadge = document.getElementById('changeDatesDiffBadge');
+
+        errBox.classList.add('hidden');
+        errBox.innerText = '';
+
+        if (!cInStr || !cOutStr) {
+            durBadge.innerText = '- Malam';
+            summaryText.innerText = 'Pilih tanggal Check-In dan Check-Out.';
+            diffBadge.innerHTML = '';
+            submitBtn.disabled = true;
+            return;
+        }
+
+        const newNights = computeNightsDiff(cInStr, cOutStr);
+        if (newNights <= 0) {
+            durBadge.innerText = '0 Malam';
+            summaryText.innerHTML = '<span class="text-rose-600">Tanggal Check-Out harus lebih besar dari Check-In!</span>';
+            diffBadge.innerHTML = '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">Tidak Valid</span>';
+            submitBtn.disabled = true;
+            return;
+        }
+
+        submitBtn.disabled = false;
+        durBadge.innerText = `${newNights} Malam`;
+
+        const dIn = parseISODate(cInStr);
+        const dOut = parseISODate(cOutStr);
+        summaryText.innerText = `${formatDisplayDate(dIn)} s.d ${formatDisplayDate(dOut)} (${newNights} Malam)`;
+
+        const origNights = computeNightsDiff(changeDatesOriginalState.checkIn, changeDatesOriginalState.checkOut);
+        const diffNights = newNights - origNights;
+        if (diffNights > 0) {
+            diffBadge.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300 inline-flex items-center gap-1"><i class="fa-solid fa-arrow-trend-up"></i> Extend +${diffNights} Malam</span>`;
+        } else if (diffNights < 0) {
+            diffBadge.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold border border-amber-300 inline-flex items-center gap-1"><i class="fa-solid fa-arrow-trend-down"></i> Dipersingkat ${Math.abs(diffNights)} Malam</span>`;
+        } else {
+            if (cInStr !== changeDatesOriginalState.checkIn) {
+                diffBadge.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold border border-slate-300">Pergeseran Tanggal</span>`;
+            } else {
+                diffBadge.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium">Tanggal Tetap</span>`;
+            }
+        }
+    }
+
+    async function submitChangeDates(event) {
+        event.preventDefault();
+        const rsvId = document.getElementById('changeDatesRsvId').value;
+        const checkIn = document.getElementById('changeDatesCheckInInput').value;
+        const checkOut = document.getElementById('changeDatesCheckOutInput').value;
+        const note = document.getElementById('changeDatesNoteInput').value.trim();
+        const notifyWa = document.getElementById('changeDatesNotifyWa').checked;
+        const btn = document.getElementById('btnSubmitChangeDates');
+        const errBox = document.getElementById('changeDatesErrorAlert');
+
+        if (!checkIn || !checkOut) {
+            errBox.innerText = 'Tanggal Check-In dan Check-Out wajib diisi.';
+            errBox.classList.remove('hidden');
+            return;
+        }
+
+        const nights = computeNightsDiff(checkIn, checkOut);
+        if (nights <= 0) {
+            errBox.innerText = 'Tanggal Check-Out harus lebih besar dari Tanggal Check-In (minimal 1 malam menginap).';
+            errBox.classList.remove('hidden');
+            return;
+        }
+
+        errBox.classList.add('hidden');
+        btn.disabled = true;
+        const originalBtnHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
+
+        try {
+            const res = await fetch(`/api/reservations/${rsvId}/change-dates/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({
+                    check_in: checkIn,
+                    check_out: checkOut,
+                    note: note,
+                    notify_wa: notifyWa,
+                })
+            });
+
+            const rawText = await res.text();
+            let data = {};
+            try {
+                data = JSON.parse(rawText);
+            } catch (_) {}
+
+            if (res.ok) {
+                alert(data.message || 'Periode reservasi berhasil diperbarui.');
+                window.location.reload();
+            } else {
+                errBox.innerText = data.error || data.detail || `Gagal mengubah tanggal reservasi (HTTP ${res.status}).`;
+                errBox.classList.remove('hidden');
+            }
+        } catch (err) {
+            errBox.innerText = 'Terjadi kesalahan jaringan saat menghubungi server.';
+            errBox.classList.remove('hidden');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalBtnHtml;
+        }
+    }
+
     async function singleDeleteReservation(id, code, name, room) {
         const confirmMsg = `HAPUS DATA RESERVASI?\n\nNama Tamu: ${name}\nKamar/Bed: ${room}\nKode: ${code}\n\nPeringatan: Data reservasi, alokasi bed, dan jadwal malam inap akan dihapus permanen dari sistem. Tindakan ini tidak dapat dibatalkan.\n\nApakah Anda yakin ingin menghapus reservasi ini?`;
         if (!confirm(confirmMsg)) return;
@@ -2308,6 +2733,12 @@
     window.openChangeRoomModal = openChangeRoomModal;
     window.closeChangeRoomModal = closeChangeRoomModal;
     window.submitChangeRoom = submitChangeRoom;
+    window.openChangeDatesModal = openChangeDatesModal;
+    window.closeChangeDatesModal = closeChangeDatesModal;
+    window.resetChangeDatesToOriginal = resetChangeDatesToOriginal;
+    window.quickExtendDays = quickExtendDays;
+    window.onDatesInputChange = onDatesInputChange;
+    window.submitChangeDates = submitChangeDates;
     window.onChangeRoomBuildingFilter = onChangeRoomBuildingFilter;
     window.onChangeRoomNumberFilter = onChangeRoomNumberFilter;
     window.onTargetBedSelectChange = onTargetBedSelectChange;
