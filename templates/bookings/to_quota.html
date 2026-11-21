@@ -1362,11 +1362,40 @@
             if (nameInput && savedName) nameInput.value = savedName;
         }
         toCheckInEl.value = checkInIso;
+        const inDate = new Date(checkInIso + 'T00:00:00');
+        if (!isNaN(inDate.getTime()) && toCheckOutEl) {
+            inDate.setDate(inDate.getDate() + 1);
+            toCheckOutEl.min = `${inDate.getFullYear()}-${String(inDate.getMonth() + 1).padStart(2, '0')}-${String(inDate.getDate()).padStart(2, '0')}`;
+        }
         toCheckOutEl.value = checkOutIso;
+        const alertEl = document.getElementById('toFormAlert');
+        if (alertEl) alertEl.classList.add('hidden');
+        checkTOFormAvailability();
+    }
+
+    let toAvailReqSeq = 0;
+
+    function handleTOCheckInChange() {
+        if (toCheckInEl && toCheckInEl.value) {
+            const inDate = new Date(toCheckInEl.value + 'T00:00:00');
+            if (!isNaN(inDate.getTime())) {
+                inDate.setDate(inDate.getDate() + 1);
+                const nextDayStr = `${inDate.getFullYear()}-${String(inDate.getMonth() + 1).padStart(2, '0')}-${String(inDate.getDate()).padStart(2, '0')}`;
+                if (toCheckOutEl) {
+                    toCheckOutEl.min = nextDayStr;
+                    if (!toCheckOutEl.value || toCheckOutEl.value <= toCheckInEl.value) {
+                        toCheckOutEl.value = nextDayStr;
+                    }
+                }
+            }
+        } else if (toCheckOutEl) {
+            toCheckOutEl.min = '';
+        }
         checkTOFormAvailability();
     }
 
     async function checkTOFormAvailability() {
+        const reqSeq = ++toAvailReqSeq;
         const checkIn = toCheckInEl.value;
         const checkOut = toCheckOutEl.value;
         const roomType = toRoomTypeEl.value;
@@ -1378,7 +1407,18 @@
         const hintEl = document.getElementById('toQuotaHint');
         const submitBtn = document.getElementById('toSubmitBtn');
 
-        if (!checkIn || !checkOut) return;
+        if (!checkIn || !checkOut) {
+            titleEl.innerText = 'Cek Ketersediaan Kuota Kamar';
+            subEl.innerText = 'Tentukan periode waktu Check-In, Check-Out, dan Type Kamar.';
+            badgeEl.classList.add('hidden');
+            badgeEl.innerText = '';
+            hintEl.innerText = 'Pilih tanggal untuk melihat batas kuota kamar tersedia.';
+            currentAvailableRoomsForForm = null;
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            renderTORecommendedPeriods([], 0, reqCount);
+            return;
+        }
         if (checkIn >= checkOut) {
             titleEl.innerText = 'Periode Tanggal Tidak Valid';
             subEl.innerText = 'Tanggal Check-Out harus setelah Tanggal Check-In.';
@@ -1401,15 +1441,19 @@
                 rooms_requested: String(reqCount),
                 capacity_mode: fillMode,
             });
-            const res = await fetch(`/api/availability/?${params.toString()}`);
+            const res = await fetch(`/api/availability/?${params.toString()}`, { cache: 'no-store' });
             const data = await res.json();
+            if (reqSeq !== toAvailReqSeq) return;
             const roomsCount = data.available_rooms_count || 0;
             const bedsCount = data.available_count || 0;
+            const pendingDeducted = data.pending_rooms_deducted || 0;
             currentAvailableRoomsForForm = roomsCount;
             toRoomsReqEl.removeAttribute('max');
 
             titleEl.innerText = `Ketersediaan Kamar (${roomType}): ${roomsCount} Kamar Kosong (${bedsCount} Bed)`;
-            subEl.innerText = `Periode menginap ${checkIn} s.d ${checkOut}`;
+            subEl.innerText = pendingDeducted > 0
+                ? `Periode menginap ${checkIn} s.d ${checkOut} (sudah dikurangi ${pendingDeducted} kamar dari pemesanan sebelumnya pada periode beririsan)`
+                : `Periode menginap ${checkIn} s.d ${checkOut}`;
             badgeEl.classList.remove('hidden');
 
             if (roomsCount > 0 && roomsCount >= reqCount) {
@@ -1439,8 +1483,10 @@
     }
 
     if (toCheckInEl) {
-        toCheckInEl.addEventListener('change', checkTOFormAvailability);
+        toCheckInEl.addEventListener('change', handleTOCheckInChange);
+        toCheckInEl.addEventListener('input', handleTOCheckInChange);
         toCheckOutEl.addEventListener('change', checkTOFormAvailability);
+        toCheckOutEl.addEventListener('input', checkTOFormAvailability);
         toRoomTypeEl.addEventListener('change', checkTOFormAvailability);
         if (toRoomsReqEl) {
             toRoomsReqEl.addEventListener('input', checkTOFormAvailability);

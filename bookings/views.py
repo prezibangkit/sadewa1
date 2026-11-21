@@ -194,6 +194,11 @@ class CheckAvailabilityAPIView(APIView):
                 'buildings': [],
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        try:
+            process_auto_checkin_checkout()
+        except Exception:
+            pass
+
         beds = list(get_available_beds(
             check_in, check_out, room_type=room_type, building_id=building_id,
             exclude_to_assignment_id=exclude_to_id, exclude_reservation_id=exclude_rsv_id
@@ -203,11 +208,13 @@ class CheckAvailabilityAPIView(APIView):
         existing_by_room = {}
         total_beds_by_room = {}
         if candidate_room_ids:
-            rsv_qs = Reservation.objects.filter(
-                room_id__in=candidate_room_ids,
-                status=BookingRequest.STATUS_KONFIRMASI,
-                check_in__lt=check_out,
-                check_out__gt=check_in,
+            rsv_qs = (
+                Reservation.objects.filter(
+                    room_id__in=candidate_room_ids,
+                    check_in__lt=check_out,
+                    check_out__gt=check_in,
+                )
+                .exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
             )
             if exclude_rsv_id:
                 rsv_qs = rsv_qs.exclude(id=exclude_rsv_id)
@@ -322,7 +329,11 @@ class CheckAvailabilityAPIView(APIView):
         is_sufficient = (available_rooms_count > 0) and (available_rooms_count >= rooms_requested)
 
         recommended_periods = []
-        if not is_sufficient or request.query_params.get('include_recommendations') == '1':
+        any_type_exhausted = (
+            (not room_type or str(room_type).strip() in ('', 'ALL', 'Semua Type'))
+            and (eff['exec_available_rooms'] < rooms_requested or eff['std_available_rooms'] < rooms_requested)
+        )
+        if not is_sufficient or any_type_exhausted or request.query_params.get('include_recommendations') == '1':
             recommended_periods = _find_recommended_periods(
                 check_in=check_in,
                 check_out=check_out,
@@ -332,17 +343,25 @@ class CheckAvailabilityAPIView(APIView):
                 limit=5,
             )
 
-        return Response({
+        resp = Response({
             'available_count': available_count,
             'available_rooms_count': available_rooms_count,
             'physical_available_rooms_count': physical_available_rooms_count,
             'pending_rooms_deducted': eff['pending_rooms_deducted'],
+            'total_pending_rooms_deducted': eff['total_pending_rooms_deducted'],
+            'exec_available_rooms': eff['exec_available_rooms'],
+            'std_available_rooms': eff['std_available_rooms'],
+            'exec_available_beds': eff['exec_available_beds'],
+            'std_available_beds': eff['std_available_beds'],
+            'pending_breakdown': eff['pending_breakdown'],
             'rooms_requested': rooms_requested,
             'is_sufficient': is_sufficient,
             'recommended_periods': recommended_periods,
             'beds': result,
             'buildings': buildings_list,
         })
+        resp['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        return resp
 
 
 def _parse_date_flexible(val):
@@ -4493,8 +4512,13 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
     min_date = min(candidate_starts)
     max_date = max(candidate_starts) + timedelta(days=nights_count)
 
-    beds_with_active_rsv = (
+    beds_with_active_rsv = set(
         BedNight.objects.exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+        .values_list('bed_id', flat=True)
+        .distinct()
+    ) | set(
+        Reservation.objects.filter(status=BookingRequest.STATUS_KONFIRMASI)
+        .exclude(bed__isnull=True)
         .values_list('bed_id', flat=True)
         .distinct()
     )
@@ -4509,7 +4533,6 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
 
     beds_qs = (
         Bed.objects.select_related('room', 'room__building')
-        .exclude(id__in=manually_occupied_bed_ids)
         .exclude(room__status__in=[Room.STATUS_RUSAK, Room.STATUS_HOLD])
         .exclude(Q(room__single_bed_only=True) & Q(code__iexact='B'))
         .filter(room__building__visible=True)
@@ -4539,14 +4562,14 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
         occupied_dates_by_bed.setdefault(b_id, set()).add(dt)
         occupied_dates_by_room.setdefault(r_id, set()).add(dt)
 
-    # Preload juga Reservation aktif pada rentang [min_date, max_date] agar kamar yang terisi sebagian tetap terdeteksi
+    # Preload juga Reservation aktif maupun menunggu konfirmasi pada rentang [min_date, max_date]
     active_rsv_intervals = (
         Reservation.objects.filter(
             room_id__in=eligible_room_ids,
-            status=BookingRequest.STATUS_KONFIRMASI,
             check_in__lt=max_date,
             check_out__gt=min_date,
         )
+        .exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
         .values_list('room_id', 'bed_id', 'check_in', 'check_out')
     )
     for r_id, b_id, r_in, r_out in active_rsv_intervals:
@@ -4559,14 +4582,14 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
                 occupied_dates_by_bed.setdefault(b_id, set()).add(cur_dt)
             cur_dt += timedelta(days=1)
 
-    # Preload TOAssignment terkonfirmasi pada rentang [min_date, max_date]
+    # Preload TOAssignment yang sudah memiliki kamar pada rentang [min_date, max_date]
     to_locks = (
         TOAssignment.objects.filter(
-            status=TOAssignment.STATUS_KONFIRMASI,
             check_in__lt=max_date,
             check_out__gt=min_date,
             rooms__id__in=eligible_room_ids,
         )
+        .exclude(status__in=['Ditolak', 'Batal', 'Selesai'])
         .values_list('rooms__id', 'check_in', 'check_out')
     )
     to_intervals_by_room = {}
@@ -4574,14 +4597,14 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
         if r_id:
             to_intervals_by_room.setdefault(r_id, []).append((t_in, t_out))
 
-    # Preload pesanan berstatus Menunggu (BookingRequest & TOAssignment) pada rentang [min_date, max_date]
+    # Preload pesanan berstatus Menunggu / belum dialokasikan (BookingRequest, TOAssignment, & Reservation mandiri)
     pending_items = []
     pending_bks = (
         BookingRequest.objects.filter(
-            status=BookingRequest.STATUS_MENUNGGU,
             check_in__lt=max_date,
             check_out__gt=min_date,
         )
+        .exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
         .prefetch_related('reservations')
     )
     for bk in pending_bks:
@@ -4590,6 +4613,8 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
             for r in bk.reservations.all()
             if r.room_id and r.status not in ('Batal', 'Selesai', 'Check Out Dipercepat')
         })
+        if bk.status == BookingRequest.STATUS_KONFIRMASI and active_rsv_rooms > 0:
+            continue
         unalloc = max(0, (bk.rooms_requested or 0) - active_rsv_rooms)
         if unalloc > 0:
             pending_items.append((
@@ -4601,14 +4626,14 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
 
     pending_tos = (
         TOAssignment.objects.filter(
-            status__in=[TOAssignment.STATUS_MENUNGGU, TOAssignment.STATUS_KONFIRMASI],
             check_in__lt=max_date,
             check_out__gt=min_date,
         )
+        .exclude(status__in=['Ditolak', 'Batal', 'Selesai'])
         .prefetch_related('rooms')
     )
     for to_req in pending_tos:
-        allocated_cnt = len(to_req.rooms.all()) if to_req.status == TOAssignment.STATUS_KONFIRMASI else 0
+        allocated_cnt = len(to_req.rooms.all())
         unalloc = max(0, (to_req.rooms_requested or 0) - allocated_cnt)
         if unalloc > 0:
             pending_items.append((
@@ -4617,6 +4642,24 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
                 _normalize_room_type_param(to_req.room_type_preference),
                 unalloc,
             ))
+
+    unalloc_rsvs = (
+        Reservation.objects.filter(
+            room__isnull=True,
+            booking_request__isnull=True,
+            to_assignment__isnull=True,
+            check_in__lt=max_date,
+            check_out__gt=min_date,
+        )
+        .exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+    )
+    for ur in unalloc_rsvs:
+        pending_items.append((
+            ur.check_in,
+            ur.check_out,
+            _normalize_room_type_param(ur.room_type),
+            1,
+        ))
 
     is_single_mode = (capacity_mode == 'Single Room')
     full_matches = []
@@ -4640,8 +4683,12 @@ def _find_recommended_periods(check_in, check_out, room_type='Semua Type', rooms
             if to_locked:
                 continue
 
-            # Kamar yang sudah terisi sebagian (ada bed lain yang terisi di kamar tsb) tidak dihitung sebagai kamar kosong
-            if r_id in manually_occupied_room_ids or (occupied_dates_by_room.get(r_id, set()) & cand_nights_set):
+            # Kamar yang terisi manual hari ini hanya memblokir kandidat periode yang mencakup hari ini
+            if (today in cand_nights_set) and (r_id in manually_occupied_room_ids or b.id in manually_occupied_bed_ids):
+                continue
+
+            # Kamar yang sudah terisi sebagian (ada bed lain yang terisi reservasi pada malam tsb) tidak dihitung sebagai kamar kosong
+            if occupied_dates_by_room.get(r_id, set()) & cand_nights_set:
                 continue
 
             # Cek apakah bed ini kosong di seluruh malam cand_nights
@@ -4780,6 +4827,11 @@ class BulkCheckInAvailabilityAPIView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        try:
+            process_auto_checkin_checkout()
+        except Exception:
+            pass
+
         nights = max(1, (check_out - check_in).days)
         avail_beds = list(get_available_beds(check_in, check_out, room_type=room_type))
         candidate_room_ids = list({b.room_id for b in avail_beds})
@@ -4790,10 +4842,11 @@ class BulkCheckInAvailabilityAPIView(APIView):
             existing_rsvs = list(
                 Reservation.objects.filter(
                     room_id__in=candidate_room_ids,
-                    status=BookingRequest.STATUS_KONFIRMASI,
                     check_in__lt=check_out,
                     check_out__gt=check_in,
-                ).order_by('id')
+                )
+                .exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+                .order_by('id')
             )
         existing_by_room = {}
         for rsv in existing_rsvs:
@@ -4911,7 +4964,7 @@ class BulkCheckInAvailabilityAPIView(APIView):
                 limit=5,
             )
 
-        return Response({
+        resp = Response({
             'check_in': check_in.strftime('%Y-%m-%d'),
             'check_out': check_out.strftime('%Y-%m-%d'),
             'nights': nights,
@@ -4922,10 +4975,18 @@ class BulkCheckInAvailabilityAPIView(APIView):
             'available_rooms_count': effective_avail_rooms,
             'physical_available_rooms_count': total_available_rooms,
             'pending_rooms_deducted': eff['pending_rooms_deducted'],
+            'total_pending_rooms_deducted': eff['total_pending_rooms_deducted'],
+            'exec_available_rooms': eff['exec_available_rooms'],
+            'std_available_rooms': eff['std_available_rooms'],
+            'exec_available_beds': eff['exec_available_beds'],
+            'std_available_beds': eff['std_available_beds'],
+            'pending_breakdown': eff['pending_breakdown'],
             'is_sufficient': is_sufficient,
             'buildings': buildings_list,
             'recommended_periods': recommended_periods,
         })
+        resp['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        return resp
 
 
 class BulkCheckInSubmitAPIView(APIView):
@@ -5057,7 +5118,45 @@ class BulkCheckInSubmitAPIView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Cek ketersediaan kamar secara keseluruhan terlebih dahulu
+        # Cek ketersediaan kamar efektif (termasuk pengurangan dari pesanan berstatus Menunggu yang beririsan)
+        eff = get_effective_room_availability(
+            check_in,
+            check_out,
+            room_type=room_type,
+            capacity_mode=capacity_mode,
+        )
+        effective_avail_rooms = eff['available_rooms_count']
+        needed_rooms_count = max(rooms_requested, len(clean_room_ids))
+        if effective_avail_rooms <= 0 or len(clean_room_ids) > effective_avail_rooms:
+            recommended = _find_recommended_periods(
+                check_in=check_in,
+                check_out=check_out,
+                room_type=room_type,
+                rooms_requested=needed_rooms_count,
+                capacity_mode=capacity_mode,
+                limit=5,
+            )
+            if effective_avail_rooms <= 0:
+                err_msg = (
+                    f"Tidak ada kamar ({room_type}) yang tersedia pada periode "
+                    f"{check_in.strftime('%d/%m/%Y')} s.d {check_out.strftime('%d/%m/%Y')} "
+                    f"(sudah terisi atau dicadangkan pemesan sebelumnya). Silakan pilih rekomendasi periode tanggal yang tersedia."
+                )
+            else:
+                err_msg = (
+                    f"Jumlah kamar yang dipilih ({len(clean_room_ids)} kamar) melebihi sisa ketersediaan kamar "
+                    f"({effective_avail_rooms} kamar tersedia setelah dikurangi pemesan sebelumnya) pada periode "
+                    f"{check_in.strftime('%d/%m/%Y')} s.d {check_out.strftime('%d/%m/%Y')}."
+                )
+            return Response(
+                {
+                    'error': err_msg,
+                    'available_rooms_count': effective_avail_rooms,
+                    'recommended_periods': recommended,
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         avail_beds = list(get_available_beds(check_in, check_out, room_type=room_type))
         avail_bed_ids = {b.id for b in avail_beds}
         avail_room_ids = {b.room_id for b in avail_beds}
@@ -5077,6 +5176,7 @@ class BulkCheckInSubmitAPIView(APIView):
                 return Response(
                     {
                         'error': f"Kamar {r_label} tidak tersedia pada periode {check_in.strftime('%d/%m/%Y')} s.d {check_out.strftime('%d/%m/%Y')}.",
+                        'available_rooms_count': effective_avail_rooms,
                         'recommended_periods': recommended,
                     },
                     status=status.HTTP_400_BAD_REQUEST
@@ -5101,10 +5201,9 @@ class BulkCheckInSubmitAPIView(APIView):
                     existing_rsvs = list(
                         Reservation.objects.filter(
                             room=room,
-                            status=BookingRequest.STATUS_KONFIRMASI,
                             check_in__lt=check_out,
                             check_out__gt=check_in,
-                        )
+                        ).exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
                     )
                     occupied_bed_ids_in_room = {r.bed_id for r in existing_rsvs}
                     occupant_genders = [r.gender for r in existing_rsvs if r.gender]

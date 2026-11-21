@@ -526,7 +526,29 @@
         if (checkOutEl && !checkOutEl.value) checkOutEl.value = tomorrowStr;
     })();
 
+    let bulkAvailReqSeq = 0;
+
+    function handleBulkCheckInChange() {
+        if (checkInEl && checkInEl.value) {
+            const inDate = new Date(checkInEl.value + 'T00:00:00');
+            if (!isNaN(inDate.getTime())) {
+                inDate.setDate(inDate.getDate() + 1);
+                const nextDayStr = `${inDate.getFullYear()}-${String(inDate.getMonth() + 1).padStart(2, '0')}-${String(inDate.getDate()).padStart(2, '0')}`;
+                if (checkOutEl) {
+                    checkOutEl.min = nextDayStr;
+                    if (!checkOutEl.value || checkOutEl.value <= checkInEl.value) {
+                        checkOutEl.value = nextDayStr;
+                    }
+                }
+            }
+        } else if (checkOutEl) {
+            checkOutEl.min = '';
+        }
+        fetchBulkAvailability(false);
+    }
+
     async function fetchBulkAvailability(preserveSelection = false) {
+        const reqSeq = ++bulkAvailReqSeq;
         const checkIn = checkInEl.value;
         const checkOut = checkOutEl.value;
         const roomType = roomTypeEl.value;
@@ -538,7 +560,17 @@
         const badgeEl = document.getElementById('bulkAvailBadge');
         const recBox = document.getElementById('recommendedPeriodsBox');
 
-        if (!checkIn || !checkOut) return;
+        if (!checkIn || !checkOut) {
+            availabilityBuildings = [];
+            selectedBuildingIds.clear();
+            selectedRoomIds.clear();
+            titleEl.innerText = 'Cek Ketersediaan Kamar';
+            subEl.innerText = 'Tentukan periode tanggal Check-In dan Check-Out terlebih dahulu.';
+            badgeEl.className = 'px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold';
+            badgeEl.innerText = 'Pilih Tanggal';
+            recBox.classList.add('hidden');
+            return;
+        }
         if (checkIn >= checkOut) {
             titleEl.innerText = 'Periode Tanggal Tidak Valid';
             subEl.innerText = 'Tanggal Check-Out harus setelah Tanggal Check-In.';
@@ -557,8 +589,9 @@
         });
 
         try {
-            const res = await fetch(`/api/bookings/bulk-checkin/availability/?${params.toString()}`);
+            const res = await fetch(`/api/bookings/bulk-checkin/availability/?${params.toString()}`, { cache: 'no-store' });
             const data = await res.json();
+            if (reqSeq !== bulkAvailReqSeq) return;
             if (!res.ok) {
                 titleEl.innerText = data.error || 'Gagal memeriksa ketersediaan kamar.';
                 return;
@@ -567,9 +600,12 @@
             availabilityBuildings = data.buildings || [];
             const availRoomsCount = data.available_rooms_count || 0;
             const availBedsCount = data.available_count || 0;
+            const pendingDeducted = data.pending_rooms_deducted || 0;
 
             titleEl.innerText = `Ketersediaan Kamar (${roomType}): ${availRoomsCount} Kamar Tersedia (Kapasitas ${availBedsCount} Bed)`;
-            subEl.innerText = `Periode ${checkIn} s.d ${checkOut} (${data.nights || 1} Malam) • Mode: ${capacityMode}`;
+            subEl.innerText = pendingDeducted > 0
+                ? `Periode ${checkIn} s.d ${checkOut} (${data.nights || 1} Malam) • Mode: ${capacityMode} • Dikurangi ${pendingDeducted} kamar dari pemesanan sebelumnya`
+                : `Periode ${checkIn} s.d ${checkOut} (${data.nights || 1} Malam) • Mode: ${capacityMode}`;
 
             if (availRoomsCount >= roomsRequested && availRoomsCount > 0) {
                 badgeEl.className = 'px-3.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold';
@@ -597,7 +633,8 @@
                 }
             }
 
-            // Pertahankan kamar yang masih valid atau pilih otomatis sesuai jumlah kamar yang dipesan
+            // Pertahankan kamar yang masih valid atau pilih otomatis sesuai jumlah kamar yang dipesan & tersedia
+            const maxAutoSelect = Math.min(roomsRequested, availRoomsCount);
             const validRoomIds = new Set();
             availabilityBuildings.forEach(b => {
                 if (selectedBuildingIds.has(b.building_id)) {
@@ -606,13 +643,13 @@
             });
 
             if (preserveSelection && selectedRoomIds.size > 0) {
-                selectedRoomIds = new Set(Array.from(selectedRoomIds).filter(id => validRoomIds.has(id)));
+                selectedRoomIds = new Set(Array.from(selectedRoomIds).filter(id => validRoomIds.has(id)).slice(0, maxAutoSelect));
             } else {
                 selectedRoomIds.clear();
                 for (const b of availabilityBuildings) {
                     if (!selectedBuildingIds.has(b.building_id)) continue;
                     for (const r of b.rooms) {
-                        if (selectedRoomIds.size < roomsRequested) {
+                        if (selectedRoomIds.size < maxAutoSelect) {
                             selectedRoomIds.add(r.room_id);
                         }
                     }
@@ -673,7 +710,14 @@
 
     function applyRecommendedPeriod(checkInIso, checkOutIso) {
         checkInEl.value = checkInIso;
+        const inDate = new Date(checkInIso + 'T00:00:00');
+        if (!isNaN(inDate.getTime()) && checkOutEl) {
+            inDate.setDate(inDate.getDate() + 1);
+            checkOutEl.min = `${inDate.getFullYear()}-${String(inDate.getMonth() + 1).padStart(2, '0')}-${String(inDate.getDate()).padStart(2, '0')}`;
+        }
         checkOutEl.value = checkOutIso;
+        const alertEl = document.getElementById('bulkSubmitAlert');
+        if (alertEl) alertEl.classList.add('hidden');
         fetchBulkAvailability(false);
     }
 
@@ -1620,8 +1664,10 @@
     }
 
     // Event listeners perubahan filter periode, tipe kamar, kapasitas, dan jumlah kamar
-    checkInEl.addEventListener('change', () => fetchBulkAvailability(false));
+    checkInEl.addEventListener('change', handleBulkCheckInChange);
+    checkInEl.addEventListener('input', handleBulkCheckInChange);
     checkOutEl.addEventListener('change', () => fetchBulkAvailability(false));
+    checkOutEl.addEventListener('input', () => fetchBulkAvailability(false));
     roomTypeEl.addEventListener('change', () => fetchBulkAvailability(false));
     capacityModeEl.addEventListener('change', () => fetchBulkAvailability(false));
     roomsReqEl.addEventListener('input', () => {

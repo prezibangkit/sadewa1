@@ -6872,6 +6872,204 @@ class PendingQuotaAndRecommendedPeriodsTests(TestCase):
         self.assertEqual(res_avail_all_zero.data['available_rooms_count'], 0)
         self.assertEqual(res_avail_all_zero.data['available_count'], 0)
 
+    def test_availability_returns_to_normal_when_no_reservation_in_selected_period(self):
+        """
+        Memastikan jumlah ketersediaan kamar kembali normal ketika tidak ada tanggal reservasi/TO
+        pada periode yang dipilih:
+        1. Bed yang diisi manual hari ini di Mapping Kamar hanya mengurangi ketersediaan hari ini,
+           tidak mengurangi ketersediaan pada periode tanggal mendatang yang tidak ada reservasinya.
+        2. Reservasi terkonfirmasi maupun request pending pada suatu periode hanya mengurangi periode
+           yang beririsan, dan kembali normal penuh untuk periode lain yang tidak beririsan.
+        """
+        from django.utils import timezone
+        client = APIClient()
+        today = timezone.localdate()
+
+        # Baseline normal: 3 kamar Standard (6 bed), 2 kamar Executive (4 bed), 5 kamar ALL (10 bed)
+        # 1. Isi 1 bed secara manual hari ini di Mapping Kamar (tanpa Reservation)
+        std_room_1 = Room.objects.filter(building=self.bldg_std).order_by('number').first()
+        bed_manual = Bed.objects.get(room=std_room_1, code='A')
+        bed_manual.is_occupied = True
+        bed_manual.current_occupant = 'Tamu Walk-In Hari Ini'
+        bed_manual.save()
+
+        # Cek periode HARI INI (today s.d today+1) -> berkurang 1 kamar Standard (3 -> 2)
+        res_today = client.get(
+            f'/api/availability/?from={today.isoformat()}&to={(today + timedelta(days=1)).isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_today.status_code, 200)
+        self.assertIn('no-store', res_today.get('Cache-Control', ''))
+        self.assertEqual(res_today.data['available_rooms_count'], 2)
+
+        # Cek periode MENDATANG yang tidak mencakup hari ini & tidak ada reservasi -> kembali NORMAL (3 kamar Standard, 5 ALL)
+        future_in = today + timedelta(days=4)
+        future_out = today + timedelta(days=5)
+        res_future = client.get(
+            f'/api/availability/?from={future_in.isoformat()}&to={future_out.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_future.status_code, 200)
+        self.assertEqual(res_future.data['available_rooms_count'], 3)
+        self.assertEqual(res_future.data['available_count'], 6)
+
+        # 2. Buat reservasi terkonfirmasi + TO pending pada periode today+2 s.d today+3
+        busy_in = today + timedelta(days=2)
+        busy_out = today + timedelta(days=3)
+        std_room_2 = Room.objects.filter(building=self.bldg_std).order_by('number')[1]
+        create_reservation_atomic(
+            guest_name='Tamu Periode Sibuk',
+            room=std_room_2,
+            bed=Bed.objects.get(room=std_room_2, code='A'),
+            check_in=busy_in,
+            check_out=busy_out,
+            by_user=self.admin,
+        )
+        TOAssignment.objects.create(
+            to_user=self.to_user,
+            training_name='Diklat Periode Sibuk',
+            check_in=busy_in,
+            check_out=busy_out,
+            room_type_preference='Standard',
+            rooms_requested=1,
+            status=TOAssignment.STATUS_MENUNGGU,
+        )
+
+        # Pada periode sibuk (today+2 s.d today+3): 3 - 1 rsv - 1 TO pending = 1 kamar Standard
+        res_busy = client.get(
+            f'/api/availability/?from={busy_in.isoformat()}&to={busy_out.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_busy.data['available_rooms_count'], 1)
+
+        # Pada periode sebelum sibuk (today+1 s.d today+2) & setelah sibuk (today+4 s.d today+5): kembali NORMAL 3 kamar Standard!
+        res_before = client.get(
+            f'/api/availability/?from={(today + timedelta(days=1)).isoformat()}&to={busy_in.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_before.data['available_rooms_count'], 3)
+
+        res_after = client.get(
+            f'/api/availability/?from={future_in.isoformat()}&to={future_out.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_after.data['available_rooms_count'], 3)
+        self.assertEqual(res_after.data['available_count'], 6)
+
+    def test_pending_and_unconfirmed_bookings_deduct_overlapping_availability_and_recommend_periods(self):
+        """
+        Memastikan jika ada pemesanan kamar sebelumnya (baik status masih Menunggu / belum dikonfirmasi
+        maupun reservasi berstatus Menunggu) pada suatu periode tanggal, maka pemesan berikutnya yang
+        memilih periode tanggal beririsan mendeteksi jumlah ketersediaan kamar yang sudah dikurangi,
+        serta menerima 5 rekomendasi periode tanggal yang tersedia saat kamar penuh dan dapat memesannya.
+        """
+        from django.utils import timezone
+        client = APIClient()
+        staff_client = APIClient()
+        staff_client.force_authenticate(user=self.admin)
+
+        today = timezone.localdate()
+        p1_in = today + timedelta(days=5)
+        p1_out = today + timedelta(days=8)
+
+        # Baseline Standard = 3 kamar.
+        # 1. Pemesan Pertama: BookingRequest status 'Menunggu' (1 kamar Standard)
+        BookingRequest.objects.create(
+            requester_name='Pemesan Pertama Menunggu',
+            requester_wa='081211112222',
+            requester_nik='3603111122223333',
+            institution_address='Instansi A',
+            check_in=p1_in,
+            check_out=p1_out,
+            room_type_preference='Standard',
+            rooms_requested=1,
+            status=BookingRequest.STATUS_MENUNGGU,
+        )
+
+        # 2. Pemesan Kedua: TOAssignment status 'Menunggu' pada periode beririsan (p1_in+1 s.d p1_out+1) (1 kamar Standard)
+        p2_in = p1_in + timedelta(days=1)
+        p2_out = p1_out + timedelta(days=1)
+        TOAssignment.objects.create(
+            to_user=self.to_user,
+            training_name='Diklat Menunggu Konfirmasi',
+            check_in=p2_in,
+            check_out=p2_out,
+            room_type_preference='Standard',
+            rooms_requested=1,
+            status=TOAssignment.STATUS_MENUNGGU,
+        )
+
+        # Pemesan berikutnya mengecek periode beririsan (p2_in s.d p1_out) -> terdeteksi sisa 3 - 1 - 1 = 1 kamar Standard
+        res_overlap = client.get(
+            f'/api/availability/?from={p2_in.isoformat()}&to={p1_out.isoformat()}&room_type=Standard'
+        )
+        self.assertEqual(res_overlap.status_code, 200)
+        self.assertEqual(res_overlap.data['available_rooms_count'], 1)
+        self.assertEqual(res_overlap.data['pending_rooms_deducted'], 2)
+
+        # 3. Tambahkan 1 Reservasi berstatus 'Menunggu' (belum dikonfirmasi) pada kamar Standard di periode beririsan
+        std_rm = Room.objects.filter(building=self.bldg_std).order_by('number').first()
+        std_bed = Bed.objects.get(room=std_rm, code='A')
+        Reservation.objects.create(
+            guest_name='Tamu Reservasi Belum Dikonfirmasi',
+            room=std_rm,
+            bed=std_bed,
+            room_type='Standard',
+            check_in=p1_in,
+            check_out=p1_out,
+            status=BookingRequest.STATUS_MENUNGGU,
+        )
+
+        # Sekarang ketersediaan Standard pada periode beririsan menjadi 0 (penuh) & muncul 5 rekomendasi periode!
+        res_full = client.get(
+            f'/api/availability/?from={p2_in.isoformat()}&to={p1_out.isoformat()}&room_type=Standard&rooms_requested=1'
+        )
+        self.assertEqual(res_full.status_code, 200)
+        self.assertEqual(res_full.data['available_rooms_count'], 0)
+        self.assertFalse(res_full.data['is_sufficient'])
+        recs = res_full.data['recommended_periods']
+        self.assertEqual(len(recs), 5)
+        for rec in recs:
+            self.assertGreaterEqual(rec['available_rooms_count'], 1)
+
+        # Cek juga pada Bulk Check-In Availability API & Submit API
+        res_bulk_avail = staff_client.get(
+            f'/api/bookings/bulk-checkin/availability/?from={p2_in.isoformat()}&to={p1_out.isoformat()}&room_type=Standard&rooms_requested=1'
+        )
+        self.assertEqual(res_bulk_avail.status_code, 200)
+        self.assertEqual(res_bulk_avail.data['available_rooms_count'], 0)
+        self.assertEqual(len(res_bulk_avail.data['recommended_periods']), 5)
+
+        other_std_rm = Room.objects.filter(building=self.bldg_std).order_by('number').last()
+        res_bulk_submit_fail = staff_client.post(
+            '/api/bookings/bulk-checkin/submit/',
+            {
+                'check_in': p2_in.isoformat(),
+                'check_out': p1_out.isoformat(),
+                'room_type': 'Standard',
+                'rooms_requested': 1,
+                'room_ids': [other_std_rm.id],
+                'participants': [{'name': 'Peserta Gagal', 'gender': 'Laki-laki'}],
+            },
+            format='json',
+        )
+        self.assertEqual(res_bulk_submit_fail.status_code, 400)
+        self.assertEqual(len(res_bulk_submit_fail.data.get('recommended_periods', [])), 5)
+
+        # 4. Pemesan memilih rekomendasi periode pertama yang tersedia -> pemesanan berhasil dibuat!
+        chosen_rec = recs[0]
+        res_book_rec = client.post(
+            '/api/bookings/public/',
+            {
+                'requester_name': 'Pemesan Pilih Rekomendasi',
+                'requester_wa': '081299998888',
+                'requester_nik': '3603999988887777',
+                'institution_address': 'BP3 Curug',
+                'check_in': chosen_rec['check_in'],
+                'check_out': chosen_rec['check_out'],
+                'room_type_preference': 'Standard',
+                'rooms_requested': 1,
+            },
+            format='json',
+        )
+        self.assertIn(res_book_rec.status_code, (200, 201))
+        self.assertEqual(res_book_rec.data.get('status'), BookingRequest.STATUS_MENUNGGU)
+
 
 class CurrentTrainingsMenubarTest(TestCase):
     """

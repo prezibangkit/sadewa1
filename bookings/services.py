@@ -33,29 +33,59 @@ def get_available_beds(check_in, check_out, room_type=None, building_id=None, ex
     )
     if exclude_reservation_id:
         occupied_bed_qs = occupied_bed_qs.exclude(reservation_id=exclude_reservation_id)
-    occupied_bed_ids = occupied_bed_qs.values_list('bed_id', flat=True).distinct()
+    if exclude_to_assignment_id:
+        occupied_bed_qs = occupied_bed_qs.exclude(reservation__to_assignment_id=exclude_to_assignment_id)
+    occupied_bed_ids = set(occupied_bed_qs.values_list('bed_id', flat=True).distinct())
 
-    # Kamar yang sudah dialokasikan ke TOAssignment berstatus Sudah Dikonfirmasi pada rentang tanggal bersinggungan
-    to_qs = TOAssignment.objects.filter(
-        status=TOAssignment.STATUS_KONFIRMASI,
-        check_in__lt=check_out,
-        check_out__gt=check_in,
+    # Pastikan juga reservasi aktif maupun yang masih menunggu konfirmasi pada periode beririsan ikut diperhitungkan
+    rsv_bed_qs = (
+        Reservation.objects.filter(
+            check_in__lt=check_out,
+            check_out__gt=check_in,
+        )
+        .exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+        .exclude(bed__isnull=True)
+    )
+    if exclude_reservation_id:
+        rsv_bed_qs = rsv_bed_qs.exclude(id=exclude_reservation_id)
+    if exclude_to_assignment_id:
+        rsv_bed_qs = rsv_bed_qs.exclude(to_assignment_id=exclude_to_assignment_id)
+    occupied_bed_ids.update(rsv_bed_qs.values_list('bed_id', flat=True).distinct())
+
+    # Kamar yang sudah dialokasikan ke TOAssignment aktif/menunggu pada rentang tanggal bersinggungan
+    to_qs = (
+        TOAssignment.objects.filter(
+            check_in__lt=check_out,
+            check_out__gt=check_in,
+        )
+        .exclude(status__in=['Ditolak', 'Batal', 'Selesai'])
     )
     if exclude_to_assignment_id:
         to_qs = to_qs.exclude(id=exclude_to_assignment_id)
-    allocated_to_room_ids = to_qs.values_list('rooms__id', flat=True).distinct()
+    allocated_to_room_ids = to_qs.exclude(rooms__isnull=True).values_list('rooms__id', flat=True).distinct()
 
-    # Bed yang sedang terisi manual tanpa reservasi aktif (misal dari Mapping Kamar langsung)
-    beds_with_active_rsv = (
-        BedNight.objects.exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
-        .values_list('bed_id', flat=True)
-        .distinct()
-    )
-    manually_occupied_bed_ids = (
-        Bed.objects.filter(is_occupied=True)
-        .exclude(id__in=beds_with_active_rsv)
-        .values_list('id', flat=True)
-    )
+    # Bed yang sedang terisi manual tanpa reservasi (misal diisi langsung dari Mapping Kamar hari ini)
+    # Hanya mengurangi ketersediaan jika periode yang dipilih mencakup hari ini (check_in <= today < check_out).
+    # Jika periode yang dipilih di luar hari ini dan tidak ada reservasi pada tanggal tersebut, kamar kembali normal.
+    today = timezone.localdate()
+    if check_in <= today < check_out:
+        beds_with_active_rsv = set(
+            BedNight.objects.exclude(reservation__status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+            .values_list('bed_id', flat=True)
+            .distinct()
+        ) | set(
+            Reservation.objects.exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+            .exclude(bed__isnull=True)
+            .values_list('bed_id', flat=True)
+            .distinct()
+        )
+        manually_occupied_bed_ids = list(
+            Bed.objects.filter(is_occupied=True)
+            .exclude(id__in=beds_with_active_rsv)
+            .values_list('id', flat=True)
+        )
+    else:
+        manually_occupied_bed_ids = []
 
     # Query bed kosong yang kamarnya aktif dan gedungnya visible
     beds_query = (
@@ -108,13 +138,13 @@ def get_pending_rooms_breakdown(
         'total': 0,
     }
 
-    # 1. Pemesanan publik / internal (BookingRequest) berstatus Menunggu
+    # 1. Pemesanan publik / internal (BookingRequest) yang masih menunggu konfirmasi atau memiliki kuota belum dialokasikan
     bk_qs = (
         BookingRequest.objects.filter(
-            status=BookingRequest.STATUS_MENUNGGU,
             check_in__lt=check_out,
             check_out__gt=check_in,
         )
+        .exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
         .prefetch_related('reservations')
     )
     if exclude_booking_request_id:
@@ -129,6 +159,9 @@ def get_pending_rooms_breakdown(
             for r in bk.reservations.all()
             if r.room_id and r.status not in ('Batal', 'Selesai', 'Check Out Dipercepat')
         })
+        if bk.status == BookingRequest.STATUS_KONFIRMASI and active_rsv_rooms > 0:
+            # Jika sudah dikonfirmasi penuh/sebagian, kamar yang sudah dialokasikan sudah terhitung fisik
+            continue
         unalloc = max(0, (bk.rooms_requested or 0) - active_rsv_rooms)
         if unalloc > 0:
             pref = _normalize_room_type_pref(bk.room_type_preference)
@@ -138,10 +171,10 @@ def get_pending_rooms_breakdown(
     # 2. Request Kuota Kamar Diklat (TOAssignment) berstatus Menunggu atau kuota tambahan belum dialokasikan
     to_qs = (
         TOAssignment.objects.filter(
-            status__in=[TOAssignment.STATUS_MENUNGGU, TOAssignment.STATUS_KONFIRMASI],
             check_in__lt=check_out,
             check_out__gt=check_in,
         )
+        .exclude(status__in=['Ditolak', 'Batal', 'Selesai'])
         .prefetch_related('rooms')
     )
     if exclude_to_assignment_id:
@@ -151,12 +184,28 @@ def get_pending_rooms_breakdown(
             pass
 
     for to_req in to_qs:
-        allocated_count = len(to_req.rooms.all()) if to_req.status == TOAssignment.STATUS_KONFIRMASI else 0
+        allocated_count = len(to_req.rooms.all())
         unalloc = max(0, (to_req.rooms_requested or 0) - allocated_count)
         if unalloc > 0:
             pref = _normalize_room_type_pref(to_req.room_type_preference)
             breakdown[pref] += unalloc
             breakdown['total'] += unalloc
+
+    # 3. Reservasi mandiri (tanpa BookingRequest/TOAssignment) yang belum memiliki kamar dan masih menunggu konfirmasi
+    unalloc_rsvs = (
+        Reservation.objects.filter(
+            room__isnull=True,
+            booking_request__isnull=True,
+            to_assignment__isnull=True,
+            check_in__lt=check_out,
+            check_out__gt=check_in,
+        )
+        .exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
+    )
+    for ur in unalloc_rsvs:
+        pref = _normalize_room_type_pref(ur.room_type)
+        breakdown[pref] += 1
+        breakdown['total'] += 1
 
     return breakdown
 
@@ -252,11 +301,13 @@ def get_effective_room_availability(
 
     if phys_beds:
         candidate_room_ids = list({b.room_id for b in phys_beds})
-        occ_rsv_qs = Reservation.objects.filter(
-            room_id__in=candidate_room_ids,
-            status=BookingRequest.STATUS_KONFIRMASI,
-            check_in__lt=check_out,
-            check_out__gt=check_in,
+        occ_rsv_qs = (
+            Reservation.objects.filter(
+                room_id__in=candidate_room_ids,
+                check_in__lt=check_out,
+                check_out__gt=check_in,
+            )
+            .exclude(status__in=['Batal', 'Selesai', 'Check Out Dipercepat'])
         )
         if exclude_reservation_id:
             try:
