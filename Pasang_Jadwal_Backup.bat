@@ -26,7 +26,10 @@ echo [INFO] Mendaftarkan task scheduler '%TASK_NAME%' pada jam %SET_TIME% setiap
 echo.
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c ""`"%BAT_PATH%`" --silent""';" ^
+    "$bat = '%BAT_PATH%';" ^
+    "$workDir = '%~dp0'.TrimEnd('\');" ^
+    "$arg = '/c \"\"' + $bat + '\" --silent\"';" ^
+    "$action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $arg -WorkingDirectory $workDir;" ^
     "$trigger = New-ScheduledTaskTrigger -Daily -At '%SET_TIME%';" ^
     "$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable;" ^
     "Register-ScheduledTask -TaskName '%TASK_NAME%' -Action $action -Trigger $trigger -Settings $settings -Force;"

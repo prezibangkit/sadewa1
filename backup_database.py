@@ -63,21 +63,27 @@ DB_HOST = ENV.get("DB_HOST", os.getenv("DB_HOST", "127.0.0.1"))
 DB_PORT = ENV.get("DB_PORT", os.getenv("DB_PORT", "3306"))
 
 # Konfigurasi Google Drive
-GDRIVE_FOLDER_ID = ENV.get("GDRIVE_BACKUP_FOLDER_ID", "17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G")
+DEFAULT_GDRIVE_FOLDER_ID = "17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G"
+DEFAULT_GDRIVE_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyilzrqC8H6mC2leKdGb6igsL22SOCUNZWM1xrHv5d3m_8iZ1AkZ-ih54PWj_6J7acR/exec"
+
+GDRIVE_FOLDER_ID = ENV.get("GDRIVE_BACKUP_FOLDER_ID") or DEFAULT_GDRIVE_FOLDER_ID
 CREDENTIALS_FILE = BASE_DIR / ENV.get("GDRIVE_CREDENTIALS_FILE", "credentials.json")
 SERVICE_ACCOUNT_FILE = BASE_DIR / ENV.get("GDRIVE_SERVICE_ACCOUNT_FILE", "service_account.json")
 TOKEN_FILE = BASE_DIR / "token.json"
+STATE_FILE = BACKUP_DIR / "last_gdrive_sync.json"
+LOCK_FILE = BACKUP_DIR / "backup.lock"
 
 # Metode Upload Alternatif (Sangat Mudah):
 # 1. Google Apps Script Webhook (Tidak perlu Google Cloud Console)
-GDRIVE_WEBHOOK_URL = ENV.get("GDRIVE_WEBHOOK_URL", "")
+GDRIVE_WEBHOOK_URL = ENV.get("GDRIVE_WEBHOOK_URL") or DEFAULT_GDRIVE_WEBHOOK_URL
 
 # 2. Path Sinkronisasi Google Drive for Desktop di Windows (misal: G:\My Drive\Backup_Sadewa)
 GDRIVE_LOCAL_SYNC_PATH = ENV.get("GDRIVE_LOCAL_SYNC_PATH", "")
 
-# Konfigurasi Retensi (Pembersihan file lama)
-LOCAL_RETENTION_DAYS = int(ENV.get("BACKUP_RETENTION_DAYS", "7"))
-GDRIVE_RETENTION_COUNT = int(ENV.get("BACKUP_DRIVE_RETENTION_COUNT", "30"))
+# Konfigurasi Retensi & Interval Otomatis (Pembersihan file lama & jadwal otomatis)
+LOCAL_RETENTION_DAYS = int(ENV.get("BACKUP_RETENTION_DAYS", "7") or "7")
+GDRIVE_RETENTION_COUNT = int(ENV.get("BACKUP_DRIVE_RETENTION_COUNT", "30") or "30")
+AUTO_BACKUP_INTERVAL_HOURS = float(ENV.get("AUTO_BACKUP_INTERVAL_HOURS", "6") or "6")
 
 # Konfigurasi Notifikasi WhatsApp (Fonnte)
 FONNTE_TOKEN = ENV.get("FONNTE_TOKEN", "")
@@ -510,70 +516,172 @@ def send_whatsapp_notification(zip_path, success, gdrive_link=None):
         logger.warning(f"Gagal mengirim notifikasi WhatsApp: {e}")
 
 
+def record_sync_state(zip_path, file_id=None, gdrive_link=None):
+    """Menyimpan metadata waktu terakhir backup sukses terunggah ke Google Drive."""
+    try:
+        now = datetime.datetime.now()
+        state = {
+            "status": "success",
+            "date": now.strftime("%Y-%m-%d"),
+            "timestamp": now.isoformat(),
+            "epoch": now.timestamp(),
+            "filename": zip_path.name if zip_path else "",
+            "file_id": file_id or "",
+            "folder_id": GDRIVE_FOLDER_ID,
+            "folder_url": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}",
+            "file_url": gdrive_link or f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}",
+        }
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+    except Exception as e:
+        logger.warning(f"Gagal menyimpan state sinkronisasi Drive: {e}")
+
+
+def is_backup_due(max_age_hours=None):
+    """Mengecek apakah sudah waktunya menjalankan backup otomatis ke Google Drive."""
+    interval_hours = max_age_hours if max_age_hours is not None else AUTO_BACKUP_INTERVAL_HOURS
+    if not STATE_FILE.exists():
+        return True
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            state = json.load(f)
+        if state.get("folder_id") != GDRIVE_FOLDER_ID or state.get("status") != "success":
+            return True
+        last_epoch = float(state.get("epoch", 0))
+        elapsed_hours = (datetime.datetime.now().timestamp() - last_epoch) / 3600.0
+        today_str = datetime.datetime.now().strftime("%Y-%m-%d")
+        if state.get("date") != today_str or elapsed_hours >= interval_hours:
+            return True
+        return False
+    except Exception:
+        return True
+
+
 def main():
-    logger.info("=" * 60)
-    logger.info("   MEMULAI PROSES BACKUP DATABASE SADEWA")
-    logger.info("=" * 60)
+    # Hindari tabrakan proses backup bersamaan menggunakan lock file
+    if LOCK_FILE.exists():
+        try:
+            lock_age = datetime.datetime.now().timestamp() - LOCK_FILE.stat().st_mtime
+            if lock_age < 600:
+                logger.info("Proses backup lain sedang berjalan. Melewati eksekusi ganda.")
+                return 0
+        except Exception:
+            pass
 
-    # 1. Buat backup archive lokal (MariaDB + SQLite + Metadata)
-    zip_path = create_backup_archive()
-    if not zip_path:
-        logger.error("Proses backup dihentikan karena pembuatan file arsip gagal.")
-        return 1
+    try:
+        LOCK_FILE.write_text(str(os.getpid()), encoding="utf-8")
+    except Exception:
+        pass
 
-    # 2. Hapus file backup lokal yang sudah lama
-    cleanup_local_backups()
+    try:
+        logger.info("=" * 60)
+        logger.info("   MEMULAI PROSES BACKUP DATABASE SADEWA")
+        logger.info(f"   Target Google Drive Folder: https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}")
+        logger.info("=" * 60)
 
-    # 3. Pengunggahan ke Google Drive
-    upload_success = False
-    gdrive_link = None
+        # 1. Buat backup archive lokal (MariaDB + SQLite + Metadata)
+        zip_path = create_backup_archive()
+        if not zip_path:
+            logger.error("Proses backup dihentikan karena pembuatan file arsip gagal.")
+            return 1
 
-    # Jalur A: Google Apps Script Webhook (Paling Praktis)
-    if GDRIVE_WEBHOOK_URL:
-        resp = upload_via_apps_script_webhook(GDRIVE_WEBHOOK_URL, zip_path)
-        if resp:
-            upload_success = True
-            gdrive_link = resp.get("webViewLink")
+        # 2. Hapus file backup lokal yang sudah lama
+        cleanup_local_backups()
 
-    # Jalur B: CLI gdrive (Plugin Google Drive Resmi)
-    if not upload_success:
-        resp = upload_via_gdrive_cli(zip_path)
-        if resp:
-            upload_success = True
-            gdrive_link = resp.get("webViewLink")
+        # 3. Pengunggahan ke Google Drive
+        upload_success = False
+        gdrive_link = None
+        uploaded_file_id = None
 
-    # Jalur C: Google Drive Desktop Local Sync (Jika aplikasi desktop terpasang)
-    if not upload_success and GDRIVE_LOCAL_SYNC_PATH and Path(GDRIVE_LOCAL_SYNC_PATH).exists():
-        resp = upload_via_local_sync(GDRIVE_LOCAL_SYNC_PATH, zip_path)
-        if resp:
-            upload_success = True
-            gdrive_link = resp.get("webViewLink")
-
-    # Jalur D: Google Drive API Resmi (Service Account atau OAuth credentials.json)
-    if not upload_success:
-        service = get_gdrive_service()
-        if service:
-            resp = upload_to_gdrive(service, zip_path)
+        # Jalur A: Google Apps Script Webhook (Paling Praktis & Otomatis Tanpa Browser)
+        if GDRIVE_WEBHOOK_URL:
+            resp = upload_via_apps_script_webhook(GDRIVE_WEBHOOK_URL, zip_path)
             if resp:
                 upload_success = True
+                uploaded_file_id = resp.get("id")
                 gdrive_link = resp.get("webViewLink")
-                cleanup_gdrive_backups(service)
+
+        # Jalur B: CLI gdrive (Plugin Google Drive Resmi)
+        if not upload_success:
+            resp = upload_via_gdrive_cli(zip_path)
+            if resp:
+                upload_success = True
+                uploaded_file_id = resp.get("id")
+                gdrive_link = resp.get("webViewLink")
+
+        # Jalur C: Google Drive Desktop Local Sync (Jika aplikasi desktop terpasang)
+        if not upload_success and GDRIVE_LOCAL_SYNC_PATH and Path(GDRIVE_LOCAL_SYNC_PATH).exists():
+            resp = upload_via_local_sync(GDRIVE_LOCAL_SYNC_PATH, zip_path)
+            if resp:
+                upload_success = True
+                uploaded_file_id = resp.get("id")
+                gdrive_link = resp.get("webViewLink")
+
+        # Jalur D: Google Drive API Resmi (Service Account atau OAuth credentials.json)
+        if not upload_success:
+            service = get_gdrive_service()
+            if service:
+                resp = upload_to_gdrive(service, zip_path)
+                if resp:
+                    upload_success = True
+                    uploaded_file_id = resp.get("id")
+                    gdrive_link = resp.get("webViewLink")
+                    cleanup_gdrive_backups(service)
+            else:
+                logger.warning(
+                    "Upload ke Google Drive dilewati. Backup tetap tersimpan aman di direktori lokal:\n"
+                    f"-> {zip_path.resolve()}"
+                )
+
+        if upload_success:
+            record_sync_state(zip_path, file_id=uploaded_file_id, gdrive_link=gdrive_link)
+
+        # 6. Kirim notifikasi WhatsApp jika diaktifkan
+        send_whatsapp_notification(zip_path, upload_success, gdrive_link)
+
+        logger.info("=" * 60)
+        if upload_success:
+            logger.info("   PROSES BACKUP DAN UPLOAD GOOGLE DRIVE SELESAI DENGAN SUKSES!")
         else:
-            logger.warning(
-                "Upload ke Google Drive dilewati. Backup tetap tersimpan aman di direktori lokal:\n"
-                f"-> {zip_path.resolve()}"
-            )
+            logger.info("   BACKUP LOKAL SUKSES (Belum terunggah ke Google Drive).")
+        logger.info("=" * 60)
+        return 0 if upload_success else 2
+    finally:
+        try:
+            if LOCK_FILE.exists():
+                LOCK_FILE.unlink()
+        except Exception:
+            pass
 
-    # 6. Kirim notifikasi WhatsApp jika diaktifkan
-    send_whatsapp_notification(zip_path, upload_success, gdrive_link)
 
-    logger.info("=" * 60)
-    if upload_success:
-        logger.info("   PROSES BACKUP DAN UPLOAD GOOGLE DRIVE SELESAI DENGAN SUKSES!")
-    else:
-        logger.info("   BACKUP LOKAL SUKSES (Belum terunggah ke Google Drive).")
-    logger.info("=" * 60)
-    return 0 if upload_success else 2
+def start_background_auto_backup_scheduler():
+    """
+    Menjalankan thread daemon otomatis di latar belakang saat aplikasi Django berjalan.
+    Memastikan database otomatis terbackup ke Google Drive (17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G)
+    secara berkala tanpa perlu intervensi manual.
+    """
+    import threading
+    import time
+
+    if getattr(start_background_auto_backup_scheduler, "_started", False):
+        return
+    start_background_auto_backup_scheduler._started = True
+
+    def _worker():
+        # Tunggu 15 detik setelah server menyala agar inisialisasi aplikasi selesai
+        time.sleep(15)
+        while True:
+            try:
+                if is_backup_due():
+                    logger.info("[AUTO-SCHEDULER] Jadwal backup otomatis jatuh tempo. Menjalankan backup ke Google Drive...")
+                    main()
+            except Exception as exc:
+                logger.warning(f"[AUTO-SCHEDULER] Kendala saat menjalankan auto-backup: {exc}")
+            # Periksa kembali setiap 30 menit
+            time.sleep(1800)
+
+    t = threading.Thread(target=_worker, name="SadewaGDriveAutoBackup", daemon=True)
+    t.start()
 
 
 if __name__ == "__main__":
