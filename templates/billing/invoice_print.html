@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% load billing_filters %}<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
@@ -76,34 +76,34 @@
                 <tr>
                     <td class="py-3 font-medium">Sewa Kamar {{ invoice.reservation.room_type }} ({{ invoice.reservation.room.key }})</td>
                     <td class="py-3 text-center">{{ invoice.night_count }} Malam</td>
-                    <td class="py-3 text-right">Rp {{ invoice.room_rate|floatformat:0 }}</td>
-                    <td class="py-3 text-right font-medium">Rp {{ invoice.room_total|floatformat:0 }}</td>
+                    <td class="py-3 text-right">Rp {{ invoice.room_rate|rupiah }}</td>
+                    <td class="py-3 text-right font-medium">Rp {{ invoice.room_total|rupiah }}</td>
                 </tr>
                 {% if invoice.extra_bed_count > 0 %}
                 <tr>
                     <td class="py-3 font-medium">Layanan Tambahan Extra Bed</td>
                     <td class="py-3 text-center">{{ invoice.extra_bed_count }} Bed ({{ invoice.night_count }} Malam)</td>
-                    <td class="py-3 text-right">Rp {{ invoice.extra_bed_price|floatformat:0 }}</td>
-                    <td class="py-3 text-right font-medium">Rp {{ invoice.extra_bed_total|floatformat:0 }}</td>
+                    <td class="py-3 text-right">Rp {{ invoice.extra_bed_price|rupiah }}</td>
+                    <td class="py-3 text-right font-medium">Rp {{ invoice.extra_bed_total|rupiah }}</td>
                 </tr>
                 {% endif %}
             </tbody>
             <tfoot>
                 <tr class="border-t-2 border-slate-300">
                     <td colspan="3" class="py-2 font-bold text-right">Subtotal Sewa:</td>
-                    <td class="py-2 font-bold text-right">Rp {{ invoice.subtotal|floatformat:0 }}</td>
+                    <td class="py-2 font-bold text-right">Rp {{ invoice.subtotal|rupiah }}</td>
                 </tr>
                 <tr>
                     <td colspan="3" class="py-1 text-slate-600 text-right">Biaya Admin:</td>
-                    <td class="py-1 text-slate-700 font-medium text-right">+ Rp {{ invoice.admin_fee|floatformat:0 }}</td>
+                    <td class="py-1 text-slate-700 font-medium text-right">+ Rp {{ invoice.admin_fee|rupiah }}</td>
                 </tr>
                 <tr>
                     <td colspan="3" class="py-1 text-slate-500 text-right">Uang Muka / Deposit:</td>
-                    <td class="py-1 text-amber-700 font-medium text-right">- Rp {{ invoice.deposit|floatformat:0 }}</td>
+                    <td class="py-1 text-amber-700 font-medium text-right">- Rp {{ invoice.deposit|rupiah }}</td>
                 </tr>
                 <tr class="border-t border-slate-300 text-sm font-black text-slate-900">
                     <td colspan="3" class="py-2 text-right">Total Tagihan Bersih:</td>
-                    <td class="py-2 text-right text-blue-600">Rp {{ invoice.total_due|floatformat:0 }}</td>
+                    <td class="py-2 text-right text-blue-600">Rp {{ invoice.total_due|rupiah }}</td>
                 </tr>
                 {% if invoice.notes %}
                 <tr>

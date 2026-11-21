@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load billing_filters %}
 
 {% block title %}Rekap Sewa Kamar - SADEWA{% endblock %}
 {% block header_title %}Rekapitulasi Sewa Kamar Asrama BP3 Curug{% endblock %}
@@ -15,7 +16,7 @@
                     <i class="fa-solid fa-circle-check"></i>
                 </span>
             </div>
-            <h3 class="text-2xl font-black text-emerald-600 mt-2">Rp {{ total_revenue|floatformat:0 }}</h3>
+            <h3 class="text-2xl font-black text-emerald-600 mt-2">Rp {{ total_revenue|rupiah }}</h3>
             <p class="text-[11px] text-slate-400 mt-1">Pendapatan sewa kamar yang sudah lunas</p>
         </div>
 
@@ -26,7 +27,7 @@
                     <i class="fa-solid fa-file-invoice-dollar"></i>
                 </span>
             </div>
-            <h3 class="text-2xl font-black text-slate-900 mt-2">Rp {{ total_tagihan|floatformat:0 }}</h3>
+            <h3 class="text-2xl font-black text-slate-900 mt-2">Rp {{ total_tagihan|rupiah }}</h3>
             <p class="text-[11px] text-slate-400 mt-1">Akumulasi seluruh tagihan terfilter</p>
         </div>
 
@@ -277,12 +278,12 @@
 
                         <!-- Subtotal -->
                         <td class="py-3 px-3.5 text-right whitespace-nowrap text-slate-600">
-                            Rp {{ item.subtotal|floatformat:0 }}
+                            Rp {{ item.subtotal|rupiah }}
                         </td>
 
                         <!-- Total Tagihan -->
                         <td class="py-3 px-3.5 text-right whitespace-nowrap font-extrabold text-slate-900">
-                            Rp {{ item.total_due|floatformat:0 }}
+                            Rp {{ item.total_due|rupiah }}
                         </td>
 
                         <!-- Status Bayar -->

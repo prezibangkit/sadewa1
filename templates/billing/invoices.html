@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load billing_filters %}
 
 {% block title %}Invoice & Kwitansi - SADEWA{% endblock %}
 {% block header_title %}Manajemen Invoice & Pembayaran Sewa {% endblock %}
@@ -84,34 +85,34 @@
                         </td>
                         <td class="py-3 px-4 text-center whitespace-nowrap">{{ inv.night_count }} Malam</td>
                         <td class="py-3 px-4 text-right whitespace-nowrap">
-                            <div>Rp {{ inv.room_rate|floatformat:0 }}</div>
+                            <div>Rp {{ inv.room_rate|rupiah }}</div>
                             {% if inv.night_count > 1 %}
-                            <span class="block text-[10px] text-slate-400">Total: Rp {{ inv.room_total|floatformat:0 }}</span>
+                            <span class="block text-[10px] text-slate-400">Total: Rp {{ inv.room_total|rupiah }}</span>
                             {% endif %}
                         </td>
                         <td class="py-3 px-4 text-right whitespace-nowrap">
                             {% if inv.extra_bed_count > 0 %}
-                            <span class="font-semibold text-indigo-700">Rp {{ inv.extra_bed_total|floatformat:0 }}</span>
-                            <span class="block text-[10px] text-indigo-500">{{ inv.extra_bed_count }} Extra Bed (@Rp {{ inv.extra_bed_price|floatformat:0 }})</span>
+                            <span class="font-semibold text-indigo-700">Rp {{ inv.extra_bed_total|rupiah }}</span>
+                            <span class="block text-[10px] text-indigo-500">{{ inv.extra_bed_count }} Extra Bed (@Rp {{ inv.extra_bed_price|rupiah }})</span>
                             {% else %}
                             <span class="text-slate-400">-</span>
                             {% endif %}
                         </td>
                         <td class="py-3 px-4 text-right whitespace-nowrap">
                             {% if inv.admin_fee > 0 %}
-                            <span class="font-semibold text-slate-700">Rp {{ inv.admin_fee|floatformat:0 }}</span>
+                            <span class="font-semibold text-slate-700">Rp {{ inv.admin_fee|rupiah }}</span>
                             {% else %}
                             <span class="text-slate-400">Rp 0</span>
                             {% endif %}
                         </td>
                         <td class="py-3 px-4 text-right text-amber-600 font-medium whitespace-nowrap">
                             {% if inv.deposit > 0 %}
-                            - Rp {{ inv.deposit|floatformat:0 }}
+                            - Rp {{ inv.deposit|rupiah }}
                             {% else %}
                             Rp 0
                             {% endif %}
                         </td>
-                        <td class="py-3 px-4 text-right font-bold text-slate-900 whitespace-nowrap">Rp {{ inv.total_due|floatformat:0 }}</td>
+                        <td class="py-3 px-4 text-right font-bold text-slate-900 whitespace-nowrap">Rp {{ inv.total_due|rupiah }}</td>
                         <td class="py-3 px-4 text-center whitespace-nowrap">
                             <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if inv.paid_status == 'Lunas' %}bg-emerald-100 text-emerald-700{% else %}bg-rose-100 text-rose-700{% endif %}">
                                 {{ inv.paid_status }}
@@ -224,7 +225,7 @@
                         <label for="editExtraBedPrice" class="block text-[11px] font-semibold text-slate-600 mb-1">Tarif Extra Bed / Malam (Rp)</label>
                         <div class="relative">
                             <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">Rp</span>
-                            <input type="number" id="editExtraBedPrice" min="0" step="1000" value="{{ tariff.extra_bed|floatformat:0 }}" oninput="recalcInvoiceModal()"
+                            <input type="text" inputmode="numeric" id="editExtraBedPrice" value="{{ tariff.extra_bed|rupiah }}" oninput="handleRupiahInput(this)"
                                 class="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-semibold text-slate-800">
                         </div>
                     </div>
@@ -241,7 +242,7 @@
                     <p class="text-[10px] text-slate-400">Menambah nilai total tagihan</p>
                     <div class="relative">
                         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">Rp</span>
-                        <input type="number" id="editAdminFee" min="0" step="1000" value="0" oninput="recalcInvoiceModal()"
+                        <input type="text" inputmode="numeric" id="editAdminFee" value="0" oninput="handleRupiahInput(this)"
                             class="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold text-slate-800">
                     </div>
                 </div>
@@ -254,7 +255,7 @@
                     <p class="text-[10px] text-slate-400">Mengurangi sisa total tagihan</p>
                     <div class="relative">
                         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-amber-600 font-semibold">Rp</span>
-                        <input type="number" id="editDeposit" min="0" step="1000" value="0" oninput="recalcInvoiceModal()"
+                        <input type="text" inputmode="numeric" id="editDeposit" value="0" oninput="handleRupiahInput(this)"
                             class="w-full pl-8 pr-3 py-2 rounded-lg border border-amber-300 focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white font-bold text-slate-800">
                     </div>
                 </div>
@@ -321,9 +322,24 @@
 <script>
     const DEFAULT_EXTRA_BED_RATE = Number("{{ tariff.extra_bed|floatformat:0 }}") || 100000;
 
-    function formatRupiah(num) {
+    function formatThousand(num) {
         const n = Math.max(0, Math.round(Number(num) || 0));
-        return 'Rp ' + n.toLocaleString('id-ID');
+        return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function formatRupiah(num) {
+        return 'Rp ' + formatThousand(num);
+    }
+
+    function parseRupiahInput(val) {
+        const cleaned = String(val || '').replace(/[^\d]/g, '');
+        return cleaned ? parseInt(cleaned, 10) : 0;
+    }
+
+    function handleRupiahInput(el) {
+        const num = parseRupiahInput(el.value);
+        el.value = num > 0 ? formatThousand(num) : '0';
+        recalcInvoiceModal();
     }
 
     function filterInvoiceRows() {
@@ -359,9 +375,9 @@
         document.getElementById('modalRoomDuration').innerText = `${roomKey} (${roomType}) · ${nights} Malam`;
 
         document.getElementById('editExtraBedCount').value = extraCount;
-        document.getElementById('editExtraBedPrice').value = extraPrice;
-        document.getElementById('editAdminFee').value = adminFee;
-        document.getElementById('editDeposit').value = deposit;
+        document.getElementById('editExtraBedPrice').value = formatThousand(extraPrice);
+        document.getElementById('editAdminFee').value = formatThousand(adminFee);
+        document.getElementById('editDeposit').value = formatThousand(deposit);
         document.getElementById('editPaidStatus').value = paidStatus;
         document.getElementById('editNotes').value = notes;
 
@@ -384,9 +400,9 @@
         const nights = Math.max(1, parseInt(document.getElementById('editInvNights').value || '1', 10) || 1);
         const roomRate = Math.max(0, parseFloat(document.getElementById('editInvRoomRate').value || '0') || 0);
         const extraCount = Math.max(0, parseInt(document.getElementById('editExtraBedCount').value || '0', 10) || 0);
-        const extraPrice = Math.max(0, parseFloat(document.getElementById('editExtraBedPrice').value || '0') || 0);
-        const adminFee = Math.max(0, parseFloat(document.getElementById('editAdminFee').value || '0') || 0);
-        const deposit = Math.max(0, parseFloat(document.getElementById('editDeposit').value || '0') || 0);
+        const extraPrice = parseRupiahInput(document.getElementById('editExtraBedPrice').value);
+        const adminFee = parseRupiahInput(document.getElementById('editAdminFee').value);
+        const deposit = parseRupiahInput(document.getElementById('editDeposit').value);
 
         const roomTotal = roomRate * nights;
         const extraTotal = extraCount * extraPrice * nights;
@@ -407,9 +423,9 @@
 
         const payload = {
             extra_bed_count: Math.max(0, parseInt(document.getElementById('editExtraBedCount').value || '0', 10) || 0),
-            extra_bed_price: Math.max(0, parseFloat(document.getElementById('editExtraBedPrice').value || '0') || 0),
-            admin_fee: Math.max(0, parseFloat(document.getElementById('editAdminFee').value || '0') || 0),
-            deposit: Math.max(0, parseFloat(document.getElementById('editDeposit').value || '0') || 0),
+            extra_bed_price: parseRupiahInput(document.getElementById('editExtraBedPrice').value),
+            admin_fee: parseRupiahInput(document.getElementById('editAdminFee').value),
+            deposit: parseRupiahInput(document.getElementById('editDeposit').value),
             paid_status: document.getElementById('editPaidStatus').value,
             notes: document.getElementById('editNotes').value || '',
         };

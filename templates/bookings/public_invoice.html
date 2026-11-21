@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% load billing_filters %}<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
@@ -91,35 +91,35 @@
                     </td>
                     <td class="py-3 px-3 text-center font-medium">{{ item.night_count }} Malam</td>
                     <td class="py-3 px-3 text-right">
-                        <div>Rp {{ item.room_rate|floatformat:0 }}</div>
+                        <div>Rp {{ item.room_rate|rupiah }}</div>
                         {% if item.extra_bed or item.extra_bed_count > 0 %}
-                        <div class="text-[10px] text-slate-500">+ Extra: Rp {{ item.extra_bed_price|floatformat:0 }}</div>
+                        <div class="text-[10px] text-slate-500">+ Extra: Rp {{ item.extra_bed_price|rupiah }}</div>
                         {% endif %}
                     </td>
-                    <td class="py-3 px-3 text-right font-bold text-slate-800">Rp {{ item.subtotal|floatformat:0 }}</td>
+                    <td class="py-3 px-3 text-right font-bold text-slate-800">Rp {{ item.subtotal|rupiah }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
             <tfoot>
                 <tr class="border-t-2 border-slate-300">
                     <td colspan="3" class="py-2 px-3 font-bold text-right text-slate-700">Subtotal:</td>
-                    <td class="py-2 px-3 font-bold text-right text-slate-800">Rp {{ booking_data.subtotal_tagihan|floatformat:0 }}</td>
+                    <td class="py-2 px-3 font-bold text-right text-slate-800">Rp {{ booking_data.subtotal_tagihan|rupiah }}</td>
                 </tr>
                 {% if booking_data.admin_fee_tagihan > 0 %}
                 <tr>
                     <td colspan="3" class="py-1 px-3 text-slate-600 text-right">Biaya Admin:</td>
-                    <td class="py-1 px-3 text-slate-700 font-medium text-right">+ Rp {{ booking_data.admin_fee_tagihan|floatformat:0 }}</td>
+                    <td class="py-1 px-3 text-slate-700 font-medium text-right">+ Rp {{ booking_data.admin_fee_tagihan|rupiah }}</td>
                 </tr>
                 {% endif %}
                 {% if booking_data.deposit_tagihan > 0 %}
                 <tr>
                     <td colspan="3" class="py-1 px-3 text-slate-500 text-right">Uang Muka / Deposit:</td>
-                    <td class="py-1 px-3 text-slate-500 text-right">- Rp {{ booking_data.deposit_tagihan|floatformat:0 }}</td>
+                    <td class="py-1 px-3 text-slate-500 text-right">- Rp {{ booking_data.deposit_tagihan|rupiah }}</td>
                 </tr>
                 {% endif %}
                 <tr class="border-t border-slate-300 bg-blue-50/60 text-sm font-black text-slate-900">
                     <td colspan="3" class="py-3 px-3 text-right">JUMLAH TOTAL TAGIHAN:</td>
-                    <td class="py-3 px-3 text-right text-blue-700 text-base">Rp {{ booking_data.total_tagihan|floatformat:0 }}</td>
+                    <td class="py-3 px-3 text-right text-blue-700 text-base">Rp {{ booking_data.total_tagihan|rupiah }}</td>
                 </tr>
                 <tr>
                     <td colspan="4" class="py-3 text-center">

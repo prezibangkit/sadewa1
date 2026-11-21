@@ -243,16 +243,16 @@ class RentRecapTests(TestCase):
             status='Sudah Dikonfirmasi'
         )
 
-        # Filter periode 2027-05-01 s.d 2027-05-31
+        # Filter periode 2027-05-01 s.d 2027-05-31 (masa depan -> belum masuk periode check-in hari ini)
         res = self.client.get(reverse('rent_recap'), {
             'start_date': '2027-05-01',
             'end_date': '2027-05-31'
         })
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.context['active_count'], 1)
+        self.assertEqual(res.context['active_count'], 0)
         self.assertEqual(len(res.context['items']), 1)
-        self.assertTrue(res.context['items'][0]['is_active'])
-        self.assertEqual(res.context['items'][0]['guest_status'], 'Aktif')
+        self.assertFalse(res.context['items'][0]['is_active'])
+        self.assertEqual(res.context['items'][0]['guest_status'], 'Mendatang')
 
     def test_invoice_meta_update_deposit_extrabed_admin_fee_by_petugas(self):
         petugas = User.objects.create_user(
@@ -305,13 +305,13 @@ class RentRecapTests(TestCase):
         self.assertEqual(self.invoice.total_due, Decimal('875000'))
         self.assertTrue(self.reservation.extra_bed)
 
-        # Cek tampilan cetak invoice
+        # Cek tampilan cetak invoice (format ribuan menggunakan tanda titik)
         print_res = self.client.get(reverse('invoice_print', args=[self.invoice.id]))
         self.assertEqual(print_res.status_code, 200)
         self.assertContains(print_res, 'Biaya Admin:')
-        self.assertContains(print_res, '25000')
-        self.assertContains(print_res, '200000')
-        self.assertContains(print_res, '875000')
+        self.assertContains(print_res, 'Rp 25.000')
+        self.assertContains(print_res, 'Rp 200.000')
+        self.assertContains(print_res, 'Rp 875.000')
 
     def test_invoice_setting_api_get_and_update(self):
         # 1. GET initial setting
@@ -509,3 +509,43 @@ class RentRecapTests(TestCase):
         self.assertContains(res_admin2, 'Atur Rekening, QR &amp; TTD')
         self.assertContains(res_admin2, 'id="btnHideRekeningInvoice"')
         self.assertContains(res_admin2, 'Hide Tombol')
+
+    def test_rupiah_thousand_dot_formatting_across_billing_pages(self):
+        """
+        Memastikan seluruh nominal biaya pada bagian keuangan (Invoice, Cetak Invoice, dan Rekap Sewa)
+        ditampilkan menggunakan pemisah tanda titik setiap 3 digit (contoh: Rp 1.000.000).
+        """
+        from billing.templatetags.billing_filters import format_rupiah_number, format_rp
+
+        self.assertEqual(format_rupiah_number(1000000), '1.000.000')
+        self.assertEqual(format_rupiah_number(Decimal('1250000.00')), '1.250.000')
+        self.assertEqual(format_rupiah_number(0), '0')
+        self.assertEqual(format_rp(1000000), 'Rp 1.000.000')
+
+        # Set invoice dengan nilai tepat Rp 1.000.000 (room_rate 500.000 x 2 malam = 1.000.000)
+        self.invoice.room_rate = Decimal('500000')
+        self.invoice.night_count = 2
+        self.invoice.extra_bed_count = 0
+        self.invoice.admin_fee = Decimal('0')
+        self.invoice.deposit = Decimal('0')
+        self.invoice.paid_status = 'Lunas'
+        self.invoice.save()
+
+        self.client.force_login(self.user)
+
+        # 1. Halaman Daftar Invoice & Kwitansi
+        res_inv = self.client.get(reverse('invoices'))
+        self.assertEqual(res_inv.status_code, 200)
+        self.assertContains(res_inv, 'Rp 500.000')
+        self.assertContains(res_inv, 'Rp 1.000.000')
+
+        # 2. Halaman Cetak Invoice
+        res_print = self.client.get(reverse('invoice_print', args=[self.invoice.id]))
+        self.assertEqual(res_print.status_code, 200)
+        self.assertContains(res_print, 'Rp 500.000')
+        self.assertContains(res_print, 'Rp 1.000.000')
+
+        # 3. Halaman Rekap Sewa
+        res_recap = self.client.get(reverse('rent_recap'))
+        self.assertEqual(res_recap.status_code, 200)
+        self.assertContains(res_recap, 'Rp 1.000.000')
