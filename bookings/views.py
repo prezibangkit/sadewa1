@@ -2800,6 +2800,8 @@ def reservation_export_view(request):
         '-check_in'
     )[:500])
 
+    from billing.views import is_reservation_active_for_period
+
     reservations_data = []
     today = timezone.localdate()
     for rsv in reservations:
@@ -2809,7 +2811,12 @@ def reservation_export_view(request):
 
         is_act, guest_lbl = is_reservation_active_for_period(rsv, today=today)
         if rsv.status == BookingRequest.STATUS_KONFIRMASI:
-            export_status = 'Penghuni Aktif' if is_act else 'Mendatang'
+            if is_act:
+                export_status = 'Penghuni Aktif'
+            elif guest_lbl == 'Mendatang':
+                export_status = 'Mendatang'
+            else:
+                export_status = 'Selesai'
         else:
             export_status = rsv.status or '-'
 
