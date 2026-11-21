@@ -153,16 +153,22 @@
         <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
             <div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="font-bold text-sm text-slate-800">Daftar Reservasi Kamar Aktif</h3>
+                    <h3 class="font-bold text-sm text-slate-800">Daftar Reservasi Kamar</h3>
                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
                         Total: {{ total_rsv_count|default:reservations|length }} Data
                     </span>
-                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center gap-1">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center gap-1" title="Tamu yang saat ini sedang menginap sesuai periode check-in dan check-out">
                         <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse"></span>
                         <span>Penghuni Aktif: {{ active_rsv_count|default:0 }}</span>
                     </span>
+                    {% if upcoming_rsv_count %}
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-1" title="Reservasi terkonfirmasi yang belum memasuki periode check-in">
+                        <i class="fa-solid fa-clock text-amber-500 text-[10px]"></i>
+                        <span>Mendatang: {{ upcoming_rsv_count }}</span>
+                    </span>
+                    {% endif %}
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5">Tamu yang sudah dikonfirmasi dan menempati kamar serta bed tertentu</p>
+                <p class="text-xs text-slate-500 mt-0.5">Daftar reservasi tamu kamar asrama. Penghuni aktif adalah penghuni yang berada dalam periode check-in s.d check-out.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 {% if is_admin_or_petugas %}
@@ -211,7 +217,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                 <div class="flex items-center space-x-2 text-slate-800 font-bold text-xs sm:text-sm">
                     <i class="fa-solid fa-filter text-indigo-600"></i>
-                    <span>Filter &amp; Pencarian Daftar Reservasi Kamar Aktif</span>
+                    <span>Filter &amp; Pencarian Daftar Reservasi Kamar</span>
                     {% if has_active_filters %}
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                         Filter Aktif
@@ -256,13 +262,14 @@
                     </div>
                 </div>
 
-                <!-- Filter Status Penghuni (Aktif / Tidak Aktif) -->
+                <!-- Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif) -->
                 <div>
                     <label class="block text-[11px] font-bold text-slate-600 mb-1">Status Penghuni</label>
                     <select name="guest_status" id="rsvFilterGuestStatus"
                         class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-medium text-slate-700">
                         <option value="" {% if not filters.guest_status %}selected{% endif %}>Semua Status Penghuni</option>
-                        <option value="Aktif" {% if filters.guest_status == 'Aktif' %}selected{% endif %}>Penghuni Aktif</option>
+                        <option value="Aktif" {% if filters.guest_status == 'Aktif' %}selected{% endif %}>Penghuni Aktif (Sedang Menginap)</option>
+                        <option value="Mendatang" {% if filters.guest_status == 'Mendatang' %}selected{% endif %}>Reservasi Mendatang (Belum Masuk Periode)</option>
                         <option value="Tidak Aktif" {% if filters.guest_status == 'Tidak Aktif' %}selected{% endif %}>Tidak Aktif / Selesai</option>
                     </select>
                 </div>
@@ -320,6 +327,8 @@
                                 value="{{ rsv.id }}" data-code="{{ rsv.code }}" data-name="{{ rsv.guest_name|escapejs }}"
                                 data-room="{{ rsv.room.key|default:'-' }} (Bed {{ rsv.bed.code|default:'-' }})"
                                 data-status="{{ rsv.status }}"
+                                data-is-active="{{ rsv.is_active_guest|yesno:'1,0' }}"
+                                data-guest-status="{{ rsv.guest_status_label }}"
                                 onchange="updateSelectedRsvCounter()">
                         </td>
                         <td class="py-3 px-4 font-mono font-bold text-slate-800">
@@ -386,9 +395,29 @@
                             {% else %}-{% endif %}
                         </td>
                         <td class="py-3 px-4 text-center">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if rsv.status == 'Sudah Dikonfirmasi' %}bg-emerald-100 text-emerald-700{% elif rsv.status == 'Selesai' %}bg-slate-100 text-slate-600{% else %}bg-amber-100 text-amber-700{% endif %}">
+                            {% if rsv.is_active_guest %}
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center space-x-1" title="Penghuni Aktif: Sedang menginap sesuai periode Check-In s.d Check-Out">
+                                <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse"></span>
+                                <span>Penghuni Aktif</span>
+                            </span>
+                            {% elif rsv.guest_status_label == 'Mendatang' %}
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center space-x-1" title="Reservasi Terkonfirmasi: Belum Memasuki Periode Check-In (Jadwal Masuk: {{ rsv.check_in|date:'d/m/Y' }})">
+                                <i class="fa-solid fa-clock text-[9px] text-amber-600"></i>
+                                <span>Mendatang</span>
+                            </span>
+                            {% elif rsv.status == 'Selesai' %}
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                Selesai
+                            </span>
+                            {% elif rsv.status == 'Batal' %}
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                Batal
+                            </span>
+                            {% else %}
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">
                                 {{ rsv.status }}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="py-3 px-4 text-center">
                             <div class="flex items-center justify-center space-x-1.5">
@@ -407,12 +436,14 @@
                                     <i class="fa-solid fa-calendar-days text-[10px]"></i>
                                     <span>Ubah Tanggal / Extend</span>
                                 </button>
+                                {% if rsv.is_active_guest %}
                                 <button type="button" onclick="singleCheckoutReservation({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|default:'-' }} (Bed {{ rsv.bed.code|default:'-' }})')"
                                     class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg text-[11px] border border-amber-200 transition inline-flex items-center space-x-1 cursor-pointer"
                                     title="Check Out Tamu Ini">
                                     <i class="fa-solid fa-right-from-bracket text-[10px]"></i>
                                     <span>Check Out</span>
                                 </button>
+                                {% endif %}
                                 {% endif %}
                                 {% if is_admin_or_petugas %}
                                 <button type="button" onclick="singleDeleteReservation({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|default:'-' }} (Bed {{ rsv.bed.code|default:'-' }})')"
@@ -424,7 +455,7 @@
                                 {% endif %}
                                 {% if not is_admin_or_petugas %}
                                 <span class="text-slate-400 text-[11px] italic">
-                                    {% if rsv.status == 'Selesai' %}Sudah Checkout{% else %}-{% endif %}
+                                    {% if rsv.status == 'Selesai' %}Sudah Checkout{% elif rsv.guest_status_label == 'Mendatang' %}Belum Masuk Periode Check-In{% else %}-{% endif %}
                                 </span>
                                 {% endif %}
                             </div>
@@ -1759,9 +1790,14 @@
             return;
         }
 
-        const activeCheckboxes = selectedCheckboxes.filter(cb => cb.getAttribute('data-status') === 'Sudah Dikonfirmasi');
+        const activeCheckboxes = selectedCheckboxes.filter(cb => cb.getAttribute('data-status') === 'Sudah Dikonfirmasi' && cb.getAttribute('data-is-active') === '1');
+        const prematureCheckboxes = selectedCheckboxes.filter(cb => cb.getAttribute('data-status') === 'Sudah Dikonfirmasi' && cb.getAttribute('data-is-active') !== '1');
+        if (prematureCheckboxes.length > 0 && activeCheckboxes.length === 0) {
+            alert('Reservasi yang dipilih belum memasuki periode check-in sehingga belum dapat di-checkout.');
+            return;
+        }
         if (activeCheckboxes.length === 0) {
-            alert('Semua baris reservasi yang dipilih sudah berstatus selesai/checkout. Silakan pilih baris reservasi dengan status "Sudah Dikonfirmasi" untuk melakukan check out.');
+            alert('Semua baris reservasi yang dipilih sudah berstatus selesai atau belum masuk periode check-in. Silakan pilih baris Penghuni Aktif untuk melakukan check out.');
             return;
         }
 

@@ -4178,7 +4178,7 @@ class BookingCollisionAndStatusTest(TestCase):
         setting.check_out_time = dt.time(12, 0)
         setting.save()
 
-        # 1. Buat reservasi aktif pada bed kosong -> langsung masuk ke Mapping Room
+        # 1. Buat reservasi mendatang (check-in belum tiba) -> bed belum terisi, penghuni belum aktif
         rsv_future = create_reservation_atomic(
             guest_name='Tamu Besok',
             room=self.room,
@@ -4189,22 +4189,15 @@ class BookingCollisionAndStatusTest(TestCase):
         self.assertEqual(rsv_future.status, BookingRequest.STATUS_KONFIRMASI)
         self.bed.refresh_from_db()
         self.room.refresh_from_db()
-        self.assertTrue(self.bed.is_occupied)
-        self.assertEqual(self.bed.current_occupant, 'Tamu Besok')
-        self.assertEqual(self.room.status, Room.STATUS_TERISI)
+        self.assertFalse(self.bed.is_occupied)
+        self.assertEqual(self.bed.current_occupant, '')
+        self.assertNotEqual(self.room.status, Room.STATUS_TERISI)
 
-        # 2. Simulasikan reservasi aktif yang belum tersinkron ke Mapping Room (mis. is_occupied=False)
-        self.bed.is_occupied = False
-        self.bed.current_occupant = ''
-        self.bed.save()
-        self.room.status = Room.STATUS_TERSEDIA
-        self.room.occupant_summary = ''
-        self.room.save()
-
+        # 2. Ketika tanggal check-in tiba (check_in = today)
         rsv_future.check_in = today
         rsv_future.save()
 
-        # Pastikan bahkan sebelum jam 14:00 (mis. pukul 09:00), reservasi aktif langsung masuk ke Mapping Room
+        # Pastikan saat tanggal masuk tiba, reservasi aktif langsung masuk ke Mapping Room via Auto Check-In
         simulated_now = dt.datetime.combine(today, dt.time(9, 0))
         sync_res = process_auto_checkin_checkout(now=simulated_now)
         self.assertGreaterEqual(sync_res['checkin_count'], 1)
@@ -4218,6 +4211,77 @@ class BookingCollisionAndStatusTest(TestCase):
         history = RoomHistory.objects.filter(room=self.room, bed=self.bed, occupant_name='Tamu Besok').first()
         self.assertIsNotNone(history)
         self.assertIn('Auto Check-In', history.action)
+
+    def test_active_and_upcoming_residents_period_logic(self):
+        """
+        Pengujian bahwa penghuni yang aktif adalah penghuni yang berada dalam periode check-in dan check-out:
+        1. Tamu yang reservasi tapi belum memasuki periode check-in (check_in > today) berstatus 'Mendatang',
+           is_active_guest = False, dan bed tidak ditandai terisi.
+        2. Tamu yang sedang dalam periode menginap (check_in <= today <= check_out) berstatus 'Aktif',
+           is_active_guest = True.
+        3. Filter guest_status='Aktif' hanya memuat penghuni dalam periode aktif.
+        4. Filter guest_status='Mendatang' hanya memuat reservasi masa depan.
+        5. Checkout ditolak untuk tamu yang belum memasuki periode check-in.
+        """
+        today = date.today()
+        tomorrow = today + timedelta(days=2)
+        next_week = today + timedelta(days=7)
+        yesterday = today - timedelta(days=2)
+
+        # 1. Reservasi Mendatang (Belum masuk periode)
+        rsv_future = create_reservation_atomic(
+            guest_name='Tamu Masa Depan',
+            room=self.room,
+            bed=self.bed,
+            check_in=tomorrow,
+            check_out=next_week
+        )
+        self.bed.refresh_from_db()
+        self.assertFalse(self.bed.is_occupied)
+
+        # 2. Reservasi Aktif (Saat ini sedang dalam periode menginap)
+        rsv_active = create_reservation_atomic(
+            guest_name='Tamu Hari Ini',
+            room=self.room2,
+            bed=self.bed_r2,
+            check_in=yesterday,
+            check_out=tomorrow
+        )
+        self.bed_r2.refresh_from_db()
+        self.assertTrue(self.bed_r2.is_occupied)
+        self.assertEqual(self.bed_r2.current_occupant, 'Tamu Hari Ini')
+
+        # Cek fungsi is_reservation_active_for_period
+        from billing.views import is_reservation_active_for_period
+        is_act_future, lbl_future = is_reservation_active_for_period(rsv_future, today=today)
+        self.assertFalse(is_act_future)
+        self.assertEqual(lbl_future, 'Mendatang')
+
+        is_act_curr, lbl_curr = is_reservation_active_for_period(rsv_active, today=today)
+        self.assertTrue(is_act_curr)
+        self.assertEqual(lbl_curr, 'Aktif')
+
+        # 3. Test View & Filter guest_status='Aktif'
+        self.client.login(username='admin_booking', password='password123')
+        res_active_filter = self.client.get('/pemesanan/daftar/?guest_status=Aktif')
+        self.assertEqual(res_active_filter.status_code, 200)
+        rsv_ids_active = [r.id for r in res_active_filter.context['reservations']]
+        self.assertIn(rsv_active.id, rsv_ids_active)
+        self.assertNotIn(rsv_future.id, rsv_ids_active)
+
+        # 4. Test View & Filter guest_status='Mendatang'
+        res_future_filter = self.client.get('/pemesanan/daftar/?guest_status=Mendatang')
+        self.assertEqual(res_future_filter.status_code, 200)
+        rsv_ids_future = [r.id for r in res_future_filter.context['reservations']]
+        self.assertIn(rsv_future.id, rsv_ids_future)
+        self.assertNotIn(rsv_active.id, rsv_ids_future)
+
+        # 5. Test API Checkout ditolak untuk reservasi mendatang
+        chk_res = self.client.post(f'/api/reservations/{rsv_future.id}/checkout/', {
+            'ids': [rsv_future.id]
+        }, content_type='application/json')
+        self.assertEqual(chk_res.status_code, 400)
+        self.assertIn('belum memasuki periode check-in', chk_res.data.get('error', ''))
 
 
 

@@ -419,6 +419,7 @@ def is_reservation_active_for_period(rsv, today=None, start_date=None, end_date=
     """
     Menghitung keaktifan penghuni kamar berdasarkan periode tanggal check-in/check-out,
     bukan tanggal pemesanan (created_at).
+    Penghuni aktif adalah penghuni yang saat ini berada dalam periode check-in dan check-out (check_in <= today <= check_out).
     """
     if not rsv:
         return False, 'Tidak Aktif'
@@ -439,24 +440,7 @@ def is_reservation_active_for_period(rsv, today=None, start_date=None, end_date=
     if not ci or not co:
         return False, 'Tidak Aktif'
 
-    # Jika ada filter periode tanggal (start_date dan/atau end_date)
-    if start_date or end_date:
-        is_overlapping = True
-        if start_date and co < start_date:
-            is_overlapping = False
-        if end_date and ci > end_date:
-            is_overlapping = False
-
-        if is_overlapping:
-            return True, 'Aktif'
-        elif start_date and co < start_date:
-            return False, 'Selesai'
-        elif end_date and ci > end_date:
-            return False, 'Mendatang'
-        else:
-            return False, 'Tidak Aktif'
-
-    # Tanpa filter tanggal: aktif jika hari ini berada di antara check_in dan check_out
+    # Penghuni aktif harus sesuai periode check in dan check out terhadap hari ini
     if ci <= today <= co:
         return True, 'Aktif'
     elif today < ci:
@@ -586,20 +570,23 @@ def _get_filtered_invoices_queryset(request):
             Q(reservation__booking_request__institution_address__icontains=q_diklat_alamat)
         )
 
-    # Filter Status Penghuni (Aktif / Tidak Aktif)
+    # Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif)
     if guest_status == 'Aktif':
-        qs = qs.filter(reservation__status='Sudah Dikonfirmasi')
-        if not sd and not ed:
-            qs = qs.filter(reservation__check_in__lte=today, reservation__check_out__gte=today)
+        qs = qs.filter(
+            reservation__status='Sudah Dikonfirmasi',
+            reservation__check_in__lte=today,
+            reservation__check_out__gte=today
+        )
+    elif guest_status == 'Mendatang':
+        qs = qs.filter(
+            reservation__status='Sudah Dikonfirmasi',
+            reservation__check_in__gt=today
+        )
     elif guest_status == 'Tidak Aktif':
-        if not sd and not ed:
-            qs = qs.filter(
-                Q(reservation__status__in=['Selesai', 'Check Out Dipercepat', 'Batal']) |
-                Q(reservation__check_out__lt=today) |
-                Q(reservation__check_in__gt=today)
-            )
-        else:
-            qs = qs.filter(reservation__status__in=['Selesai', 'Check Out Dipercepat', 'Batal'])
+        qs = qs.filter(
+            Q(reservation__status__in=['Selesai', 'Check Out Dipercepat', 'Batal']) |
+            Q(reservation__check_out__lt=today)
+        )
 
     # Filter Type Kamar
     if room_type in ['Executive', 'Standard']:

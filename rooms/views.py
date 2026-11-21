@@ -6,6 +6,7 @@ from django.shortcuts import render, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import ProtectedError, Count
+from django.utils import timezone
 import re
 from .models import Building, Room, Bed, RoomHold, RoomHistory
 from display.models import ChangeStamp, DashboardColumnConfig
@@ -21,7 +22,7 @@ class RoomOccupancySummaryAPIView(APIView):
     def get(self, request):
         try:
             from bookings.services import process_auto_checkin_checkout
-            process_auto_checkin_checkout()
+            process_auto_checkin_checkout(force=True)
         except Exception:
             pass
 
@@ -944,11 +945,44 @@ def get_mapping_buildings_data():
     """
     try:
         from bookings.services import process_auto_checkin_checkout
-        process_auto_checkin_checkout()
+        process_auto_checkin_checkout(force=True)
     except Exception:
         pass
 
     buildings_qs = Building.objects.filter(visible=True, is_asrama=True).prefetch_related('rooms', 'rooms__beds').order_by('order', 'name')
+
+    today = timezone.localdate()
+    from bookings.models import Reservation, BookingSetting
+    setting = BookingSetting.get_settings()
+    current_time = timezone.localtime().time()
+
+    active_rsv_by_bed = {}
+    inactive_rsv_pairs = set()
+    try:
+        active_reservations = (
+            Reservation.objects.filter(
+                status='Sudah Dikonfirmasi',
+                check_in__lte=today,
+                check_out__gte=today,
+            )
+            .select_related('room', 'bed')
+            .order_by('check_in', 'id')
+        )
+        for rsv in active_reservations:
+            if not rsv.bed_id:
+                continue
+            if rsv.check_out == today and (
+                setting.auto_checkout_enabled and current_time >= setting.check_out_time
+            ):
+                continue
+            active_rsv_by_bed[rsv.bed_id] = rsv
+
+        active_rsv_ids = [rsv.id for rsv in active_rsv_by_bed.values()]
+        for b_id, g_name in Reservation.objects.exclude(id__in=active_rsv_ids).values_list('bed_id', 'guest_name'):
+            if b_id and g_name:
+                inactive_rsv_pairs.add((b_id, g_name.strip().lower()))
+    except Exception:
+        pass
 
     def extract_room_number(room):
         m = re.search(r'\d+', str(room.number))
@@ -957,6 +991,37 @@ def get_mapping_buildings_data():
     buildings = []
     for b in buildings_qs:
         rooms = list(b.rooms.all())
+        for r in rooms:
+            room_active_beds = 0
+            for bed in r.beds.all():
+                active_rsv = active_rsv_by_bed.get(bed.id)
+                if active_rsv:
+                    bed.is_occupied = True
+                    bed.current_occupant = active_rsv.guest_name
+                    room_active_beds += 1
+                else:
+                    # Jika tidak ada reservasi aktif untuk bed ini hari ini:
+                    # Bed hanya boleh occupied jika walk-in manual yang bukan dari reservasi mendatang/lampau.
+                    if bed.is_occupied:
+                        occ_name = (bed.current_occupant or '').strip()
+                        if (not occ_name) or ((bed.id, occ_name.lower()) in inactive_rsv_pairs):
+                            bed.is_occupied = False
+                            bed.current_occupant = ''
+                            Bed.objects.filter(pk=bed.pk).update(is_occupied=False, current_occupant='')
+                        else:
+                            room_active_beds += 1
+                    else:
+                        bed.current_occupant = ''
+
+            # Selaraskan status kamar agar tidak 'terisi' jika tidak ada penghuni aktif hari ini
+            if room_active_beds > 0:
+                r.status = Room.STATUS_TERISI
+            elif r.status == Room.STATUS_TERISI:
+                active_hold = r.holds.filter(is_active=True).exists()
+                new_status = Room.STATUS_HOLD if active_hold else Room.STATUS_TERSEDIA
+                r.status = new_status
+                Room.objects.filter(pk=r.pk).update(status=new_status, occupant_summary='')
+
         rooms.sort(key=lambda r: (extract_room_number(r) or 99999, str(r.number)))
 
         if b.name in ['Gatotkaca', 'Tetuko']:

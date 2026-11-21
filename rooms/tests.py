@@ -1211,6 +1211,97 @@ class RoomMappingFloorsAndWingsTest(TestCase):
         self.assertIn('fa-solid fa-bed', content)
 
 
+class RoomMappingActiveAndUpcomingOccupantTest(TestCase):
+    def setUp(self):
+        from accounts.models import User
+        self.admin = User.objects.create_superuser(
+            username='admin_map_occ',
+            password='password123',
+            role=User.ADMIN,
+            status=User.STATUS_ACTIVE
+        )
+        self.building = Building.objects.create(name='Kresna', room_type=Building.TYPE_STANDARD, visible=True, is_asrama=True)
+        self.room = Room.objects.create(building=self.building, number='101', key='Kresna-101')
+        self.bed_a = Bed.objects.create(room=self.room, code='A')
+        self.bed_b = Bed.objects.create(room=self.room, code='B')
+
+    def test_room_card_shows_only_active_occupant_based_on_period(self):
+        from bookings.models import Reservation, BookingRequest
+        from django.utils import timezone
+        from datetime import timedelta
+
+        today = timezone.localdate()
+        tomorrow = today + timedelta(days=1)
+        day_after = today + timedelta(days=2)
+        yesterday = today - timedelta(days=1)
+
+        # 1. Pemesanan mendatang (check_in besok) untuk Bed A
+        rsv_future = Reservation.objects.create(
+            guest_name='Peserta Mendatang',
+            room=self.room,
+            bed=self.bed_a,
+            check_in=tomorrow,
+            check_out=day_after,
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+
+        # Login admin dan akses mapping kamar
+        self.client.force_login(self.admin)
+        res = self.client.get('/kamar/mapping/')
+        self.assertEqual(res.status_code, 200)
+
+        # Verifikasi data gedung mapping
+        buildings = res.context['buildings']
+        kresna = next(b for b in buildings if b.name == 'Kresna')
+        rm = next(r for r in kresna.sorted_rooms if r.key == 'Kresna-101')
+        beds = {b.code: b for b in rm.beds.all()}
+
+        # Bed A: tidak boleh dianggap terisi hari ini, occupant name tidak boleh aktif
+        self.assertFalse(beds['A'].is_occupied)
+        self.assertEqual(beds['A'].current_occupant, '')
+
+        # Kamar Kresna-101: status harus tersedia
+        self.assertEqual(rm.status, Room.STATUS_TERSEDIA)
+
+        # Konten HTML pada kartu kamar: hanya menampilkan '+ Kosong' dan TIDAK menampilkan nama penghuni yang belum aktif
+        content = res.content.decode('utf-8')
+        self.assertIn('+ Kosong', content)
+        self.assertNotIn('Peserta Mendatang', content)
+
+        # 2. Sekarang buat reservasi yang AKTIF hari ini (check_in kemarin s.d besok) untuk Bed B
+        rsv_active = Reservation.objects.create(
+            guest_name='Peserta Aktif Hari Ini',
+            room=self.room,
+            bed=self.bed_b,
+            check_in=yesterday,
+            check_out=tomorrow,
+            status=BookingRequest.STATUS_KONFIRMASI
+        )
+
+        res2 = self.client.get('/kamar/mapping/')
+        self.assertEqual(res2.status_code, 200)
+
+        buildings2 = res2.context['buildings']
+        kresna2 = next(b for b in buildings2 if b.name == 'Kresna')
+        rm2 = next(r for r in kresna2.sorted_rooms if r.key == 'Kresna-101')
+        beds2 = {b.code: b for b in rm2.beds.all()}
+
+        # Bed B: harus aktif terisi oleh Peserta Aktif Hari Ini
+        self.assertTrue(beds2['B'].is_occupied)
+        self.assertEqual(beds2['B'].current_occupant, 'Peserta Aktif Hari Ini')
+
+        # Bed A: tetap kosong saat ini dengan reservasi mendatang
+        self.assertFalse(beds2['A'].is_occupied)
+        self.assertEqual(beds2['A'].current_occupant, '')
+
+        # Kamar Kresna-101 sekarang berstatus 'terisi' karena ada Bed B yang aktif
+        self.assertEqual(rm2.status, Room.STATUS_TERISI)
+
+        content2 = res2.content.decode('utf-8')
+        self.assertIn('Peserta Aktif Hari Ini', content2)
+
+
+
 
 
 

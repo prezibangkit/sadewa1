@@ -104,7 +104,8 @@
                 <select name="guest_status" id="filterGuestStatus"
                     class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none bg-white font-medium text-slate-700">
                     <option value="" {% if not filters.guest_status %}selected{% endif %}>Semua Status Penghuni</option>
-                    <option value="Aktif" {% if filters.guest_status == 'Aktif' %}selected{% endif %}>Penghuni Aktif</option>
+                    <option value="Aktif" {% if filters.guest_status == 'Aktif' %}selected{% endif %}>Penghuni Aktif (Sedang Menginap)</option>
+                    <option value="Mendatang" {% if filters.guest_status == 'Mendatang' %}selected{% endif %}>Reservasi Mendatang (Belum Masuk Periode)</option>
                     <option value="Tidak Aktif" {% if filters.guest_status == 'Tidak Aktif' %}selected{% endif %}>Tidak Aktif / Selesai</option>
                 </select>
             </div>
