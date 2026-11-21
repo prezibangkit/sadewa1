@@ -3,6 +3,10 @@
 {% block title %}Barang Rumah Tangga - SADEWA{% endblock %}
 {% block header_title %}Inventaris Asrama - Barang Rumah Tangga{% endblock %}
 
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
 {% block content %}
 <div class="space-y-6">
 
@@ -131,6 +135,87 @@
         </div>
     </div>
 
+    <!-- ===================================================================== -->
+    <!-- DIAGRAM ANALYTICS STOK & SIRKULASI BARANG RUMAH TANGGA                -->
+    <!-- ===================================================================== -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3.5 border-b border-slate-100 bg-gradient-to-r from-emerald-50/70 via-white to-teal-50/50 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-chart-column text-sm"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-sm text-slate-800">Diagram Analytics Stok &amp; Sirkulasi Barang Rumah Tangga</h3>
+                    <p class="text-[11px] text-slate-500">Visualisasi kesehatan stok, distribusi per kategori, serta perbandingan barang masuk dan keluar</p>
+                </div>
+            </div>
+            <button type="button" onclick="toggleHouseholdAnalyticsPanel()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition inline-flex items-center gap-1.5">
+                <i id="iconToggleHouseholdAnalytics" class="fa-solid fa-chevron-up text-[10px]"></i>
+                <span id="textToggleHouseholdAnalytics">Sembunyikan</span>
+            </button>
+        </div>
+
+        <div id="householdAnalyticsBody" class="p-4">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- 1. Doughnut: Status Ketahanan Stok -->
+                <div class="lg:col-span-4 bg-slate-50/70 rounded-xl border border-slate-200/80 p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-chart-pie text-emerald-600"></i>
+                            <span>Status Ketahanan Stok</span>
+                        </h4>
+                        <span class="text-[10px] text-slate-400 font-semibold">{{ total_items }} Jenis</span>
+                    </div>
+                    <div class="relative h-48 flex items-center justify-center">
+                        <canvas id="chartHouseholdStatus"></canvas>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-200/80 mt-2 text-center text-[10px]">
+                        <div class="p-1.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                            <span class="font-bold text-emerald-700 block">Stok Aman</span>
+                            <span class="font-black text-emerald-800 text-xs">{{ count_aman }} item</span>
+                        </div>
+                        <div class="p-1.5 rounded-lg bg-amber-50 border border-amber-200">
+                            <span class="font-bold text-amber-700 block">Menipis</span>
+                            <span class="font-black text-amber-800 text-xs">{{ count_menipis }} item</span>
+                        </div>
+                        <div class="p-1.5 rounded-lg bg-rose-50 border border-rose-200">
+                            <span class="font-bold text-rose-700 block">Habis</span>
+                            <span class="font-black text-rose-800 text-xs">{{ count_habis }} item</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Bar Chart: Stok Aktual per Kategori -->
+                <div class="lg:col-span-4 bg-slate-50/70 rounded-xl border border-slate-200/80 p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-layer-group text-indigo-600"></i>
+                            <span>Stok Aktual per Kategori</span>
+                        </h4>
+                        <span class="text-[10px] text-slate-400 font-semibold">Total Unit</span>
+                    </div>
+                    <div class="relative h-56">
+                        <canvas id="chartHouseholdCategory"></canvas>
+                    </div>
+                </div>
+
+                <!-- 3. Bar Chart: Perbandingan Masuk vs Keluar Top Barang -->
+                <div class="lg:col-span-4 bg-slate-50/70 rounded-xl border border-slate-200/80 p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-arrows-Left-right text-blue-600"></i>
+                            <span>Sirkulasi Masuk vs Keluar (Top Barang)</span>
+                        </h4>
+                        <span class="text-[10px] text-slate-400 font-semibold">Mutasi</span>
+                    </div>
+                    <div class="relative h-56">
+                        <canvas id="chartHouseholdFlow"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Main Stock Table Section -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <!-- Filter Tabs & Controls -->
@@ -198,7 +283,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for row in items %}
-                    <tr class="hover:bg-slate-50 transition {% if row.stock_status == 'Habis' %}bg-rose-50/20{% elif row.stock_status == 'Menipis' %}bg-amber-50/20{% endif %}">
+                    <tr class="hover:bg-slate-50 transition household-table-row {% if row.stock_status == 'Habis' %}bg-rose-50/20{% elif row.stock_status == 'Menipis' %}bg-amber-50/20{% endif %}" data-name="{{ row.obj.name }}" data-category="{{ row.obj.category }}" data-in="{{ row.total_in }}" data-out="{{ row.total_out }}" data-stock="{{ row.current_stock }}" data-status="{{ row.stock_status }}">
                         <td class="py-3 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
                         <td class="py-3 px-4">
                             <span class="font-bold text-slate-800 text-xs block">{{ row.obj.name }}</span>
@@ -1317,5 +1402,123 @@ function switchHistoryTab(tab) {
         btnOut.className = 'px-3 py-1.5 rounded-md transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
     }
 }
+
+function toggleHouseholdAnalyticsPanel() {
+    const body = document.getElementById('householdAnalyticsBody');
+    const icon = document.getElementById('iconToggleHouseholdAnalytics');
+    const text = document.getElementById('textToggleHouseholdAnalytics');
+    if (!body) return;
+    if (body.classList.contains('hidden')) {
+        body.classList.remove('hidden');
+        if (icon) icon.className = 'fa-solid fa-chevron-up text-[10px]';
+        if (text) text.textContent = 'Sembunyikan';
+    } else {
+        body.classList.add('hidden');
+        if (icon) icon.className = 'fa-solid fa-chevron-down text-[10px]';
+        if (text) text.textContent = 'Tampilkan Diagram';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof Chart === 'undefined') return;
+
+    const rows = document.querySelectorAll('.household-table-row');
+    let amanCount = {{ count_aman|default:0 }};
+    let menipisCount = {{ count_menipis|default:0 }};
+    let habisCount = {{ count_habis|default:0 }};
+
+    const catMap = {};
+    const flowItems = [];
+
+    rows.forEach(r => {
+        const name = r.getAttribute('data-name') || 'Barang';
+        const cat = r.getAttribute('data-category') || 'Lainnya';
+        const tIn = parseInt(r.getAttribute('data-in'), 10) || 0;
+        const tOut = parseInt(r.getAttribute('data-out'), 10) || 0;
+        const stock = Math.max(0, parseInt(r.getAttribute('data-stock'), 10) || 0);
+
+        catMap[cat] = (catMap[cat] || 0) + stock;
+        flowItems.push({ name, tIn, tOut, totalActivity: tIn + tOut });
+    });
+
+    const ctxStatus = document.getElementById('chartHouseholdStatus');
+    if (ctxStatus) {
+        const totalSt = amanCount + menipisCount + habisCount;
+        new Chart(ctxStatus, {
+            type: 'doughnut',
+            data: {
+                labels: ['Stok Aman', 'Stok Menipis', 'Stok Habis'],
+                datasets: [{
+                    data: totalSt > 0 ? [amanCount, menipisCount, habisCount] : [1, 0, 0],
+                    backgroundColor: totalSt > 0 ? ['#10b981', '#f59e0b', '#f43f5e'] : ['#e2e8f0', '#e2e8f0', '#e2e8f0'],
+                    borderWidth: 2,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '64%',
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } }
+                }
+            }
+        });
+    }
+
+    const ctxCat = document.getElementById('chartHouseholdCategory');
+    if (ctxCat) {
+        const catLabels = Object.keys(catMap);
+        const catValues = catLabels.map(k => catMap[k]);
+        new Chart(ctxCat, {
+            type: 'bar',
+            data: {
+                labels: catLabels.length ? catLabels : ['Belum Ada Data'],
+                datasets: [{
+                    label: 'Stok Aktual',
+                    data: catLabels.length ? catValues : [0],
+                    backgroundColor: '#6366f1',
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { ticks: { font: { size: 10 } }, grid: { display: false } },
+                    y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+
+    const ctxFlow = document.getElementById('chartHouseholdFlow');
+    if (ctxFlow) {
+        flowItems.sort((a, b) => b.totalActivity - a.totalActivity);
+        const topFlow = flowItems.slice(0, 6);
+        new Chart(ctxFlow, {
+            type: 'bar',
+            data: {
+                labels: topFlow.length ? topFlow.map(i => i.name) : ['Belum Ada Data'],
+                datasets: [
+                    { label: 'Masuk', data: topFlow.length ? topFlow.map(i => i.tIn) : [0], backgroundColor: '#3b82f6', borderRadius: 4 },
+                    { label: 'Keluar', data: topFlow.length ? topFlow.map(i => i.tOut) : [0], backgroundColor: '#f59e0b', borderRadius: 4 }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { ticks: { font: { size: 10 } }, grid: { display: false } },
+                    y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } }
+                },
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } }
+                }
+            }
+        });
+    }
+});
 </script>
 {% endblock %}

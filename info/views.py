@@ -730,6 +730,44 @@ def documents_view(request):
     })
 
 
+def _apply_inventory_room_filters(qs, q='', building_id='', room_id='', condition=''):
+    if q:
+        qs = qs.filter(Q(item_name__icontains=q) | Q(notes__icontains=q))
+    if building_id:
+        qs = qs.filter(room__building_id=building_id)
+    if room_id:
+        qs = qs.filter(room_id=room_id)
+    if condition:
+        if condition in ('Kondisi Prima / Sangat Baik', 'Prima'):
+            qs = qs.filter(condition_percentage__gte=91)
+        elif condition in ('Kondisi Baik / Layak Pakai', 'Layak Pakai'):
+            qs = qs.filter(condition_percentage__gte=81, condition_percentage__lte=90)
+        elif condition in ('Rusak', 'Rusak Berat', 'Rusak / Prioritas Perbaikan & Ganti'):
+            qs = qs.filter(Q(condition__in=['Rusak', 'Rusak Berat']) | Q(condition_percentage__lte=70))
+        elif condition in ('Rusak Ringan', 'Rusak Ringan / Perlu Perawatan'):
+            qs = qs.filter(Q(condition='Rusak Ringan') | Q(condition_percentage__gte=71, condition_percentage__lte=80))
+        elif condition == 'Baik':
+            qs = qs.filter(Q(condition='Baik') | Q(condition_percentage__gte=81))
+        else:
+            qs = qs.filter(condition=condition)
+    return qs
+
+
+def _compute_inventory_room_kpis(qs):
+    total_items = qs.count()
+    total_qty = qs.aggregate(total=Sum('quantity'))['total'] or 0
+    total_good = qs.filter(Q(condition='Baik') | Q(condition_percentage__gte=81)).aggregate(total=Sum('quantity'))['total'] or 0
+    total_damaged = max(0, total_qty - total_good)
+    total_rooms = qs.filter(room__isnull=False).values('room').distinct().count()
+    return {
+        'total_items': total_items,
+        'total_qty': total_qty,
+        'total_good': total_good,
+        'total_damaged': total_damaged,
+        'total_rooms': total_rooms,
+    }
+
+
 @login_required
 def inventory_rooms_view(request):
     """
@@ -752,6 +790,7 @@ def inventory_rooms_view(request):
             item_names = request.POST.getlist('item_names[]')
             quantities = request.POST.getlist('quantities[]')
             conditions = request.POST.getlist('conditions[]')
+            condition_percentages = request.POST.getlist('condition_percentages[]')
             notes_list = request.POST.getlist('notes[]')
 
             # Fallback jika dikirim tanpa kurung siku
@@ -760,6 +799,8 @@ def inventory_rooms_view(request):
                 quantities = request.POST.getlist('quantities')
                 conditions = request.POST.getlist('conditions')
                 notes_list = request.POST.getlist('notes')
+            if not condition_percentages:
+                condition_percentages = request.POST.getlist('condition_percentages')
 
             saved_items = []
             if item_names:
@@ -774,16 +815,25 @@ def inventory_rooms_view(request):
                         except (ValueError, TypeError):
                             qty = 1
 
-                        cond = conditions[idx].strip() if idx < len(conditions) and conditions[idx] else 'Baik'
-                        if cond not in ['Baik', 'Rusak Ringan', 'Rusak Berat']:
-                            cond = 'Baik'
+                        raw_pct = str(condition_percentages[idx]).strip() if idx < len(condition_percentages) and condition_percentages[idx] is not None else ''
+                        raw_cond = conditions[idx].strip() if idx < len(conditions) and conditions[idx] else 'Baik'
 
+                        if raw_pct != '':
+                            try:
+                                pct = max(0, min(100, int(float(raw_pct))))
+                            except (ValueError, TypeError):
+                                pct = InventoryItem.default_percentage_from_condition(raw_cond)
+                        else:
+                            pct = InventoryItem.default_percentage_from_condition(raw_cond)
+
+                        cond = InventoryItem.condition_from_percentage(pct)
                         note = notes_list[idx].strip() if idx < len(notes_list) and notes_list[idx] else ''
 
                         inv_item = InventoryItem.objects.create(
                             item_name=name_str,
                             room=room,
                             quantity=qty,
+                            condition_percentage=pct,
                             condition=cond,
                             notes=note
                         )
@@ -803,7 +853,16 @@ def inventory_rooms_view(request):
                 quantity = int(request.POST.get('quantity', 1) or 1)
             except (ValueError, TypeError):
                 quantity = 1
-            condition = request.POST.get('condition', 'Baik')
+            raw_pct = request.POST.get('condition_percentage', '').strip()
+            raw_cond = request.POST.get('condition', 'Baik').strip()
+            if raw_pct != '':
+                try:
+                    pct = max(0, min(100, int(float(raw_pct))))
+                except (ValueError, TypeError):
+                    pct = InventoryItem.default_percentage_from_condition(raw_cond)
+            else:
+                pct = InventoryItem.default_percentage_from_condition(raw_cond)
+            condition = InventoryItem.condition_from_percentage(pct)
             notes = request.POST.get('notes', '').strip()
 
             room = Room.objects.filter(pk=room_id).first() if (room_id and room_id.isdigit()) else None
@@ -812,6 +871,7 @@ def inventory_rooms_view(request):
                     item_name=item_name,
                     room=room,
                     quantity=max(1, quantity),
+                    condition_percentage=pct,
                     condition=condition,
                     notes=notes
                 )
@@ -831,10 +891,82 @@ def inventory_rooms_view(request):
                 item.quantity = max(1, int(request.POST.get('quantity', item.quantity) or 1))
             except (ValueError, TypeError):
                 pass
-            item.condition = request.POST.get('condition', item.condition)
+            raw_pct = request.POST.get('condition_percentage', '').strip()
+            raw_cond = request.POST.get('condition', '').strip()
+            if raw_pct != '':
+                try:
+                    pct = max(0, min(100, int(float(raw_pct))))
+                except (ValueError, TypeError):
+                    pct = item.condition_percentage
+                item.condition_percentage = pct
+                item.condition = InventoryItem.condition_from_percentage(pct)
+            elif raw_cond != '':
+                pct = InventoryItem.default_percentage_from_condition(raw_cond)
+                item.condition_percentage = pct
+                item.condition = InventoryItem.condition_from_percentage(pct)
             item.notes = request.POST.get('notes', '').strip()
             item.save()
             messages.success(request, f'Inventaris "{item.item_name}" berhasil diperbarui.')
+            return redirect('inventory_rooms')
+
+        # 3b. Update Persentase Kondisi Langsung via Drag Slider (Titik Sumbu 0 - 100%)
+        elif action == 'update_condition_percentage':
+            is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('is_ajax') == '1'
+            item_id = request.POST.get('item_id')
+            if not item_id or not str(item_id).isdigit():
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': 'ID barang inventaris tidak valid.'}, status=400)
+                messages.error(request, 'ID barang inventaris tidak valid.')
+                return redirect('inventory_rooms')
+
+            item = get_object_or_404(InventoryItem, pk=item_id)
+            raw_pct = request.POST.get('condition_percentage', '100').strip()
+            try:
+                pct = max(0, min(100, int(float(raw_pct))))
+            except (ValueError, TypeError):
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': 'Nilai persentase kondisi harus berupa angka 0-100.'}, status=400)
+                messages.error(request, 'Nilai persentase kondisi harus berupa angka 0-100.')
+                return redirect('inventory_rooms')
+
+            item.condition_percentage = pct
+            item.condition = InventoryItem.condition_from_percentage(pct)
+            item.save(update_fields=['condition_percentage', 'condition', 'updated_at'])
+
+            valid_room_building_q = Q(room__building__is_asrama=False) | Q(room__building__visible=True)
+            base_qs = InventoryItem.objects.filter(
+                Q(room__isnull=True) | valid_room_building_q
+            )
+            filter_q = request.POST.get('filter_q', request.GET.get('q', '')).strip()
+            filter_building = request.POST.get('filter_building', request.GET.get('building', '')).strip()
+            filter_room = request.POST.get('filter_room', request.GET.get('room', '')).strip()
+            filter_condition = request.POST.get('filter_condition', request.GET.get('condition', '')).strip()
+            filtered_qs = _apply_inventory_room_filters(
+                base_qs,
+                q=filter_q,
+                building_id=filter_building,
+                room_id=filter_room,
+                condition=filter_condition,
+            )
+            kpis = _compute_inventory_room_kpis(filtered_qs)
+
+            msg = f'Kondisi "{item.item_name}" diperbarui menjadi {item.condition_percentage}% ({item.condition_indicator}).'
+            if is_ajax:
+                return JsonResponse({
+                    'status': 'ok',
+                    'message': msg,
+                    'item_id': item.id,
+                    'item_name': item.item_name,
+                    'condition_percentage': item.condition_percentage,
+                    'condition': item.condition,
+                    'condition_indicator': item.condition_indicator,
+                    'total_items': kpis['total_items'],
+                    'total_qty': kpis['total_qty'],
+                    'total_good': kpis['total_good'],
+                    'total_damaged': kpis['total_damaged'],
+                    'total_rooms': kpis['total_rooms'],
+                })
+            messages.success(request, msg)
             return redirect('inventory_rooms')
 
         # 4. Pengaturan Dropdown Jenis Barang oleh Admin (Tambah)
@@ -1249,25 +1381,21 @@ def inventory_rooms_view(request):
     items_qs = InventoryItem.objects.select_related('room', 'room__building').filter(
         Q(room__isnull=True) | valid_room_building_q
     )
-
-    if q:
-        items_qs = items_qs.filter(Q(item_name__icontains=q) | Q(notes__icontains=q))
-    if building_id:
-        items_qs = items_qs.filter(room__building_id=building_id)
-    if room_id:
-        items_qs = items_qs.filter(room_id=room_id)
-    if condition:
-        items_qs = items_qs.filter(condition=condition)
-
-    # Summary Statistics
-    visible_items_all = InventoryItem.objects.filter(
-        Q(room__isnull=True) | valid_room_building_q
+    items_qs = _apply_inventory_room_filters(
+        items_qs,
+        q=q,
+        building_id=building_id,
+        room_id=room_id,
+        condition=condition,
     )
-    total_items = visible_items_all.count()
-    total_qty = visible_items_all.aggregate(total=Sum('quantity'))['total'] or 0
-    total_good = visible_items_all.filter(condition='Baik').aggregate(total=Sum('quantity'))['total'] or 0
-    total_damaged = total_qty - total_good
-    total_rooms = visible_items_all.filter(room__isnull=False).values('room').distinct().count()
+
+    # Summary Statistics (Menyesuaikan filter yang diterapkan)
+    kpis = _compute_inventory_room_kpis(items_qs)
+    total_items = kpis['total_items']
+    total_qty = kpis['total_qty']
+    total_good = kpis['total_good']
+    total_damaged = kpis['total_damaged']
+    total_rooms = kpis['total_rooms']
 
     # Auto-heal: pastikan setiap gedung aktif/inventaris yang belum memiliki Room tetap muncul di dropdown Penempatan Kamar / Ruangan
     for orphan_b in Building.objects.filter(valid_building_q, rooms__isnull=True):

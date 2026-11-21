@@ -546,6 +546,181 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertEqual(res.status_code, 403)
         self.assertTrue(Room.objects.filter(id=test_room.id).exists())
 
+    def test_inventory_condition_percentage_slider_and_thresholds(self):
+        """
+        Memastikan fitur persentase kondisi barang (0 - 100%) dengan aturan:
+        - 0 - 70 %  : Rusak
+        - 71 - 80 % : Rusak Ringan
+        - 81 - 100 %: Baik
+        baik melalui input satuan, multi input, ubah satuan, maupun drag slider langsung di tabel.
+        """
+        # 1. Verifikasi fungsi batas ambang (boundary values)
+        self.assertEqual(InventoryItem.condition_from_percentage(0), 'Rusak')
+        self.assertEqual(InventoryItem.condition_from_percentage(50), 'Rusak')
+        self.assertEqual(InventoryItem.condition_from_percentage(70), 'Rusak')
+        self.assertEqual(InventoryItem.condition_from_percentage(71), 'Rusak Ringan')
+        self.assertEqual(InventoryItem.condition_from_percentage(75), 'Rusak Ringan')
+        self.assertEqual(InventoryItem.condition_from_percentage(80), 'Rusak Ringan')
+        self.assertEqual(InventoryItem.condition_from_percentage(81), 'Baik')
+        self.assertEqual(InventoryItem.condition_from_percentage(95), 'Baik')
+        self.assertEqual(InventoryItem.condition_from_percentage(100), 'Baik')
+
+        # Verifikasi 4 indikator persentase detail
+        self.assertEqual(InventoryItem.indicator_from_percentage(0), 'Rusak / Prioritas Perbaikan & Ganti')
+        self.assertEqual(InventoryItem.indicator_from_percentage(70), 'Rusak / Prioritas Perbaikan & Ganti')
+        self.assertEqual(InventoryItem.indicator_from_percentage(71), 'Rusak Ringan / Perlu Perawatan')
+        self.assertEqual(InventoryItem.indicator_from_percentage(80), 'Rusak Ringan / Perlu Perawatan')
+        self.assertEqual(InventoryItem.indicator_from_percentage(81), 'Kondisi Baik / Layak Pakai')
+        self.assertEqual(InventoryItem.indicator_from_percentage(90), 'Kondisi Baik / Layak Pakai')
+        self.assertEqual(InventoryItem.indicator_from_percentage(91), 'Kondisi Prima / Sangat Baik')
+        self.assertEqual(InventoryItem.indicator_from_percentage(100), 'Kondisi Prima / Sangat Baik')
+
+        # 2. Multi Input dengan persentase kondisi
+        res_multi = self.client.post(reverse('inventory_rooms'), {
+            'action': 'multi_add',
+            'room_id': self.room.id,
+            'item_names[]': ['Kursi Kerja', 'Meja Belajar', 'Lampu Kamar'],
+            'quantities[]': ['2', '1', '2'],
+            'condition_percentages[]': ['65', '75', '90'],
+            'notes[]': ['Kaki patah', 'Lecet sedikit', 'Terang'],
+        })
+        self.assertEqual(res_multi.status_code, 302)
+
+        kursi = InventoryItem.objects.filter(room=self.room, item_name='Kursi Kerja').first()
+        meja = InventoryItem.objects.filter(room=self.room, item_name='Meja Belajar').first()
+        lampu = InventoryItem.objects.filter(room=self.room, item_name='Lampu Kamar').first()
+
+        self.assertEqual(kursi.condition_percentage, 65)
+        self.assertEqual(kursi.condition, 'Rusak')
+        self.assertEqual(meja.condition_percentage, 75)
+        self.assertEqual(meja.condition, 'Rusak Ringan')
+        self.assertEqual(lampu.condition_percentage, 90)
+        self.assertEqual(lampu.condition, 'Baik')
+
+        # 3. Drag/tarik titik sumbu slider langsung di tabel (AJAX update_condition_percentage)
+        # Tarik kursi dari 65% (Rusak) ke 78% (Rusak Ringan)
+        res_drag_1 = self.client.post(reverse('inventory_rooms'), {
+            'action': 'update_condition_percentage',
+            'item_id': kursi.id,
+            'condition_percentage': '78',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_drag_1.status_code, 200)
+        data_1 = res_drag_1.json()
+        self.assertEqual(data_1.get('status'), 'ok')
+        self.assertEqual(data_1.get('condition_percentage'), 78)
+        self.assertEqual(data_1.get('condition'), 'Rusak Ringan')
+        kursi.refresh_from_db()
+        self.assertEqual(kursi.condition_percentage, 78)
+        self.assertEqual(kursi.condition, 'Rusak Ringan')
+
+        # Tarik kursi dari 78% ke 85% (Baik)
+        res_drag_2 = self.client.post(reverse('inventory_rooms'), {
+            'action': 'update_condition_percentage',
+            'item_id': kursi.id,
+            'condition_percentage': '85',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_drag_2.status_code, 200)
+        data_2 = res_drag_2.json()
+        self.assertEqual(data_2.get('condition_percentage'), 85)
+        self.assertEqual(data_2.get('condition'), 'Baik')
+        kursi.refresh_from_db()
+        self.assertEqual(kursi.condition_percentage, 85)
+        self.assertEqual(kursi.condition, 'Baik')
+
+        # Tarik meja dari 75% ke 40% (Rusak)
+        res_drag_3 = self.client.post(reverse('inventory_rooms'), {
+            'action': 'update_condition_percentage',
+            'item_id': meja.id,
+            'condition_percentage': '40',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_drag_3.status_code, 200)
+        data_3 = res_drag_3.json()
+        self.assertEqual(data_3.get('condition_percentage'), 40)
+        self.assertEqual(data_3.get('condition'), 'Rusak')
+        meja.refresh_from_db()
+        self.assertEqual(meja.condition_percentage, 40)
+        self.assertEqual(meja.condition, 'Rusak')
+
+        # 4. Pastikan halaman menampilkan slider dan keterangan 4 rentang indikator persentase
+        page_res = self.client.get(reverse('inventory_rooms'))
+        self.assertEqual(page_res.status_code, 200)
+        self.assertContains(page_res, 'condition-range-slider')
+        self.assertContains(page_res, '91 – 100% (Kondisi Prima / Sangat Baik)')
+        self.assertContains(page_res, '81 – 90% (Kondisi Baik / Layak Pakai)')
+        self.assertContains(page_res, '71 – 80% (Rusak Ringan / Perlu Perawatan)')
+        self.assertContains(page_res, '0 – 70% (Rusak / Prioritas Perbaikan &amp; Ganti)')
+        self.assertContains(page_res, '85%')
+        self.assertContains(page_res, '40%')
+
+    def test_inventory_kpi_cards_adjust_to_applied_filters(self):
+        """
+        Memastikan isi kartu KPI (Total Item, Total Kuantitas, Kondisi Baik,
+        Perlu Perbaikan, Ruangan Terdata) pada halaman Daftar Inventaris Ruangan
+        menyesuaikan filter yang diterapkan (gedung, kamar, kondisi, pencarian).
+        """
+        building_b = Building.objects.create(name='Arjuna', room_type='Executive', order=2)
+        room_b1 = Room.objects.create(building=building_b, number='101', key='Arjuna-101')
+        room_b2 = Room.objects.create(building=building_b, number='102', key='Arjuna-102')
+
+        # Kamar Janoko-101 (self.room)
+        InventoryItem.objects.create(room=self.room, item_name='Kasur Janoko', quantity=2, condition_percentage=95)
+        InventoryItem.objects.create(room=self.room, item_name='AC Janoko', quantity=1, condition_percentage=65)
+
+        # Kamar Arjuna-101 & Arjuna-102
+        InventoryItem.objects.create(room=room_b1, item_name='Kasur Arjuna', quantity=3, condition_percentage=100)
+        InventoryItem.objects.create(room=room_b2, item_name='Kursi Arjuna', quantity=2, condition_percentage=75)
+
+        # 1. Tanpa filter: semua item (4 item, 8 unit, 5 baik, 3 perlu perbaikan, 3 kamar)
+        res_all = self.client.get(reverse('inventory_rooms'))
+        self.assertEqual(res_all.status_code, 200)
+        self.assertEqual(res_all.context['total_items'], 4)
+        self.assertEqual(res_all.context['total_qty'], 8)
+        self.assertEqual(res_all.context['total_good'], 5)
+        self.assertEqual(res_all.context['total_damaged'], 3)
+        self.assertEqual(res_all.context['total_rooms'], 3)
+
+        # 2. Filter Gedung Janoko (self.building): 2 item, 3 unit, 2 baik, 1 perlu perbaikan, 1 kamar
+        res_bldg = self.client.get(reverse('inventory_rooms'), {'building': self.building.id})
+        self.assertEqual(res_bldg.status_code, 200)
+        self.assertEqual(res_bldg.context['total_items'], 2)
+        self.assertEqual(res_bldg.context['total_qty'], 3)
+        self.assertEqual(res_bldg.context['total_good'], 2)
+        self.assertEqual(res_bldg.context['total_damaged'], 1)
+        self.assertEqual(res_bldg.context['total_rooms'], 1)
+
+        # 3. Filter Kamar Arjuna-102: 1 item, 2 unit, 0 baik, 2 perlu perbaikan, 1 kamar
+        res_room = self.client.get(reverse('inventory_rooms'), {'room': room_b2.id})
+        self.assertEqual(res_room.status_code, 200)
+        self.assertEqual(res_room.context['total_items'], 1)
+        self.assertEqual(res_room.context['total_qty'], 2)
+        self.assertEqual(res_room.context['total_good'], 0)
+        self.assertEqual(res_room.context['total_damaged'], 2)
+        self.assertEqual(res_room.context['total_rooms'], 1)
+
+        # 4. Filter Kondisi Baik: 2 item, 5 unit, 5 baik, 0 perlu perbaikan, 2 kamar
+        res_cond = self.client.get(reverse('inventory_rooms'), {'condition': 'Baik'})
+        self.assertEqual(res_cond.status_code, 200)
+        self.assertEqual(res_cond.context['total_items'], 2)
+        self.assertEqual(res_cond.context['total_qty'], 5)
+        self.assertEqual(res_cond.context['total_good'], 5)
+        self.assertEqual(res_cond.context['total_damaged'], 0)
+        self.assertEqual(res_cond.context['total_rooms'], 2)
+
+        # 5. Filter Pencarian 'Kasur': 2 item, 5 unit, 5 baik, 0 perlu perbaikan, 2 kamar
+        res_q = self.client.get(reverse('inventory_rooms'), {'q': 'Kasur'})
+        self.assertEqual(res_q.status_code, 200)
+        self.assertEqual(res_q.context['total_items'], 2)
+        self.assertEqual(res_q.context['total_qty'], 5)
+        self.assertEqual(res_q.context['total_good'], 5)
+        self.assertEqual(res_q.context['total_damaged'], 0)
+        self.assertEqual(res_q.context['total_rooms'], 2)
+
+        # 6. Pastikan elemen Diagram Analytics Inventaris tersedia di halaman
+        self.assertContains(res_all, 'id="chartInventoryCondition"')
+        self.assertContains(res_all, 'id="chartInventoryByBuilding"')
+        self.assertContains(res_all, 'id="chartInventoryTopItems"')
+        self.assertContains(res_all, 'Diagram Analytics Inventaris')
+
 
     def test_household_add_item_zero_stock(self):
         # Test adding a brand new household item with 0 initial stock

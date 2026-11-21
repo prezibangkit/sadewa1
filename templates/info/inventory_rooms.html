@@ -3,6 +3,10 @@
 {% block title %}Daftar Inventaris Ruangan - SADEWA{% endblock %}
 {% block header_title %}Inventaris Asrama - Daftar Inventaris Ruangan{% endblock %}
 
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
 {% block content %}
 <div class="space-y-6">
 
@@ -45,7 +49,7 @@
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Total Item</p>
-                <p class="text-xl font-bold text-slate-800 mt-0.5">{{ total_items }}</p>
+                <p class="text-xl font-bold text-slate-800 mt-0.5"><span id="kpiTotalItems">{{ total_items }}</span></p>
             </div>
             <div class="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center text-base">
                 <i class="fa-solid fa-layer-group"></i>
@@ -54,7 +58,7 @@
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Total Kuantitas</p>
-                <p class="text-xl font-bold text-slate-800 mt-0.5">{{ total_qty }} <span class="text-xs font-normal text-slate-500">unit</span></p>
+                <p class="text-xl font-bold text-slate-800 mt-0.5"><span id="kpiTotalQty">{{ total_qty }}</span> <span class="text-xs font-normal text-slate-500">unit</span></p>
             </div>
             <div class="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-base">
                 <i class="fa-solid fa-cubes"></i>
@@ -63,7 +67,7 @@
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Kondisi Baik</p>
-                <p class="text-xl font-bold text-emerald-600 mt-0.5">{{ total_good }} <span class="text-xs font-normal text-slate-500">unit</span></p>
+                <p class="text-xl font-bold text-emerald-600 mt-0.5"><span id="kpiTotalGood">{{ total_good }}</span> <span class="text-xs font-normal text-slate-500">unit</span></p>
             </div>
             <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-base">
                 <i class="fa-solid fa-circle-check"></i>
@@ -72,7 +76,7 @@
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Perlu Perbaikan</p>
-                <p class="text-xl font-bold text-rose-600 mt-0.5">{{ total_damaged }} <span class="text-xs font-normal text-slate-500">unit</span></p>
+                <p class="text-xl font-bold text-rose-600 mt-0.5"><span id="kpiTotalDamaged">{{ total_damaged }}</span> <span class="text-xs font-normal text-slate-500">unit</span></p>
             </div>
             <div class="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center text-base">
                 <i class="fa-solid fa-triangle-exclamation"></i>
@@ -81,7 +85,7 @@
         <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between col-span-2 md:col-span-1">
             <div>
                 <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Ruangan Terdata</p>
-                <p class="text-xl font-bold text-slate-800 mt-0.5">{{ total_rooms }} <span class="text-xs font-normal text-slate-500">kamar</span></p>
+                <p class="text-xl font-bold text-slate-800 mt-0.5"><span id="kpiTotalRooms">{{ total_rooms }}</span> <span class="text-xs font-normal text-slate-500">kamar</span></p>
             </div>
             <div class="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center text-base">
                 <i class="fa-solid fa-hotel"></i>
@@ -123,9 +127,11 @@
                 <label class="block text-xs font-medium text-slate-700 mb-1">Kondisi</label>
                 <select name="condition" class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                     <option value="">Semua Kondisi</option>
-                    <option value="Baik" {% if selected_condition == 'Baik' %}selected{% endif %}>Baik</option>
-                    <option value="Rusak Ringan" {% if selected_condition == 'Rusak Ringan' %}selected{% endif %}>Rusak Ringan</option>
-                    <option value="Rusak Berat" {% if selected_condition == 'Rusak Berat' %}selected{% endif %}>Rusak Berat</option>
+                    <option value="Kondisi Prima / Sangat Baik" {% if selected_condition == 'Kondisi Prima / Sangat Baik' %}selected{% endif %}>91 – 100% (Kondisi Prima / Sangat Baik)</option>
+                    <option value="Kondisi Baik / Layak Pakai" {% if selected_condition == 'Kondisi Baik / Layak Pakai' %}selected{% endif %}>81 – 90% (Kondisi Baik / Layak Pakai)</option>
+                    <option value="Baik" {% if selected_condition == 'Baik' %}selected{% endif %}>81 – 100% (Semua Kondisi Baik &amp; Prima)</option>
+                    <option value="Rusak Ringan" {% if selected_condition == 'Rusak Ringan' or selected_condition == 'Rusak Ringan / Perlu Perawatan' %}selected{% endif %}>71 – 80% (Rusak Ringan / Perlu Perawatan)</option>
+                    <option value="Rusak" {% if selected_condition == 'Rusak' or selected_condition == 'Rusak Berat' or selected_condition == 'Rusak / Prioritas Perbaikan & Ganti' %}selected{% endif %}>0 – 70% (Rusak / Prioritas Perbaikan &amp; Ganti)</option>
                 </select>
             </div>
             <div class="flex items-center gap-2">
@@ -139,13 +145,231 @@
         </form>
     </div>
 
+    <!-- ===================================================================== -->
+    <!-- DIAGRAM ANALYTICS INVENTARIS & KELAYAKAN BARANG (REAL-TIME & FILTER)  -->
+    <!-- ===================================================================== -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Header Panel Analytics -->
+        <div class="px-4 py-3.5 border-b border-slate-100 bg-gradient-to-r from-indigo-50/70 via-white to-emerald-50/50 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-chart-pie text-sm"></i>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="font-bold text-sm text-slate-800">Diagram Analytics Inventaris &amp; Kelayakan Barang</h3>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse"></span>
+                            <span>Real-Time &amp; Mengikuti Filter</span>
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Visualisasi otomatis komposisi kondisi, indeks kelayakan, sebaran per gedung, dan prioritas perbaikan</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Indeks Rata-rata Kelayakan -->
+                <div id="analyticsHealthScorePill" class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2">
+                    <span class="text-[11px] font-semibold text-slate-600">Indeks Kelayakan:</span>
+                    <span id="analyticsAvgConditionPct" class="text-sm font-black text-emerald-700">100%</span>
+                    <span id="analyticsAvgConditionLabel" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white">Baik</span>
+                </div>
+                <button type="button" onclick="toggleInventoryAnalyticsPanel()" id="btnToggleAnalytics" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition inline-flex items-center gap-1.5">
+                    <i id="iconToggleAnalytics" class="fa-solid fa-chevron-up text-[10px]"></i>
+                    <span id="textToggleAnalytics">Sembunyikan</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Body Panel Analytics -->
+        <div id="inventoryAnalyticsBody" class="p-4 space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+                <!-- 1. Doughnut Chart: Komposisi Kondisi Barang -->
+                <div class="lg:col-span-4 bg-slate-50/70 rounded-xl border border-slate-200/80 p-4 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                                <i class="fa-solid fa-circle-half-stroke text-indigo-600"></i>
+                                <span>Komposisi Kondisi Barang</span>
+                            </h4>
+                            <span class="text-[10px] text-slate-400 font-semibold">Berdasarkan Unit</span>
+                        </div>
+                        <div class="relative h-48 flex items-center justify-center">
+                            <canvas id="chartInventoryCondition"></canvas>
+                            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                                <span class="text-[10px] font-semibold text-slate-400 uppercase">Rata-rata</span>
+                                <span id="chartCenterAvgPct" class="text-xl font-black text-slate-800">100%</span>
+                                <span id="chartCenterTotalUnit" class="text-[10px] font-bold text-slate-500">0 unit</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Rincian 4 Kategori Indikator Kondisi -->
+                    <div class="grid grid-cols-2 gap-1.5 pt-3 border-t border-slate-200/80 mt-2 text-center">
+                        <div class="p-1.5 rounded-lg bg-emerald-50/80 border border-emerald-200/70">
+                            <span class="text-[9px] font-bold text-emerald-700 block">91–100% (Kondisi Prima)</span>
+                            <span id="statPrimaUnit" class="text-xs font-black text-emerald-800">0 unit</span>
+                            <span id="statPrimaPct" class="text-[9px] text-emerald-600 font-semibold block">0%</span>
+                        </div>
+                        <div class="p-1.5 rounded-lg bg-teal-50/80 border border-teal-200/70">
+                            <span class="text-[9px] font-bold text-teal-700 block">81–90% (Kondisi Baik)</span>
+                            <span id="statGoodUnit" class="text-xs font-black text-teal-800">0 unit</span>
+                            <span id="statGoodPct" class="text-[9px] text-teal-600 font-semibold block">0%</span>
+                        </div>
+                        <div class="p-1.5 rounded-lg bg-amber-50/80 border border-amber-200/70">
+                            <span class="text-[9px] font-bold text-amber-700 block">71–80% (Rusak Ringan)</span>
+                            <span id="statMildUnit" class="text-xs font-black text-amber-800">0 unit</span>
+                            <span id="statMildPct" class="text-[9px] text-amber-600 font-semibold block">0%</span>
+                        </div>
+                        <div class="p-1.5 rounded-lg bg-rose-50/80 border border-rose-200/70">
+                            <span class="text-[9px] font-bold text-rose-700 block">0–70% (Rusak)</span>
+                            <span id="statBadUnit" class="text-xs font-black text-rose-800">0 unit</span>
+                            <span id="statBadPct" class="text-[9px] text-rose-600 font-semibold block">0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Stacked Bar Chart: Distribusi & Kondisi per Gedung / Lokasi -->
+                <div class="lg:col-span-4 bg-slate-50/70 rounded-xl border border-slate-200/80 p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-building text-blue-600"></i>
+                            <span>Sebaran Kondisi per Gedung / Lokasi</span>
+                        </h4>
+                        <span class="text-[10px] text-slate-400 font-semibold">Stacked Unit</span>
+                    </div>
+                    <div class="relative h-56">
+                        <canvas id="chartInventoryByBuilding"></canvas>
+                    </div>
+                    <p class="text-[10px] text-slate-400 mt-2 text-center">Perbandingan kuantitas barang Baik, Rusak Ringan, dan Rusak di tiap lokasi</p>
+                </div>
+
+                <!-- 3. Horizontal Bar Chart: Top Jenis Barang Terbanyak -->
+                <div class="lg:col-span-4 bg-slate-50/70 rounded-xl border border-slate-200/80 p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-ranking-star text-emerald-600"></i>
+                            <span>Top Jenis Barang &amp; Rata-rata Kondisi</span>
+                        </h4>
+                        <span class="text-[10px] text-slate-400 font-semibold">Kuantitas Terbanyak</span>
+                    </div>
+                    <div class="relative h-56">
+                        <canvas id="chartInventoryTopItems"></canvas>
+                    </div>
+                    <p class="text-[10px] text-slate-400 mt-2 text-center">Warna batang menunjukkan rata-rata persentase kondisi jenis barang tersebut</p>
+                </div>
+            </div>
+
+            <!-- Baris Kedua: Distribusi Rentang Persentase (0-100%) & Prioritas Perbaikan -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- Distribusi Rentang Persentase (Progress Spectrum) -->
+                <div class="lg:col-span-6 bg-slate-50/70 rounded-xl border border-slate-200/80 p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-gauge-simple-high text-indigo-600"></i>
+                            <span>Distribusi Rentang Persentase Kondisi (0–100%)</span>
+                        </h4>
+                        <span class="text-[10px] text-slate-400 font-semibold">Spektrum Kelayakan</span>
+                    </div>
+
+                    <div class="space-y-2.5 text-xs">
+                        <!-- 91 - 100% -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+                                    <span>91 – 100% (Kondisi Prima / Sangat Baik)</span>
+                                </span>
+                                <span id="tier91Text" class="font-bold text-emerald-700">0 unit (0%)</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div id="tier91Bar" class="h-2 bg-emerald-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <!-- 81 - 90% -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-teal-500"></span>
+                                    <span>81 – 90% (Kondisi Baik / Layak Pakai)</span>
+                                </span>
+                                <span id="tier81Text" class="font-bold text-teal-700">0 unit (0%)</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div id="tier81Bar" class="h-2 bg-teal-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <!-- 71 - 80% -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                                    <span>71 – 80% (Rusak Ringan / Perlu Perawatan)</span>
+                                </span>
+                                <span id="tier71Text" class="font-bold text-amber-700">0 unit (0%)</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div id="tier71Bar" class="h-2 bg-amber-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <!-- 0 - 70% -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span>
+                                    <span>0 – 70% (Rusak / Prioritas Perbaikan &amp; Ganti)</span>
+                                </span>
+                                <span id="tier0Text" class="font-bold text-rose-700">0 unit (0%)</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div id="tier0Bar" class="h-2 bg-rose-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Daftar Prioritas Perbaikan (Barang dengan Kondisi <= 80%) -->
+                <div class="lg:col-span-6 bg-slate-50/70 rounded-xl border border-slate-200/80 p-4 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2.5">
+                            <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                                <i class="fa-solid fa-screwdriver-wrench text-rose-600"></i>
+                                <span>Daftar Prioritas Perhatian &amp; Perbaikan (&le; 80%)</span>
+                            </h4>
+                            <span id="priorityRepairCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">0 item</span>
+                        </div>
+                        <div id="priorityRepairList" class="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                            <!-- Diisi otomatis via JavaScript -->
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-slate-400 mt-2 pt-2 border-t border-slate-200/70">
+                        <i class="fa-solid fa-bolt text-amber-500 mr-1"></i>Diurutkan dari persentase kondisi terendah agar memudahkan tindak lanjut teknisi/pengelola.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Inventory Table -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
-                <i class="fa-solid fa-list-check text-indigo-600"></i>
-                <span>Daftar Inventaris Fasilitas & Perlengkapan Kamar</span>
-            </h3>
+        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-indigo-600"></i>
+                    <span>Daftar Inventaris Fasilitas & Perlengkapan Kamar</span>
+                </h3>
+                <div class="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] text-slate-500">
+                    <span><i class="fa-solid fa-sliders text-indigo-500 mr-1"></i>Geser/tarik titik sumbu (0-100%) untuk mengatur persentase kondisi:</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">91 – 100% (Kondisi Prima / Sangat Baik)</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">81 – 90% (Kondisi Baik / Layak Pakai)</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">71 – 80% (Rusak Ringan / Perlu Perawatan)</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">0 – 70% (Rusak / Prioritas Perbaikan &amp; Ganti)</span>
+                </div>
+            </div>
             <span class="text-xs text-slate-500 font-medium">Ditemukan: {{ items|length }} item</span>
         </div>
 
@@ -157,14 +381,14 @@
                         <th class="py-3 px-4">Nama Barang</th>
                         <th class="py-3 px-4">Lokasi Penempatan</th>
                         <th class="py-3 px-4 text-center">Jumlah</th>
-                        <th class="py-3 px-4 text-center">Kondisi</th>
+                        <th class="py-3 px-4 text-center min-w-[230px]">Persentase & Kondisi Barang</th>
                         <th class="py-3 px-4">Keterangan</th>
                         <th class="py-3 px-4 text-center w-28">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     {% for item in items %}
-                    <tr class="hover:bg-slate-50 transition">
+                    <tr class="hover:bg-slate-50 transition inv-table-row" id="inv-row-{{ item.id }}" data-qty="{{ item.quantity }}" data-room-id="{{ item.room_id|default:'' }}" data-item-name="{{ item.item_name }}" data-building-name="{% if item.room %}{{ item.room.building.name }}{% else %}Gudang Umum{% endif %}" data-room-label="{% if item.room %}{{ item.room.key }}{% else %}Gudang Umum{% endif %}">
                         <td class="py-3 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
                         <td class="py-3 px-4">
                             <span class="font-bold text-slate-800 text-xs block">{{ item.item_name }}</span>
@@ -182,28 +406,67 @@
                             {% endif %}
                         </td>
                         <td class="py-3 px-4 text-center font-bold text-slate-700">{{ item.quantity }} unit</td>
-                        <td class="py-3 px-4 text-center">
-                            {% if item.condition == 'Baik' %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 inline-flex items-center gap-1">
-                                <i class="fa-solid fa-check text-[9px]"></i> Baik
-                            </span>
-                            {% elif item.condition == 'Rusak Ringan' %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 inline-flex items-center gap-1">
-                                <i class="fa-solid fa-triangle-exclamation text-[9px]"></i> Rusak Ringan
-                            </span>
-                            {% else %}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 inline-flex items-center gap-1">
-                                <i class="fa-solid fa-circle-xmark text-[9px]"></i> {{ item.condition }}
-                            </span>
-                            {% endif %}
+                        <td class="py-3 px-4">
+                            <div class="max-w-[260px] mx-auto space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    {% if item.condition_percentage >= 91 %}
+                                    <span id="table-cond-badge-{{ item.id }}" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                                        <i class="fa-solid fa-star text-[9px]"></i> <span>Kondisi Prima / Sangat Baik</span>
+                                    </span>
+                                    <span id="table-cond-pct-{{ item.id }}" class="text-xs font-extrabold text-emerald-700">{{ item.condition_percentage }}%</span>
+                                    {% elif item.condition_percentage >= 81 %}
+                                    <span id="table-cond-badge-{{ item.id }}" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-700 border border-teal-200 inline-flex items-center gap-1">
+                                        <i class="fa-solid fa-check text-[9px]"></i> <span>Kondisi Baik / Layak Pakai</span>
+                                    </span>
+                                    <span id="table-cond-pct-{{ item.id }}" class="text-xs font-extrabold text-teal-700">{{ item.condition_percentage }}%</span>
+                                    {% elif item.condition_percentage >= 71 %}
+                                    <span id="table-cond-badge-{{ item.id }}" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 inline-flex items-center gap-1">
+                                        <i class="fa-solid fa-triangle-exclamation text-[9px]"></i> <span>Rusak Ringan / Perlu Perawatan</span>
+                                    </span>
+                                    <span id="table-cond-pct-{{ item.id }}" class="text-xs font-extrabold text-amber-700">{{ item.condition_percentage }}%</span>
+                                    {% else %}
+                                    <span id="table-cond-badge-{{ item.id }}" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center gap-1">
+                                        <i class="fa-solid fa-circle-xmark text-[9px]"></i> <span>Rusak / Prioritas Perbaikan &amp; Ganti</span>
+                                    </span>
+                                    <span id="table-cond-pct-{{ item.id }}" class="text-xs font-extrabold text-rose-700">{{ item.condition_percentage }}%</span>
+                                    {% endif %}
+                                </div>
+                                <div class="relative flex items-center">
+                                    <input
+                                        type="range"
+                                        min="0"
+                                        max="100"
+                                        step="1"
+                                        value="{{ item.condition_percentage }}"
+                                        id="table-cond-slider-{{ item.id }}"
+                                        data-item-id="{{ item.id }}"
+                                        class="condition-range-slider w-full"
+                                        oninput="handleTableConditionSliderInput(this, '{{ item.id }}')"
+                                        onchange="handleTableConditionSliderChange(this, '{{ item.id }}')"
+                                        title="Tarik titik sumbu (0 - 100%) untuk mengubah persentase kondisi barang"
+                                    >
+                                </div>
+                                <div class="flex items-center justify-between text-[9px] text-slate-400 font-semibold px-0.5 select-none">
+                                    <span class="text-rose-500/80">0%</span>
+                                    <span class="text-emerald-500/80">100%</span>
+                                </div>
+                            </div>
                         </td>
                         <td class="py-3 px-4 text-slate-500 text-[11px]">{{ item.notes|default:"-" }}</td>
                         <td class="py-3 px-4 text-center">
                             <div class="flex items-center justify-center gap-1.5">
-                                <button onclick="openEditModal('{{ item.id }}', '{{ item.item_name|escapejs }}', '{{ item.room_id|default:'' }}', '{{ item.quantity }}', '{{ item.condition }}', '{{ item.notes|escapejs }}')" class="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition" title="Ubah">
+                                <button
+                                    type="button"
+                                    id="btn-edit-item-{{ item.id }}"
+                                    data-condition="{{ item.condition }}"
+                                    data-percentage="{{ item.condition_percentage }}"
+                                    onclick="openEditModal('{{ item.id }}', '{{ item.item_name|escapejs }}', '{{ item.room_id|default:'' }}', '{{ item.quantity }}', this.getAttribute('data-condition') || '{{ item.condition }}', '{{ item.notes|escapejs }}', this.getAttribute('data-percentage') || '{{ item.condition_percentage }}')"
+                                    class="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition"
+                                    title="Ubah"
+                                >
                                     <i class="fa-regular fa-pen-to-square text-xs"></i>
                                 </button>
-                                <button onclick="confirmDelete('{{ item.id }}', '{{ item.item_name|escapejs }}')" class="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded transition" title="Hapus">
+                                <button type="button" onclick="confirmDelete('{{ item.id }}', '{{ item.item_name|escapejs }}')" class="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded transition" title="Hapus">
                                     <i class="fa-regular fa-trash-can text-xs"></i>
                                 </button>
                             </div>
@@ -322,10 +585,10 @@
                             <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200 sticky top-0 z-10 shadow-2xs">
                                 <tr>
                                     <th class="py-3 px-3 w-10 text-center">No</th>
-                                    <th class="py-3 px-3 min-w-[240px]">Nama Barang / Sarana</th>
-                                    <th class="py-3 px-3 w-24 text-center">Jumlah</th>
-                                    <th class="py-3 px-3 w-36 text-center">Kondisi</th>
-                                    <th class="py-3 px-3 min-w-[180px]">Keterangan / Spesifikasi</th>
+                                    <th class="py-3 px-3 min-w-[220px]">Nama Barang / Sarana</th>
+                                    <th class="py-3 px-3 w-20 text-center">Jumlah</th>
+                                    <th class="py-3 px-3 min-w-[210px] text-center">Persentase & Kondisi (0-100%)</th>
+                                    <th class="py-3 px-3 min-w-[160px]">Keterangan / Spesifikasi</th>
                                     <th class="py-3 px-3 w-12 text-center">Hapus</th>
                                 </tr>
                             </thead>
@@ -397,9 +660,10 @@
                     </div>
                     <div class="sm:col-span-3">
                         <select name="default_condition" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-medium text-slate-700">
-                            <option value="Baik" selected>Baik</option>
-                            <option value="Rusak Ringan">Rusak Ringan</option>
-                            <option value="Rusak Berat">Rusak Berat</option>
+                            <option value="Baik" selected>91 – 100% (Kondisi Prima / Sangat Baik)</option>
+                            <option value="Kondisi Baik / Layak Pakai">81 – 90% (Kondisi Baik / Layak Pakai)</option>
+                            <option value="Rusak Ringan">71 – 80% (Rusak Ringan / Perlu Perawatan)</option>
+                            <option value="Rusak">0 – 70% (Rusak / Prioritas Perbaikan &amp; Ganti)</option>
                         </select>
                     </div>
                     <div class="sm:col-span-2">
@@ -492,9 +756,10 @@
             <div>
                 <label class="block text-[11px] font-bold text-slate-600 mb-1">Kondisi Bawaan / Default</label>
                 <select name="default_condition" id="edit_type_default_condition" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
-                    <option value="Baik">Baik</option>
-                    <option value="Rusak Ringan">Rusak Ringan</option>
-                    <option value="Rusak Berat">Rusak Berat</option>
+                    <option value="Baik">91 – 100% (Kondisi Prima / Sangat Baik)</option>
+                    <option value="Kondisi Baik / Layak Pakai">81 – 90% (Kondisi Baik / Layak Pakai)</option>
+                    <option value="Rusak Ringan">71 – 80% (Rusak Ringan / Perlu Perawatan)</option>
+                    <option value="Rusak">0 – 70% (Rusak / Prioritas Perbaikan &amp; Ganti)</option>
                 </select>
             </div>
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
@@ -554,18 +819,37 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Unit <span class="text-rose-500">*</span></label>
-                    <input type="number" name="quantity" value="1" min="1" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold text-center">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Unit <span class="text-rose-500">*</span></label>
+                <input type="number" name="quantity" value="1" min="1" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold text-center">
+            </div>
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs font-semibold text-slate-700">Persentase Kondisi Barang</label>
+                    <div class="flex items-center gap-1.5">
+                        <span id="add_condition_badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                            <i class="fa-solid fa-star text-[9px]"></i> <span>Kondisi Prima / Sangat Baik</span>
+                        </span>
+                        <span id="add_condition_pct_text" class="text-xs font-extrabold text-emerald-700">100%</span>
+                    </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan Kondisi</label>
-                    <select name="condition" id="add_condition_select" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-semibold text-slate-700">
-                        <option value="Baik" selected class="text-emerald-700 font-semibold">Baik</option>
-                        <option value="Rusak Ringan" class="text-amber-700 font-semibold">Rusak Ringan</option>
-                        <option value="Rusak Berat" class="text-rose-700 font-semibold">Rusak Berat</option>
-                    </select>
+                <input
+                    type="range"
+                    name="condition_percentage"
+                    id="add_condition_percentage"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="100"
+                    class="condition-range-slider w-full"
+                    oninput="handleAddModalSliderInput(this)"
+                >
+                <input type="hidden" name="condition" id="add_condition_select" value="Baik">
+                <div class="grid grid-cols-2 gap-1 text-[9px] text-slate-500 font-medium pt-0.5">
+                    <span class="text-emerald-700 font-semibold">&bull; 91 – 100% (Kondisi Prima / Sangat Baik)</span>
+                    <span class="text-teal-700 font-semibold">&bull; 81 – 90% (Kondisi Baik / Layak Pakai)</span>
+                    <span class="text-amber-600 font-semibold">&bull; 71 – 80% (Rusak Ringan / Perlu Perawatan)</span>
+                    <span class="text-rose-600 font-semibold">&bull; 0 – 70% (Rusak / Prioritas Perbaikan &amp; Ganti)</span>
                 </div>
             </div>
             <div>
@@ -629,18 +913,37 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Unit <span class="text-rose-500">*</span></label>
-                    <input type="number" name="quantity" id="edit_quantity" min="1" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold text-center">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Unit <span class="text-rose-500">*</span></label>
+                <input type="number" name="quantity" id="edit_quantity" min="1" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold text-center">
+            </div>
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs font-semibold text-slate-700">Persentase Kondisi Barang</label>
+                    <div class="flex items-center gap-1.5">
+                        <span id="edit_condition_badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                            <i class="fa-solid fa-star text-[9px]"></i> <span>Kondisi Prima / Sangat Baik</span>
+                        </span>
+                        <span id="edit_condition_pct_text" class="text-xs font-extrabold text-emerald-700">100%</span>
+                    </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan Kondisi</label>
-                    <select name="condition" id="edit_condition" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-semibold text-slate-700">
-                        <option value="Baik" class="text-emerald-700 font-semibold">Baik</option>
-                        <option value="Rusak Ringan" class="text-amber-700 font-semibold">Rusak Ringan</option>
-                        <option value="Rusak Berat" class="text-rose-700 font-semibold">Rusak Berat</option>
-                    </select>
+                <input
+                    type="range"
+                    name="condition_percentage"
+                    id="edit_condition_percentage"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="100"
+                    class="condition-range-slider w-full"
+                    oninput="handleEditModalSliderInput(this)"
+                >
+                <input type="hidden" name="condition" id="edit_condition" value="Baik">
+                <div class="grid grid-cols-2 gap-1 text-[9px] text-slate-500 font-medium pt-0.5">
+                    <span class="text-emerald-700 font-semibold">&bull; 91 – 100% (Kondisi Prima / Sangat Baik)</span>
+                    <span class="text-teal-700 font-semibold">&bull; 81 – 90% (Kondisi Baik / Layak Pakai)</span>
+                    <span class="text-amber-600 font-semibold">&bull; 71 – 80% (Rusak Ringan / Perlu Perawatan)</span>
+                    <span class="text-rose-600 font-semibold">&bull; 0 – 70% (Rusak / Prioritas Perbaikan &amp; Ganti)</span>
                 </div>
             </div>
             <div>
@@ -928,8 +1231,58 @@
 </form>
 
 <!-- ========================================================================= -->
-<!-- JAVASCRIPT: LOGIKA MULTI INPUT, DROPDOWN NAMA, KONDISI & PENGATURAN ADMIN -->
+<!-- STYLE & JAVASCRIPT: SLIDER PERSENTASE KONDISI (0-100%), MULTI INPUT, DLL  -->
 <!-- ========================================================================= -->
+<style>
+.condition-range-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 7px;
+    border-radius: 9999px;
+    background: #e2e8f0;
+    outline: none;
+    cursor: pointer;
+    transition: background 0.15s ease;
+    --thumb-color: #059669;
+}
+.condition-range-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: var(--thumb-color, #059669);
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+    cursor: grab;
+    transition: transform 0.12s ease, background-color 0.15s ease;
+}
+.condition-range-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+}
+.condition-range-slider::-webkit-slider-thumb:active {
+    cursor: grabbing;
+    transform: scale(1.22);
+}
+.condition-range-slider::-moz-range-thumb {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: var(--thumb-color, #059669);
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+    cursor: grab;
+    transition: transform 0.12s ease, background-color 0.15s ease;
+}
+.condition-range-slider::-moz-range-thumb:hover {
+    transform: scale(1.15);
+}
+.condition-range-slider::-moz-range-thumb:active {
+    cursor: grabbing;
+    transform: scale(1.22);
+}
+</style>
+
 <script>
 // Data Master Jenis Barang untuk Dropdown
 const availableItemTypes = [
@@ -946,6 +1299,548 @@ function escapeHtml(text) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+
+// ---------------------------------------------------------------------------
+// 0. LOGIKA PERSENTASE KONDISI BARANG (DRAG TITIK SUMBU 0 - 100%)
+//    91 – 100% : Kondisi Prima / Sangat Baik
+//    81 – 90%  : Kondisi Baik / Layak Pakai
+//    71 – 80%  : Rusak Ringan / Perlu Perawatan
+//    0 – 70%   : Rusak / Prioritas Perbaikan & Ganti
+// ---------------------------------------------------------------------------
+function getConditionFromPercentage(pct) {
+    let p = parseInt(pct, 10);
+    if (isNaN(p)) p = 100;
+    p = Math.max(0, Math.min(100, p));
+    if (p <= 70) return 'Rusak';
+    if (p <= 80) return 'Rusak Ringan';
+    return 'Baik';
+}
+
+function getConditionIndicatorFromPercentage(pct) {
+    let p = parseInt(pct, 10);
+    if (isNaN(p)) p = 100;
+    p = Math.max(0, Math.min(100, p));
+    if (p <= 70) return 'Rusak / Prioritas Perbaikan & Ganti';
+    if (p <= 80) return 'Rusak Ringan / Perlu Perawatan';
+    if (p <= 90) return 'Kondisi Baik / Layak Pakai';
+    return 'Kondisi Prima / Sangat Baik';
+}
+
+function getDefaultPercentageFromCondition(cond) {
+    const c = (cond || '').trim();
+    if (c === 'Kondisi Baik / Layak Pakai' || c === 'Layak Pakai') return 85;
+    if (c === 'Rusak Ringan' || c === 'Rusak Ringan / Perlu Perawatan') return 75;
+    if (c === 'Rusak' || c === 'Rusak Berat' || c === 'Rusak / Prioritas Perbaikan & Ganti') return 50;
+    return 100;
+}
+
+function getConditionStyleMeta(pct) {
+    let p = parseInt(pct, 10);
+    if (isNaN(p)) p = 100;
+    p = Math.max(0, Math.min(100, p));
+    if (p >= 91) {
+        return {
+            condition: 'Baik',
+            indicator: 'Kondisi Prima / Sangat Baik',
+            colorHex: '#059669',
+            badgeClass: 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1',
+            pctTextClass: 'text-xs font-extrabold text-emerald-700',
+            iconClass: 'fa-solid fa-star text-[9px]'
+        };
+    } else if (p >= 81) {
+        return {
+            condition: 'Baik',
+            indicator: 'Kondisi Baik / Layak Pakai',
+            colorHex: '#0d9488',
+            badgeClass: 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-700 border border-teal-200 inline-flex items-center gap-1',
+            pctTextClass: 'text-xs font-extrabold text-teal-700',
+            iconClass: 'fa-solid fa-check text-[9px]'
+        };
+    } else if (p >= 71) {
+        return {
+            condition: 'Rusak Ringan',
+            indicator: 'Rusak Ringan / Perlu Perawatan',
+            colorHex: '#d97706',
+            badgeClass: 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 inline-flex items-center gap-1',
+            pctTextClass: 'text-xs font-extrabold text-amber-700',
+            iconClass: 'fa-solid fa-triangle-exclamation text-[9px]'
+        };
+    } else {
+        return {
+            condition: 'Rusak',
+            indicator: 'Rusak / Prioritas Perbaikan & Ganti',
+            colorHex: '#e11d48',
+            badgeClass: 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center gap-1',
+            pctTextClass: 'text-xs font-extrabold text-rose-700',
+            iconClass: 'fa-solid fa-circle-xmark text-[9px]'
+        };
+    }
+}
+
+function applySliderTrackStyle(sliderElem, pct) {
+    if (!sliderElem) return;
+    let p = parseInt(pct, 10);
+    if (isNaN(p)) p = 100;
+    p = Math.max(0, Math.min(100, p));
+    const meta = getConditionStyleMeta(p);
+    sliderElem.style.background = `linear-gradient(to right, ${meta.colorHex} 0%, ${meta.colorHex} ${p}%, #e2e8f0 ${p}%, #e2e8f0 100%)`;
+    sliderElem.style.setProperty('--thumb-color', meta.colorHex);
+}
+
+function updateBadgeAndPctDisplay(badgeElem, pctElem, pct) {
+    const p = Math.max(0, Math.min(100, parseInt(pct, 10) || 0));
+    const meta = getConditionStyleMeta(p);
+    if (badgeElem) {
+        badgeElem.className = meta.badgeClass;
+        badgeElem.innerHTML = `<i class="${meta.iconClass}"></i> <span>${escapeHtml(meta.indicator)}</span>`;
+    }
+    if (pctElem) {
+        pctElem.className = meta.pctTextClass;
+        pctElem.textContent = `${p}%`;
+    }
+    return meta.condition;
+}
+
+let chartInvConditionInstance = null;
+let chartInvBuildingInstance = null;
+let chartInvTopItemsInstance = null;
+
+function toggleInventoryAnalyticsPanel() {
+    const body = document.getElementById('inventoryAnalyticsBody');
+    const icon = document.getElementById('iconToggleAnalytics');
+    const text = document.getElementById('textToggleAnalytics');
+    if (!body) return;
+    if (body.classList.contains('hidden')) {
+        body.classList.remove('hidden');
+        if (icon) icon.className = 'fa-solid fa-chevron-up text-[10px]';
+        if (text) text.textContent = 'Sembunyikan';
+        updateInventoryAnalyticsCharts();
+    } else {
+        body.classList.add('hidden');
+        if (icon) icon.className = 'fa-solid fa-chevron-down text-[10px]';
+        if (text) text.textContent = 'Tampilkan Diagram';
+    }
+}
+
+function updateInventoryAnalyticsCharts() {
+    const rows = document.querySelectorAll('.inv-table-row');
+    let totalQty = 0;
+    let weightedPctSum = 0;
+
+    let tier91Units = 0;
+    let tier81Units = 0;
+    let tier71Units = 0;
+    let tier0Units = 0;
+
+    const buildingMap = {};
+    const itemMap = {};
+    const priorityItems = [];
+
+    rows.forEach(row => {
+        const qty = parseInt(row.getAttribute('data-qty'), 10) || 0;
+        const itemName = row.getAttribute('data-item-name') || 'Barang';
+        const buildingName = row.getAttribute('data-building-name') || 'Gudang Umum';
+        const roomLabel = row.getAttribute('data-room-label') || 'Gudang Umum';
+        const slider = row.querySelector('.condition-range-slider');
+        const pct = slider ? (parseInt(slider.value, 10) || 0) : 100;
+        const indicator = getConditionIndicatorFromPercentage(pct);
+
+        totalQty += qty;
+        weightedPctSum += (pct * qty);
+
+        if (!buildingMap[buildingName]) {
+            buildingMap[buildingName] = { prima: 0, good: 0, mild: 0, bad: 0, total: 0 };
+        }
+        buildingMap[buildingName].total += qty;
+
+        if (pct >= 91) {
+            tier91Units += qty;
+            buildingMap[buildingName].prima += qty;
+        } else if (pct >= 81) {
+            tier81Units += qty;
+            buildingMap[buildingName].good += qty;
+        } else if (pct >= 71) {
+            tier71Units += qty;
+            buildingMap[buildingName].mild += qty;
+        } else {
+            tier0Units += qty;
+            buildingMap[buildingName].bad += qty;
+        }
+
+        if (!itemMap[itemName]) {
+            itemMap[itemName] = { qty: 0, weightedPct: 0 };
+        }
+        itemMap[itemName].qty += qty;
+        itemMap[itemName].weightedPct += (pct * qty);
+
+        if (pct <= 80) {
+            priorityItems.push({
+                name: itemName,
+                room: roomLabel,
+                building: buildingName,
+                qty: qty,
+                pct: pct,
+                indicator: indicator
+            });
+        }
+    });
+
+    const avgPct = totalQty > 0 ? Math.round(weightedPctSum / totalQty) : 100;
+    const avgIndicator = getConditionIndicatorFromPercentage(avgPct);
+
+    // 1. Update Indeks Kelayakan Header Pill & Doughnut Center
+    const avgPctEl = document.getElementById('analyticsAvgConditionPct');
+    const avgLblEl = document.getElementById('analyticsAvgConditionLabel');
+    const pillEl = document.getElementById('analyticsHealthScorePill');
+    const centerPctEl = document.getElementById('chartCenterAvgPct');
+    const centerUnitEl = document.getElementById('chartCenterTotalUnit');
+
+    if (avgPctEl) avgPctEl.textContent = `${totalQty > 0 ? avgPct : 0}%`;
+    if (centerPctEl) centerPctEl.textContent = `${totalQty > 0 ? avgPct : 0}%`;
+    if (centerUnitEl) centerUnitEl.textContent = `${totalQty} unit`;
+
+    if (pillEl && avgPctEl && avgLblEl) {
+        if (totalQty === 0) {
+            pillEl.className = 'px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 flex items-center gap-2';
+            avgPctEl.className = 'text-sm font-black text-slate-600';
+            avgLblEl.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-500 text-white';
+            avgLblEl.textContent = 'Kosong';
+        } else if (avgPct >= 91) {
+            pillEl.className = 'px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2';
+            avgPctEl.className = 'text-sm font-black text-emerald-700';
+            avgLblEl.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white';
+            avgLblEl.textContent = avgIndicator;
+        } else if (avgPct >= 81) {
+            pillEl.className = 'px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 flex items-center gap-2';
+            avgPctEl.className = 'text-sm font-black text-teal-700';
+            avgLblEl.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-600 text-white';
+            avgLblEl.textContent = avgIndicator;
+        } else if (avgPct >= 71) {
+            pillEl.className = 'px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center gap-2';
+            avgPctEl.className = 'text-sm font-black text-amber-700';
+            avgLblEl.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-white';
+            avgLblEl.textContent = avgIndicator;
+        } else {
+            pillEl.className = 'px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center gap-2';
+            avgPctEl.className = 'text-sm font-black text-rose-700';
+            avgLblEl.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-600 text-white';
+            avgLblEl.textContent = avgIndicator;
+        }
+    }
+
+    // 2. Update 4 Mini Cards under Doughnut
+    const calcShare = (val) => totalQty > 0 ? Math.round((val / totalQty) * 100) : 0;
+    const setElText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setElText('statPrimaUnit', `${tier91Units} unit`);
+    setElText('statPrimaPct', `${calcShare(tier91Units)}%`);
+    setElText('statGoodUnit', `${tier81Units} unit`);
+    setElText('statGoodPct', `${calcShare(tier81Units)}%`);
+    setElText('statMildUnit', `${tier71Units} unit`);
+    setElText('statMildPct', `${calcShare(tier71Units)}%`);
+    setElText('statBadUnit', `${tier0Units} unit`);
+    setElText('statBadPct', `${calcShare(tier0Units)}%`);
+
+    // 3. Update Spektrum Rentang Persentase (Progress Bars)
+    const updateTier = (prefix, unitVal) => {
+        const share = calcShare(unitVal);
+        setElText(`${prefix}Text`, `${unitVal} unit (${share}%)`);
+        const bar = document.getElementById(`${prefix}Bar`);
+        if (bar) bar.style.width = `${share}%`;
+    };
+    updateTier('tier91', tier91Units);
+    updateTier('tier81', tier81Units);
+    updateTier('tier71', tier71Units);
+    updateTier('tier0', tier0Units);
+
+    // 4. Update Daftar Prioritas Perbaikan (<= 80%)
+    priorityItems.sort((a, b) => a.pct - b.pct);
+    setElText('priorityRepairCountBadge', `${priorityItems.length} item`);
+    const priorityListEl = document.getElementById('priorityRepairList');
+    if (priorityListEl) {
+        if (priorityItems.length === 0) {
+            priorityListEl.innerHTML = `
+                <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-center space-y-1">
+                    <i class="fa-solid fa-circle-check text-emerald-500 text-lg"></i>
+                    <p class="text-xs font-bold text-emerald-800">Seluruh Barang Dalam Kondisi Baik &amp; Prima (81–100%)</p>
+                    <p class="text-[11px] text-emerald-600">Tidak ada barang dengan persentase kondisi &le; 80% pada filter ini.</p>
+                </div>
+            `;
+        } else {
+            priorityListEl.innerHTML = priorityItems.map(it => {
+                const isBad = it.pct <= 70;
+                const badgeCls = isBad
+                    ? 'bg-rose-100 text-rose-700 border-rose-200'
+                    : 'bg-amber-100 text-amber-700 border-amber-200';
+                return `
+                    <div class="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                            <span class="font-bold text-slate-800 truncate block">${escapeHtml(it.name)} <span class="text-slate-400 font-semibold">(${it.qty} unit)</span></span>
+                            <span class="text-[10px] text-slate-500"><i class="fa-solid fa-location-dot text-indigo-500 mr-1"></i>${escapeHtml(it.room)}</span>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${badgeCls}">
+                            ${it.pct}% &bull; ${escapeHtml(it.indicator)}
+                        </span>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    if (typeof Chart === 'undefined') return;
+
+    // 5. Render / Update Chart 1: Doughnut Komposisi Kondisi (4 Kategori)
+    const ctxCond = document.getElementById('chartInventoryCondition');
+    if (ctxCond) {
+        const condData = totalQty > 0 ? [tier91Units, tier81Units, tier71Units, tier0Units] : [1, 0, 0, 0];
+        const condColors = totalQty > 0 ? ['#059669', '#0d9488', '#f59e0b', '#f43f5e'] : ['#e2e8f0', '#e2e8f0', '#e2e8f0', '#e2e8f0'];
+        if (chartInvConditionInstance) {
+            chartInvConditionInstance.data.datasets[0].data = condData;
+            chartInvConditionInstance.data.datasets[0].backgroundColor = condColors;
+            chartInvConditionInstance.update();
+        } else {
+            chartInvConditionInstance = new Chart(ctxCond, {
+                type: 'doughnut',
+                data: {
+                    labels: [
+                        '91 – 100% (Kondisi Prima / Sangat Baik)',
+                        '81 – 90% (Kondisi Baik / Layak Pakai)',
+                        '71 – 80% (Rusak Ringan / Perlu Perawatan)',
+                        '0 – 70% (Rusak / Prioritas Perbaikan & Ganti)'
+                    ],
+                    datasets: [{
+                        data: condData,
+                        backgroundColor: condColors,
+                        borderWidth: 2,
+                        borderColor: '#ffffff',
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '68%',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    if (totalQty === 0) return ' Belum ada data';
+                                    const val = ctx.raw || 0;
+                                    const pct = Math.round((val / totalQty) * 100);
+                                    return ` ${ctx.label}: ${val} unit (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    // 6. Render / Update Chart 2: Stacked Bar Sebaran per Gedung (4 Kategori)
+    const ctxBldg = document.getElementById('chartInventoryByBuilding');
+    if (ctxBldg) {
+        const bNames = Object.keys(buildingMap);
+        const primaArr = bNames.map(b => buildingMap[b].prima);
+        const goodArr = bNames.map(b => buildingMap[b].good);
+        const mildArr = bNames.map(b => buildingMap[b].mild);
+        const badArr = bNames.map(b => buildingMap[b].bad);
+
+        if (chartInvBuildingInstance) {
+            chartInvBuildingInstance.data.labels = bNames.length ? bNames : ['Belum Ada Data'];
+            chartInvBuildingInstance.data.datasets[0].data = bNames.length ? primaArr : [0];
+            chartInvBuildingInstance.data.datasets[1].data = bNames.length ? goodArr : [0];
+            chartInvBuildingInstance.data.datasets[2].data = bNames.length ? mildArr : [0];
+            chartInvBuildingInstance.data.datasets[3].data = bNames.length ? badArr : [0];
+            chartInvBuildingInstance.update();
+        } else {
+            chartInvBuildingInstance = new Chart(ctxBldg, {
+                type: 'bar',
+                data: {
+                    labels: bNames.length ? bNames : ['Belum Ada Data'],
+                    datasets: [
+                        { label: '91–100% (Prima)', data: bNames.length ? primaArr : [0], backgroundColor: '#059669', borderRadius: 4 },
+                        { label: '81–90% (Baik)', data: bNames.length ? goodArr : [0], backgroundColor: '#0d9488', borderRadius: 4 },
+                        { label: '71–80% (Rusak Ringan)', data: bNames.length ? mildArr : [0], backgroundColor: '#f59e0b', borderRadius: 4 },
+                        { label: '0–70% (Rusak)', data: bNames.length ? badArr : [0], backgroundColor: '#f43f5e', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { stacked: true, ticks: { font: { size: 10 } }, grid: { display: false } },
+                        y: { stacked: true, beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } }
+                    },
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 9, font: { size: 9 } } }
+                    }
+                }
+            });
+        }
+    }
+
+    // 7. Render / Update Chart 3: Horizontal Bar Top Jenis Barang
+    const ctxTop = document.getElementById('chartInventoryTopItems');
+    if (ctxTop) {
+        const sortedItems = Object.entries(itemMap)
+            .map(([name, info]) => ({
+                name,
+                qty: info.qty,
+                avgPct: info.qty > 0 ? Math.round(info.weightedPct / info.qty) : 100
+            }))
+            .sort((a, b) => b.qty - a.qty)
+            .slice(0, 6);
+
+        const topLabels = sortedItems.length ? sortedItems.map(i => `${i.name} (${i.avgPct}%)`) : ['Belum Ada Data'];
+        const topData = sortedItems.length ? sortedItems.map(i => i.qty) : [0];
+        const topColors = sortedItems.length
+            ? sortedItems.map(i => i.avgPct >= 91 ? '#059669' : (i.avgPct >= 81 ? '#0d9488' : (i.avgPct >= 71 ? '#f59e0b' : '#f43f5e')))
+            : ['#cbd5e1'];
+
+        if (chartInvTopItemsInstance) {
+            chartInvTopItemsInstance.data.labels = topLabels;
+            chartInvTopItemsInstance.data.datasets[0].data = topData;
+            chartInvTopItemsInstance.data.datasets[0].backgroundColor = topColors;
+            chartInvTopItemsInstance.update();
+        } else {
+            chartInvTopItemsInstance = new Chart(ctxTop, {
+                type: 'bar',
+                data: {
+                    labels: topLabels,
+                    datasets: [{
+                        label: 'Jumlah Unit',
+                        data: topData,
+                        backgroundColor: topColors,
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } },
+                        y: { ticks: { font: { size: 10 } }, grid: { display: false } }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+    }
+}
+
+function recalculateClientKpisFromTable() {
+    const rows = document.querySelectorAll('.inv-table-row');
+    let totalItems = 0;
+    let totalQty = 0;
+    let totalGood = 0;
+    let totalDamaged = 0;
+    const roomSet = new Set();
+
+    rows.forEach(row => {
+        totalItems += 1;
+        const qty = parseInt(row.getAttribute('data-qty'), 10) || 0;
+        const roomId = row.getAttribute('data-room-id') || '';
+        if (roomId) roomSet.add(roomId);
+        totalQty += qty;
+
+        const slider = row.querySelector('.condition-range-slider');
+        const pct = slider ? (parseInt(slider.value, 10) || 0) : 100;
+        const cond = getConditionFromPercentage(pct);
+        if (cond === 'Baik') {
+            totalGood += qty;
+        } else {
+            totalDamaged += qty;
+        }
+    });
+
+    const elItems = document.getElementById('kpiTotalItems');
+    const elQty = document.getElementById('kpiTotalQty');
+    const elGood = document.getElementById('kpiTotalGood');
+    const elDamaged = document.getElementById('kpiTotalDamaged');
+    const elRooms = document.getElementById('kpiTotalRooms');
+
+    if (elItems) elItems.textContent = totalItems;
+    if (elQty) elQty.textContent = totalQty;
+    if (elGood) elGood.textContent = totalGood;
+    if (elDamaged) elDamaged.textContent = totalDamaged;
+    if (elRooms) elRooms.textContent = roomSet.size;
+    updateInventoryAnalyticsCharts();
+}
+
+function handleTableConditionSliderInput(sliderElem, itemId) {
+    const pct = parseInt(sliderElem.value, 10) || 0;
+    applySliderTrackStyle(sliderElem, pct);
+    const badgeElem = document.getElementById(`table-cond-badge-${itemId}`);
+    const pctElem = document.getElementById(`table-cond-pct-${itemId}`);
+    const newCond = updateBadgeAndPctDisplay(badgeElem, pctElem, pct);
+
+    const editBtn = document.getElementById(`btn-edit-item-${itemId}`);
+    if (editBtn) {
+        editBtn.setAttribute('data-percentage', String(pct));
+        editBtn.setAttribute('data-condition', newCond);
+    }
+    recalculateClientKpisFromTable();
+}
+
+function handleTableConditionSliderChange(sliderElem, itemId) {
+    const pct = Math.max(0, Math.min(100, parseInt(sliderElem.value, 10) || 0));
+    handleTableConditionSliderInput(sliderElem, itemId);
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const formData = new FormData();
+    formData.append('action', 'update_condition_percentage');
+    formData.append('item_id', itemId);
+    formData.append('condition_percentage', String(pct));
+    formData.append('filter_q', urlParams.get('q') || '');
+    formData.append('filter_building', urlParams.get('building') || '');
+    formData.append('filter_room', urlParams.get('room') || '');
+    formData.append('filter_condition', urlParams.get('condition') || '');
+    formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+
+    fetch('{% url "inventory_rooms" %}', {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            if (typeof data.total_items !== 'undefined') {
+                const itemsEl = document.getElementById('kpiTotalItems');
+                if (itemsEl) itemsEl.textContent = data.total_items;
+            }
+            if (typeof data.total_qty !== 'undefined') {
+                const qtyEl = document.getElementById('kpiTotalQty');
+                if (qtyEl) qtyEl.textContent = data.total_qty;
+            }
+            if (typeof data.total_good !== 'undefined') {
+                const goodEl = document.getElementById('kpiTotalGood');
+                if (goodEl) goodEl.textContent = data.total_good;
+            }
+            if (typeof data.total_damaged !== 'undefined') {
+                const dmgEl = document.getElementById('kpiTotalDamaged');
+                if (dmgEl) dmgEl.textContent = data.total_damaged;
+            }
+            if (typeof data.total_rooms !== 'undefined') {
+                const roomsEl = document.getElementById('kpiTotalRooms');
+                if (roomsEl) roomsEl.textContent = data.total_rooms;
+            }
+            showToastNotification(data.message || `Persentase kondisi diperbarui menjadi ${pct}% (${data.condition}).`, 'success');
+        } else {
+            showToastNotification(data.message || data.error || 'Gagal memperbarui persentase kondisi.', 'error');
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        showToastNotification('Terjadi kesalahan jaringan saat menyimpan persentase kondisi.', 'error');
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -980,7 +1875,7 @@ function closeMultiAddModal() {
     if (modal) modal.classList.add('hidden');
 }
 
-function createMultiRowHtml(rowNumber, selectedName = '', selectedQty = 1, selectedCondition = 'Baik', note = '') {
+function createMultiRowHtml(rowNumber, selectedName = '', selectedQty = 1, selectedCondition = 'Baik', note = '', selectedPct = null) {
     let optionsHtml = '<option value="">-- Pilih Nama Barang --</option>';
     let nameFound = false;
 
@@ -993,6 +1888,11 @@ function createMultiRowHtml(rowNumber, selectedName = '', selectedQty = 1, selec
     const isCustom = selectedName && !nameFound;
     optionsHtml += `<option value="__custom__" ${isCustom ? 'selected' : ''}>+ Ketik Nama Lainnya...</option>`;
 
+    const pctVal = (selectedPct !== null && selectedPct !== undefined)
+        ? Math.max(0, Math.min(100, parseInt(selectedPct, 10) || 100))
+        : getDefaultPercentageFromCondition(selectedCondition);
+    const meta = getConditionStyleMeta(pctVal);
+
     return `
     <tr class="multi-row border-b border-slate-100 hover:bg-slate-50/70 transition">
         <td class="py-2.5 px-3 text-center text-slate-400 font-bold text-xs row-number">${rowNumber}</td>
@@ -1003,14 +1903,36 @@ function createMultiRowHtml(rowNumber, selectedName = '', selectedQty = 1, selec
             <input type="text" placeholder="Ketik nama barang baru..." value="${isCustom ? escapeHtml(selectedName) : ''}" class="custom-name-input ${isCustom ? '' : 'hidden'} mt-1 w-full px-2.5 py-1 text-xs rounded-lg border border-indigo-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-indigo-50/50" oninput="handleCustomNameInput(this)">
         </td>
         <td class="py-2.5 px-3 text-center">
-            <input type="number" name="quantities[]" value="${selectedQty}" min="1" required class="w-20 text-center px-2 py-1.5 text-xs font-bold rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+            <input type="number" name="quantities[]" value="${selectedQty}" min="1" required class="w-16 text-center px-2 py-1.5 text-xs font-bold rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
         </td>
-        <td class="py-2.5 px-3 text-center">
-            <select name="conditions[]" class="w-32 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-semibold text-slate-700 condition-select">
-                <option value="Baik" ${selectedCondition === 'Baik' ? 'selected' : ''} class="text-emerald-700 font-semibold">Baik</option>
-                <option value="Rusak Ringan" ${selectedCondition === 'Rusak Ringan' ? 'selected' : ''} class="text-amber-700 font-semibold">Rusak Ringan</option>
-                <option value="Rusak Berat" ${selectedCondition === 'Rusak Berat' ? 'selected' : ''} class="text-rose-700 font-semibold">Rusak Berat</option>
-            </select>
+        <td class="py-2.5 px-3">
+            <div class="space-y-1 max-w-[230px] mx-auto">
+                <div class="flex items-center justify-between gap-1.5">
+                    <span class="${meta.badgeClass} multi-cond-badge">
+                        <i class="${meta.iconClass}"></i> <span>${escapeHtml(meta.indicator)}</span>
+                    </span>
+                    <span class="${meta.pctTextClass} multi-cond-pct">${pctVal}%</span>
+                </div>
+                <input
+                    type="range"
+                    name="condition_percentages[]"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="${pctVal}"
+                    class="condition-range-slider w-full multi-cond-slider"
+                    style="background: linear-gradient(to right, ${meta.colorHex} 0%, ${meta.colorHex} ${pctVal}%, #e2e8f0 ${pctVal}%, #e2e8f0 100%); --thumb-color: ${meta.colorHex};"
+                    oninput="handleMultiRowSliderInput(this)"
+                >
+                <input type="hidden" name="conditions[]" value="${meta.condition}" class="condition-select">
+                <div class="flex items-center justify-between text-[8px] text-slate-400 font-semibold px-0.5 select-none">
+                    <span>0%</span>
+                    <span>70%</span>
+                    <span>80%</span>
+                    <span>90%</span>
+                    <span>100%</span>
+                </div>
+            </div>
         </td>
         <td class="py-2.5 px-3">
             <input type="text" name="notes[]" value="${escapeHtml(note)}" placeholder="Merek/spesifikasi..." class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
@@ -1022,6 +1944,18 @@ function createMultiRowHtml(rowNumber, selectedName = '', selectedQty = 1, selec
         </td>
     </tr>
     `;
+}
+
+function handleMultiRowSliderInput(sliderElem) {
+    const tr = sliderElem.closest('tr');
+    if (!tr) return;
+    const pct = parseInt(sliderElem.value, 10) || 0;
+    applySliderTrackStyle(sliderElem, pct);
+    const badgeElem = tr.querySelector('.multi-cond-badge');
+    const pctElem = tr.querySelector('.multi-cond-pct');
+    const hiddenCond = tr.querySelector('.condition-select');
+    const newCond = updateBadgeAndPctDisplay(badgeElem, pctElem, pct);
+    if (hiddenCond) hiddenCond.value = newCond;
 }
 
 function addMultiRow(name = '', qty = 1, cond = 'Baik', note = '') {
@@ -1084,7 +2018,7 @@ function handleItemSelectChange(sel) {
     const tr = sel.closest('tr');
     if (!tr) return;
     const customInp = tr.querySelector('.custom-name-input');
-    const condSel = tr.querySelector('.condition-select');
+    const sliderElem = tr.querySelector('.multi-cond-slider');
 
     if (sel.value === '__custom__') {
         if (customInp) {
@@ -1099,8 +2033,10 @@ function handleItemSelectChange(sel) {
         // Atur kondisi default jika ada dari data-condition
         const opt = sel.options[sel.selectedIndex];
         const defaultCond = opt ? opt.getAttribute('data-condition') : null;
-        if (defaultCond && condSel) {
-            condSel.value = defaultCond;
+        if (defaultCond && sliderElem) {
+            const pct = getDefaultPercentageFromCondition(defaultCond);
+            sliderElem.value = pct;
+            handleMultiRowSliderInput(sliderElem);
         }
     }
 }
@@ -1129,15 +2065,30 @@ function handleCustomNameInput(inp) {
 function openAddModal() {
     const modal = document.getElementById('addModal');
     if (modal) modal.classList.remove('hidden');
+    const addSlider = document.getElementById('add_condition_percentage');
+    if (addSlider) {
+        handleAddModalSliderInput(addSlider);
+    }
 }
 function closeAddModal() {
     const modal = document.getElementById('addModal');
     if (modal) modal.classList.add('hidden');
 }
 
+function handleAddModalSliderInput(sliderElem) {
+    if (!sliderElem) return;
+    const pct = parseInt(sliderElem.value, 10) || 0;
+    applySliderTrackStyle(sliderElem, pct);
+    const badgeElem = document.getElementById('add_condition_badge');
+    const pctElem = document.getElementById('add_condition_pct_text');
+    const condInput = document.getElementById('add_condition_select');
+    const newCond = updateBadgeAndPctDisplay(badgeElem, pctElem, pct);
+    if (condInput) condInput.value = newCond;
+}
+
 function handleAddSingleItemSelect(sel) {
     const customInp = document.getElementById('add_custom_item_name');
-    const condSel = document.getElementById('add_condition_select');
+    const addSlider = document.getElementById('add_condition_percentage');
     if (sel.value === '__custom__') {
         if (customInp) {
             customInp.classList.remove('hidden');
@@ -1150,7 +2101,10 @@ function handleAddSingleItemSelect(sel) {
         }
         const opt = sel.options[sel.selectedIndex];
         const defaultCond = opt ? opt.getAttribute('data-condition') : null;
-        if (defaultCond && condSel) condSel.value = defaultCond;
+        if (defaultCond && addSlider) {
+            addSlider.value = getDefaultPercentageFromCondition(defaultCond);
+            handleAddModalSliderInput(addSlider);
+        }
     }
 }
 
@@ -1169,12 +2123,36 @@ function syncAddCustomItemName(inp) {
     }
 }
 
-function openEditModal(id, name, roomId, qty, condition, notes) {
+function handleEditModalSliderInput(sliderElem) {
+    if (!sliderElem) return;
+    const pct = parseInt(sliderElem.value, 10) || 0;
+    applySliderTrackStyle(sliderElem, pct);
+    const badgeElem = document.getElementById('edit_condition_badge');
+    const pctElem = document.getElementById('edit_condition_pct_text');
+    const condInput = document.getElementById('edit_condition');
+    const newCond = updateBadgeAndPctDisplay(badgeElem, pctElem, pct);
+    if (condInput) condInput.value = newCond;
+}
+
+function openEditModal(id, name, roomId, qty, condition, notes, conditionPercentage) {
     document.getElementById('edit_item_id').value = id;
     document.getElementById('edit_room_id').value = roomId;
     document.getElementById('edit_quantity').value = qty;
-    document.getElementById('edit_condition').value = condition;
     document.getElementById('edit_notes').value = notes;
+
+    let pctVal = parseInt(conditionPercentage, 10);
+    if (isNaN(pctVal)) {
+        pctVal = getDefaultPercentageFromCondition(condition);
+    }
+    pctVal = Math.max(0, Math.min(100, pctVal));
+
+    const editSlider = document.getElementById('edit_condition_percentage');
+    if (editSlider) {
+        editSlider.value = pctVal;
+        handleEditModalSliderInput(editSlider);
+    } else {
+        document.getElementById('edit_condition').value = getConditionFromPercentage(pctVal);
+    }
 
     const sel = document.getElementById('edit_item_name_select');
     const customInp = document.getElementById('edit_custom_item_name');
@@ -1609,6 +2587,11 @@ function showToastNotification(message, type = 'success') {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.condition-range-slider').forEach(slider => {
+        applySliderTrackStyle(slider, slider.value);
+    });
+    updateInventoryAnalyticsCharts();
+
     const roomForm = document.getElementById('addRoomForm');
     if (!roomForm) return;
 

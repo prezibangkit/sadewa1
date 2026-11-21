@@ -1231,7 +1231,7 @@
                     <div class="flex items-center justify-between">
                         <span class="font-mono text-xs font-bold text-teal-400">{% if inv.room %}{{ inv.room.number }}{% else %}Gudang{% endif %}</span>
                         <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-900/60 text-teal-300 border border-teal-700/50">
-                            {{ inv.condition }}
+                            {{ inv.condition }} ({{ inv.condition_percentage }}%)
                         </span>
                     </div>
                     <h4 class="font-bold text-sm text-white">{{ inv.item_name }}</h4>

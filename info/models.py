@@ -243,6 +243,7 @@ class InventoryItem(models.Model):
     item_name = models.CharField(max_length=150, verbose_name="Nama Barang / Inventaris")
     room = models.ForeignKey('rooms.Room', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Lokasi Kamar")
     quantity = models.IntegerField(default=1, verbose_name="Jumlah")
+    condition_percentage = models.IntegerField(default=100, verbose_name="Persentase Kondisi (%)")
     condition = models.CharField(max_length=30, default='Baik', verbose_name="Kondisi")
     notes = models.TextField(blank=True, verbose_name="Keterangan")
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
@@ -253,9 +254,82 @@ class InventoryItem(models.Model):
         verbose_name_plural = "Daftar Inventaris Asrama"
         ordering = ['item_name']
 
+    @staticmethod
+    def condition_from_percentage(pct):
+        """
+        Menentukan kategori kondisi barang berdasarkan persentase (0 - 100%):
+        - 0 - 70 %  : Rusak
+        - 71 - 80 % : Rusak Ringan
+        - 81 - 100 %: Baik
+        """
+        try:
+            p = int(float(pct))
+        except (ValueError, TypeError):
+            p = 100
+        p = max(0, min(100, p))
+        if p <= 70:
+            return 'Rusak'
+        elif p <= 80:
+            return 'Rusak Ringan'
+        return 'Baik'
+
+    @staticmethod
+    def indicator_from_percentage(pct):
+        """
+        Menentukan indikator persentase kondisi barang (0 - 100%):
+        - 91 – 100% : Kondisi Prima / Sangat Baik
+        - 81 – 90%  : Kondisi Baik / Layak Pakai
+        - 71 – 80%  : Rusak Ringan / Perlu Perawatan
+        - 0 – 70%   : Rusak / Prioritas Perbaikan & Ganti
+        """
+        try:
+            p = int(float(pct))
+        except (ValueError, TypeError):
+            p = 100
+        p = max(0, min(100, p))
+        if p <= 70:
+            return 'Rusak / Prioritas Perbaikan & Ganti'
+        elif p <= 80:
+            return 'Rusak Ringan / Perlu Perawatan'
+        elif p <= 90:
+            return 'Kondisi Baik / Layak Pakai'
+        return 'Kondisi Prima / Sangat Baik'
+
+    @property
+    def condition_indicator(self):
+        return self.indicator_from_percentage(self.condition_percentage)
+
+    @staticmethod
+    def default_percentage_from_condition(cond):
+        """
+        Menentukan nilai persentase bawaan berdasarkan teks kondisi jika persentase belum diisi.
+        """
+        c = (cond or '').strip()
+        if c in ('Kondisi Baik / Layak Pakai', 'Layak Pakai'):
+            return 85
+        elif c in ('Rusak Ringan', 'Rusak Ringan / Perlu Perawatan'):
+            return 75
+        elif c in ('Rusak', 'Rusak Berat', 'Rusak / Prioritas Perbaikan & Ganti'):
+            return 50
+        return 100
+
+    def save(self, *args, **kwargs):
+        if self.condition_percentage is None:
+            self.condition_percentage = self.default_percentage_from_condition(self.condition)
+        else:
+            try:
+                self.condition_percentage = max(0, min(100, int(float(self.condition_percentage))))
+            except (ValueError, TypeError):
+                self.condition_percentage = 100
+            if self.pk is None and self.condition_percentage == 100 and self.condition in ('Rusak Ringan', 'Rusak', 'Rusak Berat'):
+                self.condition_percentage = self.default_percentage_from_condition(self.condition)
+
+        self.condition = self.condition_from_percentage(self.condition_percentage)
+        super().save(*args, **kwargs)
+
     def __str__(self):
         lokasi = self.room.key if self.room else "Gudang Umum"
-        return f"{self.item_name} ({self.quantity} unit @ {lokasi})"
+        return f"{self.item_name} ({self.quantity} unit @ {lokasi} - {self.condition_percentage}% {self.condition})"
 
 
 class HouseholdItem(models.Model):

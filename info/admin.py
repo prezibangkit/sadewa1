@@ -33,7 +33,7 @@ class DocumentAdmin(admin.ModelAdmin):
 
 @admin.register(InventoryItem)
 class InventoryItemAdmin(admin.ModelAdmin):
-    list_display = ('item_name', 'room', 'quantity', 'condition')
+    list_display = ('item_name', 'room', 'quantity', 'condition_percentage', 'condition')
     list_filter = ('condition',)
     search_fields = ('item_name',)
 
