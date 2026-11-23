@@ -1,5 +1,9 @@
 @echo off
+<<<<<<< HEAD
 title SADEWA - Backup Lengkap (Database + PDF & Foto) ke Google Drive
+=======
+title SADEWA - Backup Database & Media (PDF/Foto) ke Google Drive
+>>>>>>> 47b09c20ffa1305306701669290ceacad6b63001
 color 0B
 
 cd /d "%~dp0"
@@ -20,12 +24,21 @@ if "%1"=="--silent" (
 )
 
 echo =========================================================================
+<<<<<<< HEAD
 echo    SADEWA - BACKUP LENGKAP OTOMATIS KE GOOGLE DRIVE
 echo    (Database MariaDB/SQLite + Seluruh PDF + Seluruh Foto/Gambar)
 echo =========================================================================
 echo.
 echo  Menjalankan proses ekspor database, sinkronisasi PDF & foto/gambar,
 echo  serta pengunggahan ke Google Drive:
+=======
+echo    SADEWA - BACKUP DATABASE + MEDIA (PDF ^& FOTO/GAMBAR) KE GOOGLE DRIVE
+echo =========================================================================
+echo.
+echo  Menjalankan ekspor database + backup seluruh file PDF ^& foto/gambar
+echo  di folder 'media' lalu mengunggahnya otomatis ke Google Drive...
+echo  Folder Google Drive Target:
+>>>>>>> 47b09c20ffa1305306701669290ceacad6b63001
 echo  https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G
 echo.
 echo =========================================================================
