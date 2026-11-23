@@ -794,3 +794,89 @@ class DutyScheduleAsramaTests(TestCase):
         self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
         self.assertTrue(res_pdf.content.startswith(b'%PDF'))
 
+    def test_avoid_morning_shift_on_weekdays_checkbox_rule(self):
+        """
+        Pengujian aturan ceklist/unchecklist 'Hindari Shift Pagi Selain Sabtu, Minggu & Tanggal Merah':
+        - Saat dicentang: Senin–Jumat bukan tanggal merah TIDAK memiliki shift P (Cek P == 0),
+          sedangkan Sabtu, Minggu, dan Tanggal Merah (misal 25 Des Natal & Cuti Bersama kustom) tetap memiliki shift P.
+        - Saat centang dihapus (unchecklist): Shift P kembali aktif di semua hari kerja.
+        """
+        from .models import DutySchedulePlan
+
+        self.client.login(username='admin_piket', password='password123')
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'add_personnel',
+            'year': 2026,
+            'month': 12,
+            'officer_ids': [str(u.id) for u in self.officers],
+            'rebalance_after': '1',
+        })
+
+        # 1. Aktifkan ceklist 'avoid_morning_on_weekdays'
+        res_on = self.client.post(reverse('duty_schedule'), {
+            'action': 'save_scheme',
+            'year': 2026,
+            'month': 12,
+            'title': 'JADWAL SHIFT KERJA BULAN DESEMBER 2026',
+            'scheme_preset': '3_shift_6_2',
+            'rotation_pattern': 'P,P,S,S,M,M,L,L',
+            'enforce_attendance': '1',
+            'avoid_morning_on_weekdays': '1',
+            'apply_now': '1',
+            'rebalance_offsets': '1',
+        })
+        self.assertEqual(res_on.status_code, 302)
+
+        plan = DutySchedulePlan.objects.get(year=2026, month=12)
+        self.assertTrue(plan.avoid_morning_on_weekdays)
+
+        res_view = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        self.assertEqual(res_view.status_code, 200)
+        self.assertContains(res_view, 'Hindari Shift Pagi (Selain Sabtu, Minggu &amp; Tanggal Merah)')
+
+        for row in res_view.context['rows']:
+            if row['is_weekend'] or row['is_holiday']:
+                # Sabtu, Minggu, dan Tanggal Merah (termasuk Jumat 25 Des Natal) tetap ada Shift Pagi (2 orang)
+                self.assertEqual(row['counts']['P'], 2, f"Tanggal {row['date_iso']} ({row['day_name']}) harus tetap ada shift P")
+            else:
+                # Senin–Jumat biasa: TIDAK ada shift Pagi
+                self.assertEqual(row['counts']['P'], 0, f"Tanggal {row['date_iso']} ({row['day_name']}) harus menghindari shift P")
+            # Shift Siang & Malam tetap terjaga 2 orang setiap hari
+            self.assertEqual(row['counts']['S'], 2)
+            self.assertEqual(row['counts']['M'], 2)
+
+        # 2. Tambahkan Tanggal Merah kustom pada Kamis 24 Des 2026 -> otomatis Shift Pagi aktif pada 24 Des!
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'save_holiday',
+            'year': 2026,
+            'month': 12,
+            'holiday_date': '2026-12-24',
+            'holiday_name': 'Cuti Bersama Natal',
+            'holiday_category': 'cuti_bersama',
+        })
+        res_hol = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        dec24 = next(r for r in res_hol.context['rows'] if r['date_iso'] == '2026-12-24')
+        self.assertTrue(dec24['is_holiday'])
+        self.assertEqual(dec24['counts']['P'], 2)
+
+        # 3. Hapus centang (unchecklist) 'avoid_morning_on_weekdays' -> Shift Pagi kembali aktif di semua hari
+        res_off = self.client.post(reverse('duty_schedule'), {
+            'action': 'save_scheme',
+            'year': 2026,
+            'month': 12,
+            'title': 'JADWAL SHIFT KERJA BULAN DESEMBER 2026',
+            'scheme_preset': '3_shift_6_2',
+            'rotation_pattern': 'P,P,S,S,M,M,L,L',
+            'enforce_attendance': '1',
+            'apply_now': '1',
+            'rebalance_offsets': '1',
+        })
+        self.assertEqual(res_off.status_code, 302)
+        plan.refresh_from_db()
+        self.assertFalse(plan.avoid_morning_on_weekdays)
+
+        res_view_off = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        for row in res_view_off.context['rows']:
+            self.assertEqual(row['counts']['P'], 2)
+
+

@@ -160,6 +160,21 @@ def _infer_continue_offset_for_officer(officer_id, year, month, pattern):
     return None
 
 
+def _resolve_shift_code_for_date(raw_code, work_date, holidays_map, avoid_morning_on_weekdays=False):
+    """
+    Menerapkan aturan 'Hindari Shift Pagi (P) selain Sabtu, Minggu, dan Tanggal Merah'.
+    Jika aturan aktif dan tanggal merupakan hari kerja biasa (Senin–Jumat bukan tanggal merah),
+    maka shift 'P' diubah otomatis menjadi 'L' (tidak ada piket Pagi).
+    Pada hari Sabtu, Minggu, dan Tanggal Merah (Libur Nasional / Cuti Bersama), shift 'P' tetap aktif.
+    """
+    if avoid_morning_on_weekdays and raw_code == 'P':
+        is_weekend = work_date.weekday() >= 5
+        is_holiday = work_date in holidays_map
+        if not is_weekend and not is_holiday:
+            return 'L'
+    return raw_code
+
+
 @transaction.atomic
 def distribute_schedule_entries(plan, overwrite_manual=True, rebalance_offsets=False, continue_from_prev=False):
     """
@@ -170,6 +185,8 @@ def distribute_schedule_entries(plan, overwrite_manual=True, rebalance_offsets=F
     pattern = plan.get_pattern_list()
     cycle_len = len(pattern)
     _, num_days = calendar.monthrange(plan.year, plan.month)
+    avoid_morning = bool(getattr(plan, 'avoid_morning_on_weekdays', False))
+    holidays_map = get_holidays_for_month(plan.year, plan.month) if avoid_morning else {}
 
     if not personnel_list:
         DutyScheduleEntry.objects.filter(plan=plan).delete()
@@ -204,7 +221,8 @@ def distribute_schedule_entries(plan, overwrite_manual=True, rebalance_offsets=F
         offset = int(p.rotation_offset or 0) % cycle_len
         for day in range(1, num_days + 1):
             work_date = datetime.date(plan.year, plan.month, day)
-            shift_code = pattern[(offset + (day - 1)) % cycle_len]
+            raw_code = pattern[(offset + (day - 1)) % cycle_len]
+            shift_code = _resolve_shift_code_for_date(raw_code, work_date, holidays_map, avoid_morning)
             existing = existing_map.get((p.officer_id, work_date))
             if existing:
                 if not overwrite_manual and existing.is_manual_override:
@@ -254,6 +272,8 @@ def sync_personnel_schedule(plan, personnel_obj):
     cycle_len = len(pattern)
     _, num_days = calendar.monthrange(plan.year, plan.month)
     offset = int(personnel_obj.rotation_offset or 0) % cycle_len
+    avoid_morning = bool(getattr(plan, 'avoid_morning_on_weekdays', False))
+    holidays_map = get_holidays_for_month(plan.year, plan.month) if avoid_morning else {}
 
     existing_map = {
         e.work_date: e
@@ -264,7 +284,8 @@ def sync_personnel_schedule(plan, personnel_obj):
     to_update = []
     for day in range(1, num_days + 1):
         work_date = datetime.date(plan.year, plan.month, day)
-        shift_code = pattern[(offset + (day - 1)) % cycle_len]
+        raw_code = pattern[(offset + (day - 1)) % cycle_len]
+        shift_code = _resolve_shift_code_for_date(raw_code, work_date, holidays_map, avoid_morning)
         ex = existing_map.get(work_date)
         if ex:
             ex.personnel = personnel_obj
@@ -315,6 +336,7 @@ def copy_plan_from_previous_month(target_year, target_month, user=None, continue
             'rotation_pattern': prev_plan.rotation_pattern,
             'shift_definitions': prev_plan.get_shift_definitions(),
             'enforce_attendance': prev_plan.enforce_attendance,
+            'avoid_morning_on_weekdays': prev_plan.avoid_morning_on_weekdays,
             'updated_by': user,
         },
     )

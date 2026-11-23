@@ -57,6 +57,11 @@
                         <i class="fa-solid fa-link"></i> Terhubung Wajib Presensi
                     </span>
                     {% endif %}
+                    {% if plan and plan.avoid_morning_on_weekdays %}
+                    <span class="ml-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-[10px] font-bold">
+                        <i class="fa-solid fa-ban"></i> Hindari Shift Pagi (Selain Sabtu, Minggu &amp; Tanggal Merah)
+                    </span>
+                    {% endif %}
                 </p>
             </div>
 
@@ -765,8 +770,15 @@
                 </div>
             </div>
 
-            <!-- Opsi Integrasi Presensi & Distribusi -->
-            <div class="space-y-2 bg-blue-50/70 p-3.5 rounded-xl border border-blue-200">
+            <!-- Opsi Aturan Shift, Integrasi Presensi & Distribusi -->
+            <div class="space-y-2.5 bg-blue-50/70 p-3.5 rounded-xl border border-blue-200">
+                <label class="flex items-start gap-2.5 cursor-pointer bg-amber-50/90 p-2.5 rounded-lg border border-amber-200">
+                    <input type="checkbox" name="avoid_morning_on_weekdays" value="1" {% if plan and plan.avoid_morning_on_weekdays %}checked{% endif %} class="mt-0.5 rounded border-amber-400 text-amber-600">
+                    <span>
+                        <strong class="text-amber-950 block">Hindari Shift Pagi (P) Selain Hari Sabtu, Minggu &amp; Tanggal Merah</strong>
+                        <span class="text-[11px] text-amber-800/90">Jika dicentang, Shift Pagi (P) tidak dijadwalkan pada hari kerja biasa (Senin–Jumat bukan tanggal merah) dan hanya aktif pada hari Sabtu, Minggu, serta Tanggal Merah / Hari Libur Nasional. Hapus centang untuk mengaktifkan Shift Pagi di semua hari.</span>
+                    </span>
+                </label>
                 <label class="flex items-start gap-2.5 cursor-pointer">
                     <input type="checkbox" name="enforce_attendance" value="1" {% if not plan or plan.enforce_attendance %}checked{% endif %} class="mt-0.5 rounded border-slate-300 text-blue-600">
                     <span>

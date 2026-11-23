@@ -731,6 +731,7 @@ def duty_schedule_view(request):
             plan.rotation_pattern = pattern_str
             plan.shift_definitions = defs
             plan.enforce_attendance = request.POST.get('enforce_attendance') in ('on', '1', 'true', 'True')
+            plan.avoid_morning_on_weekdays = request.POST.get('avoid_morning_on_weekdays') in ('on', '1', 'true', 'True')
             plan.notes = (request.POST.get('notes') or '').strip()
             plan.updated_by = request.user
             plan.save()
@@ -1000,6 +1001,10 @@ def duty_schedule_view(request):
                     'created_by': request.user,
                 },
             )
+            # Jika aturan "Hindari Shift Pagi selain Sabtu, Minggu & Tanggal Merah" aktif, sinkronkan ulang otomatis
+            affected_plan = DutySchedulePlan.objects.filter(year=h_date.year, month=h_date.month, avoid_morning_on_weekdays=True).first()
+            if affected_plan and affected_plan.personnel.exists():
+                distribute_schedule_entries(affected_plan, overwrite_manual=False)
             messages.success(request, f'Tanggal merah "{h_name}" ({h_date.strftime("%d/%m/%Y")}) berhasil disimpan.')
             return redirect(f"{request.path}?year={h_date.year}&month={h_date.month}")
 
@@ -1024,10 +1029,15 @@ def duty_schedule_view(request):
                         'created_by': request.user,
                     },
                 )
-                messages.success(request, f'Tanggal merah otomatis pada {h_date.strftime("%d/%m/%Y")} telah disembunyikan.')
+                msg_del = f'Tanggal merah otomatis pada {h_date.strftime("%d/%m/%Y")} telah disembunyikan.'
             else:
                 DutyHoliday.objects.filter(holiday_date=h_date).delete()
-                messages.success(request, f'Tanggal merah kustom pada {h_date.strftime("%d/%m/%Y")} berhasil dihapus.')
+                msg_del = f'Tanggal merah kustom pada {h_date.strftime("%d/%m/%Y")} berhasil dihapus.'
+
+            affected_plan = DutySchedulePlan.objects.filter(year=h_date.year, month=h_date.month, avoid_morning_on_weekdays=True).first()
+            if affected_plan and affected_plan.personnel.exists():
+                distribute_schedule_entries(affected_plan, overwrite_manual=False)
+            messages.success(request, msg_del)
             return redirect(schedule_url)
 
     # =========================================================================

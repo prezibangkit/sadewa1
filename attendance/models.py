@@ -150,6 +150,10 @@ class DutySchedulePlan(models.Model):
         default=True,
         verbose_name="Wajibkan Presensi Mengikuti Jadwal Terdistribusi"
     )
+    avoid_morning_on_weekdays = models.BooleanField(
+        default=False,
+        verbose_name="Hindari Shift Pagi Selain Sabtu, Minggu & Tanggal Merah"
+    )
     notes = models.TextField(blank=True, verbose_name="Catatan Jadwal")
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
