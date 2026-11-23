@@ -701,7 +701,7 @@
                                     <td class="py-2.5 px-3 text-center text-slate-400 font-bold">{{ forloop.counter }}</td>
                                     <td class="py-2.5 px-3 font-semibold text-slate-800">{{ itype.name }}</td>
                                     <td class="py-2.5 px-3 text-center">
-                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if itype.default_condition == 'Baik' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% elif itype.default_condition == 'Rusak Ringan' %}bg-amber-50 text-amber-700 border border-amber-200{% else %}bg-rose-50 text-rose-700 border border-rose-200{% endif %}">
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if itype.default_condition == 'Baik' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% elif itype.default_condition == 'Kondisi Baik / Layak Pakai' %}bg-teal-50 text-teal-700 border border-teal-200{% elif itype.default_condition == 'Rusak Ringan' %}bg-amber-50 text-amber-700 border border-amber-200{% else %}bg-rose-50 text-rose-700 border border-rose-200{% endif %}">
                                             {{ itype.default_condition }}
                                         </span>
                                     </td>
@@ -1888,8 +1888,9 @@ function createMultiRowHtml(rowNumber, selectedName = '', selectedQty = 1, selec
     const isCustom = selectedName && !nameFound;
     optionsHtml += `<option value="__custom__" ${isCustom ? 'selected' : ''}>+ Ketik Nama Lainnya...</option>`;
 
-    const pctVal = (selectedPct !== null && selectedPct !== undefined)
-        ? Math.max(0, Math.min(100, parseInt(selectedPct, 10) || 100))
+    const parsedSelectedPct = (selectedPct !== null && selectedPct !== undefined) ? parseInt(selectedPct, 10) : NaN;
+    const pctVal = !isNaN(parsedSelectedPct)
+        ? Math.max(0, Math.min(100, parsedSelectedPct))
         : getDefaultPercentageFromCondition(selectedCondition);
     const meta = getConditionStyleMeta(pctVal);
 
@@ -2045,7 +2046,7 @@ function handleCustomNameInput(inp) {
     const tr = inp.closest('tr');
     if (!tr) return;
     const sel = tr.querySelector('.item-select');
-    if (sel && sel.value === '__custom__') {
+    if (sel && (sel.value === '__custom__' || sel.querySelector('option[data-is-temp="1"]'))) {
         // Pastikan nama kustom disertakan
         let customOpt = sel.querySelector('option[data-is-temp="1"]');
         if (!customOpt) {

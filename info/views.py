@@ -733,10 +733,10 @@ def documents_view(request):
 def _apply_inventory_room_filters(qs, q='', building_id='', room_id='', condition=''):
     if q:
         qs = qs.filter(Q(item_name__icontains=q) | Q(notes__icontains=q))
-    if building_id:
-        qs = qs.filter(room__building_id=building_id)
-    if room_id:
-        qs = qs.filter(room_id=room_id)
+    if building_id and str(building_id).isdigit():
+        qs = qs.filter(room__building_id=int(building_id))
+    if room_id and str(room_id).isdigit():
+        qs = qs.filter(room_id=int(room_id))
     if condition:
         if condition in ('Kondisi Prima / Sangat Baik', 'Prima'):
             qs = qs.filter(condition_percentage__gte=91)
@@ -1365,11 +1365,9 @@ def inventory_rooms_view(request):
                     return JsonResponse({'status': 'error', 'message': err_msg}, status=400)
                 messages.error(request, err_msg)
                 return redirect('inventory_rooms')
-                messages.error(request, err_msg)
-                return redirect('inventory_rooms')
 
     # Filter parameters
-    q = request.POST.get('q') if request.method == 'POST' else request.GET.get('q', '').strip()
+    q = (request.POST.get('q', '') if request.method == 'POST' else request.GET.get('q', '')).strip()
     building_id = request.GET.get('building')
     room_id = request.GET.get('room')
     condition = request.GET.get('condition', '')
