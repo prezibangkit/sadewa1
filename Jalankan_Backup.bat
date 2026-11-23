@@ -1,5 +1,5 @@
 @echo off
-title SADEWA - Backup Database ke Google Drive
+title SADEWA - Backup Database & Media (PDF/Foto) ke Google Drive
 color 0B
 
 cd /d "%~dp0"
@@ -20,17 +20,18 @@ if "%1"=="--silent" (
 )
 
 echo =========================================================================
-echo    SADEWA - BACKUP DATABASE OTOMATIS KE GOOGLE DRIVE
+echo    SADEWA - BACKUP DATABASE + MEDIA (PDF ^& FOTO/GAMBAR) KE GOOGLE DRIVE
 echo =========================================================================
 echo.
-echo  Menjalankan proses ekspor database dan pengunggahan ke Google Drive...
+echo  Menjalankan ekspor database + backup seluruh file PDF ^& foto/gambar
+echo  di folder 'media' lalu mengunggahnya otomatis ke Google Drive...
 echo  Folder Google Drive Target:
 echo  https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G
 echo.
 echo =========================================================================
 echo.
 
-"%PYTHON_EXE%" backup_database.py
+"%PYTHON_EXE%" backup_database.py %*
 
 echo.
 echo =========================================================================
