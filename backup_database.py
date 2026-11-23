@@ -1,31 +1,51 @@
 """
-Script Otomatis Backup Database SADEWA ke Google Drive
-Mendukung:
-1. MariaDB / MySQL dump (sadewa_db)
-2. Fallback / Salinan SQLite (db.sqlite3 jika ada)
-3. Kompresi ZIP otomatis
-4. Upload langsung ke folder Google Drive:
-   Folder ID: 17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G
-   (https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G)
-5. Retensi lokal & retensi Google Drive (otomatis hapus backup lama)
-6. Opsional notifikasi WhatsApp via Fonnte
+Script Otomatis Backup & Recall (Restore) Lengkap SADEWA <-> Google Drive
+Mendukung Database (MariaDB/MySQL & SQLite) + Seluruh Media (PDF, Foto/Gambar, Dokumen):
+
+1. BACKUP OTOMATIS (Default / tanpa argumen):
+   - Ekspor MariaDB / MySQL dump (sadewa_db) + salinan SQLite (jika digunakan)
+   - Pemindaian & kompresi folder media/ (PDF, foto/gambar, dokumen) dalam potongan (chunk ~12 MB)
+     secara incremental (full awal + delta perubahan berikutnya) agar aman terhadap batas payload Webhook
+   - Penyertaan media_manifest.json & metadata.json di dalam arsip sadewa_backup_*.zip
+   - Upload otomatis ke Google Drive (Folder ID: 17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G) via:
+     Webhook Apps Script -> gdrive CLI -> Google Drive Desktop -> Google Drive API resmi
+   - Retensi otomatis lokal & Google Drive + notifikasi WhatsApp (Fonnte)
+
+2. RECALL / RESTORE OTOMATIS (--restore / --recall):
+   - Memindai folder Google Drive otomatis (API resmi, Drive Desktop, atau akses langsung folder Drive)
+   - Mengunduh arsip backup database terbaru (atau file tertentu via --file-id / --backup-name)
+   - Membuat safety backup database lokal sebelum menimpa database
+   - Memulihkan database MariaDB (sadewa_db) / SQLite + menjalankan migrasi Django otomatis
+   - Mengunduh & mengekstrak seluruh file media (PDF, Foto/Gambar, Dokumen) dari seluruh chunk full + delta
+     berdasarkan media_manifest.json maupun pemindaian langsung arsip media di Google Drive
+   - Optimasi hash SHA-256: melewati file media yang sudah identik di lokal sehingga proses recall sangat cepat
 """
 
-import os
-import sys
-import glob
-import json
-import shutil
-import zipfile
-import logging
+import argparse
+import base64
 import datetime
+import glob
+import hashlib
+import html as html_module
+import json
+import logging
+import os
+import re
+import shutil
 import subprocess
+import sys
+import tempfile
+import time
+import zipfile
 from pathlib import Path
 
 # Setup Base Directory
 BASE_DIR = Path(__file__).resolve().parent
 BACKUP_DIR = BASE_DIR / "backups"
+RECALL_CACHE_DIR = BACKUP_DIR / "recall_cache"
+MEDIA_DIR = BASE_DIR / "media"
 BACKUP_DIR.mkdir(exist_ok=True)
+RECALL_CACHE_DIR.mkdir(exist_ok=True)
 
 # Setup Logging
 LOG_FILE = BACKUP_DIR / "backup.log"
@@ -34,12 +54,12 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
     handlers=[
         logging.FileHandler(LOG_FILE, encoding="utf-8"),
-        logging.StreamHandler(sys.stdout)
-    ]
+        logging.StreamHandler(sys.stdout),
+    ],
 )
 logger = logging.getLogger("SADEWA_BACKUP")
 
-# Muat variabel environment dari .env jika ada
+
 def load_env():
     env_file = BASE_DIR / ".env"
     env_vars = {}
@@ -53,6 +73,7 @@ def load_env():
                 env_vars[k.strip()] = v.strip().strip("'\"")
     return env_vars
 
+
 ENV = load_env()
 
 # Konfigurasi Database
@@ -61,66 +82,213 @@ DB_USER = ENV.get("DB_USER", os.getenv("DB_USER", "root"))
 DB_PASSWORD = ENV.get("DB_PASSWORD", os.getenv("DB_PASSWORD", "maria"))
 DB_HOST = ENV.get("DB_HOST", os.getenv("DB_HOST", "127.0.0.1"))
 DB_PORT = ENV.get("DB_PORT", os.getenv("DB_PORT", "3306"))
+USE_SQLITE = ENV.get("USE_SQLITE", os.getenv("USE_SQLITE", "False")).lower() in ("true", "1", "yes")
 
 # Konfigurasi Google Drive
 DEFAULT_GDRIVE_FOLDER_ID = "17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G"
-DEFAULT_GDRIVE_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyilzrqC8H6mC2leKdGb6igsL22SOCUNZWM1xrHv5d3m_8iZ1AkZ-ih54PWj_6J7acR/exec"
+DEFAULT_GDRIVE_WEBHOOK_URL = (
+    "https://script.google.com/macros/s/"
+    "AKfycbyilzrqC8H6mC2leKdGb6igsL22SOCUNZWM1xrHv5d3m_8iZ1AkZ-ih54PWj_6J7acR/exec"
+)
 
 GDRIVE_FOLDER_ID = ENV.get("GDRIVE_BACKUP_FOLDER_ID") or DEFAULT_GDRIVE_FOLDER_ID
 CREDENTIALS_FILE = BASE_DIR / ENV.get("GDRIVE_CREDENTIALS_FILE", "credentials.json")
 SERVICE_ACCOUNT_FILE = BASE_DIR / ENV.get("GDRIVE_SERVICE_ACCOUNT_FILE", "service_account.json")
 TOKEN_FILE = BASE_DIR / "token.json"
 STATE_FILE = BACKUP_DIR / "last_gdrive_sync.json"
+RESTORE_STATE_FILE = BACKUP_DIR / "last_gdrive_restore.json"
+MEDIA_SYNC_STATE_FILE = BACKUP_DIR / "media_sync_state.json"
+JOB_STATUS_FILE = BACKUP_DIR / "gdrive_job_status.json"
 LOCK_FILE = BACKUP_DIR / "backup.lock"
 
-# Metode Upload Alternatif (Sangat Mudah):
-# 1. Google Apps Script Webhook (Tidak perlu Google Cloud Console)
 GDRIVE_WEBHOOK_URL = ENV.get("GDRIVE_WEBHOOK_URL") or DEFAULT_GDRIVE_WEBHOOK_URL
-
-# 2. Path Sinkronisasi Google Drive for Desktop di Windows (misal: G:\My Drive\Backup_Sadewa)
 GDRIVE_LOCAL_SYNC_PATH = ENV.get("GDRIVE_LOCAL_SYNC_PATH", "")
 
-# Konfigurasi Retensi & Interval Otomatis (Pembersihan file lama & jadwal otomatis)
+# Retensi, Chunk Media & Interval
 LOCAL_RETENTION_DAYS = int(ENV.get("BACKUP_RETENTION_DAYS", "7") or "7")
 GDRIVE_RETENTION_COUNT = int(ENV.get("BACKUP_DRIVE_RETENTION_COUNT", "30") or "30")
 AUTO_BACKUP_INTERVAL_HOURS = float(ENV.get("AUTO_BACKUP_INTERVAL_HOURS", "6") or "6")
+MEDIA_CHUNK_MAX_MB = float(ENV.get("MEDIA_CHUNK_MAX_MB", "12") or "12")
+MEDIA_CHUNK_MAX_BYTES = int(MEDIA_CHUNK_MAX_MB * 1024 * 1024)
+BACKUP_INCLUDE_MEDIA = ENV.get("BACKUP_INCLUDE_MEDIA", "True").lower() in ("true", "1", "yes")
 
 # Konfigurasi Notifikasi WhatsApp (Fonnte)
 FONNTE_TOKEN = ENV.get("FONNTE_TOKEN", "")
 OPERATOR_WA = ENV.get("OPERATOR_WA", "")
 BACKUP_NOTIFY_WA = ENV.get("BACKUP_NOTIFY_WA", "False").lower() in ("true", "1", "yes")
 
+PDF_EXTENSIONS = {".pdf"}
+IMAGE_EXTENSIONS = {
+    ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp",
+    ".jfif", ".svg", ".heic", ".heif", ".tif", ".tiff", ".ico",
+}
+IGNORED_MEDIA_NAMES = {".gitkeep", ".ds_store", "thumbs.db", "desktop.ini"}
 
-def find_mysqldump():
-    """Mencari path executable mysqldump di sistem Windows."""
-    # 1. Cek di PATH sistem
-    dump_in_path = shutil.which("mysqldump")
-    if dump_in_path:
-        return dump_in_path
 
-    # 2. Cek lokasi instalasi MariaDB / MySQL yang umum di Windows
+# =============================================================================
+# UTILITAS STATUS JOB & KLASIFIKASI FILE MEDIA
+# =============================================================================
+
+def update_job_status(
+    job_type=None,
+    status=None,
+    progress=None,
+    step=None,
+    message=None,
+    details=None,
+    append_log=None,
+):
+    """Menyimpan status progres real-time agar halaman Web Admin dapat memantau Backup/Recall."""
+    current = {}
+    if JOB_STATUS_FILE.exists():
+        try:
+            current = json.loads(JOB_STATUS_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            current = {}
+
+    if job_type is not None:
+        current["job_type"] = job_type
+    if status is not None:
+        current["status"] = status
+        if status == "running":
+            current["started_at"] = datetime.datetime.now().isoformat()
+            current["finished_at"] = None
+            current["logs"] = []
+        elif status in ("success", "error", "warning"):
+            current["finished_at"] = datetime.datetime.now().isoformat()
+    if progress is not None:
+        current["progress"] = max(0, min(100, int(progress)))
+    if step is not None:
+        current["step"] = step
+    if message is not None:
+        current["message"] = message
+    if details is not None:
+        merged = dict(current.get("details") or {})
+        merged.update(details)
+        current["details"] = merged
+    if append_log:
+        logs = list(current.get("logs") or [])
+        ts = datetime.datetime.now().strftime("%H:%M:%S")
+        logs.append(f"[{ts}] {append_log}")
+        current["logs"] = logs[-80:]
+
+    current["updated_at"] = datetime.datetime.now().isoformat()
+    try:
+        JOB_STATUS_FILE.write_text(json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+    return current
+
+
+def get_job_status():
+    if not JOB_STATUS_FILE.exists():
+        return {"status": "idle", "progress": 0, "step": "", "message": "", "logs": [], "details": {}}
+    try:
+        return json.loads(JOB_STATUS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {"status": "idle", "progress": 0, "step": "", "message": "", "logs": [], "details": {}}
+
+
+def classify_media_file(rel_path):
+    ext = Path(rel_path).suffix.lower()
+    if ext in PDF_EXTENSIONS:
+        return "pdf"
+    if ext in IMAGE_EXTENSIONS:
+        return "image"
+    return "other"
+
+
+def compute_sha256(file_path):
+    h = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def scan_local_media_stats(media_root=None):
+    """Menghitung statistik lokal folder media/ (PDF, Foto/Gambar, Lainnya, total ukuran MB)."""
+    root = Path(media_root) if media_root else MEDIA_DIR
+    stats = {
+        "total_files": 0,
+        "pdf_count": 0,
+        "image_count": 0,
+        "other_count": 0,
+        "total_size_bytes": 0,
+        "total_size_mb": 0.0,
+    }
+    if not root.exists():
+        return stats
+
+    for p in root.rglob("*"):
+        if not p.is_file():
+            continue
+        if p.name.lower() in IGNORED_MEDIA_NAMES:
+            continue
+        cat = classify_media_file(p.name)
+        sz = p.stat().st_size
+        stats["total_files"] += 1
+        stats["total_size_bytes"] += sz
+        if cat == "pdf":
+            stats["pdf_count"] += 1
+        elif cat == "image":
+            stats["image_count"] += 1
+        else:
+            stats["other_count"] += 1
+
+    stats["total_size_mb"] = round(stats["total_size_bytes"] / (1024 * 1024), 2)
+    return stats
+
+
+# =============================================================================
+# PENCARIAN EXECUTABLE MARIADB / MYSQL & PYTHON
+# =============================================================================
+
+def _find_mysql_binary(exe_name):
+    found = shutil.which(exe_name)
+    if found:
+        return found
+
     patterns = [
-        r"C:\Program Files\MariaDB*\bin\mysqldump.exe",
-        r"C:\Program Files (x86)\MariaDB*\bin\mysqldump.exe",
-        r"C:\Program Files\MySQL\MySQL Server *\bin\mysqldump.exe",
-        r"C:\Program Files (x86)\MySQL\MySQL Server *\bin\mysqldump.exe",
-        r"C:\xampp\mysql\bin\mysqldump.exe",
-        r"C:\laragon\bin\mysql\*\bin\mysqldump.exe",
+        rf"C:\Program Files\MariaDB*\bin\{exe_name}.exe",
+        rf"C:\Program Files (x86)\MariaDB*\bin\{exe_name}.exe",
+        rf"C:\Program Files\MySQL\MySQL Server *\bin\{exe_name}.exe",
+        rf"C:\Program Files (x86)\MySQL\MySQL Server *\bin\{exe_name}.exe",
+        rf"C:\xampp\mysql\bin\{exe_name}.exe",
+        rf"C:\laragon\bin\mysql\*\bin\{exe_name}.exe",
     ]
     for pattern in patterns:
         matches = glob.glob(pattern)
         if matches:
-            # Gunakan versi terbaru
             matches.sort(reverse=True)
             return matches[0]
-
     return None
 
+
+def find_mysqldump():
+    """Mencari path executable mysqldump di sistem Windows."""
+    return _find_mysql_binary("mysqldump")
+
+
+def find_mysql_client():
+    """Mencari path executable mysql client untuk impor SQL di sistem Windows."""
+    return _find_mysql_binary("mysql")
+
+
+def find_python_executable():
+    venv_py = BASE_DIR / "venv" / "Scripts" / "python.exe"
+    if venv_py.exists():
+        return str(venv_py)
+    return sys.executable
+
+
+# =============================================================================
+# EKSPOR & IMPOR DATABASE MARIADB / SQLITE
+# =============================================================================
 
 def export_mariadb(dump_exe, output_sql_path):
     """Menjalankan mysqldump untuk mengekspor database sadewa_db."""
     logger.info(f"Mengekspor database MariaDB '{DB_NAME}' menggunakan: {dump_exe}...")
-    
     cmd = [
         dump_exe,
         f"-h{DB_HOST}",
@@ -133,12 +301,11 @@ def export_mariadb(dump_exe, output_sql_path):
         "--triggers",
         "--events",
         "--default-character-set=utf8mb4",
-        DB_NAME
+        DB_NAME,
     ]
-
     try:
         with open(output_sql_path, "wb") as f_out:
-            result = subprocess.run(cmd, stdout=f_out, stderr=subprocess.PIPE, check=True)
+            subprocess.run(cmd, stdout=f_out, stderr=subprocess.PIPE, check=True)
         size_mb = os.path.getsize(output_sql_path) / (1024 * 1024)
         logger.info(f"Ekspor MariaDB sukses: {output_sql_path.name} ({size_mb:.2f} MB)")
         return True
@@ -151,8 +318,564 @@ def export_mariadb(dump_exe, output_sql_path):
         return False
 
 
-def create_backup_archive():
-    """Membuat file zip berisi dump SQL, SQLite (jika ada), dan metadata."""
+def import_mariadb_sql(sql_path):
+    """
+    Mengimpor file SQL hasil backup ke database MariaDB/MySQL target (`DB_NAME`).
+    Menggunakan `mysql.exe` (prioritas utama karena mendukung seluruh sintaks dump MariaDB,
+    trigger, routines, dan file besar), dengan fallback ke PyMySQL jika `mysql.exe` tidak ada.
+    """
+    sql_path = Path(sql_path)
+    if not sql_path.exists() or sql_path.stat().st_size == 0:
+        logger.error(f"File SQL tidak ditemukan atau kosong: {sql_path}")
+        return False
+
+    mysql_exe = find_mysql_client()
+    if mysql_exe:
+        logger.info(f"Mengimpor SQL '{sql_path.name}' ke MariaDB '{DB_NAME}' menggunakan: {mysql_exe}...")
+        # Pastikan database target ada terlebih dahulu
+        try:
+            create_cmd = [
+                mysql_exe,
+                f"-h{DB_HOST}",
+                f"-P{DB_PORT}",
+                f"-u{DB_USER}",
+                f"-p{DB_PASSWORD}",
+                "-e",
+                f"CREATE DATABASE IF NOT EXISTS `{DB_NAME}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
+            ]
+            subprocess.run(create_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        except Exception:
+            pass
+
+        cmd = [
+            mysql_exe,
+            f"-h{DB_HOST}",
+            f"-P{DB_PORT}",
+            f"-u{DB_USER}",
+            f"-p{DB_PASSWORD}",
+            "--default-character-set=utf8mb4",
+            DB_NAME,
+        ]
+        try:
+            with open(sql_path, "rb") as f_in:
+                res = subprocess.run(cmd, stdin=f_in, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if res.returncode == 0:
+                logger.info(f"[SUKSES] Database MariaDB '{DB_NAME}' berhasil dipulihkan dari {sql_path.name}!")
+                return True
+            err_msg = res.stderr.decode("utf-8", errors="ignore").strip()
+            logger.error(f"Gagal mengimpor SQL via mysql.exe (kode {res.returncode}): {err_msg}")
+            return False
+        except Exception as e:
+            logger.error(f"Error saat menjalankan mysql.exe: {e}")
+            return False
+
+    # Fallback: PyMySQL
+    logger.warning("mysql.exe tidak ditemukan, mencoba impor via PyMySQL...")
+    try:
+        import pymysql
+
+        conn = pymysql.connect(
+            host=DB_HOST,
+            port=int(DB_PORT),
+            user=DB_USER,
+            password=DB_PASSWORD,
+            database=DB_NAME,
+            charset="utf8mb4",
+            autocommit=True,
+        )
+        sql_text = sql_path.read_text(encoding="utf-8", errors="ignore")
+        with conn.cursor() as cur:
+            cur.execute("SET FOREIGN_KEY_CHECKS=0;")
+            stmt_buf = []
+            for line in sql_text.splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("--") or stripped.startswith("/*"):
+                    if stripped.startswith("/*!") and stripped.endswith(";"):
+                        cur.execute(stripped)
+                    continue
+                stmt_buf.append(line)
+                if stripped.endswith(";"):
+                    stmt = "\n".join(stmt_buf).strip()
+                    stmt_buf = []
+                    if stmt:
+                        cur.execute(stmt)
+            cur.execute("SET FOREIGN_KEY_CHECKS=1;")
+        conn.close()
+        logger.info(f"[SUKSES] Database MariaDB '{DB_NAME}' berhasil dipulihkan via PyMySQL!")
+        return True
+    except Exception as e:
+        logger.error(f"Gagal impor SQL via PyMySQL: {e}")
+        return False
+
+
+def run_django_migrations():
+    """Menjalankan `manage.py migrate --noinput` pasca-restore agar skema tabel selalu sinkron."""
+    py_exe = find_python_executable()
+    manage_py = BASE_DIR / "manage.py"
+    if not manage_py.exists():
+        return True
+    logger.info("Menjalankan migrasi Django pasca-recall agar seluruh tabel aplikasi sinkron...")
+    try:
+        res = subprocess.run(
+            [py_exe, str(manage_py), "migrate", "--noinput"],
+            cwd=str(BASE_DIR),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=120,
+        )
+        if res.returncode == 0:
+            logger.info("Migrasi Django pasca-recall selesai dengan sukses.")
+            return True
+        logger.warning(f"Migrasi Django mengembalikan peringatan: {res.stderr.strip() or res.stdout.strip()}")
+        return False
+    except Exception as e:
+        logger.warning(f"Gagal menjalankan migrasi pasca-recall: {e}")
+        return False
+
+
+# =============================================================================
+# AUTENTIKASI & UPLOAD GOOGLE DRIVE (API, WEBHOOK, CLI, DESKTOP SYNC)
+# =============================================================================
+
+def get_gdrive_service(allow_interactive_oauth=False):
+    """
+    Mengautentikasi dan mengembalikan Google Drive API service.
+    Mendukung Service Account (service_account.json) atau OAuth2 (credentials.json / token.json).
+    """
+    try:
+        from googleapiclient.discovery import build
+        from google.oauth2 import service_account
+        from google.oauth2.credentials import Credentials
+        from google_auth_oauthlib.flow import InstalledAppFlow
+        from google.auth.transport.requests import Request
+    except ImportError:
+        return None
+
+    SCOPES = ["https://www.googleapis.com/auth/drive"]
+
+    if SERVICE_ACCOUNT_FILE.exists():
+        try:
+            creds = service_account.Credentials.from_service_account_file(
+                str(SERVICE_ACCOUNT_FILE), scopes=SCOPES
+            )
+            return build("drive", "v3", credentials=creds)
+        except Exception as e:
+            logger.error(f"Gagal menginisialisasi Service Account: {e}")
+
+    creds = None
+    if TOKEN_FILE.exists():
+        try:
+            creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+        except Exception as e:
+            logger.warning(f"Token tersimpan tidak valid: {e}")
+
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token:
+            try:
+                creds.refresh(Request())
+                TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+            except Exception as e:
+                logger.warning(f"Gagal me-refresh token: {e}")
+                creds = None
+
+        if not creds and allow_interactive_oauth and CREDENTIALS_FILE.exists():
+            try:
+                flow = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_FILE), SCOPES)
+                creds = flow.run_local_server(port=0)
+                TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+            except Exception as e:
+                logger.error(f"Gagal otentikasi OAuth: {e}")
+                return None
+
+    if not creds:
+        return None
+
+    try:
+        return build("drive", "v3", credentials=creds)
+    except Exception as e:
+        logger.error(f"Gagal membuat service Google Drive: {e}")
+        return None
+
+
+def upload_to_gdrive(service, zip_path):
+    """Mengunggah file zip ke folder Google Drive via API resmi."""
+    from googleapiclient.http import MediaFileUpload
+
+    file_name = zip_path.name
+    logger.info(f"Mengunggah {file_name} ke Google Drive (Folder ID: {GDRIVE_FOLDER_ID})...")
+    file_metadata = {"name": file_name, "parents": [GDRIVE_FOLDER_ID]}
+    media = MediaFileUpload(str(zip_path), mimetype="application/zip", resumable=True)
+    try:
+        request = service.files().create(body=file_metadata, media_body=media, fields="id, name, webViewLink")
+        response = None
+        while response is None:
+            status, response = request.next_chunk()
+            if status:
+                logger.info(f"Proses upload: {int(status.progress() * 100)}%")
+        logger.info(f"[SUKSES] File berhasil diunggah ke Google Drive! File ID: {response.get('id')}")
+        return response
+    except Exception as e:
+        logger.error(f"Gagal mengunggah file ke Google Drive: {e}")
+        return None
+
+
+def upload_via_apps_script_webhook(webhook_url, zip_path):
+    """Mengunggah file backup/media ke Google Drive melalui Google Apps Script Webhook."""
+    import requests
+
+    size_mb = zip_path.stat().st_size / (1024 * 1024)
+    logger.info(f"Mengunggah {zip_path.name} ({size_mb:.2f} MB) via Google Apps Script Webhook...")
+    try:
+        with open(zip_path, "rb") as f:
+            b64_content = base64.b64encode(f.read()).decode("utf-8")
+
+        payload = {
+            "filename": zip_path.name,
+            "folder_id": GDRIVE_FOLDER_ID,
+            "mime_type": "application/zip",
+            "content_base64": b64_content,
+        }
+        response = requests.post(
+            webhook_url,
+            json=payload,
+            headers={"Content-Type": "application/json"},
+            timeout=240,
+            allow_redirects=True,
+        )
+        if response.status_code == 200:
+            try:
+                res_data = response.json()
+                if res_data.get("status") == "success":
+                    file_id = res_data.get("file_id", "Uploaded")
+                    file_url = res_data.get(
+                        "file_url", f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}"
+                    )
+                    logger.info(f"[SUKSES] {zip_path.name} terunggah via Webhook! ID: {file_id}")
+                    return {"id": file_id, "webViewLink": file_url}
+                logger.error(f"Gagal upload via Webhook: {res_data.get('message', res_data)}")
+                return None
+            except Exception:
+                logger.info(f"[SUKSES] Upload {zip_path.name} via Webhook diterima (HTTP 200).")
+                return {
+                    "id": "webhook_uploaded",
+                    "webViewLink": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}",
+                }
+        logger.error(f"Webhook Google Apps Script mengembalikan status HTTP {response.status_code}")
+        return None
+    except Exception as e:
+        logger.error(f"Error saat mengunggah via Webhook: {e}")
+        return None
+
+
+def upload_via_gdrive_cli(zip_path):
+    """Mengunggah file backup menggunakan CLI 'gdrive' jika terpasang dan terotentikasi."""
+    gdrive_cmd = shutil.which("gdrive")
+    if not gdrive_cmd:
+        plugin_gdrive = (
+            Path(os.environ.get("USERPROFILE", ""))
+            / ".gemini" / "config" / "plugins" / "gdrive" / "skills" / "gdrive" / "scripts" / "gdrive.cmd"
+        )
+        if plugin_gdrive.exists():
+            gdrive_cmd = str(plugin_gdrive)
+    if not gdrive_cmd:
+        return None
+
+    try:
+        cmd = [gdrive_cmd, "mutate", "upload", str(zip_path), "--parent", GDRIVE_FOLDER_ID]
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
+        if res.returncode == 0:
+            logger.info(f"[SUKSES] {zip_path.name} terunggah via gdrive CLI!")
+            return {"id": "gdrive_cli", "webViewLink": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}"}
+        return None
+    except Exception:
+        return None
+
+
+def upload_via_local_sync(local_sync_path, zip_path):
+    """Menyalin file ke folder sinkronisasi Google Drive for Desktop di Windows."""
+    target_dir = Path(local_sync_path)
+    if not target_dir.exists():
+        return None
+    dest_file = target_dir / zip_path.name
+    try:
+        shutil.copy2(zip_path, dest_file)
+        logger.info(f"[SUKSES] {zip_path.name} disalin ke Google Drive Desktop!")
+        return {"id": "local_sync", "webViewLink": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}"}
+    except Exception as e:
+        logger.error(f"Gagal menyalin ke Google Drive Desktop: {e}")
+        return None
+
+
+def upload_archive_any_channel(zip_path, service=None):
+    """Mengunggah satu file ZIP ke Google Drive melalui jalur terbaik yang tersedia."""
+    if GDRIVE_WEBHOOK_URL:
+        resp = upload_via_apps_script_webhook(GDRIVE_WEBHOOK_URL, zip_path)
+        if resp:
+            return resp
+
+    if GDRIVE_LOCAL_SYNC_PATH and Path(GDRIVE_LOCAL_SYNC_PATH).exists():
+        resp = upload_via_local_sync(GDRIVE_LOCAL_SYNC_PATH, zip_path)
+        if resp:
+            return resp
+
+    svc = service or get_gdrive_service(allow_interactive_oauth=False)
+    if svc:
+        resp = upload_to_gdrive(svc, zip_path)
+        if resp:
+            return resp
+
+    resp = upload_via_gdrive_cli(zip_path)
+    if resp:
+        return resp
+
+    return None
+
+
+# =============================================================================
+# BACKUP MEDIA (PDF, FOTO/GAMBAR, DOKUMEN) SECARA CHUNKED & INCREMENTAL
+# =============================================================================
+
+def _load_media_sync_state():
+    if MEDIA_SYNC_STATE_FILE.exists():
+        try:
+            data = json.loads(MEDIA_SYNC_STATE_FILE.read_text(encoding="utf-8"))
+            if data.get("folder_id") == GDRIVE_FOLDER_ID:
+                return data
+        except Exception:
+            pass
+    return {
+        "folder_id": GDRIVE_FOLDER_ID,
+        "base_synced_at": None,
+        "archives": [],
+        "files": {},
+    }
+
+
+def _save_media_sync_state(state):
+    try:
+        MEDIA_SYNC_STATE_FILE.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    except Exception as e:
+        logger.warning(f"Gagal menyimpan media_sync_state.json: {e}")
+
+
+def backup_media_to_gdrive(timestamp_str, force_full=False, service=None):
+    """
+    Memindai seluruh folder media/ (PDF, foto/gambar, dokumen), mendeteksi file baru/berubah,
+    mengemasnya ke arsip ZIP berukuran ~12 MB agar aman untuk Webhook Google Apps Script,
+    mengunggahnya ke Google Drive, dan mengembalikan struktur media_manifest.json lengkap.
+    """
+    if not BACKUP_INCLUDE_MEDIA or not MEDIA_DIR.exists():
+        return None
+
+    state = _load_media_sync_state()
+    if force_full:
+        state = {
+            "folder_id": GDRIVE_FOLDER_ID,
+            "base_synced_at": None,
+            "archives": [],
+            "files": {},
+        }
+
+    known_files = dict(state.get("files") or {})
+    known_archives = list(state.get("archives") or [])
+    is_full_mode = force_full or not known_archives
+
+    scanned = {}
+    new_or_changed = []
+    pdf_total = 0
+    img_total = 0
+    other_total = 0
+    total_bytes = 0
+
+    for p in sorted(MEDIA_DIR.rglob("*")):
+        if not p.is_file():
+            continue
+        if p.name.lower() in IGNORED_MEDIA_NAMES:
+            continue
+        rel = p.relative_to(MEDIA_DIR).as_posix()
+        st = p.stat()
+        sz = st.st_size
+        mtime_ns = st.st_mtime_ns
+        cat = classify_media_file(rel)
+
+        total_bytes += sz
+        if cat == "pdf":
+            pdf_total += 1
+        elif cat == "image":
+            img_total += 1
+        else:
+            other_total += 1
+
+        prev = known_files.get(rel)
+        if not is_full_mode and prev and prev.get("size") == sz and prev.get("mtime_ns") == mtime_ns and prev.get("gdrive_file_id"):
+            scanned[rel] = prev
+            continue
+
+        sha = compute_sha256(p)
+        if not is_full_mode and prev and prev.get("size") == sz and prev.get("sha256") == sha and prev.get("gdrive_file_id"):
+            updated_prev = dict(prev)
+            updated_prev["mtime_ns"] = mtime_ns
+            scanned[rel] = updated_prev
+            continue
+
+        entry = {
+            "size": sz,
+            "mtime_ns": mtime_ns,
+            "sha256": sha,
+            "category": cat,
+            "abs_path": p,
+            "rel_path": rel,
+        }
+        new_or_changed.append(entry)
+
+    # Bagi file baru/berubah menjadi potongan <= MEDIA_CHUNK_MAX_BYTES
+    chunks = []
+    cur_chunk = []
+    cur_size = 0
+    for item in new_or_changed:
+        if cur_chunk and (cur_size + item["size"] > MEDIA_CHUNK_MAX_BYTES):
+            chunks.append(cur_chunk)
+            cur_chunk = []
+            cur_size = 0
+        cur_chunk.append(item)
+        cur_size += item["size"]
+    if cur_chunk:
+        chunks.append(cur_chunk)
+
+    uploaded_archives_this_run = []
+    uploaded_files_count = 0
+    failed_chunks = 0
+    mode_label = "full" if is_full_mode else "incremental"
+
+    if chunks:
+        logger.info(
+            f"Menyinkronkan {len(new_or_changed)} file media ({mode_label}) dalam {len(chunks)} paket arsip ke Google Drive..."
+        )
+        update_job_status(
+            progress=40,
+            step="Mengunggah Media (PDF & Foto)",
+            append_log=f"Mengemas {len(new_or_changed)} file media ({len(chunks)} bagian) ke Google Drive...",
+        )
+
+    for idx, chunk_items in enumerate(chunks, 1):
+        if is_full_mode:
+            chunk_name = f"sadewa_media_{timestamp_str}_full_part{idx:02d}_of_{len(chunks):02d}.zip"
+        elif len(chunks) == 1:
+            chunk_name = f"sadewa_media_delta_{timestamp_str}.zip"
+        else:
+            chunk_name = f"sadewa_media_delta_{timestamp_str}_part{idx:02d}_of_{len(chunks):02d}.zip"
+
+        chunk_path = BACKUP_DIR / chunk_name
+        c_pdf = sum(1 for x in chunk_items if x["category"] == "pdf")
+        c_img = sum(1 for x in chunk_items if x["category"] == "image")
+        c_oth = sum(1 for x in chunk_items if x["category"] == "other")
+
+        chunk_info = {
+            "filename": chunk_name,
+            "mode": mode_label,
+            "part": idx,
+            "total_parts": len(chunks),
+            "generated_at": datetime.datetime.now().isoformat(),
+            "file_count": len(chunk_items),
+            "pdf_count": c_pdf,
+            "image_count": c_img,
+            "other_count": c_oth,
+        }
+
+        try:
+            with zipfile.ZipFile(chunk_path, "w", zipfile.ZIP_DEFLATED) as zf:
+                for it in chunk_items:
+                    zf.write(it["abs_path"], f"media/{it['rel_path']}")
+                zf.writestr("media_chunk_info.json", json.dumps(chunk_info, indent=2))
+
+            resp = upload_archive_any_channel(chunk_path, service=service)
+            if resp and resp.get("id"):
+                gid = resp["id"]
+                gurl = resp.get("webViewLink", f"https://drive.google.com/file/d/{gid}/view?usp=drivesdk")
+                arch_meta = {
+                    "filename": chunk_name,
+                    "mode": mode_label,
+                    "part": idx,
+                    "total_parts": len(chunks),
+                    "file_count": len(chunk_items),
+                    "pdf_count": c_pdf,
+                    "image_count": c_img,
+                    "other_count": c_oth,
+                    "size_bytes": chunk_path.stat().st_size,
+                    "gdrive_file_id": gid,
+                    "gdrive_url": gurl,
+                    "uploaded_at": datetime.datetime.now().isoformat(),
+                }
+                known_archives.append(arch_meta)
+                uploaded_archives_this_run.append(chunk_name)
+                uploaded_files_count += len(chunk_items)
+
+                for it in chunk_items:
+                    scanned[it["rel_path"]] = {
+                        "size": it["size"],
+                        "mtime_ns": it["mtime_ns"],
+                        "sha256": it["sha256"],
+                        "category": it["category"],
+                        "archive_name": chunk_name,
+                        "gdrive_file_id": gid,
+                    }
+                pct = 40 + int((idx / max(len(chunks), 1)) * 35)
+                update_job_status(
+                    progress=pct,
+                    append_log=f"Media {idx}/{len(chunks)} ({chunk_name}) terunggah ({len(chunk_items)} file: {c_pdf} PDF, {c_img} Foto).",
+                )
+            else:
+                failed_chunks += 1
+                logger.error(f"Gagal mengunggah paket media {chunk_name} ke Google Drive.")
+        finally:
+            try:
+                if chunk_path.exists():
+                    chunk_path.unlink()
+            except Exception:
+                pass
+
+    now_iso = datetime.datetime.now().isoformat()
+    if is_full_mode and failed_chunks == 0:
+        state["base_synced_at"] = now_iso
+
+    summary = {
+        "enabled": True,
+        "mode": mode_label,
+        "total_files": pdf_total + img_total + other_total,
+        "pdf_count": pdf_total,
+        "image_count": img_total,
+        "other_count": other_total,
+        "total_size_mb": round(total_bytes / (1024 * 1024), 2),
+        "new_or_changed_files": len(new_or_changed),
+        "uploaded_files_this_run": uploaded_files_count,
+        "remaining_unsynced_files": max(0, len(new_or_changed) - uploaded_files_count),
+        "uploaded_archives_this_run": uploaded_archives_this_run,
+        "failed_chunks": failed_chunks,
+        "sync_complete": failed_chunks == 0,
+        "total_archives_in_drive": len(known_archives),
+        "base_synced_at": state.get("base_synced_at") or now_iso,
+        "obsolete_cleaned_count": 0,
+    }
+
+    manifest = {
+        "generated_at": now_iso,
+        "folder_id": GDRIVE_FOLDER_ID,
+        "summary": summary,
+        "archives": known_archives,
+        "files": scanned,
+    }
+
+    state["folder_id"] = GDRIVE_FOLDER_ID
+    state["archives"] = known_archives
+    state["files"] = scanned
+    _save_media_sync_state(state)
+
+    return manifest
+
+
+def create_backup_archive(media_manifest=None):
+    """Membuat file zip berisi dump SQL MariaDB, SQLite (jika ada), metadata.json, dan media_manifest.json."""
     now = datetime.datetime.now()
     timestamp_str = now.strftime("%Y%m%d_%H%M%S")
     zip_filename = f"sadewa_backup_{timestamp_str}.zip"
@@ -160,7 +883,7 @@ def create_backup_archive():
 
     temp_sql_path = BACKUP_DIR / f"sadewa_db_{timestamp_str}.sql"
     dump_exe = find_mysqldump()
-    
+
     files_to_pack = []
     mariadb_success = False
 
@@ -171,41 +894,49 @@ def create_backup_archive():
     else:
         logger.warning("mysqldump.exe tidak ditemukan di direktori standar! Melewati dump MariaDB.")
 
-    # Cek SQLite db.sqlite3
     sqlite_path = BASE_DIR / "db.sqlite3"
-    if sqlite_path.exists() and sqlite_path.stat().st_size > 0:
+    sqlite_included = False
+    if (USE_SQLITE or not mariadb_success) and sqlite_path.exists() and sqlite_path.stat().st_size > 0:
         files_to_pack.append((sqlite_path, "db.sqlite3"))
+        sqlite_included = True
         logger.info(f"Menyertakan salinan SQLite: db.sqlite3 ({sqlite_path.stat().st_size / (1024*1024):.2f} MB)")
 
     if not files_to_pack:
         logger.error("Tidak ada file database yang dapat dibackup!")
         return None
 
-    # Buat metadata.json
     metadata = {
         "app": "SADEWA - Asrama BP3 Curug",
         "timestamp": now.isoformat(),
         "database_mariadb": DB_NAME if mariadb_success else None,
-        "sqlite_included": sqlite_path.exists(),
+        "sqlite_included": sqlite_included,
         "hostname": os.getenv("COMPUTERNAME", "UNKNOWN"),
-        "files": [name for _, name in files_to_pack]
+        "files": [name for _, name in files_to_pack],
     }
+    if media_manifest and isinstance(media_manifest, dict):
+        metadata["media_backup"] = media_manifest.get("summary", {})
+
     metadata_path = BACKUP_DIR / "metadata.json"
-    with open(metadata_path, "w", encoding="utf-8") as f:
-        json.dump(metadata, f, indent=2)
+    metadata_path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8")
     files_to_pack.append((metadata_path, "metadata.json"))
 
-    # Packing ke ZIP
+    manifest_path = None
+    if media_manifest and isinstance(media_manifest, dict):
+        manifest_path = BACKUP_DIR / "media_manifest.json"
+        manifest_path.write_text(json.dumps(media_manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+        files_to_pack.append((manifest_path, "media_manifest.json"))
+
     logger.info(f"Mengompresi ke file archive: {zip_filename}...")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
         for file_path, arcname in files_to_pack:
             zipf.write(file_path, arcname)
 
-    # Bersihkan file temporary SQL dan metadata
-    if temp_sql_path.exists():
-        temp_sql_path.unlink()
-    if metadata_path.exists():
-        metadata_path.unlink()
+    for tmp in (temp_sql_path, metadata_path, manifest_path):
+        if tmp and tmp.exists():
+            try:
+                tmp.unlink()
+            except Exception:
+                pass
 
     zip_size_mb = zip_path.stat().st_size / (1024 * 1024)
     logger.info(f"Backup archive lokal selesai: {zip_filename} ({zip_size_mb:.2f} MB)")
@@ -214,9 +945,7 @@ def create_backup_archive():
 
 def cleanup_local_backups():
     """Menghapus file backup lokal yang lebih lama dari LOCAL_RETENTION_DAYS hari."""
-    logger.info(f"Memeriksa retensi file backup lokal (batas: {LOCAL_RETENTION_DAYS} hari)...")
     cutoff = datetime.datetime.now() - datetime.timedelta(days=LOCAL_RETENTION_DAYS)
-    
     count_deleted = 0
     for zip_file in BACKUP_DIR.glob("sadewa_backup_*.zip"):
         file_mtime = datetime.datetime.fromtimestamp(zip_file.stat().st_mtime)
@@ -224,299 +953,946 @@ def cleanup_local_backups():
             try:
                 zip_file.unlink()
                 count_deleted += 1
-                logger.info(f"Menghapus backup lokal lama: {zip_file.name}")
-            except Exception as e:
-                logger.warning(f"Gagal menghapus {zip_file.name}: {e}")
-    
-    if count_deleted == 0:
-        logger.info("Tidak ada file backup lokal kadaluarsa yang perlu dihapus.")
-
-
-def get_gdrive_service():
-    """
-    Mengautentikasi dan mengembalikan Google Drive API service.
-    Mendukung Service Account (service_account.json) atau OAuth2 (credentials.json).
-    """
-    try:
-        from googleapiclient.discovery import build
-        from googleapiclient.http import MediaFileUpload
-        from google.oauth2 import service_account
-        from google.oauth2.credentials import Credentials
-        from google_auth_oauthlib.flow import InstalledAppFlow
-        from google.auth.transport.requests import Request
-    except ImportError:
-        logger.error("Library Google API belum terpasang. Jalankan: pip install google-api-python-client google-auth-httplib2 google-auth-oauthlib")
-        return None
-
-    SCOPES = ["https://www.googleapis.com/auth/drive"]
-
-    # 1. Cek Service Account (Prioritas utama untuk background / server automation)
-    if SERVICE_ACCOUNT_FILE.exists():
-        logger.info(f"Menggunakan otentikasi Service Account: {SERVICE_ACCOUNT_FILE.name}")
-        try:
-            creds = service_account.Credentials.from_service_account_file(
-                str(SERVICE_ACCOUNT_FILE), scopes=SCOPES
-            )
-            service = build("drive", "v3", credentials=creds)
-            return service
-        except Exception as e:
-            logger.error(f"Gagal menginisialisasi Service Account: {e}")
-
-    # 2. Cek OAuth 2.0 Client (credentials.json & token.json)
-    creds = None
-    if TOKEN_FILE.exists():
-        try:
-            creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
-        except Exception as e:
-            logger.warning(f"Token tersimpan tidak valid: {e}")
-
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
-            logger.info("Memperbarui token otentikasi Google Drive...")
-            try:
-                creds.refresh(Request())
-                with open(TOKEN_FILE, "w", encoding="utf-8") as token_out:
-                    token_out.write(creds.to_json())
-            except Exception as e:
-                logger.warning(f"Gagal me-refresh token: {e}")
-                creds = None
-
-        if not creds:
-            if CREDENTIALS_FILE.exists():
-                logger.info("Memulai otentikasi browser baru untuk Google Drive...")
-                try:
-                    flow = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_FILE), SCOPES)
-                    creds = flow.run_local_server(port=0)
-                    with open(TOKEN_FILE, "w", encoding="utf-8") as token_out:
-                        token_out.write(creds.to_json())
-                    logger.info("Otentikasi berhasil dan token tersimpan di token.json")
-                except Exception as e:
-                    logger.error(f"Gagal otentikasi OAuth: {e}")
-                    return None
-            else:
-                sep = "=" * 70
-                warn_msg = (
-                    f"\n{sep}\n"
-                    "PERINGATAN: Kredensial Google Drive belum ditemukan!\n"
-                    "Agar backup otomatis terunggah ke Google Drive:\n"
-                    "1. Letakkan file 'service_account.json' (Direkomendasikan untuk Server),\n"
-                    "   ATAU 'credentials.json' (OAuth Client ID) di folder SADEWA ini.\n"
-                    f"2. Pastikan folder Google Drive ({GDRIVE_FOLDER_ID}) telah dibagikan (Shared)\n"
-                    "   ke email Service Account / Akun Google terkait sebagai Editor.\n"
-                    f"{sep}"
-                )
-                logger.warning(warn_msg)
-                return None
-
-    try:
-        service = build("drive", "v3", credentials=creds)
-        return service
-    except Exception as e:
-        logger.error(f"Gagal membuat service Google Drive: {e}")
-        return None
-
-
-def upload_to_gdrive(service, zip_path):
-    """Mengunggah file zip ke folder Google Drive via API resmi."""
-    from googleapiclient.http import MediaFileUpload
-    
-    file_name = zip_path.name
-    logger.info(f"Mengunggah {file_name} ke Google Drive (Folder ID: {GDRIVE_FOLDER_ID})...")
-
-    file_metadata = {
-        "name": file_name,
-        "parents": [GDRIVE_FOLDER_ID]
-    }
-    media = MediaFileUpload(str(zip_path), mimetype="application/zip", resumable=True)
-
-    try:
-        request = service.files().create(body=file_metadata, media_body=media, fields="id, name, webViewLink")
-        response = None
-        while response is None:
-            status, response = request.next_chunk()
-            if status:
-                logger.info(f"Proses upload: {int(status.progress() * 100)}%")
-
-        file_id = response.get("id")
-        file_link = response.get("webViewLink", "")
-        logger.info(f"[SUKSES] File berhasil diunggah ke Google Drive! File ID: {file_id}")
-        return response
-    except Exception as e:
-        logger.error(f"Gagal mengunggah file ke Google Drive: {e}")
-        return None
-
-
-def upload_via_apps_script_webhook(webhook_url, zip_path):
-    """
-    Mengunggah file backup ke Google Drive melalui Google Apps Script Webhook.
-    Metode ini sangat praktis, tidak memerlukan Google Cloud Console atau API Key!
-    """
-    import base64
-    import requests
-
-    logger.info(f"Mengunggah {zip_path.name} via Google Apps Script Webhook...")
-    try:
-        with open(zip_path, "rb") as f:
-            b64_content = base64.b64encode(f.read()).decode("utf-8")
-
-        payload = {
-            "filename": zip_path.name,
-            "folder_id": GDRIVE_FOLDER_ID,
-            "mime_type": "application/zip",
-            "content_base64": b64_content
-        }
-
-        response = requests.post(
-            webhook_url,
-            json=payload,
-            headers={"Content-Type": "application/json"},
-            timeout=180,
-            allow_redirects=True
-        )
-
-        if response.status_code == 200:
-            try:
-                res_data = response.json()
-                if res_data.get("status") == "success":
-                    file_id = res_data.get("file_id", "Uploaded")
-                    file_url = res_data.get("file_url", f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}")
-                    logger.info(f"[SUKSES] File berhasil diunggah via Webhook ke Google Drive! ID: {file_id}")
-                    return {"id": file_id, "webViewLink": file_url}
-                else:
-                    logger.error(f"Gagal upload via Webhook: {res_data.get('message', res_data)}")
-                    return None
             except Exception:
-                logger.info(f"[SUKSES] Upload via Webhook berhasil diterima (HTTP 200).")
-                return {"id": "webhook_uploaded", "webViewLink": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}"}
-        else:
-            logger.error(f"Webhook Google Apps Script mengembalikan status HTTP {response.status_code}")
-            return None
-    except Exception as e:
-        logger.error(f"Error saat mengunggah via Webhook: {e}")
-        return None
-
-
-def upload_via_gdrive_cli(zip_path):
-    """
-    Mengunggah file backup menggunakan CLI 'gdrive' bawaan plugin Google Drive.
-    """
-    gdrive_cmd = shutil.which("gdrive")
-    if not gdrive_cmd:
-        plugin_gdrive = Path(os.environ.get("USERPROFILE", "")) / ".gemini" / "config" / "plugins" / "gdrive" / "skills" / "gdrive" / "scripts" / "gdrive.cmd"
-        if plugin_gdrive.exists():
-            gdrive_cmd = str(plugin_gdrive)
-
-    if not gdrive_cmd:
-        return None
-
-    logger.info(f"Mencoba mengunggah {zip_path.name} via gdrive CLI...")
-    try:
-        cmd = [gdrive_cmd, "mutate", "upload", str(zip_path), "--parent", GDRIVE_FOLDER_ID]
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        if res.returncode == 0:
-            logger.info(f"[SUKSES] Berhasil diunggah ke Google Drive via gdrive CLI!\n{res.stdout.strip()}")
-            return {"id": "gdrive_cli", "webViewLink": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}"}
-        else:
-            logger.warning(f"gdrive CLI belum terotentikasi atau gagal: {res.stderr.strip() or res.stdout.strip()}")
-            return None
-    except Exception as e:
-        logger.warning(f"Error gdrive CLI: {e}")
-        return None
-
-
-def upload_via_local_sync(local_sync_path, zip_path):
-    """
-    Menyalin file backup ke folder sinkronisasi Google Drive for Desktop di Windows.
-    Aplikasi Google Drive akan otomatis mengunggahnya ke cloud.
-    """
-    target_dir = Path(local_sync_path)
-    if not target_dir.exists():
-        logger.warning(f"Direktori Google Drive Desktop '{local_sync_path}' tidak ditemukan!")
-        return None
-
-    dest_file = target_dir / zip_path.name
-    logger.info(f"Menyalin file backup ke folder Google Drive Desktop: {dest_file}...")
-    try:
-        shutil.copy2(zip_path, dest_file)
-        logger.info(f"[SUKSES] File backup berhasil disalin ke Google Drive Desktop!")
-        return {"id": "local_sync", "webViewLink": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}"}
-    except Exception as e:
-        logger.error(f"Gagal menyalin ke Google Drive Desktop: {e}")
-        return None
+                pass
+    if count_deleted:
+        logger.info(f"Menghapus {count_deleted} file backup lokal kadaluarsa.")
 
 
 def cleanup_gdrive_backups(service):
     """Menjaga batas jumlah file backup di Google Drive agar tidak memenuhi kuota."""
-    logger.info(f"Memeriksa retensi file di Google Drive (maksimal simpan: {GDRIVE_RETENTION_COUNT} file)...")
     try:
         query = f"'{GDRIVE_FOLDER_ID}' in parents and name contains 'sadewa_backup_' and trashed = false"
         results = service.files().list(
-            q=query,
-            fields="files(id, name, createdTime)",
-            orderBy="createdTime desc",
-            pageSize=100
+            q=query, fields="files(id, name, createdTime)", orderBy="createdTime desc", pageSize=100
         ).execute()
-
         files = results.get("files", [])
-        logger.info(f"Total file backup di folder Google Drive saat ini: {len(files)}")
-
         if len(files) > GDRIVE_RETENTION_COUNT:
-            files_to_delete = files[GDRIVE_RETENTION_COUNT:]
-            logger.info(f"Menghapus {len(files_to_delete)} file backup lama di Google Drive...")
-            for f in files_to_delete:
+            for f in files[GDRIVE_RETENTION_COUNT:]:
                 try:
                     service.files().delete(fileId=f["id"]).execute()
-                    logger.info(f"Berhasil menghapus dari Drive: {f['name']} (ID: {f['id']})")
-                except Exception as e:
-                    logger.warning(f"Gagal menghapus file {f['name']} dari Drive: {e}")
+                except Exception:
+                    pass
     except Exception as e:
         logger.warning(f"Gagal memeriksa retensi file di Google Drive: {e}")
 
 
-def send_whatsapp_notification(zip_path, success, gdrive_link=None):
+# =============================================================================
+# PEMINDAIAN & PENGUNDUHAN FILE DARI GOOGLE DRIVE (RECALL / RESTORE)
+# =============================================================================
+
+def parse_embedded_folder_html(html_text):
+    """
+    Mem-parsing daftar file dari halaman Google Drive `embeddedfolderview`.
+    Mengembalikan list dict: [{'id', 'name', 'modified_label', 'kind'}]
+    """
+    pattern = re.compile(
+        r'id="entry-([a-zA-Z0-9_-]+)".*?flip-entry-title">([^<]+)</div>.*?flip-entry-last-modified"><div>([^<]*)</div>',
+        re.S,
+    )
+    items = []
+    seen = set()
+    for fid, raw_name, raw_mod in pattern.findall(html_text or ""):
+        if fid in seen:
+            continue
+        seen.add(fid)
+        name = html_module.unescape(raw_name).strip()
+        mod = html_module.unescape(raw_mod).strip()
+        items.append({
+            "id": fid,
+            "name": name,
+            "modified_label": mod,
+            "source": "gdrive_public",
+            "url": f"https://drive.google.com/file/d/{fid}/view",
+        })
+    return items
+
+
+def list_gdrive_folder_files(folder_id=None, service=None):
+    """
+    Mengambil daftar seluruh file di folder Google Drive target melalui jalur terbaik:
+    1. Google Drive API resmi (jika Service Account / OAuth tersedia)
+    2. Google Drive embeddedfolderview (otomatis tanpa perlu kredensial tambahan pada folder shared)
+    3. Google Drive Desktop Local Sync (jika dikonfigurasi)
+    """
+    fid = folder_id or GDRIVE_FOLDER_ID
+    files = []
+
+    # Jalur 1: Drive API resmi
+    svc = service or get_gdrive_service(allow_interactive_oauth=False)
+    if svc:
+        try:
+            page_token = None
+            while True:
+                res = svc.files().list(
+                    q=f"'{fid}' in parents and trashed = false",
+                    fields="nextPageToken, files(id, name, modifiedTime, size)",
+                    orderBy="modifiedTime desc",
+                    pageSize=200,
+                    pageToken=page_token,
+                ).execute()
+                for f in res.get("files", []):
+                    files.append({
+                        "id": f["id"],
+                        "name": f["name"],
+                        "modified_time": f.get("modifiedTime", ""),
+                        "modified_label": (f.get("modifiedTime", "") or "")[:19].replace("T", " "),
+                        "size_bytes": int(f.get("size") or 0),
+                        "source": "gdrive_api",
+                        "url": f"https://drive.google.com/file/d/{f['id']}/view",
+                    })
+                page_token = res.get("nextPageToken")
+                if not page_token:
+                    break
+            if files:
+                return files
+        except Exception as e:
+            logger.warning(f"Gagal listing via Drive API, beralih ke pemindaian langsung folder: {e}")
+
+    # Jalur 2: Akses langsung Google Drive embeddedfolderview
+    try:
+        import requests
+
+        url = f"https://drive.google.com/embeddedfolderview?id={fid}#list"
+        res = requests.get(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SADEWA-Recall/2.0"},
+            timeout=30,
+        )
+        if res.status_code == 200:
+            files = parse_embedded_folder_html(res.text)
+            if files:
+                return files
+    except Exception as e:
+        logger.warning(f"Gagal memindai folder Google Drive langsung: {e}")
+
+    # Jalur 3: Google Drive Desktop Local Sync
+    if GDRIVE_LOCAL_SYNC_PATH and Path(GDRIVE_LOCAL_SYNC_PATH).exists():
+        sync_dir = Path(GDRIVE_LOCAL_SYNC_PATH)
+        for p in sorted(sync_dir.glob("sadewa_*.zip"), key=lambda x: x.stat().st_mtime, reverse=True):
+            dt_str = datetime.datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+            files.append({
+                "id": f"local::{p.name}",
+                "name": p.name,
+                "modified_label": dt_str,
+                "size_bytes": p.stat().st_size,
+                "source": "local_sync",
+                "local_path": str(p),
+                "url": "",
+            })
+
+    return files
+
+
+def download_gdrive_file(file_id, dest_path, service=None, local_sync_name=None, retries=3):
+    """
+    Mengunduh satu file dari Google Drive ke `dest_path` secara andal.
+    Mendukung: Drive API, Local Sync, dan direct HTTPS (`drive.usercontent.google.com` + `drive.google.com/uc`)
+    termasuk penanganan otomatis halaman konfirmasi virus-scan Google Drive untuk file berukuran besar.
+    """
+    dest_path = Path(dest_path)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Cek Local Sync terlebih dahulu jika file lokal
+    if str(file_id).startswith("local::"):
+        fname = str(file_id).split("local::", 1)[1]
+        src = Path(GDRIVE_LOCAL_SYNC_PATH) / fname
+        if src.exists():
+            shutil.copy2(src, dest_path)
+            return True
+        return False
+
+    if local_sync_name and GDRIVE_LOCAL_SYNC_PATH:
+        candidate = Path(GDRIVE_LOCAL_SYNC_PATH) / local_sync_name
+        if candidate.exists():
+            shutil.copy2(candidate, dest_path)
+            return True
+
+    # Jalur 1: Drive API resmi
+    svc = service or get_gdrive_service(allow_interactive_oauth=False)
+    if svc:
+        try:
+            from googleapiclient.http import MediaIoBaseDownload
+
+            req = svc.files().get_media(fileId=file_id)
+            with open(dest_path, "wb") as fh:
+                downloader = MediaIoBaseDownload(fh, req)
+                done = False
+                while not done:
+                    _, done = downloader.next_chunk()
+            if dest_path.exists() and dest_path.stat().st_size > 0:
+                return True
+        except Exception as e:
+            logger.warning(f"Unduh via Drive API gagal untuk {file_id}, beralih ke unduh langsung HTTPS: {e}")
+
+    # Jalur 2: Direct HTTPS download (bekerja otomatis tanpa kredensial untuk folder shared)
+    import requests
+
+    session = requests.Session()
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SADEWA-Recall/2.0"}
+    candidate_urls = [
+        f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t",
+        f"https://drive.google.com/uc?export=download&confirm=t&id={file_id}",
+    ]
+
+    for attempt in range(1, retries + 1):
+        for url in candidate_urls:
+            try:
+                with session.get(url, headers=headers, stream=True, timeout=180, allow_redirects=True) as r:
+                    if r.status_code != 200:
+                        continue
+                    ct = (r.headers.get("Content-Type") or "").lower()
+                    if "text/html" in ct:
+                        # Tangani halaman konfirmasi virus-scan Google Drive (jika ada form download)
+                        html_body = r.text
+                        confirm_match = re.search(r'name="confirm"\s+value="([^"]+)"', html_body)
+                        uuid_match = re.search(r'name="uuid"\s+value="([^"]+)"', html_body)
+                        if confirm_match:
+                            params = {
+                                "id": file_id,
+                                "export": "download",
+                                "confirm": confirm_match.group(1),
+                            }
+                            if uuid_match:
+                                params["uuid"] = uuid_match.group(1)
+                            with session.get(
+                                "https://drive.usercontent.google.com/download",
+                                params=params,
+                                headers=headers,
+                                stream=True,
+                                timeout=180,
+                            ) as r2:
+                                if r2.status_code == 200 and "text/html" not in (r2.headers.get("Content-Type") or "").lower():
+                                    tmp_file = dest_path.with_suffix(dest_path.suffix + ".part")
+                                    with open(tmp_file, "wb") as fout:
+                                        for chunk in r2.iter_content(chunk_size=262144):
+                                            if chunk:
+                                                fout.write(chunk)
+                                    tmp_file.replace(dest_path)
+                                    if dest_path.stat().st_size > 0:
+                                        return True
+                        continue
+
+                    tmp_file = dest_path.with_suffix(dest_path.suffix + ".part")
+                    with open(tmp_file, "wb") as fout:
+                        for chunk in r.iter_content(chunk_size=262144):
+                            if chunk:
+                                fout.write(chunk)
+                    tmp_file.replace(dest_path)
+                    if dest_path.exists() and dest_path.stat().st_size > 0:
+                        return True
+            except Exception as e:
+                logger.warning(f"Percobaan unduh {attempt}/{retries} gagal untuk {file_id}: {e}")
+        if attempt < retries:
+            time.sleep(2 * attempt)
+
+    return False
+
+
+def _extract_backup_zip_info(zip_path):
+    """Membaca metadata.json, daftar file SQL, dan media_manifest.json dari satu arsip backup ZIP."""
+    info = {
+        "valid_zip": False,
+        "timestamp": "",
+        "hostname": "",
+        "sql_files": [],
+        "has_sqlite": False,
+        "has_media_manifest": False,
+        "has_inline_media": False,
+        "media_summary": {},
+        "media_manifest": None,
+        "metadata": {},
+    }
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            names = zf.namelist()
+            info["valid_zip"] = True
+            info["sql_files"] = [n for n in names if n.lower().endswith(".sql")]
+            info["has_sqlite"] = "db.sqlite3" in names
+            info["has_inline_media"] = any(n.startswith("media/") and not n.endswith("/") for n in names)
+
+            if "metadata.json" in names:
+                try:
+                    meta = json.loads(zf.read("metadata.json").decode("utf-8", errors="ignore"))
+                    info["metadata"] = meta
+                    info["timestamp"] = meta.get("timestamp", "")
+                    info["hostname"] = meta.get("hostname", "")
+                    if isinstance(meta.get("media_backup"), dict):
+                        info["media_summary"] = meta["media_backup"]
+                except Exception:
+                    pass
+
+            if "media_manifest.json" in names:
+                try:
+                    manifest = json.loads(zf.read("media_manifest.json").decode("utf-8", errors="ignore"))
+                    info["has_media_manifest"] = True
+                    info["media_manifest"] = manifest
+                    if isinstance(manifest.get("summary"), dict):
+                        info["media_summary"] = manifest["summary"]
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return info
+
+
+def _parse_filename_sort_key(filename):
+    """Kunci pengurutan fallback berdasarkan timestamp di nama file jika metadata tidak ada."""
+    m = re.search(r"(\d{8}_\d{6})", filename or "")
+    if m:
+        return m.group(1)
+    return filename or ""
+
+
+def inspect_gdrive_catalog(include_deep_metadata=True, max_inspect=8):
+    """
+    Memindai folder Google Drive dan mengelompokkan:
+    - db_backups: daftar file sadewa_backup_*.zip (diperkaya metadata.json & info PDF/Foto)
+    - media_full_archives: daftar file sadewa_media_*_full_part*_of_*.zip
+    - media_delta_archives: daftar file sadewa_media_delta_*.zip
+    """
+    all_files = list_gdrive_folder_files()
+    db_backups = []
+    media_full = []
+    media_delta = []
+
+    for f in all_files:
+        name = f["name"]
+        low = name.lower()
+        if not low.endswith(".zip"):
+            continue
+        if low.startswith("sadewa_backup_"):
+            db_backups.append(dict(f))
+        elif low.startswith("sadewa_media_") and "_full_part" in low:
+            # Parse batch timestamp & nomor part
+            m_part = re.search(r"sadewa_media_(.+?)_full_part(\d+)_of_(\d+)\.zip$", name, re.I)
+            item = dict(f)
+            item["batch"] = m_part.group(1) if m_part else ""
+            item["part"] = int(m_part.group(2)) if m_part else 0
+            item["total_parts"] = int(m_part.group(3)) if m_part else 0
+            media_full.append(item)
+        elif low.startswith("sadewa_media_"):
+            media_delta.append(dict(f))
+
+    # Urutkan kandidat backup DB agar yang terbaru diperiksa lebih dulu
+    # Prioritaskan file yang dimodifikasi hari ini (format waktu "9:00 pm" / ISO terbaru) dan nama timestamp terbaru
+    def _prelim_rank(item):
+        mod = (item.get("modified_label") or "").lower()
+        is_time_today = 1 if (":" in mod and ("am" in mod or "pm" in mod)) else 0
+        is_weekly_slot = 1 if re.match(r"sadewa_backup_\d{2}_", item["name"]) else 0
+        return (is_time_today, _parse_filename_sort_key(item["name"]), is_weekly_slot)
+
+    db_backups.sort(key=_prelim_rank, reverse=True)
+
+    # Perkaya kandidat teratas dengan membaca metadata.json & media_manifest.json (cache berdasarkan file_id)
+    if include_deep_metadata and db_backups:
+        # Pastikan slot mingguan terbaru (seperti sadewa_backup_01_Senin_1200.zip) ikut diinspeksi
+        candidates = list(db_backups[:max_inspect])
+        for item in db_backups[max_inspect:]:
+            if re.match(r"sadewa_backup_\d{2}_", item["name"]) and len(candidates) < max_inspect + 4:
+                candidates.append(item)
+
+        for item in candidates:
+            cache_zip = RECALL_CACHE_DIR / f"meta_{item['id']}.zip"
+            if not cache_zip.exists() or cache_zip.stat().st_size == 0:
+                download_gdrive_file(item["id"], cache_zip, local_sync_name=item["name"], retries=2)
+            if cache_zip.exists() and cache_zip.stat().st_size > 0:
+                zinfo = _extract_backup_zip_info(cache_zip)
+                item["timestamp"] = zinfo["timestamp"]
+                item["hostname"] = zinfo["hostname"]
+                item["has_media_manifest"] = zinfo["has_media_manifest"]
+                item["has_inline_media"] = zinfo["has_inline_media"]
+                item["media_summary"] = zinfo["media_summary"]
+                item["sql_files"] = zinfo["sql_files"]
+                item["size_kb"] = round(cache_zip.stat().st_size / 1024, 1)
+
+        # Urutkan ulang berdasarkan ISO timestamp asli dari metadata.json
+        db_backups.sort(
+            key=lambda x: (x.get("timestamp") or "", _parse_filename_sort_key(x["name"])),
+            reverse=True,
+        )
+
+    # Urutkan media full berdasarkan batch terbaru & part ascending
+    media_full.sort(key=lambda x: (x.get("batch", ""), -x.get("part", 0)), reverse=True)
+    # Rapikan part ascending untuk batch yang sama
+    if media_full:
+        latest_batch = media_full[0].get("batch", "")
+        media_full_latest = sorted(
+            [m for m in media_full if m.get("batch", "") == latest_batch],
+            key=lambda x: x.get("part", 0),
+        )
+    else:
+        media_full_latest = []
+
+    media_delta.sort(key=lambda x: _parse_filename_sort_key(x["name"]))
+
+    return {
+        "folder_id": GDRIVE_FOLDER_ID,
+        "folder_url": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}",
+        "db_backups": db_backups,
+        "media_full_archives": media_full_latest,
+        "media_all_full_archives": media_full,
+        "media_delta_archives": media_delta,
+    }
+
+
+def _safe_extract_media_zip(zip_path, target_media_dir, manifest_files=None):
+    """
+    Mengekstrak seluruh file PDF, foto/gambar, dan dokumen dari arsip media ZIP ke `target_media_dir`.
+    - Mencegah Zip Slip path traversal
+    - Mendukung struktur arcname `media/folder/file.jpg` maupun `folder/file.jpg`
+    - Melewati file yang sudah ada di lokal dengan ukuran & SHA-256 identik (hemat waktu & disk I/O)
+    """
+    target_media_dir = Path(target_media_dir).resolve()
+    target_media_dir.mkdir(parents=True, exist_ok=True)
+    manifest_files = manifest_files or {}
+
+    counts = {
+        "extracted": 0,
+        "skipped_identical": 0,
+        "pdf_extracted": 0,
+        "image_extracted": 0,
+        "other_extracted": 0,
+        "errors": 0,
+    }
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for member in zf.infolist():
+            if member.is_dir():
+                continue
+            raw_name = member.filename.replace("\\", "/").lstrip("/")
+            if not raw_name or raw_name.endswith(".json") and "/" not in raw_name:
+                # Lewati file metadata root seperti media_chunk_info.json / metadata.json / media_manifest.json
+                continue
+            if raw_name.lower().endswith(".sql") and "/" not in raw_name:
+                continue
+            if raw_name == "db.sqlite3":
+                continue
+
+            if raw_name.startswith("media/"):
+                rel_path = raw_name[len("media/"):]
+            else:
+                rel_path = raw_name
+
+            if not rel_path or rel_path.startswith("..") or "/../" in f"/{rel_path}/":
+                continue
+
+            dest_file = (target_media_dir / rel_path).resolve()
+            try:
+                dest_file.relative_to(target_media_dir)
+            except ValueError:
+                continue
+
+            # Cek apakah file sudah identik secara lokal
+            m_entry = manifest_files.get(rel_path)
+            if dest_file.exists() and dest_file.stat().st_size == member.file_size:
+                if m_entry and m_entry.get("sha256"):
+                    try:
+                        if compute_sha256(dest_file) == m_entry["sha256"]:
+                            counts["skipped_identical"] += 1
+                            continue
+                    except Exception:
+                        pass
+                else:
+                    # Bandingkan CRC32 dari zip info secara cepat tanpa baca seluruh archive
+                    try:
+                        import zlib
+
+                        crc = 0
+                        with open(dest_file, "rb") as f_chk:
+                            for blk in iter(lambda: f_chk.read(65536), b""):
+                                crc = zlib.crc32(blk, crc)
+                        if (crc & 0xFFFFFFFF) == member.CRC:
+                            counts["skipped_identical"] += 1
+                            continue
+                    except Exception:
+                        pass
+
+            try:
+                dest_file.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(member, "r") as src, open(dest_file, "wb") as dst:
+                    shutil.copyfileobj(src, dst, length=262144)
+
+                # Pulihkan timestamp modifikasi asli jika tersedia di manifest
+                if m_entry and m_entry.get("mtime_ns"):
+                    try:
+                        ns = int(m_entry["mtime_ns"])
+                        os.utime(dest_file, ns=(ns, ns))
+                    except Exception:
+                        pass
+
+                counts["extracted"] += 1
+                cat = classify_media_file(rel_path)
+                if cat == "pdf":
+                    counts["pdf_extracted"] += 1
+                elif cat == "image":
+                    counts["image_extracted"] += 1
+                else:
+                    counts["other_extracted"] += 1
+            except Exception as e:
+                counts["errors"] += 1
+                logger.warning(f"Gagal mengekstrak {rel_path}: {e}")
+
+    return counts
+
+
+def _archive_already_satisfied_locally(archive_name, manifest_files, target_media_dir):
+    """
+    Mengecek apakah SELURUH file yang tercatat di `archive_name` sudah ada di lokal
+    dengan ukuran & SHA-256 yang sama persis, sehingga chunk ZIP tidak perlu diunduh ulang.
+    """
+    if not manifest_files:
+        return False
+    arch_entries = [
+        (rel, meta) for rel, meta in manifest_files.items() if meta.get("archive_name") == archive_name
+    ]
+    if not arch_entries:
+        return False
+
+    root = Path(target_media_dir)
+    for rel, meta in arch_entries:
+        local_f = root / rel
+        if not local_f.exists():
+            return False
+        if local_f.stat().st_size != meta.get("size"):
+            return False
+        if meta.get("sha256"):
+            try:
+                if compute_sha256(local_f) != meta["sha256"]:
+                    return False
+            except Exception:
+                return False
+    return True
+
+
+def restore_from_gdrive(
+    file_id=None,
+    backup_name=None,
+    include_db=True,
+    include_media=True,
+    prefer_complete=False,
+    create_safety_backup=True,
+    run_migrations=True,
+    target_media_dir=None,
+):
+    """
+    Recall / Restore otomatis & lengkap dari Google Drive:
+    1. Mengunduh arsip backup database terbaru (atau yang dipilih via file_id / backup_name)
+    2. Membuat safety backup database lokal sebelum menimpa database
+    3. Memulihkan MariaDB (`sadewa_db`) / SQLite + menjalankan migrasi Django
+    4. Mengunduh & mengekstrak seluruh file media (PDF, Foto/Gambar, Dokumen) dari:
+       - inline `media/` jika ada di dalam backup ZIP,
+       - seluruh arsip di `media_manifest.json` (chunk full_part01..N + delta),
+       - atau fallback otomatis dari daftar arsip `sadewa_media_*` di folder Google Drive
+         apabila arsip database terpilih belum menyertakan `media_manifest.json`!
+    """
+    media_root = Path(target_media_dir) if target_media_dir else MEDIA_DIR
+    media_root.mkdir(parents=True, exist_ok=True)
+
+    update_job_status(
+        job_type="restore",
+        status="running",
+        progress=5,
+        step="Memindai Folder Google Drive",
+        message="Menghubungi folder Google Drive SADEWA untuk mencari backup database & media terbaru...",
+        details={"folder_id": GDRIVE_FOLDER_ID},
+        append_log=f"Memulai proses Recall / Restore otomatis dari Google Drive (Folder: {GDRIVE_FOLDER_ID})",
+    )
+
+    logger.info("=" * 65)
+    logger.info("   MEMULAI RECALL / RESTORE LENGKAP DARI GOOGLE DRIVE")
+    logger.info(f"   Folder Drive: https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}")
+    logger.info("=" * 65)
+
+    service = get_gdrive_service(allow_interactive_oauth=False)
+    catalog = inspect_gdrive_catalog(include_deep_metadata=True)
+    db_backups = catalog["db_backups"]
+
+    if not db_backups and not file_id:
+        msg = "Tidak ditemukan file backup sadewa_backup_*.zip di folder Google Drive."
+        logger.error(msg)
+        update_job_status(status="error", progress=100, step="Gagal", message=msg, append_log=msg)
+        return {"success": False, "error": msg}
+
+    # Pilih target backup DB
+    selected_backup = None
+    if file_id:
+        selected_backup = next((b for b in db_backups if b["id"] == file_id), None)
+        if not selected_backup:
+            selected_backup = {"id": file_id, "name": backup_name or f"backup_{file_id}.zip"}
+    elif backup_name:
+        selected_backup = next((b for b in db_backups if b["name"].lower() == backup_name.lower()), None)
+        if not selected_backup:
+            msg = f"File backup '{backup_name}' tidak ditemukan di Google Drive."
+            logger.error(msg)
+            update_job_status(status="error", progress=100, step="Gagal", message=msg, append_log=msg)
+            return {"success": False, "error": msg}
+    else:
+        if prefer_complete:
+            complete_list = [b for b in db_backups if b.get("has_media_manifest") or b.get("has_inline_media")]
+            selected_backup = complete_list[0] if complete_list else db_backups[0]
+        else:
+            selected_backup = db_backups[0]
+
+    logger.info(
+        f"Backup terpilih: {selected_backup['name']} (ID: {selected_backup['id']}, "
+        f"Timestamp: {selected_backup.get('timestamp') or selected_backup.get('modified_label', '-')})"
+    )
+    update_job_status(
+        progress=15,
+        step="Mengunduh Arsip Database",
+        message=f"Mengunduh arsip backup {selected_backup['name']}...",
+        append_log=f"Backup terpilih: {selected_backup['name']} ({selected_backup.get('timestamp') or '-'})",
+    )
+
+    # Unduh arsip backup utama
+    db_zip_path = RECALL_CACHE_DIR / f"selected_{selected_backup['id']}.zip"
+    if not db_zip_path.exists() or db_zip_path.stat().st_size == 0:
+        ok_dl = download_gdrive_file(
+            selected_backup["id"], db_zip_path, service=service, local_sync_name=selected_backup["name"]
+        )
+        if not ok_dl:
+            msg = f"Gagal mengunduh file backup {selected_backup['name']} dari Google Drive."
+            logger.error(msg)
+            update_job_status(status="error", progress=100, step="Gagal", message=msg, append_log=msg)
+            return {"success": False, "error": msg}
+
+    zinfo = _extract_backup_zip_info(db_zip_path)
+    if not zinfo["valid_zip"]:
+        msg = f"File yang diunduh ({selected_backup['name']}) bukan arsip ZIP yang valid."
+        logger.error(msg)
+        update_job_status(status="error", progress=100, step="Gagal", message=msg, append_log=msg)
+        return {"success": False, "error": msg}
+
+    result_summary = {
+        "success": True,
+        "backup_filename": selected_backup["name"],
+        "backup_file_id": selected_backup["id"],
+        "backup_timestamp": zinfo.get("timestamp") or selected_backup.get("modified_label", ""),
+        "db_restored": False,
+        "safety_backup_path": "",
+        "media_restored": False,
+        "media_archives_processed": 0,
+        "media_archives_skipped_cached": 0,
+        "media_extracted_files": 0,
+        "media_pdf_extracted": 0,
+        "media_image_extracted": 0,
+        "media_other_extracted": 0,
+        "media_skipped_identical": 0,
+        "media_errors": 0,
+        "migrations_ok": False,
+    }
+
+    # =========================================================================
+    # TAHAP 1: RESTORE DATABASE (MARIADB / SQLITE)
+    # =========================================================================
+    if include_db:
+        if create_safety_backup:
+            dump_exe = find_mysqldump()
+            if dump_exe and not USE_SQLITE:
+                safety_name = f"pre_restore_safety_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.sql"
+                safety_path = BACKUP_DIR / safety_name
+                update_job_status(
+                    progress=22,
+                    step="Membuat Safety Backup Lokal",
+                    append_log=f"Membuat cadangan pengaman database lokal: {safety_name}...",
+                )
+                if export_mariadb(dump_exe, safety_path):
+                    result_summary["safety_backup_path"] = str(safety_path)
+
+        update_job_status(
+            progress=30,
+            step="Memulihkan Database",
+            message="Mengimpor struktur & data database dari arsip Google Drive...",
+            append_log="Mengekstrak & mengimpor database SQL ke MariaDB...",
+        )
+
+        with tempfile.TemporaryDirectory(prefix="sadewa_restore_db_") as tmpdir:
+            tmp_dir = Path(tmpdir)
+            with zipfile.ZipFile(db_zip_path, "r") as zf:
+                if not USE_SQLITE and zinfo["sql_files"]:
+                    sql_member = zinfo["sql_files"][0]
+                    zf.extract(sql_member, tmp_dir)
+                    extracted_sql = tmp_dir / sql_member
+                    ok_sql = import_mariadb_sql(extracted_sql)
+                    if not ok_sql:
+                        msg = "Gagal mengimpor file SQL ke database MariaDB."
+                        update_job_status(status="error", progress=100, step="Gagal", message=msg, append_log=msg)
+                        result_summary["success"] = False
+                        result_summary["error"] = msg
+                        return result_summary
+                    result_summary["db_restored"] = True
+                    update_job_status(
+                        progress=42,
+                        append_log=f"Database MariaDB '{DB_NAME}' berhasil dipulihkan dari {sql_member}!",
+                    )
+                elif zinfo["has_sqlite"]:
+                    sqlite_dest = BASE_DIR / "db.sqlite3"
+                    if sqlite_dest.exists():
+                        shutil.copy2(
+                            sqlite_dest,
+                            BACKUP_DIR / f"pre_restore_sqlite_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.sqlite3",
+                        )
+                    zf.extract("db.sqlite3", tmp_dir)
+                    shutil.copy2(tmp_dir / "db.sqlite3", sqlite_dest)
+                    result_summary["db_restored"] = True
+                    update_job_status(progress=42, append_log="Database SQLite (db.sqlite3) berhasil dipulihkan!")
+                else:
+                    logger.warning("Tidak ditemukan file .sql atau db.sqlite3 di dalam arsip backup.")
+
+        if result_summary["db_restored"] and run_migrations:
+            update_job_status(
+                progress=48,
+                step="Sinkronisasi Migrasi Django",
+                append_log="Menjalankan migrasi database Django agar seluruh tabel tetap terbaru...",
+            )
+            result_summary["migrations_ok"] = run_django_migrations()
+
+    # =========================================================================
+    # TAHAP 2: RESTORE SELURUH MEDIA (PDF, FOTO/GAMBAR, DOKUMEN)
+    # =========================================================================
+    if include_media:
+        update_job_status(
+            progress=52,
+            step="Memulihkan Media (PDF & Foto)",
+            message="Mengumpulkan daftar arsip PDF & foto/gambar dari Google Drive...",
+            append_log="Memulai pemulihan file media (PDF, Foto/Gambar, Dokumen)...",
+        )
+
+        # 2A. Jika arsip DB menyertakan media inline (media/...)
+        if zinfo["has_inline_media"]:
+            c_inline = _safe_extract_media_zip(db_zip_path, media_root)
+            result_summary["media_extracted_files"] += c_inline["extracted"]
+            result_summary["media_pdf_extracted"] += c_inline["pdf_extracted"]
+            result_summary["media_image_extracted"] += c_inline["image_extracted"]
+            result_summary["media_other_extracted"] += c_inline["other_extracted"]
+            result_summary["media_skipped_identical"] += c_inline["skipped_identical"]
+            result_summary["media_errors"] += c_inline["errors"]
+
+        # 2B. Tentukan manifest media terbaik:
+        #     Prioritas 1: media_manifest.json dari backup terpilih
+        #     Prioritas 2: media_manifest.json dari backup terbaru di Drive yang memilikinya
+        manifest = zinfo.get("media_manifest")
+        if not manifest:
+            for cand in db_backups:
+                if cand.get("has_media_manifest"):
+                    c_zip = RECALL_CACHE_DIR / f"meta_{cand['id']}.zip"
+                    if not c_zip.exists():
+                        download_gdrive_file(cand["id"], c_zip, service=service, local_sync_name=cand["name"])
+                    if c_zip.exists():
+                        c_info = _extract_backup_zip_info(c_zip)
+                        if c_info.get("media_manifest"):
+                            manifest = c_info["media_manifest"]
+                            logger.info(f"Menggunakan media_manifest.json terlengkap dari: {cand['name']}")
+                            update_job_status(
+                                append_log=f"Menemukan indeks media lengkap ({cand['name']}) berisi "
+                                f"{manifest.get('summary', {}).get('total_files', 0)} file (PDF & Foto)."
+                            )
+                            break
+
+        # Susun daftar arsip media yang akan dipulihkan secara berurutan (full part 01..N, lalu delta)
+        archives_to_restore = []
+        seen_arch_ids = set()
+        manifest_files = (manifest or {}).get("files", {}) if isinstance(manifest, dict) else {}
+
+        if manifest and isinstance(manifest.get("archives"), list):
+            full_list = [a for a in manifest["archives"] if a.get("mode") == "full"]
+            full_list.sort(key=lambda a: int(a.get("part") or 0))
+            delta_list = [a for a in manifest["archives"] if a.get("mode") != "full"]
+            delta_list.sort(key=lambda a: a.get("uploaded_at") or a.get("filename") or "")
+            for arch in full_list + delta_list:
+                gid = arch.get("gdrive_file_id")
+                fname = arch.get("filename", "")
+                if gid and gid not in seen_arch_ids:
+                    seen_arch_ids.add(gid)
+                    archives_to_restore.append({"id": gid, "name": fname, "mode": arch.get("mode", "full")})
+
+        # Gabungkan arsip media yang ada di folder Drive (jika ada delta lebih baru di luar manifest, atau jika tidak ada manifest)
+        for arch in catalog.get("media_full_archives", []):
+            if not manifest and arch["id"] not in seen_arch_ids:
+                seen_arch_ids.add(arch["id"])
+                archives_to_restore.append({"id": arch["id"], "name": arch["name"], "mode": "full"})
+        for arch in catalog.get("media_delta_archives", []):
+            if arch["id"] not in seen_arch_ids:
+                seen_arch_ids.add(arch["id"])
+                archives_to_restore.append({"id": arch["id"], "name": arch["name"], "mode": "incremental"})
+
+        total_arch = len(archives_to_restore)
+        logger.info(f"Total paket arsip media (PDF & Foto) yang akan disinkronkan: {total_arch} paket.")
+        update_job_status(
+            append_log=f"Menyinkronkan {total_arch} paket arsip media (PDF & Foto) dari Google Drive..."
+        )
+
+        for idx, arch in enumerate(archives_to_restore, 1):
+            arch_name = arch["name"]
+            arch_id = arch["id"]
+            pct = 52 + int((idx / max(total_arch, 1)) * 42)
+
+            # Optimasi: jika seluruh file di chunk ini sudah ada lokal dengan SHA-256 identik, lewati unduh!
+            if _archive_already_satisfied_locally(arch_name, manifest_files, media_root):
+                result_summary["media_archives_skipped_cached"] += 1
+                arch_file_cnt = sum(1 for m in manifest_files.values() if m.get("archive_name") == arch_name)
+                result_summary["media_skipped_identical"] += arch_file_cnt
+                logger.info(f"[{idx}/{total_arch}] Lewati unduh {arch_name} ({arch_file_cnt} file sudah identik di lokal).")
+                update_job_status(
+                    progress=pct,
+                    step=f"Memulihkan Media ({idx}/{total_arch})",
+                    append_log=f"[{idx}/{total_arch}] {arch_name}: {arch_file_cnt} file sudah lengkap & identik di lokal.",
+                )
+                continue
+
+            logger.info(f"[{idx}/{total_arch}] Mengunduh & mengekstrak {arch_name} (ID: {arch_id})...")
+            update_job_status(
+                progress=pct,
+                step=f"Mengunduh Media ({idx}/{total_arch})",
+                message=f"Mengunduh & mengekstrak {arch_name}...",
+                append_log=f"[{idx}/{total_arch}] Mengunduh {arch_name}...",
+            )
+
+            tmp_arch_path = RECALL_CACHE_DIR / f"media_{arch_id}.zip"
+            dl_ok = download_gdrive_file(arch_id, tmp_arch_path, service=service, local_sync_name=arch_name)
+            if not dl_ok:
+                result_summary["media_errors"] += 1
+                logger.error(f"Gagal mengunduh arsip media {arch_name} (ID: {arch_id}).")
+                update_job_status(append_log=f"[ERROR] Gagal mengunduh {arch_name}.")
+                continue
+
+            try:
+                counts = _safe_extract_media_zip(tmp_arch_path, media_root, manifest_files=manifest_files)
+                result_summary["media_archives_processed"] += 1
+                result_summary["media_extracted_files"] += counts["extracted"]
+                result_summary["media_pdf_extracted"] += counts["pdf_extracted"]
+                result_summary["media_image_extracted"] += counts["image_extracted"]
+                result_summary["media_other_extracted"] += counts["other_extracted"]
+                result_summary["media_skipped_identical"] += counts["skipped_identical"]
+                result_summary["media_errors"] += counts["errors"]
+                logger.info(
+                    f"[{idx}/{total_arch}] Selesai {arch_name}: "
+                    f"+{counts['extracted']} file ({counts['pdf_extracted']} PDF, {counts['image_extracted']} Foto), "
+                    f"{counts['skipped_identical']} identik dilewati."
+                )
+                update_job_status(
+                    append_log=f"[{idx}/{total_arch}] {arch_name}: +{counts['extracted']} file "
+                    f"({counts['pdf_extracted']} PDF, {counts['image_extracted']} Foto), "
+                    f"{counts['skipped_identical']} identik."
+                )
+            except zipfile.BadZipFile:
+                result_summary["media_errors"] += 1
+                logger.error(f"File arsip media rusak / bukan ZIP valid: {arch_name}")
+            finally:
+                # Hapus file sementara chunk setelah diekstrak agar tidak memenuhi disk
+                try:
+                    if tmp_arch_path.exists():
+                        tmp_arch_path.unlink()
+                except Exception:
+                    pass
+
+        result_summary["media_restored"] = result_summary["media_errors"] == 0 or (
+            result_summary["media_extracted_files"] > 0 or result_summary["media_skipped_identical"] > 0
+        )
+
+        # Sinkronkan media_sync_state.json lokal dari manifest yang dipulihkan agar backup berikutnya cukup incremental!
+        if manifest and isinstance(manifest, dict) and manifest.get("archives") and manifest.get("files"):
+            _save_media_sync_state({
+                "folder_id": GDRIVE_FOLDER_ID,
+                "base_synced_at": manifest.get("summary", {}).get("base_synced_at") or manifest.get("generated_at"),
+                "archives": manifest["archives"],
+                "files": manifest["files"],
+            })
+
+    # Statistik akhir folder media lokal
+    local_media_after = scan_local_media_stats(media_root)
+    result_summary["local_media_after"] = local_media_after
+
+    # Simpan riwayat recall/restore terakhir
+    now = datetime.datetime.now()
+    restore_record = {
+        "status": "success" if result_summary["success"] else "error",
+        "timestamp": now.isoformat(),
+        "date": now.strftime("%Y-%m-%d"),
+        **result_summary,
+    }
+    try:
+        RESTORE_STATE_FILE.write_text(json.dumps(restore_record, indent=2, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+    final_msg = (
+        f"Recall Google Drive selesai! Database: {'OK' if result_summary['db_restored'] else 'Dilewati'} | "
+        f"Media dipulihkan: +{result_summary['media_extracted_files']} file baru "
+        f"({result_summary['media_pdf_extracted']} PDF, {result_summary['media_image_extracted']} Foto), "
+        f"{result_summary['media_skipped_identical']} identik | "
+        f"Total media lokal kini: {local_media_after['total_files']} file "
+        f"({local_media_after['pdf_count']} PDF, {local_media_after['image_count']} Foto, {local_media_after['total_size_mb']} MB)."
+    )
+    logger.info("=" * 65)
+    logger.info("   " + final_msg)
+    logger.info("=" * 65)
+
+    update_job_status(
+        status="success" if result_summary["media_errors"] == 0 else "warning",
+        progress=100,
+        step="Selesai",
+        message=final_msg,
+        details=result_summary,
+        append_log=final_msg,
+    )
+    return result_summary
+
+
+# =============================================================================
+# NOTIFIKASI WHATSAPP & STATE SINKRONISASI
+# =============================================================================
+
+def send_whatsapp_notification(zip_path, success, gdrive_link=None, media_summary=None):
     """Mengirim notifikasi status backup via WhatsApp (Fonnte)."""
     if not (BACKUP_NOTIFY_WA and FONNTE_TOKEN and OPERATOR_WA):
         return
-
     import requests
 
     now_str = datetime.datetime.now().strftime("%d-%m-%Y %H:%M WIB")
     size_mb = zip_path.stat().st_size / (1024 * 1024) if zip_path and zip_path.exists() else 0
 
+    media_line = ""
+    if media_summary and isinstance(media_summary, dict):
+        media_line = (
+            f"Media Tersinkron: {media_summary.get('total_files', 0)} file "
+            f"({media_summary.get('pdf_count', 0)} PDF, {media_summary.get('image_count', 0)} Foto, "
+            f"{media_summary.get('total_size_mb', 0)} MB)\n"
+        )
+
     if success:
         pesan = (
-            f"*Laporan Backup Database SADEWA*\n"
+            f"*Laporan Backup Lengkap SADEWA (DB + PDF & Foto)*\n"
             f"Status: *SUKSES*\n"
             f"Waktu: {now_str}\n"
-            f"File: {zip_path.name}\n"
-            f"Ukuran: {size_mb:.2f} MB\n"
+            f"File DB: {zip_path.name} ({size_mb:.2f} MB)\n"
+            f"{media_line}"
             f"Tujuan: Google Drive SADEWA\n"
         )
         if gdrive_link:
             pesan += f"Link: {gdrive_link}\n"
     else:
         pesan = (
-            f"*Laporan Backup Database SADEWA*\n"
+            f"*Laporan Backup SADEWA*\n"
             f"Status: *PERINGATAN / GAGAL UPLOAD DRIVE*\n"
             f"Waktu: {now_str}\n"
-            f"Catatan: File lokal berhasil dibuat ({zip_path.name if zip_path else 'Gagal'}), tetapi gagal tersinkron ke Google Drive. Mohon cek file backup.log."
+            f"Catatan: File lokal dibuat ({zip_path.name if zip_path else 'Gagal'}), tetapi gagal tersinkron ke Google Drive."
         )
 
-    url = "https://api.fonnte.com/send"
-    headers = {"Authorization": FONNTE_TOKEN}
-    payload = {
-        "target": OPERATOR_WA,
-        "message": pesan.strip()
-    }
-
     try:
-        res = requests.post(url, headers=headers, json=payload, timeout=10)
+        res = requests.post(
+            "https://api.fonnte.com/send",
+            headers={"Authorization": FONNTE_TOKEN},
+            json={"target": OPERATOR_WA, "message": pesan.strip()},
+            timeout=10,
+        )
         logger.info(f"Notifikasi WhatsApp terkirim ke {OPERATOR_WA} (HTTP {res.status_code})")
     except Exception as e:
         logger.warning(f"Gagal mengirim notifikasi WhatsApp: {e}")
 
 
-def record_sync_state(zip_path, file_id=None, gdrive_link=None):
+def record_sync_state(zip_path, file_id=None, gdrive_link=None, media_summary=None):
     """Menyimpan metadata waktu terakhir backup sukses terunggah ke Google Drive."""
     try:
         now = datetime.datetime.now()
@@ -530,9 +1906,9 @@ def record_sync_state(zip_path, file_id=None, gdrive_link=None):
             "folder_id": GDRIVE_FOLDER_ID,
             "folder_url": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}",
             "file_url": gdrive_link or f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}",
+            "media_summary": media_summary or {},
         }
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2)
+        STATE_FILE.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
     except Exception as e:
         logger.warning(f"Gagal menyimpan state sinkronisasi Drive: {e}")
 
@@ -543,8 +1919,7 @@ def is_backup_due(max_age_hours=None):
     if not STATE_FILE.exists():
         return True
     try:
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            state = json.load(f)
+        state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
         if state.get("folder_id") != GDRIVE_FOLDER_ID or state.get("status") != "success":
             return True
         last_epoch = float(state.get("epoch", 0))
@@ -557,8 +1932,12 @@ def is_backup_due(max_age_hours=None):
         return True
 
 
-def main():
-    # Hindari tabrakan proses backup bersamaan menggunakan lock file
+# =============================================================================
+# PROSES BACKUP UTAMA & CLI ENTRYPOINT
+# =============================================================================
+
+def run_backup(include_media=True, force_full_media=False):
+    """Menjalankan backup lengkap (Database + Media PDF/Foto) dan unggah ke Google Drive."""
     if LOCK_FILE.exists():
         try:
             lock_age = datetime.datetime.now().timestamp() - LOCK_FILE.stat().st_mtime
@@ -574,77 +1953,100 @@ def main():
         pass
 
     try:
-        logger.info("=" * 60)
-        logger.info("   MEMULAI PROSES BACKUP DATABASE SADEWA")
-        logger.info(f"   Target Google Drive Folder: https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}")
-        logger.info("=" * 60)
+        update_job_status(
+            job_type="backup",
+            status="running",
+            progress=5,
+            step="Memulai Backup",
+            message="Memulai pencadangan Database + Media (PDF & Foto) ke Google Drive...",
+            append_log="Memulai proses Backup Lengkap SADEWA (Database + Media PDF & Foto)...",
+        )
 
-        # 1. Buat backup archive lokal (MariaDB + SQLite + Metadata)
-        zip_path = create_backup_archive()
+        logger.info("=" * 65)
+        logger.info("   MEMULAI PROSES BACKUP LENGKAP SADEWA (DATABASE + PDF & FOTO)")
+        logger.info(f"   Target Google Drive Folder: https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}")
+        logger.info("=" * 65)
+
+        service = get_gdrive_service(allow_interactive_oauth=False)
+        timestamp_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        # 1. Sinkronkan media (PDF, Foto/Gambar, Dokumen) dalam potongan chunk ke Google Drive
+        media_manifest = None
+        if include_media and BACKUP_INCLUDE_MEDIA:
+            update_job_status(
+                progress=20,
+                step="Memindai Folder Media",
+                message="Memindai PDF & Foto/Gambar lokal untuk sinkronisasi ke Google Drive...",
+            )
+            media_manifest = backup_media_to_gdrive(
+                timestamp_str=timestamp_str,
+                force_full=force_full_media,
+                service=service,
+            )
+
+        # 2. Buat arsip backup database + metadata.json + media_manifest.json
+        update_job_status(
+            progress=78,
+            step="Mengekspor Database",
+            message="Mengekspor database MariaDB & mengemas arsip backup...",
+            append_log="Mengekspor database MariaDB & menyematkan media_manifest.json...",
+        )
+        zip_path = create_backup_archive(media_manifest=media_manifest)
         if not zip_path:
-            logger.error("Proses backup dihentikan karena pembuatan file arsip gagal.")
+            msg = "Proses backup dihentikan karena pembuatan file arsip database gagal."
+            logger.error(msg)
+            update_job_status(status="error", progress=100, step="Gagal", message=msg, append_log=msg)
             return 1
 
-        # 2. Hapus file backup lokal yang sudah lama
         cleanup_local_backups()
 
-        # 3. Pengunggahan ke Google Drive
-        upload_success = False
-        gdrive_link = None
-        uploaded_file_id = None
+        # 3. Unggah arsip backup database ke Google Drive
+        update_job_status(
+            progress=88,
+            step="Mengunggah Database ke Drive",
+            message=f"Mengunggah {zip_path.name} ke Google Drive...",
+            append_log=f"Mengunggah {zip_path.name} ke Google Drive...",
+        )
+        resp = upload_archive_any_channel(zip_path, service=service)
+        upload_success = bool(resp)
+        uploaded_file_id = resp.get("id") if resp else None
+        gdrive_link = resp.get("webViewLink") if resp else None
 
-        # Jalur A: Google Apps Script Webhook (Paling Praktis & Otomatis Tanpa Browser)
-        if GDRIVE_WEBHOOK_URL:
-            resp = upload_via_apps_script_webhook(GDRIVE_WEBHOOK_URL, zip_path)
-            if resp:
-                upload_success = True
-                uploaded_file_id = resp.get("id")
-                gdrive_link = resp.get("webViewLink")
+        if upload_success and service:
+            cleanup_gdrive_backups(service)
 
-        # Jalur B: CLI gdrive (Plugin Google Drive Resmi)
-        if not upload_success:
-            resp = upload_via_gdrive_cli(zip_path)
-            if resp:
-                upload_success = True
-                uploaded_file_id = resp.get("id")
-                gdrive_link = resp.get("webViewLink")
-
-        # Jalur C: Google Drive Desktop Local Sync (Jika aplikasi desktop terpasang)
-        if not upload_success and GDRIVE_LOCAL_SYNC_PATH and Path(GDRIVE_LOCAL_SYNC_PATH).exists():
-            resp = upload_via_local_sync(GDRIVE_LOCAL_SYNC_PATH, zip_path)
-            if resp:
-                upload_success = True
-                uploaded_file_id = resp.get("id")
-                gdrive_link = resp.get("webViewLink")
-
-        # Jalur D: Google Drive API Resmi (Service Account atau OAuth credentials.json)
-        if not upload_success:
-            service = get_gdrive_service()
-            if service:
-                resp = upload_to_gdrive(service, zip_path)
-                if resp:
-                    upload_success = True
-                    uploaded_file_id = resp.get("id")
-                    gdrive_link = resp.get("webViewLink")
-                    cleanup_gdrive_backups(service)
-            else:
-                logger.warning(
-                    "Upload ke Google Drive dilewati. Backup tetap tersimpan aman di direktori lokal:\n"
-                    f"-> {zip_path.resolve()}"
-                )
-
+        media_summary = (media_manifest or {}).get("summary", {})
         if upload_success:
-            record_sync_state(zip_path, file_id=uploaded_file_id, gdrive_link=gdrive_link)
+            record_sync_state(
+                zip_path,
+                file_id=uploaded_file_id,
+                gdrive_link=gdrive_link,
+                media_summary=media_summary,
+            )
 
-        # 6. Kirim notifikasi WhatsApp jika diaktifkan
-        send_whatsapp_notification(zip_path, upload_success, gdrive_link)
+        send_whatsapp_notification(zip_path, upload_success, gdrive_link, media_summary=media_summary)
 
-        logger.info("=" * 60)
+        logger.info("=" * 65)
         if upload_success:
-            logger.info("   PROSES BACKUP DAN UPLOAD GOOGLE DRIVE SELESAI DENGAN SUKSES!")
+            done_msg = (
+                f"Backup Lengkap SUKSES! File: {zip_path.name} | "
+                f"Media: {media_summary.get('total_files', 0)} file "
+                f"({media_summary.get('pdf_count', 0)} PDF, {media_summary.get('image_count', 0)} Foto)."
+            )
+            logger.info("   " + done_msg)
+            update_job_status(
+                status="success",
+                progress=100,
+                step="Selesai",
+                message=done_msg,
+                details={"filename": zip_path.name, "file_id": uploaded_file_id, "media_summary": media_summary},
+                append_log=done_msg,
+            )
         else:
-            logger.info("   BACKUP LOKAL SUKSES (Belum terunggah ke Google Drive).")
-        logger.info("=" * 60)
+            warn_msg = f"Backup lokal sukses ({zip_path.name}), namun gagal mengunggah ke Google Drive."
+            logger.info("   " + warn_msg)
+            update_job_status(status="warning", progress=100, step="Peringatan", message=warn_msg, append_log=warn_msg)
+        logger.info("=" * 65)
         return 0 if upload_success else 2
     finally:
         try:
@@ -654,30 +2056,97 @@ def main():
             pass
 
 
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="SADEWA Backup & Recall Otomatis (Database + PDF + Foto/Gambar) <-> Google Drive"
+    )
+    parser.add_argument("--restore", "--recall", action="store_true", dest="restore",
+                        help="Memanggil/memasang (recall) database + PDF + foto/gambar dari Google Drive")
+    parser.add_argument("--force", action="store_true",
+                        help="Langsung eksekusi recall tanpa prompt konfirmasi interaktif")
+    parser.add_argument("--list", action="store_true", dest="list_drive",
+                        help="Menampilkan daftar file backup database & arsip media di Google Drive")
+    parser.add_argument("--file-id", default=None,
+                        help="ID file backup spesifik di Google Drive yang ingin di-recall")
+    parser.add_argument("--backup-name", default=None,
+                        help="Nama file backup spesifik di Google Drive yang ingin di-recall")
+    parser.add_argument("--prefer-complete", action="store_true",
+                        help="Pilih backup terbaru yang memiliki media_manifest.json tersemat")
+    parser.add_argument("--skip-db", action="store_true",
+                        help="Saat --restore, lewati impor database (hanya pulihkan PDF & foto/gambar)")
+    parser.add_argument("--skip-media", action="store_true",
+                        help="Lewati backup/restore media (hanya database)")
+    parser.add_argument("--full-media", action="store_true",
+                        help="Saat backup, paksa unggah ulang seluruh folder media (full chunked)")
+    parser.add_argument("--no-safety-backup", action="store_true",
+                        help="Saat --restore, lewati pembuatan safety backup SQL lokal")
+    parser.add_argument("--no-migrate", action="store_true",
+                        help="Saat --restore, lewati jalankan manage.py migrate otomatis")
+
+    args = parser.parse_args(argv)
+
+    # Mode 1: List isi folder Google Drive
+    if args.list_drive:
+        cat = inspect_gdrive_catalog(include_deep_metadata=True)
+        print(f"\nFolder Google Drive: {cat['folder_url']}")
+        print(f"Total Arsip Database : {len(cat['db_backups'])}")
+        print(f"Total Paket Media Full: {len(cat['media_full_archives'])}")
+        print(f"Total Paket Media Delta: {len(cat['media_delta_archives'])}\n")
+        print("--- ARSIP DATABASE TERBARU ---")
+        for i, b in enumerate(cat["db_backups"][:15], 1):
+            ms = b.get("media_summary") or {}
+            media_txt = (
+                f" | Media: {ms.get('total_files', 0)} file ({ms.get('pdf_count', 0)} PDF, {ms.get('image_count', 0)} Foto)"
+                if ms
+                else " | DB Only (media diambil otomatis dari folder)"
+            )
+            print(f"{i:2d}. {b['name']} | {b.get('timestamp') or b.get('modified_label', '-')} | ID: {b['id']}{media_txt}")
+        return 0
+
+    # Mode 2: Recall / Restore dari Google Drive
+    if args.restore:
+        if not args.force and sys.stdin.isatty():
+            print("\nPERHATIAN: Proses ini akan memulihkan Database dan seluruh PDF & Foto dari Google Drive.")
+            ans = input("Lanjutkan proses Recall/Restore? [y/N]: ").strip().lower()
+            if ans not in ("y", "ya", "yes"):
+                print("Dibatalkan oleh pengguna.")
+                return 0
+
+        res = restore_from_gdrive(
+            file_id=args.file_id,
+            backup_name=args.backup_name,
+            include_db=not args.skip_db,
+            include_media=not args.skip_media,
+            prefer_complete=args.prefer_complete,
+            create_safety_backup=not args.no_safety_backup,
+            run_migrations=not args.no_migrate,
+        )
+        return 0 if res.get("success") else 1
+
+    # Mode 3: Backup Lengkap (Database + PDF + Foto/Gambar) ke Google Drive
+    return run_backup(include_media=not args.skip_media, force_full_media=args.full_media)
+
+
 def start_background_auto_backup_scheduler():
     """
     Menjalankan thread daemon otomatis di latar belakang saat aplikasi Django berjalan.
-    Memastikan database otomatis terbackup ke Google Drive (17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G)
-    secara berkala tanpa perlu intervensi manual.
+    Memastikan database + media PDF & foto otomatis terbackup ke Google Drive secara berkala.
     """
     import threading
-    import time
 
     if getattr(start_background_auto_backup_scheduler, "_started", False):
         return
     start_background_auto_backup_scheduler._started = True
 
     def _worker():
-        # Tunggu 15 detik setelah server menyala agar inisialisasi aplikasi selesai
         time.sleep(15)
         while True:
             try:
                 if is_backup_due():
-                    logger.info("[AUTO-SCHEDULER] Jadwal backup otomatis jatuh tempo. Menjalankan backup ke Google Drive...")
-                    main()
+                    logger.info("[AUTO-SCHEDULER] Jadwal backup otomatis jatuh tempo. Menjalankan backup lengkap ke Google Drive...")
+                    run_backup(include_media=True, force_full_media=False)
             except Exception as exc:
                 logger.warning(f"[AUTO-SCHEDULER] Kendala saat menjalankan auto-backup: {exc}")
-            # Periksa kembali setiap 30 menit
             time.sleep(1800)
 
     t = threading.Thread(target=_worker, name="SadewaGDriveAutoBackup", daemon=True)

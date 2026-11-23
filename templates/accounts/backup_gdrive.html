@@ -1,0 +1,505 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Backup &amp; Recall Google Drive - SADEWA{% endblock %}
+{% block header_title %}Backup &amp; Recall Database, PDF &amp; Foto (Google Drive){% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+
+    <!-- HERO HEADER -->
+    <div class="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 rounded-3xl p-5 sm:p-6 text-white shadow-xl border border-slate-800 relative overflow-hidden">
+        <div class="absolute -right-8 -bottom-10 opacity-10 text-9xl pointer-events-none">
+            <i class="fa-brands fa-google-drive"></i>
+        </div>
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-1.5">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold">
+                    <i class="fa-brands fa-google-drive"></i>
+                    <span>Sinkronisasi Cloud Lengkap: Database + PDF + Foto/Gambar</span>
+                </div>
+                <h3 class="text-xl sm:text-2xl font-black tracking-tight">Backup &amp; Recall Otomatis Google Drive</h3>
+                <p class="text-xs text-blue-200/90">
+                    Folder Target:
+                    <a href="{{ gdrive_folder_url }}" target="_blank" class="underline text-amber-300 hover:text-amber-200 font-mono">
+                        {{ gdrive_folder_id }} <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                    </a>
+                    &bull; Database: <strong class="text-white">{% if use_sqlite %}SQLite (db.sqlite3){% else %}MariaDB ({{ db_name }}){% endif %}</strong>
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+                <button type="button" onclick="loadDriveCatalog(true)"
+                    class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span>Muat Ulang Daftar Drive</span>
+                </button>
+                <a href="{{ gdrive_folder_url }}" target="_blank"
+                    class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition flex items-center gap-1.5">
+                    <i class="fa-brands fa-google-drive"></i>
+                    <span>Buka Folder Drive</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Kartu Metrik Ringkas -->
+        <div class="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5 pt-4 border-t border-slate-800/80 text-xs">
+            <div class="bg-slate-900/60 p-3 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-slate-400 block">File Media Lokal Saat Ini</span>
+                <span id="statLocalTotal" class="text-xl font-black text-white block mt-0.5">{{ local_media.total_files }} <span class="text-xs font-normal text-slate-400">file</span></span>
+                <span id="statLocalSize" class="text-[10px] text-sky-300 font-semibold">{{ local_media.total_size_mb }} MB</span>
+            </div>
+            <div class="bg-slate-900/60 p-3 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-rose-300 block">Dokumen PDF Lokal</span>
+                <span id="statLocalPdf" class="text-xl font-black text-rose-300 block mt-0.5">{{ local_media.pdf_count }} <span class="text-xs font-normal text-slate-400">PDF</span></span>
+                <span class="text-[10px] text-slate-400">LAPOR PA, QC, Dokumen SOP</span>
+            </div>
+            <div class="bg-slate-900/60 p-3 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-emerald-300 block">Foto / Gambar Lokal</span>
+                <span id="statLocalImg" class="text-xl font-black text-emerald-300 block mt-0.5">{{ local_media.image_count }} <span class="text-xs font-normal text-slate-400">foto</span></span>
+                <span class="text-[10px] text-slate-400">Presensi, Profil, Kerusakan, Menu</span>
+            </div>
+            <div class="bg-slate-900/60 p-3 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-amber-300 block">Recall Terakhir</span>
+                <span id="statLastRestore" class="text-xs font-bold text-white block mt-1 truncate">
+                    {% if last_restore.timestamp %}{{ last_restore.timestamp|slice:":19" }}{% else %}Belum pernah recall{% endif %}
+                </span>
+                <span id="statLastSync" class="text-[10px] text-slate-400 block truncate mt-0.5">
+                    Backup: {% if last_sync.timestamp %}{{ last_sync.timestamp|slice:":19" }}{% else %}-{% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANEL PROGRES LIVE -->
+    <div id="liveProgressCard" class="bg-white rounded-2xl border border-blue-200 shadow-sm p-4 space-y-3 {% if job_status.status == 'idle' or not job_status.status %}hidden{% endif %}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <span id="jobStatusIcon" class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-spinner fa-spin"></i>
+                </span>
+                <div>
+                    <h4 id="jobStepTitle" class="font-extrabold text-sm text-slate-800">{{ job_status.step|default:"Memproses..." }}</h4>
+                    <p id="jobMessageText" class="text-xs text-slate-600">{{ job_status.message|default:"" }}</p>
+                </div>
+            </div>
+            <span id="jobProgressPct" class="px-3 py-1 rounded-full text-xs font-black bg-blue-50 text-blue-700 border border-blue-200">
+                {{ job_status.progress|default:0 }}%
+            </span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+            <div id="jobProgressBar" class="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-300" style="width: {{ job_status.progress|default:0 }}%"></div>
+        </div>
+        <div id="jobLogBox" class="bg-slate-950 text-emerald-300 font-mono text-[11px] rounded-xl p-3 max-h-48 overflow-y-auto space-y-0.5">
+            {% for line in job_status.logs %}
+            <div>{{ line }}</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- DUA KOLOM AKSI: RECALL DARI DRIVE & BACKUP KE DRIVE -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- KARTU 1: RECALL / PASANG DARI GOOGLE DRIVE -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+                <span class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-base">
+                    <i class="fa-solid fa-cloud-arrow-down"></i>
+                </span>
+                <div>
+                    <h4 class="font-extrabold text-sm text-slate-800">Recall / Pulihkan Lengkap dari Google Drive</h4>
+                    <p class="text-[11px] text-slate-500">Otomatis mengunduh &amp; memasang Database + seluruh PDF &amp; Foto/Gambar (Full + Delta)</p>
+                </div>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Pilih Titik Backup di Google Drive</label>
+                    <select id="recallFileSelect" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-slate-800 font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <option value="">Otomatis — Backup Terbaru Lengkap (DB + Indeks PDF &amp; Foto)</option>
+                    </select>
+                    <p class="text-[10px] text-slate-500 mt-1">
+                        Jika arsip DB yang dipilih belum menyertakan <code>media_manifest.json</code>, sistem tetap otomatis menarik seluruh arsip PDF &amp; Foto dari folder Google Drive.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" id="chkRestoreDb" checked class="mt-0.5 rounded border-slate-300 text-emerald-600">
+                        <span>
+                            <strong class="text-slate-800 block">Pulihkan Database</strong>
+                            <span class="text-[10px] text-slate-500">Impor SQL ke {{ db_name }} &amp; jalankan migrasi otomatis</span>
+                        </span>
+                    </label>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" id="chkRestoreMedia" checked class="mt-0.5 rounded border-slate-300 text-emerald-600">
+                        <span>
+                            <strong class="text-slate-800 block">Pulihkan Semua PDF &amp; Foto</strong>
+                            <span class="text-[10px] text-slate-500">Unduh semua paket media (melewati file identik)</span>
+                        </span>
+                    </label>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" id="chkPreferComplete" checked class="mt-0.5 rounded border-slate-300 text-emerald-600">
+                        <span>
+                            <strong class="text-slate-800 block">Prioritaskan Backup Lengkap</strong>
+                            <span class="text-[10px] text-slate-500">Saat mode Otomatis, pilih backup terbaru dengan indeks media</span>
+                        </span>
+                    </label>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" id="chkSafetyBackup" checked class="mt-0.5 rounded border-slate-300 text-emerald-600">
+                        <span>
+                            <strong class="text-slate-800 block">Buat Safety Backup Lokal</strong>
+                            <span class="text-[10px] text-slate-500">Cadangkan DB saat ini dulu sebelum menimpa</span>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <button type="button" id="btnStartRestore" onclick="startRecallJob()"
+                        class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold shadow-sm transition flex items-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-cloud-arrow-down"></i>
+                        <span>Recall Sekarang (DB + PDF + Foto)</span>
+                    </button>
+                    <button type="button" onclick="startMediaOnlyRecall()"
+                        class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-bold transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-images"></i>
+                        <span>Recall PDF &amp; Foto Saja</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- KARTU 2: BACKUP LENGKAP KE GOOGLE DRIVE -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4 flex flex-col justify-between">
+            <div class="space-y-3">
+                <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+                    <span class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-base">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                    </span>
+                    <div>
+                        <h4 class="font-extrabold text-sm text-slate-800">Backup Lengkap ke Google Drive</h4>
+                        <p class="text-[11px] text-slate-500">Unggah database + seluruh PDF &amp; foto baru/berubah secara otomatis</p>
+                    </div>
+                </div>
+
+                <div class="space-y-2.5 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" id="chkBackupMedia" checked class="mt-0.5 rounded border-slate-300 text-blue-600">
+                        <span>
+                            <strong class="text-slate-800 block">Sertakan PDF, Foto &amp; Dokumen Media</strong>
+                            <span class="text-[10px] text-slate-500">Dikemas dalam paket ~12 MB + media_manifest.json</span>
+                        </span>
+                    </label>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" id="chkFullMedia" class="mt-0.5 rounded border-slate-300 text-blue-600">
+                        <span>
+                            <strong class="text-slate-800 block">Paksa Upload Ulang Seluruh Media (Full)</strong>
+                            <span class="text-[10px] text-slate-500">Kosongkan untuk mode cepat (hanya unggah file baru/berubah)</span>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <button type="button" id="btnStartBackup" onclick="startBackupJob()"
+                        class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span>Backup Sekarang ke Google Drive</span>
+                    </button>
+                </div>
+            </div>
+
+            {% if safety_files %}
+            <div class="pt-3 border-t border-slate-100 text-[11px]">
+                <p class="font-bold text-slate-700 mb-1">Safety Backup Lokal Terakhir (folder <code>backups/</code>):</p>
+                <div class="space-y-1 max-h-24 overflow-y-auto">
+                    {% for sf in safety_files %}
+                    <div class="flex items-center justify-between text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg">
+                        <span class="font-mono truncate">{{ sf.name }}</span>
+                        <span class="font-bold text-slate-700">{{ sf.size_mb }} MB</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- KATALOG FILE BACKUP & MEDIA DI GOOGLE DRIVE -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h4 class="font-extrabold text-sm text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-database text-blue-600"></i>
+                    <span>Daftar Arsip Backup &amp; Media di Google Drive</span>
+                </h4>
+                <p id="driveCatalogSummary" class="text-[11px] text-slate-500">Memuat daftar file dari Google Drive...</p>
+            </div>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-900 text-white text-[11px] uppercase">
+                    <tr>
+                        <th class="py-2.5 px-3">Nama File Backup</th>
+                        <th class="py-2.5 px-3">Waktu / Host</th>
+                        <th class="py-2.5 px-3">Indeks Media (PDF &amp; Foto)</th>
+                        <th class="py-2.5 px-3 text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="driveBackupTableBody" class="divide-y divide-slate-100">
+                    <tr>
+                        <td colspan="4" class="py-8 text-center text-slate-400">
+                            <i class="fa-solid fa-spinner fa-spin mr-1"></i> Memindai isi folder Google Drive...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const CATALOG_URL = "{% url 'backup_gdrive_catalog_api' %}";
+const STATUS_URL = "{% url 'backup_gdrive_status_api' %}";
+const RUN_URL = "{% url 'backup_gdrive_run_api' %}";
+const CSRF_TOKEN = "{{ csrf_token }}";
+
+let pollTimer = null;
+
+async function loadDriveCatalog(deep = true) {
+    const tbody = document.getElementById('driveBackupTableBody');
+    const summaryEl = document.getElementById('driveCatalogSummary');
+    const selectEl = document.getElementById('recallFileSelect');
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memindai folder Google Drive...</td></tr>';
+    }
+
+    try {
+        const res = await fetch(`${CATALOG_URL}?deep=${deep ? '1' : '0'}`);
+        const data = await res.json();
+        if (!data.success) {
+            throw new Error(data.error || 'Gagal memuat daftar file Drive');
+        }
+        const cat = data.catalog;
+        const dbList = cat.db_backups || [];
+        const fullCnt = (cat.media_full_archives || []).length;
+        const deltaCnt = (cat.media_delta_archives || []).length;
+
+        if (summaryEl) {
+            summaryEl.textContent = `Ditemukan ${dbList.length} arsip Database, ${fullCnt} paket Media Full (PDF & Foto), dan ${deltaCnt} paket Media Delta di Google Drive.`;
+        }
+
+        if (selectEl) {
+            selectEl.innerHTML = '<option value="">Otomatis — Backup Terbaru Lengkap (DB + Indeks PDF &amp; Foto)</option>';
+            dbList.forEach(b => {
+                const ms = b.media_summary || {};
+                const tag = b.has_media_manifest ? ` [Lengkap: ${ms.pdf_count || 0} PDF, ${ms.image_count || 0} Foto]` : ' [DB + Media otomatis dari Drive]';
+                const ts = b.timestamp ? b.timestamp.slice(0, 19).replace('T', ' ') : (b.modified_label || '-');
+                const opt = document.createElement('option');
+                opt.value = b.id;
+                opt.textContent = `${b.name} (${ts})${tag}`;
+                selectEl.appendChild(opt);
+            });
+        }
+
+        if (!dbList.length) {
+            tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-400">Belum ada file sadewa_backup_*.zip di folder Google Drive.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = dbList.slice(0, 20).map(b => {
+            const ms = b.media_summary || {};
+            const ts = b.timestamp ? b.timestamp.slice(0, 19).replace('T', ' ') : (b.modified_label || '-');
+            const host = b.hostname ? ` • ${b.hostname}` : '';
+            const badge = b.has_media_manifest
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">
+                     <i class="fa-solid fa-check-circle"></i> ${ms.total_files || 0} file (${ms.pdf_count || 0} PDF, ${ms.image_count || 0} Foto • ${ms.total_size_mb || 0} MB)
+                   </span>`
+                : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[10px]">
+                     DB saja (media diambil otomatis dari ${fullCnt}+${deltaCnt} paket Drive)
+                   </span>`;
+            return `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2.5 px-3 font-mono font-bold text-slate-800">
+                        <a href="${b.url || '#'}" target="_blank" class="hover:text-blue-600 hover:underline">${b.name}</a>
+                    </td>
+                    <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">${ts}${host}</td>
+                    <td class="py-2.5 px-3">${badge}</td>
+                    <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                        <button type="button" onclick="startRecallJob('${b.id}', '${b.name}')"
+                            class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition cursor-pointer">
+                            <i class="fa-solid fa-rotate-left mr-1"></i> Recall Ini
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    } catch (err) {
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-rose-600 font-semibold">Gagal memuat daftar Google Drive: ${err.message}</td></tr>`;
+        }
+    }
+}
+
+async function startRecallJob(explicitFileId = null, explicitName = '') {
+    const fileId = explicitFileId !== null ? explicitFileId : (document.getElementById('recallFileSelect')?.value || '');
+    const includeDb = document.getElementById('chkRestoreDb')?.checked ?? true;
+    const includeMedia = document.getElementById('chkRestoreMedia')?.checked ?? true;
+    const preferComplete = document.getElementById('chkPreferComplete')?.checked ?? true;
+    const createSafety = document.getElementById('chkSafetyBackup')?.checked ?? true;
+
+    const targetLabel = explicitName || (fileId ? `File ID ${fileId}` : 'Backup Terbaru Lengkap di Google Drive');
+    if (!confirm(`Mulai Recall / Restore dari Google Drive?\n\nTarget: ${targetLabel}\nDatabase: ${includeDb ? 'YA' : 'Tidak'}\nPDF & Foto/Gambar: ${includeMedia ? 'YA' : 'Tidak'}`)) {
+        return;
+    }
+
+    await triggerJob({
+        mode: 'restore',
+        file_id: fileId,
+        include_db: includeDb,
+        include_media: includeMedia,
+        prefer_complete: preferComplete,
+        create_safety_backup: createSafety,
+        run_migrations: true,
+    });
+}
+
+async function startMediaOnlyRecall() {
+    if (!confirm('Pulihkan seluruh file PDF dan Foto/Gambar dari Google Drive tanpa mengubah Database?')) {
+        return;
+    }
+    await triggerJob({
+        mode: 'restore',
+        file_id: document.getElementById('recallFileSelect')?.value || '',
+        include_db: false,
+        include_media: true,
+        prefer_complete: true,
+        create_safety_backup: false,
+        run_migrations: false,
+    });
+}
+
+async function startBackupJob() {
+    const includeMedia = document.getElementById('chkBackupMedia')?.checked ?? true;
+    const forceFullMedia = document.getElementById('chkFullMedia')?.checked ?? false;
+    await triggerJob({
+        mode: 'backup',
+        include_media: includeMedia,
+        force_full_media: forceFullMedia,
+    });
+}
+
+async function triggerJob(payload) {
+    try {
+        const res = await fetch(RUN_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': CSRF_TOKEN,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            alert(data.error || 'Gagal memulai proses.');
+            return;
+        }
+        document.getElementById('liveProgressCard')?.classList.remove('hidden');
+        startStatusPolling();
+    } catch (err) {
+        alert('Kesalahan jaringan: ' + err.message);
+    }
+}
+
+function renderJobStatus(data) {
+    const job = data.job || {};
+    const card = document.getElementById('liveProgressCard');
+    if (card && job.status && job.status !== 'idle') {
+        card.classList.remove('hidden');
+    }
+
+    const stepEl = document.getElementById('jobStepTitle');
+    const msgEl = document.getElementById('jobMessageText');
+    const pctEl = document.getElementById('jobProgressPct');
+    const barEl = document.getElementById('jobProgressBar');
+    const iconEl = document.getElementById('jobStatusIcon');
+    const logEl = document.getElementById('jobLogBox');
+
+    if (stepEl) stepEl.textContent = job.step || 'Status';
+    if (msgEl) msgEl.textContent = job.message || '';
+    if (pctEl) pctEl.textContent = `${job.progress || 0}%`;
+    if (barEl) barEl.style.width = `${job.progress || 0}%`;
+
+    if (iconEl) {
+        if (data.is_running || job.status === 'running') {
+            iconEl.className = 'w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-sm';
+            iconEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        } else if (job.status === 'success') {
+            iconEl.className = 'w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm';
+            iconEl.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+        } else if (job.status === 'error') {
+            iconEl.className = 'w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center text-sm';
+            iconEl.innerHTML = '<i class="fa-solid fa-circle-xmark"></i>';
+        } else {
+            iconEl.className = 'w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-sm';
+            iconEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+        }
+    }
+
+    if (logEl && Array.isArray(job.logs)) {
+        logEl.innerHTML = job.logs.map(l => `<div>${l.replace(/</g, '&lt;')}</div>`).join('');
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    // Perbarui kartu statistik media lokal
+    const lm = data.local_media || {};
+    if (lm.total_files !== undefined) {
+        const t = document.getElementById('statLocalTotal');
+        const s = document.getElementById('statLocalSize');
+        const p = document.getElementById('statLocalPdf');
+        const im = document.getElementById('statLocalImg');
+        if (t) t.innerHTML = `${lm.total_files} <span class="text-xs font-normal text-slate-400">file</span>`;
+        if (s) s.textContent = `${lm.total_size_mb} MB`;
+        if (p) p.innerHTML = `${lm.pdf_count} <span class="text-xs font-normal text-slate-400">PDF</span>`;
+        if (im) im.innerHTML = `${lm.image_count} <span class="text-xs font-normal text-slate-400">foto</span>`;
+    }
+    if (data.last_restore && data.last_restore.timestamp) {
+        const lr = document.getElementById('statLastRestore');
+        if (lr) lr.textContent = data.last_restore.timestamp.slice(0, 19).replace('T', ' ');
+    }
+    if (data.last_sync && data.last_sync.timestamp) {
+        const ls = document.getElementById('statLastSync');
+        if (ls) ls.textContent = 'Backup: ' + data.last_sync.timestamp.slice(0, 19).replace('T', ' ');
+    }
+}
+
+function startStatusPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    const pollOnce = async () => {
+        try {
+            const res = await fetch(STATUS_URL);
+            const data = await res.json();
+            if (data.success) {
+                renderJobStatus(data);
+                if (!data.is_running && data.job && data.job.status !== 'running') {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    loadDriveCatalog(true);
+                }
+            }
+        } catch (e) {}
+    };
+    pollOnce();
+    pollTimer = setInterval(pollOnce, 2500);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadDriveCatalog(true);
+    {% if is_job_running %}
+    startStatusPolling();
+    {% endif %}
+});
+</script>
+{% endblock %}

@@ -29,6 +29,13 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.duty_schedule %}
+                <a href="{% url 'duty_schedule' %}"
+                    class="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-calendar-days"></i>
+                    <span>Jadwal Piket Asrama</span>
+                </a>
+                {% endif %}
                 {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.attendance %}
                 <a href="{% url 'attendance' %}"
                     class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-900/40 transition flex items-center gap-2">
