@@ -62,6 +62,11 @@
                         <i class="fa-solid fa-ban"></i> Hindari Shift Pagi (Selain Sabtu, Minggu &amp; Tanggal Merah)
                     </span>
                     {% endif %}
+                    {% if has_shift_quotas %}
+                    <span class="ml-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-200 text-[10px] font-bold">
+                        <i class="fa-solid fa-users"></i> Kuota/Hari: {{ shift_quotas_display }}
+                    </span>
+                    {% endif %}
                 </p>
             </div>
 
@@ -392,13 +397,26 @@
                             <div class="text-[9px] font-medium text-slate-300/90 normal-case truncate max-w-[110px] mx-auto">
                                 @{{ p.officer.username }}
                             </div>
+                            <div class="mt-1 flex items-center justify-center gap-0.5 flex-wrap" title="Shift dilaksanakan: {{ p.effective_allowed_shifts|join:', ' }} | Pola: {{ p.effective_pattern_str }}">
+                                {% for sc in p.effective_allowed_shifts %}
+                                <span class="px-1 py-0 rounded text-[8px] font-black leading-tight border
+                                    {% if sc == 'P' %}bg-sky-500/25 text-sky-200 border-sky-400/40
+                                    {% elif sc == 'S' %}bg-amber-500/25 text-amber-200 border-amber-400/40
+                                    {% elif sc == 'M' %}bg-indigo-500/25 text-indigo-200 border-indigo-400/40
+                                    {% elif sc == 'F1' %}bg-teal-500/25 text-teal-200 border-teal-400/40
+                                    {% else %}bg-purple-500/25 text-purple-200 border-purple-400/40{% endif %}">{{ sc }}</span>
+                                {% endfor %}
+                            </div>
                         </th>
                         {% endif %}
                         {% endfor %}
                         {% if view_mode == 'all' %}
-                        {% for code in active_all_codes %}
-                        <th class="py-2.5 px-1.5 border-r border-slate-700 min-w-[46px] bg-slate-800 text-amber-300">
-                            Cek {{ code }}
+                        {% for ch in active_code_headers %}
+                        <th class="py-2.5 px-1.5 border-r border-slate-700 min-w-[48px] bg-slate-800 text-amber-300">
+                            <div>Cek {{ ch.code }}</div>
+                            {% if ch.target is not None %}
+                            <div class="text-[9px] font-semibold text-sky-300 normal-case">Target: {{ ch.target }}</div>
+                            {% endif %}
                         </th>
                         {% endfor %}
                         {% endif %}
@@ -455,10 +473,11 @@
 
                         <!-- Kolom Cek P / S / M / L -->
                         {% if view_mode == 'all' %}
-                        {% for code in active_all_codes %}
-                        <td data-row-count="{{ r.date_iso }}_{{ code }}"
-                            class="py-2 px-1.5 border-r border-slate-200 font-extrabold text-[11px] {% if code == 'L' %}text-slate-500{% else %}text-slate-700{% endif %}">
-                            {% for k, v in r.counts.items %}{% if k == code %}{{ v }}{% endif %}{% endfor %}
+                        {% for cc in r.count_cells %}
+                        <td data-row-count="{{ r.date_iso }}_{{ cc.code }}"
+                            {% if cc.is_understaffed %}title="Kurang dari target kuota harian ({{ cc.count }}/{{ cc.target }} orang)"{% elif cc.target is not None %}title="Sesuai target kuota harian ({{ cc.count }}/{{ cc.target }} orang)"{% endif %}
+                            class="py-2 px-1.5 border-r border-slate-200 font-extrabold text-[11px] {% if cc.is_understaffed %}bg-rose-100 text-rose-700{% elif cc.code == 'L' %}text-slate-500{% else %}text-slate-700{% endif %}">
+                            {{ cc.count }}
                         </td>
                         {% endfor %}
                         {% endif %}
@@ -569,11 +588,21 @@
                     <tr class="hover:bg-slate-50 transition {% if wr.is_current_user %}bg-blue-50/60{% endif %}">
                         <td class="py-2.5 px-2.5 border-r border-slate-200 font-bold text-slate-500">{{ wr.no }}</td>
                         <td class="py-2.5 px-3 border-r border-slate-200 text-left">
-                            <div class="font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <div class="font-extrabold text-slate-800 flex items-center gap-1.5 flex-wrap">
                                 <span>{{ wr.name }}</span>
                                 {% if wr.is_current_user %}
                                 <span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-bold">Anda</span>
                                 {% endif %}
+                                <span class="inline-flex items-center gap-0.5" title="Shift yang dilaksanakan">
+                                    {% for sc in wr.effective_allowed_shifts %}
+                                    <span class="px-1 py-0 rounded text-[9px] font-black border
+                                        {% if sc == 'P' %}bg-sky-50 text-sky-700 border-sky-200
+                                        {% elif sc == 'S' %}bg-amber-50 text-amber-700 border-amber-200
+                                        {% elif sc == 'M' %}bg-indigo-50 text-indigo-700 border-indigo-200
+                                        {% elif sc == 'F1' %}bg-teal-50 text-teal-700 border-teal-200
+                                        {% else %}bg-purple-50 text-purple-700 border-purple-200{% endif %}">{{ sc }}</span>
+                                    {% endfor %}
+                                </span>
                             </div>
                             <div class="text-[10px] text-slate-500">@{{ wr.username }} &bull; {{ wr.role }}</div>
                         </td>
@@ -770,6 +799,100 @@
                 </div>
             </div>
 
+            <!-- Pengaturan Jumlah Personel per Shift (Kuota Harian) -->
+            <div class="bg-sky-50/70 p-3.5 rounded-xl border border-sky-200 space-y-2.5">
+                <input type="hidden" name="has_shift_quotas_field" value="1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h5 class="font-extrabold text-sky-950 flex items-center gap-1.5">
+                            <i class="fa-solid fa-users text-sky-600"></i>
+                            <span>Jumlah Personel per Shift (Kuota Harian)</span>
+                        </h5>
+                        <p class="text-[10px] text-sky-800/85 mt-0.5">
+                            Tentukan jumlah personel yang bertugas setiap hari per shift (isi <strong>0</strong> untuk meniadakan shift, atau kosongkan semua untuk otomatis mengikuti pola rotasi).
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="fillQuotasFromPattern()"
+                            class="px-2 py-1 rounded-lg bg-white hover:bg-sky-100 text-sky-700 border border-sky-300 font-bold text-[10px] transition cursor-pointer">
+                            Isi Sesuai Pola
+                        </button>
+                        <button type="button" onclick="resetQuotasAuto()"
+                            class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-bold text-[10px] transition cursor-pointer">
+                            Reset Auto
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <div class="bg-white p-2 rounded-lg border border-sky-200 flex flex-col gap-1">
+                        <div class="flex items-center justify-between">
+                            <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-black text-[10px]">P</span>
+                            <span class="text-[10px] text-slate-500 font-semibold">Pagi</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <input type="number" name="quota_P" id="quotaInput_P" value="{{ shift_quotas.P|default_if_none:'' }}"
+                                min="0" max="100" placeholder="Auto" oninput="updateQuotaSummary()"
+                                class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-center font-mono font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+                            <span class="text-[10px] text-slate-400">org</span>
+                        </div>
+                    </div>
+                    <div class="bg-white p-2 rounded-lg border border-amber-200 flex flex-col gap-1">
+                        <div class="flex items-center justify-between">
+                            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-black text-[10px]">S</span>
+                            <span class="text-[10px] text-slate-500 font-semibold">Siang</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <input type="number" name="quota_S" id="quotaInput_S" value="{{ shift_quotas.S|default_if_none:'' }}"
+                                min="0" max="100" placeholder="Auto" oninput="updateQuotaSummary()"
+                                class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-center font-mono font-bold focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <span class="text-[10px] text-slate-400">org</span>
+                        </div>
+                    </div>
+                    <div class="bg-white p-2 rounded-lg border border-indigo-200 flex flex-col gap-1">
+                        <div class="flex items-center justify-between">
+                            <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-black text-[10px]">M</span>
+                            <span class="text-[10px] text-slate-500 font-semibold">Malam</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <input type="number" name="quota_M" id="quotaInput_M" value="{{ shift_quotas.M|default_if_none:'' }}"
+                                min="0" max="100" placeholder="Auto" oninput="updateQuotaSummary()"
+                                class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-center font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <span class="text-[10px] text-slate-400">org</span>
+                        </div>
+                    </div>
+                    <div class="bg-white p-2 rounded-lg border border-teal-200 flex flex-col gap-1">
+                        <div class="flex items-center justify-between">
+                            <span class="px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-black text-[10px]">F1</span>
+                            <span class="text-[10px] text-slate-500 font-semibold">Full 1</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <input type="number" name="quota_F1" id="quotaInput_F1" value="{{ shift_quotas.F1|default_if_none:'' }}"
+                                min="0" max="100" placeholder="Auto" oninput="updateQuotaSummary()"
+                                class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-center font-mono font-bold focus:outline-none focus:ring-2 focus:ring-teal-500">
+                            <span class="text-[10px] text-slate-400">org</span>
+                        </div>
+                    </div>
+                    <div class="bg-white p-2 rounded-lg border border-purple-200 flex flex-col gap-1">
+                        <div class="flex items-center justify-between">
+                            <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-black text-[10px]">F2</span>
+                            <span class="text-[10px] text-slate-500 font-semibold">Full 2</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <input type="number" name="quota_F2" id="quotaInput_F2" value="{{ shift_quotas.F2|default_if_none:'' }}"
+                                min="0" max="100" placeholder="Auto" oninput="updateQuotaSummary()"
+                                class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-center font-mono font-bold focus:outline-none focus:ring-2 focus:ring-purple-500">
+                            <span class="text-[10px] text-slate-400">org</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="quotaSummaryBar" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-white/90 border border-sky-200/80 text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                    <span>Mode otomatis (mengikuti pola rotasi)</span>
+                    <span class="font-bold text-slate-700">Personel terdaftar: {{ personnel_list|length }} orang</span>
+                </div>
+            </div>
+
             <!-- Opsi Aturan Shift, Integrasi Presensi & Distribusi -->
             <div class="space-y-2.5 bg-blue-50/70 p-3.5 rounded-xl border border-blue-200">
                 <label class="flex items-start gap-2.5 cursor-pointer bg-amber-50/90 p-2.5 rounded-lg border border-amber-200">
@@ -815,8 +938,8 @@
 <!-- ======================================================================= -->
 <!-- MODAL 2: KELOLA PERSONEL BERDASARKAN AKUN SADEWA (ADMIN)                -->
 <!-- ======================================================================= -->
-<div id="personnelModal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
+<div id="personnelModal" class="fixed inset-0 z-50 {% if open_modal != 'personnelModal' %}hidden {% endif %}bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
         <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
             <div class="flex items-center gap-2.5">
                 <span class="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-300 flex items-center justify-center">
@@ -824,43 +947,85 @@
                 </span>
                 <div>
                     <h4 class="font-bold text-sm">Kelola Personel Piket — {{ month_name }} {{ year }}</h4>
-                    <p class="text-[11px] text-slate-400">Pilih akun pengguna untuk menerima distribusi jadwal &amp; presensi otomatis</p>
+                    <p class="text-[11px] text-slate-400">Pilih akun pengguna &amp; tentukan shift yang dilaksanakan masing-masing personel (P, S, M, F1, F2)</p>
                 </div>
             </div>
-            <button type="button" onclick="closeModal('personnelModal')" class="text-slate-400 hover:text-white p-1 cursor-pointer">
+            <button type="button" onclick="closeModal('personnelModal')" class="text-slate-400 hover:text-white p-1 cursor-pointer" title="Tutup Jendela">
                 <i class="fa-solid fa-xmark"></i>
             </button>
         </div>
 
-        <div class="p-5 space-y-5 text-xs max-h-[80vh] overflow-y-auto">
+        <div id="personnelModalBody" class="p-5 space-y-5 text-xs max-h-[78vh] overflow-y-auto">
+            {% if open_modal == 'personnelModal' and messages %}
+            <div class="space-y-1.5">
+                {% for message in messages %}
+                <div class="p-2.5 text-xs rounded-xl flex items-center justify-between gap-2 {% if message.tags == 'error' %}bg-rose-50 text-rose-700 border border-rose-200{% elif message.tags == 'success' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-blue-50 text-blue-700 border border-blue-200{% endif %}">
+                    <div class="flex items-center gap-2 font-semibold">
+                        <i class="fa-solid {% if message.tags == 'error' %}fa-circle-xmark{% elif message.tags == 'success' %}fa-circle-check{% else %}fa-circle-info{% endif %}"></i>
+                        <span>{{ message }}</span>
+                    </div>
+                    <button type="button" onclick="this.parentElement.remove()" class="opacity-60 hover:opacity-100 px-1 cursor-pointer">&times;</button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
             <!-- Form Tambah Personel Baru -->
             <form method="POST" class="bg-blue-50/70 p-4 rounded-xl border border-blue-200 space-y-3">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="add_personnel">
                 <input type="hidden" name="year" value="{{ year }}">
                 <input type="hidden" name="month" value="{{ month }}">
+                <input type="hidden" name="keep_modal" value="personnelModal">
 
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h5 class="font-extrabold text-blue-950 flex items-center gap-1.5">
-                        <i class="fa-solid fa-user-plus text-blue-600"></i>
-                        <span>Tambah Personel dari Akun Terdaftar</span>
-                    </h5>
+                    <div>
+                        <h5 class="font-extrabold text-blue-950 flex items-center gap-1.5">
+                            <i class="fa-solid fa-user-plus text-blue-600"></i>
+                            <span>Tambah Personel dari Akun Terdaftar</span>
+                        </h5>
+                        <p class="text-[10px] text-blue-800/80 mt-0.5">
+                            Centang akun lalu pilih shift yang dilaksanakan tiap personel (contoh: <strong>P</strong> = Pagi saja, <strong>P, S</strong> = Pagi &amp; Siang, <strong>P, S, M</strong> = Semua shift).
+                        </p>
+                    </div>
                     <input type="text" id="searchAvailableUsers" oninput="filterAvailableUsers(this.value)"
                         placeholder="Cari nama / username / peran..."
                         class="px-2.5 py-1 rounded-lg border border-blue-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 w-56">
                 </div>
 
                 {% if available_users %}
-                <div id="availableUsersGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto p-2 bg-white rounded-xl border border-blue-100">
+                <div id="availableUsersGrid" class="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto p-2 bg-white rounded-xl border border-blue-100">
                     {% for u in available_users %}
-                    <label data-user-search="{{ u.full_name|lower }} {{ u.username|lower }} {{ u.role|lower }}"
-                        class="flex items-center gap-2 p-2 rounded-lg hover:bg-blue-50 border border-transparent hover:border-blue-200 cursor-pointer transition">
-                        <input type="checkbox" name="officer_ids" value="{{ u.id }}" class="rounded border-slate-300 text-blue-600">
-                        <div class="truncate">
-                            <span class="font-bold text-slate-800 block truncate">{{ u.full_name|default:u.username }}</span>
-                            <span class="text-[10px] text-slate-500">@{{ u.username }} &bull; <span class="font-semibold text-blue-700">{{ u.role }}</span></span>
+                    <div data-user-search="{{ u.full_name|lower }} {{ u.username|lower }} {{ u.role|lower }}"
+                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded-lg hover:bg-blue-50/70 border border-slate-100 hover:border-blue-200 transition">
+                        <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                            <input type="checkbox" id="avail_user_{{ u.id }}" name="officer_ids" value="{{ u.id }}" class="rounded border-slate-300 text-blue-600">
+                            <div class="truncate">
+                                <span class="font-bold text-slate-800 block truncate">{{ u.full_name|default:u.username }}</span>
+                                <span class="text-[10px] text-slate-500">@{{ u.username }} &bull; <span class="font-semibold text-blue-700">{{ u.role }}</span></span>
+                            </div>
+                        </label>
+                        <div class="flex items-center gap-1 flex-wrap pl-6 sm:pl-0">
+                            <span class="text-[10px] font-semibold text-slate-400 mr-0.5">Shift:</span>
+                            {% for code in work_shift_codes %}
+                            <label class="cursor-pointer select-none" title="Izinkan shift {{ code }}">
+                                <input type="checkbox" name="allowed_shifts_{{ u.id }}" value="{{ code }}"
+                                    {% if code in plan_work_codes %}checked{% endif %}
+                                    onchange="autoSelectAvailableUser({{ u.id }})"
+                                    class="sr-only peer">
+                                <span class="inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-md text-[10px] font-black border transition
+                                    border-slate-200 bg-slate-50 text-slate-400 hover:border-slate-300
+                                    {% if code == 'P' %}peer-checked:bg-sky-600 peer-checked:text-white peer-checked:border-sky-700
+                                    {% elif code == 'S' %}peer-checked:bg-amber-500 peer-checked:text-white peer-checked:border-amber-600
+                                    {% elif code == 'M' %}peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-700
+                                    {% elif code == 'F1' %}peer-checked:bg-teal-600 peer-checked:text-white peer-checked:border-teal-700
+                                    {% else %}peer-checked:bg-purple-600 peer-checked:text-white peer-checked:border-purple-700{% endif %}">
+                                    {{ code }}
+                                </span>
+                            </label>
+                            {% endfor %}
                         </div>
-                    </label>
+                    </div>
                     {% endfor %}
                 </div>
 
@@ -878,97 +1043,175 @@
                 {% endif %}
             </form>
 
-            <!-- Daftar Personel Aktif Bulan Ini (Ubah / Ganti Akun / Offset / Hapus) -->
+            <!-- Daftar Personel Aktif Bulan Ini (Ubah / Ganti Akun / Shift / Offset / Hapus) -->
             <div class="space-y-2.5">
-                <h5 class="font-extrabold text-slate-800 flex items-center justify-between">
-                    <span>Daftar Personel Terjadwal Bulan {{ month_name }} {{ year }} ({{ personnel_list|length }} orang)</span>
-                    <span class="text-[10px] font-normal text-slate-500">Offset = posisi hari ke-1 dalam pola ({{ pattern_str }})</span>
-                </h5>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h5 class="font-extrabold text-slate-800">
+                        Daftar Personel Terjadwal Bulan {{ month_name }} {{ year }} ({{ personnel_list|length }} orang)
+                    </h5>
+                    <span class="text-[10px] text-slate-500">Pola rencana: <strong class="font-mono text-slate-700">{{ pattern_str }}</strong></span>
+                </div>
 
                 {% if personnel_list %}
                 <div class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
                     {% for p in personnel_list %}
-                    <div class="p-3 bg-white hover:bg-slate-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-                        <form method="POST" class="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="update_personnel">
-                            <input type="hidden" name="year" value="{{ year }}">
-                            <input type="hidden" name="month" value="{{ month }}">
-                            <input type="hidden" name="personnel_id" value="{{ p.id }}">
-
-                            <div class="sm:col-span-5">
-                                <label class="text-[10px] text-slate-400 font-bold block mb-0.5">Akun Personel #{{ forloop.counter }}</label>
-                                <select name="officer_id" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
-                                    {% for u in all_active_users %}
-                                    <option value="{{ u.id }}" {% if u.id == p.officer_id %}selected{% endif %}>
-                                        {{ u.full_name|default:u.username }} (@{{ u.username }} - {{ u.role }})
-                                    </option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="sm:col-span-3">
-                                <label class="text-[10px] text-slate-400 font-bold block mb-0.5">Nama Singkat (Opsional)</label>
-                                <input type="text" name="display_name" value="{{ p.display_name }}" placeholder="{{ p.officer.full_name|default:p.officer.username }}"
-                                    class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs">
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label class="text-[10px] text-slate-400 font-bold block mb-0.5">Offset Tgl 1</label>
-                                <input type="number" name="rotation_offset" value="{{ p.rotation_offset }}" min="0" max="30"
-                                    class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs text-center font-mono font-bold">
-                            </div>
-                            <div class="sm:col-span-2 flex items-end pt-3 sm:pt-4">
-                                <button type="submit" class="w-full px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition cursor-pointer">
-                                    Simpan
-                                </button>
-                            </div>
-                        </form>
-
-                        <!-- Tombol Urutan & Hapus -->
-                        <div class="flex items-center gap-1 lg:pt-4">
-                            {% if not forloop.first %}
-                            <form method="POST" class="inline">
+                    <div class="p-3 bg-white hover:bg-slate-50/70 space-y-2">
+                        <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-2.5">
+                            <form method="POST" class="flex-1 space-y-2.5">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="update_personnel">
                                 <input type="hidden" name="year" value="{{ year }}">
                                 <input type="hidden" name="month" value="{{ month }}">
                                 <input type="hidden" name="personnel_id" value="{{ p.id }}">
-                                <input type="hidden" name="move_dir" value="up">
-                                <button type="submit" title="Geser Kiri / Atas" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
-                                    <i class="fa-solid fa-arrow-up text-[10px]"></i>
-                                </button>
+                                <input type="hidden" name="has_allowed_shifts_field" value="1">
+                                <input type="hidden" name="keep_modal" value="personnelModal">
+
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                    <div class="sm:col-span-5">
+                                        <label class="text-[10px] text-slate-400 font-bold block mb-0.5">Akun Personel #{{ forloop.counter }}</label>
+                                        <select name="officer_id" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
+                                            {% for u in all_active_users %}
+                                            <option value="{{ u.id }}" {% if u.id == p.officer_id %}selected{% endif %}>
+                                                {{ u.full_name|default:u.username }} (@{{ u.username }} - {{ u.role }})
+                                            </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="sm:col-span-3">
+                                        <label class="text-[10px] text-slate-400 font-bold block mb-0.5">Nama Singkat (Opsional)</label>
+                                        <input type="text" name="display_name" value="{{ p.display_name }}" placeholder="{{ p.officer.full_name|default:p.officer.username }}"
+                                            class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs">
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="text-[10px] text-slate-400 font-bold block mb-0.5">Offset Tgl 1</label>
+                                        <input type="number" name="rotation_offset" value="{{ p.rotation_offset }}" min="0" max="30"
+                                            class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs text-center font-mono font-bold">
+                                    </div>
+                                    <div class="sm:col-span-2 flex items-end pt-3 sm:pt-4">
+                                        <button type="submit" class="w-full px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition cursor-pointer">
+                                            Simpan
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Pilihan Shift yang Dilaksanakan Personel -->
+                                <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/80">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="text-[10px] font-extrabold text-slate-600 mr-1">
+                                            <i class="fa-solid fa-clock text-blue-500 mr-0.5"></i> Shift Dilaksanakan:
+                                        </span>
+                                        {% for code in work_shift_codes %}
+                                        <label class="cursor-pointer select-none" title="Shift {{ code }}">
+                                            <input type="checkbox" name="allowed_shifts" value="{{ code }}"
+                                                {% if code in p.effective_allowed_shifts %}checked{% endif %}
+                                                onchange="updatePersonnelShiftPreview(this.form)"
+                                                class="sr-only peer">
+                                            <span class="inline-flex items-center justify-center min-w-[28px] h-6 px-2 rounded-md text-[11px] font-black border transition
+                                                border-slate-200 bg-white text-slate-400 hover:border-slate-300
+                                                {% if code == 'P' %}peer-checked:bg-sky-600 peer-checked:text-white peer-checked:border-sky-700
+                                                {% elif code == 'S' %}peer-checked:bg-amber-500 peer-checked:text-white peer-checked:border-amber-600
+                                                {% elif code == 'M' %}peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-700
+                                                {% elif code == 'F1' %}peer-checked:bg-teal-600 peer-checked:text-white peer-checked:border-teal-700
+                                                {% else %}peer-checked:bg-purple-600 peer-checked:text-white peer-checked:border-purple-700{% endif %}">
+                                                {{ code }}
+                                            </span>
+                                        </label>
+                                        {% endfor %}
+                                    </div>
+                                    <div class="text-[10px] text-slate-500 flex items-center gap-2">
+                                        <span data-shift-preview class="font-bold text-slate-700">
+                                            {% if p.has_custom_shifts %}
+                                                Aktif: {{ p.allowed_shifts_display }}
+                                            {% else %}
+                                                Semua ({{ p.effective_allowed_shifts|join:", " }})
+                                            {% endif %}
+                                        </span>
+                                        <span class="hidden sm:inline text-slate-300">|</span>
+                                        <span class="hidden sm:inline font-mono text-[9px] text-slate-400" title="Pola rotasi efektif personel ini">
+                                            Pola: {{ p.effective_pattern_str }}
+                                        </span>
+                                    </div>
+                                </div>
                             </form>
-                            {% endif %}
-                            {% if not forloop.last %}
-                            <form method="POST" class="inline">
-                                {% csrf_token %}
-                                <input type="hidden" name="action" value="update_personnel">
-                                <input type="hidden" name="year" value="{{ year }}">
-                                <input type="hidden" name="month" value="{{ month }}">
-                                <input type="hidden" name="personnel_id" value="{{ p.id }}">
-                                <input type="hidden" name="move_dir" value="down">
-                                <button type="submit" title="Geser Kanan / Bawah" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
-                                    <i class="fa-solid fa-arrow-down text-[10px]"></i>
-                                </button>
-                            </form>
-                            {% endif %}
-                            <form method="POST" class="inline" onsubmit="return confirm('Hapus {{ p.label_name|escapejs }} dari jadwal bulan ini?')">
-                                {% csrf_token %}
-                                <input type="hidden" name="action" value="remove_personnel">
-                                <input type="hidden" name="year" value="{{ year }}">
-                                <input type="hidden" name="month" value="{{ month }}">
-                                <input type="hidden" name="personnel_id" value="{{ p.id }}">
-                                <button type="submit" title="Hapus Personel" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer">
-                                    <i class="fa-solid fa-trash-can text-[10px]"></i>
-                                </button>
-                            </form>
+
+                            <!-- Tombol Urutan & Hapus -->
+                            <div class="flex items-center gap-1 lg:pt-4">
+                                {% if not forloop.first %}
+                                <form method="POST" class="inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_personnel">
+                                    <input type="hidden" name="year" value="{{ year }}">
+                                    <input type="hidden" name="month" value="{{ month }}">
+                                    <input type="hidden" name="personnel_id" value="{{ p.id }}">
+                                    <input type="hidden" name="move_dir" value="up">
+                                    <input type="hidden" name="keep_modal" value="personnelModal">
+                                    <button type="submit" title="Geser Kiri / Atas" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
+                                        <i class="fa-solid fa-arrow-up text-[10px]"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                                {% if not forloop.last %}
+                                <form method="POST" class="inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_personnel">
+                                    <input type="hidden" name="year" value="{{ year }}">
+                                    <input type="hidden" name="month" value="{{ month }}">
+                                    <input type="hidden" name="personnel_id" value="{{ p.id }}">
+                                    <input type="hidden" name="move_dir" value="down">
+                                    <input type="hidden" name="keep_modal" value="personnelModal">
+                                    <button type="submit" title="Geser Kanan / Bawah" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
+                                        <i class="fa-solid fa-arrow-down text-[10px]"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                                <form method="POST" class="inline" onsubmit="return confirm('Hapus {{ p.label_name|escapejs }} dari jadwal bulan ini?')">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="remove_personnel">
+                                    <input type="hidden" name="year" value="{{ year }}">
+                                    <input type="hidden" name="month" value="{{ month }}">
+                                    <input type="hidden" name="personnel_id" value="{{ p.id }}">
+                                    <input type="hidden" name="keep_modal" value="personnelModal">
+                                    <button type="submit" title="Hapus Personel" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer">
+                                        <i class="fa-solid fa-trash-can text-[10px]"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                     {% endfor %}
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 p-3 rounded-xl border border-emerald-200">
+                    <span class="text-[11px] text-emerald-900">
+                        <i class="fa-solid fa-circle-info text-emerald-600 mr-1"></i>
+                        Setelah mengatur shift tiap personel, klik tombol di kanan untuk menyeimbangkan offset rotasi seluruh tim agar cakupan harian merata.
+                    </span>
+                    <form method="POST" class="inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="auto_generate">
+                        <input type="hidden" name="year" value="{{ year }}">
+                        <input type="hidden" name="month" value="{{ month }}">
+                        <input type="hidden" name="rebalance_offsets" value="1">
+                        <input type="hidden" name="overwrite_manual" value="1">
+                        <input type="hidden" name="keep_modal" value="personnelModal">
+                        <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs transition cursor-pointer flex items-center gap-1.5">
+                            <i class="fa-solid fa-scale-balanced"></i>
+                            <span>Seimbangkan Offset Seluruh Personel</span>
+                        </button>
+                    </form>
                 </div>
                 {% else %}
                 <p class="text-slate-400 text-center py-4">Belum ada personel yang ditambahkan.</p>
                 {% endif %}
             </div>
+        </div>
+
+        <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
+            <span class="text-[11px] text-slate-500">Jendela tetap terbuka setelah setiap perubahan agar Anda dapat melanjutkan pengelolaan personel.</span>
+            <button type="button" onclick="closeModal('personnelModal')"
+                class="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold transition cursor-pointer">
+                Selesai &amp; Tutup
+            </button>
         </div>
     </div>
 </div>
@@ -1133,6 +1376,7 @@
 const SCHEME_PRESETS = {{ presets_json|safe }};
 const CURRENT_YEAR = {{ year }};
 const CURRENT_MONTH = {{ month }};
+const PERSONNEL_COUNT = {{ personnel_list|length }};
 const UPDATE_CELL_URL = "{% url 'duty_schedule_update_cell' %}";
 const CSRF_TOKEN = "{{ csrf_token }}";
 
@@ -1145,8 +1389,66 @@ function openModal(id) {
         if (id === 'schemeModal') {
             const inp = document.getElementById('rotationPatternInput');
             if (inp) renderPatternPreview(inp.value);
+            updateQuotaSummary();
         }
     }
+}
+
+function updateQuotaSummary() {
+    const bar = document.getElementById('quotaSummaryBar');
+    if (!bar) return;
+    const codes = ['P', 'S', 'M', 'F1', 'F2'];
+    let anySet = false;
+    let total = 0;
+    const parts = [];
+    codes.forEach(c => {
+        const el = document.getElementById('quotaInput_' + c);
+        if (!el) return;
+        const raw = (el.value || '').trim();
+        if (raw !== '') {
+            anySet = true;
+            const n = Math.max(0, parseInt(raw, 10) || 0);
+            total += n;
+            parts.push(`${c}: ${n}`);
+        }
+    });
+    if (!anySet) {
+        bar.className = 'text-[11px] px-2.5 py-1.5 rounded-lg bg-white/90 border border-sky-200/80 text-slate-600 flex flex-wrap items-center justify-between gap-2';
+        bar.innerHTML = `<span><i class="fa-solid fa-wand-magic-sparkles text-sky-600 mr-1"></i>Mode <strong>Otomatis</strong> (mengikuti pola rotasi)</span><span class="font-bold text-slate-700">Personel terdaftar: ${PERSONNEL_COUNT} orang</span>`;
+        return;
+    }
+    const offEst = PERSONNEL_COUNT - total;
+    if (PERSONNEL_COUNT > 0 && total > PERSONNEL_COUNT) {
+        bar.className = 'text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 flex flex-wrap items-center justify-between gap-2';
+        bar.innerHTML = `<span><i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1"></i>Total kuota: <strong>${total} org/hari</strong> (${parts.join(', ')}) — melebihi personel terdaftar (${PERSONNEL_COUNT} org)</span>`;
+    } else {
+        bar.className = 'text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-wrap items-center justify-between gap-2';
+        const offText = PERSONNEL_COUNT > 0 ? ` | Estimasi Libur: <strong>${Math.max(0, offEst)} org/hari</strong>` : '';
+        bar.innerHTML = `<span><i class="fa-solid fa-check-circle text-emerald-600 mr-1"></i>Kuota aktif: <strong>${total} org/hari</strong> (${parts.join(', ')})${offText}</span><span class="font-bold">Personel: ${PERSONNEL_COUNT} org</span>`;
+    }
+}
+
+function fillQuotasFromPattern() {
+    const patInp = document.getElementById('rotationPatternInput');
+    const tokens = ((patInp ? patInp.value : '') || '').toUpperCase().split(/[\s,]+/).filter(Boolean);
+    const totalLen = tokens.length || 1;
+    const basePeople = PERSONNEL_COUNT > 0 ? PERSONNEL_COUNT : totalLen;
+    const codes = ['P', 'S', 'M', 'F1', 'F2'];
+    codes.forEach(c => {
+        const el = document.getElementById('quotaInput_' + c);
+        if (!el) return;
+        const cnt = tokens.filter(t => t === c).length;
+        el.value = cnt > 0 ? Math.max(1, Math.round((basePeople * cnt) / totalLen)) : '';
+    });
+    updateQuotaSummary();
+}
+
+function resetQuotasAuto() {
+    ['P', 'S', 'M', 'F1', 'F2'].forEach(c => {
+        const el = document.getElementById('quotaInput_' + c);
+        if (el) el.value = '';
+    });
+    updateQuotaSummary();
 }
 
 function closeModal(id) {
@@ -1199,6 +1501,25 @@ function filterAvailableUsers(query) {
     });
 }
 
+function autoSelectAvailableUser(userId) {
+    const cb = document.getElementById('avail_user_' + userId);
+    if (cb && !cb.checked) {
+        cb.checked = true;
+    }
+}
+
+function updatePersonnelShiftPreview(formEl) {
+    if (!formEl) return;
+    const checked = Array.from(formEl.querySelectorAll('input[name="allowed_shifts"]:checked')).map(el => el.value);
+    const preview = formEl.querySelector('[data-shift-preview]');
+    if (!preview) return;
+    if (checked.length === 0) {
+        preview.textContent = 'Semua (ikut pola rencana)';
+    } else {
+        preview.textContent = 'Aktif: ' + checked.join(', ');
+    }
+}
+
 function openCellEditor(btnEl, dateIso, officerId, officerName, currentCode) {
     activeCellContext = { btnEl, dateIso, officerId, officerName, currentCode };
     const sub = document.getElementById('cellEditorSubtitle');
@@ -1247,5 +1568,42 @@ document.addEventListener('keydown', function(e) {
         ['cellEditorModal', 'schemeModal', 'personnelModal', 'holidayModal', 'generateModal'].forEach(closeModal);
     }
 });
+
+(function initKeepPersonnelModal() {
+    const modal = document.getElementById('personnelModal');
+    const body = document.getElementById('personnelModalBody');
+    const SCROLL_KEY = 'sadewa_personnel_modal_scroll_top';
+
+    if (modal && body) {
+        // Simpan posisi scroll modal sebelum aksi submit di dalam Kelola Personel Piket
+        modal.addEventListener('submit', function() {
+            try {
+                sessionStorage.setItem(SCROLL_KEY, String(body.scrollTop));
+            } catch (e) {}
+        });
+    }
+
+    const openModalName = "{{ open_modal|escapejs }}";
+    if (openModalName === 'personnelModal' && modal) {
+        modal.classList.remove('hidden');
+        if (body) {
+            try {
+                const savedScroll = sessionStorage.getItem(SCROLL_KEY);
+                if (savedScroll !== null) {
+                    body.scrollTop = parseInt(savedScroll, 10) || 0;
+                    sessionStorage.removeItem(SCROLL_KEY);
+                }
+            } catch (e) {}
+        }
+        // Bersihkan parameter open_modal dari URL agar refresh manual tidak membuka modal lagi
+        try {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('open_modal')) {
+                url.searchParams.delete('open_modal');
+                window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+            }
+        } catch (e) {}
+    }
+})();
 </script>
 {% endblock %}

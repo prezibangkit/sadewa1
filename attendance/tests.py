@@ -787,6 +787,10 @@ class DutyScheduleAsramaTests(TestCase):
         wb = openpyxl.load_workbook(io.BytesIO(res_xl.content))
         self.assertIn('Jadwal Shift', wb.sheetnames)
         self.assertIn('Rekap Beban Kerja', wb.sheetnames)
+        # Pastikan tulisan cetak berada di footer halaman (margin bawah) pada kedua sheet
+        for sheet_name in ('Jadwal Shift', 'Rekap Beban Kerja'):
+            ws = wb[sheet_name]
+            self.assertIn('Dicetak melalui Sistem SADEWA Asrama BP3 Curug', ws.oddFooter.left.text or '')
 
         # Export PDF
         res_pdf = self.client.get(reverse('duty_schedule_export'), {'year': 2026, 'month': 12, 'format': 'pdf'})
@@ -878,5 +882,394 @@ class DutyScheduleAsramaTests(TestCase):
         res_view_off = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
         for row in res_view_off.context['rows']:
             self.assertEqual(row['counts']['P'], 2)
+
+    def test_per_personnel_allowed_shifts_assignment_and_distribution(self):
+        """
+        Pengujian penentuan shift per personel pada Kelola Personel Piket:
+        - Muslimah: P (hanya dijadwalkan shift Pagi + Libur)
+        - Koswara: P, S (hanya dijadwalkan shift Pagi & Siang + Libur)
+        - Ari: P, S, M (bisa semua shift: Pagi, Siang, Malam + Libur)
+        - Pengubahan shift personel eksisting langsung menyinkronkan jadwal bulan berjalan
+        - Salin dari bulan sebelumnya tetap mempertahankan pengaturan shift per personel
+        - Pola dengan jumlah hari kerja ganjil (P,S,M,L) tetap membagi P dan S secara seimbang
+        """
+        from .models import DutySchedulePlan, DutySchedulePersonnel, DutyScheduleEntry
+        from .schedule_services import build_personnel_effective_pattern
+
+        muslimah = User.objects.create_user(
+            username='muslimah',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Muslimah',
+        )
+        koswara = User.objects.create_user(
+            username='koswara',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Koswara',
+        )
+        ari = self.officers[0]  # Ari Sulaeman
+
+        # 1. Uji pola efektif langsung pada helper
+        base_8 = ['P', 'P', 'S', 'S', 'M', 'M', 'L', 'L']
+        self.assertEqual(
+            build_personnel_effective_pattern(base_8, ['P']),
+            ['P', 'P', 'P', 'P', 'P', 'P', 'L', 'L'],
+        )
+        self.assertEqual(
+            build_personnel_effective_pattern(base_8, ['P', 'S']),
+            ['P', 'P', 'P', 'S', 'S', 'S', 'L', 'L'],
+        )
+        self.assertEqual(
+            build_personnel_effective_pattern(base_8, ['P', 'S', 'M']),
+            base_8,
+        )
+        # Pola 3 kerja - 1 libur dengan 2 shift (P, S) -> 2 siklus = 3 P, 3 S, 2 L seimbang
+        eff_3_1_ps = build_personnel_effective_pattern(['P', 'S', 'M', 'L'], ['P', 'S'])
+        self.assertEqual(eff_3_1_ps, ['P', 'P', 'S', 'L', 'P', 'S', 'S', 'L'])
+        self.assertEqual(eff_3_1_ps.count('P'), 3)
+        self.assertEqual(eff_3_1_ps.count('S'), 3)
+        self.assertEqual(eff_3_1_ps.count('L'), 2)
+
+        # 2. Tambah Muslimah (P), Koswara (P, S), dan Ari (P, S, M) via Kelola Personel Piket
+        self.client.login(username='admin_piket', password='password123')
+        res_add = self.client.post(reverse('duty_schedule'), {
+            'action': 'add_personnel',
+            'year': 2026,
+            'month': 12,
+            'officer_ids': [str(muslimah.id), str(koswara.id), str(ari.id)],
+            f'allowed_shifts_{muslimah.id}': ['P'],
+            f'allowed_shifts_{koswara.id}': ['P', 'S'],
+            f'allowed_shifts_{ari.id}': ['P', 'S', 'M'],
+            'rebalance_after': '1',
+        })
+        self.assertEqual(res_add.status_code, 302)
+
+        plan = DutySchedulePlan.objects.get(year=2026, month=12)
+        p_muslimah = DutySchedulePersonnel.objects.get(plan=plan, officer=muslimah)
+        p_koswara = DutySchedulePersonnel.objects.get(plan=plan, officer=koswara)
+        p_ari = DutySchedulePersonnel.objects.get(plan=plan, officer=ari)
+
+        self.assertEqual(p_muslimah.allowed_shifts, 'P')
+        self.assertEqual(p_koswara.allowed_shifts, 'P,S')
+        self.assertEqual(p_ari.allowed_shifts, 'P,S,M')
+
+        # Verifikasi entri jadwal Muslimah: hanya P dan L (tidak pernah S atau M)
+        muslimah_codes = set(
+            DutyScheduleEntry.objects.filter(plan=plan, officer=muslimah).values_list('shift_code', flat=True)
+        )
+        self.assertEqual(muslimah_codes, {'P', 'L'})
+
+        # Verifikasi entri jadwal Koswara: hanya P, S, dan L (tidak pernah M)
+        koswara_codes = set(
+            DutyScheduleEntry.objects.filter(plan=plan, officer=koswara).values_list('shift_code', flat=True)
+        )
+        self.assertEqual(koswara_codes, {'P', 'S', 'L'})
+
+        # Verifikasi entri jadwal Ari: mendapatkan P, S, M, dan L
+        ari_codes = set(
+            DutyScheduleEntry.objects.filter(plan=plan, officer=ari).values_list('shift_code', flat=True)
+        )
+        self.assertEqual(ari_codes, {'P', 'S', 'M', 'L'})
+
+        # Verifikasi setiap hari di Desember 2026 ter-cover shift P minimal 1 orang berkat rebalance heterogen
+        res_view = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        self.assertEqual(res_view.status_code, 200)
+        self.assertContains(res_view, 'Shift Dilaksanakan:')
+        for row in res_view.context['rows']:
+            self.assertGreaterEqual(row['counts']['P'], 1)
+
+        # 3. Ubah shift Koswara dari P,S menjadi S,M melalui update_personnel -> otomatis sinkron
+        res_upd = self.client.post(reverse('duty_schedule'), {
+            'action': 'update_personnel',
+            'year': 2026,
+            'month': 12,
+            'personnel_id': p_koswara.id,
+            'officer_id': koswara.id,
+            'display_name': 'Koswara',
+            'rotation_offset': '0',
+            'has_allowed_shifts_field': '1',
+            'allowed_shifts': ['S', 'M'],
+        })
+        self.assertEqual(res_upd.status_code, 302)
+        p_koswara.refresh_from_db()
+        self.assertEqual(p_koswara.allowed_shifts, 'S,M')
+        koswara_codes_after = set(
+            DutyScheduleEntry.objects.filter(plan=plan, officer=koswara).values_list('shift_code', flat=True)
+        )
+        self.assertEqual(koswara_codes_after, {'S', 'M', 'L'})
+
+        # 4. Salin jadwal ke Januari 2027 -> pengaturan allowed_shifts ikut tersalin & tetap berlaku
+        res_copy = self.client.post(reverse('duty_schedule'), {
+            'action': 'copy_prev_month',
+            'year': 2027,
+            'month': 1,
+            'continue_rotation': '1',
+        })
+        self.assertEqual(res_copy.status_code, 302)
+        jan_plan = DutySchedulePlan.objects.get(year=2027, month=1)
+        jan_muslimah = DutySchedulePersonnel.objects.get(plan=jan_plan, officer=muslimah)
+        jan_koswara = DutySchedulePersonnel.objects.get(plan=jan_plan, officer=koswara)
+        self.assertEqual(jan_muslimah.allowed_shifts, 'P')
+        self.assertEqual(jan_koswara.allowed_shifts, 'S,M')
+        self.assertEqual(
+            set(DutyScheduleEntry.objects.filter(plan=jan_plan, officer=muslimah).values_list('shift_code', flat=True)),
+            {'P', 'L'},
+        )
+        self.assertEqual(
+            set(DutyScheduleEntry.objects.filter(plan=jan_plan, officer=koswara).values_list('shift_code', flat=True)),
+            {'S', 'M', 'L'},
+        )
+
+    def test_scheme_shift_quotas_management_and_constraints(self):
+        """
+        Pengujian pengelolaan jumlah personel per shift pada Pengaturan Skema Jadwal:
+        1. Atur kuota harian P=3, S=2, M=1 untuk 8 personel -> setiap hari tepat 3 P, 2 S, 1 M, 2 L
+           dan tidak ada transisi berbahaya M -> P secara berturut-turut.
+        2. Kombinasi kuota P=2, S=2, M=1 dengan pembatasan shift per personel (Muslimah: P, Koswara: P,S):
+           setiap hari tetap memenuhi P=2, S=2, M=1 serta mematuhi allowed_shifts masing-masing personel.
+        3. Kombinasi dengan aturan avoid_morning_on_weekdays: hari kerja biasa P=0 sementara S=2 & M=1 tetap terpenuhi.
+        4. Salin ke bulan berikutnya mempertahankan shift_quotas.
+        5. Kosongkan semua kuota (Reset Auto) mengembalikan ke pembagian pola rotasi standar (2 P, 2 S, 2 M, 2 L).
+        """
+        from .models import DutySchedulePlan, DutySchedulePersonnel, DutyScheduleEntry
+
+        self.client.login(username='admin_piket', password='password123')
+        # Tambahkan 8 personel standar
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'add_personnel',
+            'year': 2026,
+            'month': 12,
+            'officer_ids': [str(u.id) for u in self.officers],
+            'rebalance_after': '1',
+        })
+
+        # 1. Simpan skema dengan kuota P=3, S=2, M=1
+        res_q1 = self.client.post(reverse('duty_schedule'), {
+            'action': 'save_scheme',
+            'year': 2026,
+            'month': 12,
+            'title': 'JADWAL SHIFT KUOTA DESEMBER 2026',
+            'scheme_preset': '3_shift_6_2',
+            'rotation_pattern': 'P,P,S,S,M,M,L,L',
+            'has_shift_quotas_field': '1',
+            'quota_P': '3',
+            'quota_S': '2',
+            'quota_M': '1',
+            'quota_F1': '',
+            'quota_F2': '',
+            'enforce_attendance': '1',
+            'apply_now': '1',
+        })
+        self.assertEqual(res_q1.status_code, 302)
+
+        plan = DutySchedulePlan.objects.get(year=2026, month=12)
+        self.assertEqual(plan.get_shift_quotas(), {'P': 3, 'S': 2, 'M': 1})
+
+        res_view1 = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        self.assertEqual(res_view1.status_code, 200)
+        self.assertContains(res_view1, 'Kuota/Hari: P: 3')
+        self.assertContains(res_view1, 'Target: 3')
+        for row in res_view1.context['rows']:
+            self.assertEqual(row['counts']['P'], 3)
+            self.assertEqual(row['counts']['S'], 2)
+            self.assertEqual(row['counts']['M'], 1)
+            self.assertEqual(row['counts']['L'], 2)
+
+        # Pastikan tidak ada transisi langsung M -> P pada seluruh personel
+        for u in self.officers:
+            seq = list(
+                DutyScheduleEntry.objects.filter(plan=plan, officer=u)
+                .order_by('work_date')
+                .values_list('shift_code', flat=True)
+            )
+            for prev_c, cur_c in zip(seq, seq[1:]):
+                self.assertFalse(prev_c == 'M' and cur_c == 'P', f"Transisi M -> P tidak boleh terjadi untuk {u.username}")
+
+        # 2. Batasi shift personel #0 (P saja) dan #1 (P, S) lalu atur kuota P=2, S=2, M=1
+        p0 = DutySchedulePersonnel.objects.get(plan=plan, officer=self.officers[0])
+        p1 = DutySchedulePersonnel.objects.get(plan=plan, officer=self.officers[1])
+        p0.allowed_shifts = 'P'
+        p0.save(update_fields=['allowed_shifts'])
+        p1.allowed_shifts = 'P,S'
+        p1.save(update_fields=['allowed_shifts'])
+
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'save_scheme',
+            'year': 2026,
+            'month': 12,
+            'title': 'JADWAL SHIFT KUOTA DESEMBER 2026',
+            'scheme_preset': '3_shift_6_2',
+            'rotation_pattern': 'P,P,S,S,M,M,L,L',
+            'has_shift_quotas_field': '1',
+            'quota_P': '2',
+            'quota_S': '2',
+            'quota_M': '1',
+            'enforce_attendance': '1',
+            'apply_now': '1',
+        })
+        res_view2 = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        for row in res_view2.context['rows']:
+            self.assertEqual(row['counts']['P'], 2)
+            self.assertEqual(row['counts']['S'], 2)
+            self.assertEqual(row['counts']['M'], 1)
+            self.assertEqual(row['counts']['L'], 3)
+
+        p0_codes = set(DutyScheduleEntry.objects.filter(plan=plan, officer=self.officers[0]).values_list('shift_code', flat=True))
+        p1_codes = set(DutyScheduleEntry.objects.filter(plan=plan, officer=self.officers[1]).values_list('shift_code', flat=True))
+        self.assertTrue(p0_codes.issubset({'P', 'L'}))
+        self.assertTrue(p1_codes.issubset({'P', 'S', 'L'}))
+
+        # 3. Aktifkan avoid_morning_on_weekdays dengan kuota P=2, S=2, M=1
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'save_scheme',
+            'year': 2026,
+            'month': 12,
+            'title': 'JADWAL SHIFT KUOTA DESEMBER 2026',
+            'scheme_preset': '3_shift_6_2',
+            'rotation_pattern': 'P,P,S,S,M,M,L,L',
+            'has_shift_quotas_field': '1',
+            'quota_P': '2',
+            'quota_S': '2',
+            'quota_M': '1',
+            'avoid_morning_on_weekdays': '1',
+            'enforce_attendance': '1',
+            'apply_now': '1',
+        })
+        res_view3 = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        for row in res_view3.context['rows']:
+            if row['is_weekend'] or row['is_holiday']:
+                self.assertEqual(row['counts']['P'], 2)
+            else:
+                self.assertEqual(row['counts']['P'], 0)
+            self.assertEqual(row['counts']['S'], 2)
+            self.assertEqual(row['counts']['M'], 1)
+
+        # 4. Salin ke Januari 2027 -> kuota tetap tersalin & berlaku
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'copy_prev_month',
+            'year': 2027,
+            'month': 1,
+            'continue_rotation': '1',
+        })
+        jan_plan = DutySchedulePlan.objects.get(year=2027, month=1)
+        self.assertEqual(jan_plan.get_shift_quotas(), {'P': 2, 'S': 2, 'M': 1})
+
+        # 5. Reset Auto (kosongkan semua kuota) -> kembali ke pola rotasi standar (2 P, 2 S, 2 M, 2 L)
+        p0.allowed_shifts = ''
+        p0.save(update_fields=['allowed_shifts'])
+        p1.allowed_shifts = ''
+        p1.save(update_fields=['allowed_shifts'])
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'save_scheme',
+            'year': 2026,
+            'month': 12,
+            'title': 'JADWAL SHIFT AUTO DESEMBER 2026',
+            'scheme_preset': '3_shift_6_2',
+            'rotation_pattern': 'P,P,S,S,M,M,L,L',
+            'has_shift_quotas_field': '1',
+            'quota_P': '',
+            'quota_S': '',
+            'quota_M': '',
+            'quota_F1': '',
+            'quota_F2': '',
+            'enforce_attendance': '1',
+            'apply_now': '1',
+            'rebalance_offsets': '1',
+        })
+        plan.refresh_from_db()
+        self.assertEqual(plan.get_shift_quotas(), {})
+        res_auto = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        for row in res_auto.context['rows']:
+            self.assertEqual(row['counts']['P'], 2)
+            self.assertEqual(row['counts']['S'], 2)
+            self.assertEqual(row['counts']['M'], 2)
+            self.assertEqual(row['counts']['L'], 2)
+
+    def test_personnel_modal_stays_open_after_actions(self):
+        """
+        Memastikan modal Kelola Personel Piket tetap terbuka (open_modal=personnelModal)
+        setelah melakukan aksi tambah, simpan, geser urutan, rebalance, maupun hapus.
+        """
+        from .models import DutySchedulePlan, DutySchedulePersonnel
+
+        self.client.login(username='admin_piket', password='password123')
+
+        # 1. Tambah personel
+        res_add = self.client.post(reverse('duty_schedule'), {
+            'action': 'add_personnel',
+            'year': 2026,
+            'month': 12,
+            'officer_ids': [str(self.officers[0].id), str(self.officers[1].id)],
+            'keep_modal': 'personnelModal',
+        })
+        self.assertEqual(res_add.status_code, 302)
+        self.assertIn('open_modal=personnelModal', res_add.url)
+
+        res_open = self.client.get(res_add.url)
+        self.assertEqual(res_open.status_code, 200)
+        self.assertEqual(res_open.context['open_modal'], 'personnelModal')
+        self.assertContains(res_open, '<div id="personnelModal" class="fixed inset-0 z-50 bg-slate-950/70')
+
+        plan = DutySchedulePlan.objects.get(year=2026, month=12)
+        p_first = DutySchedulePersonnel.objects.filter(plan=plan).order_by('order').first()
+
+        # 2. Simpan perubahan personel
+        res_save = self.client.post(reverse('duty_schedule'), {
+            'action': 'update_personnel',
+            'year': 2026,
+            'month': 12,
+            'personnel_id': p_first.id,
+            'officer_id': p_first.officer_id,
+            'display_name': 'Ari Pagi',
+            'rotation_offset': '0',
+            'has_allowed_shifts_field': '1',
+            'allowed_shifts': ['P'],
+            'keep_modal': 'personnelModal',
+        })
+        self.assertEqual(res_save.status_code, 302)
+        self.assertIn('open_modal=personnelModal', res_save.url)
+
+        # 3. Geser urutan personel
+        res_move = self.client.post(reverse('duty_schedule'), {
+            'action': 'update_personnel',
+            'year': 2026,
+            'month': 12,
+            'personnel_id': p_first.id,
+            'move_dir': 'down',
+            'keep_modal': 'personnelModal',
+        })
+        self.assertEqual(res_move.status_code, 302)
+        self.assertIn('open_modal=personnelModal', res_move.url)
+
+        # 4. Seimbangkan offset
+        res_rebal = self.client.post(reverse('duty_schedule'), {
+            'action': 'auto_generate',
+            'year': 2026,
+            'month': 12,
+            'rebalance_offsets': '1',
+            'overwrite_manual': '1',
+            'keep_modal': 'personnelModal',
+        })
+        self.assertEqual(res_rebal.status_code, 302)
+        self.assertIn('open_modal=personnelModal', res_rebal.url)
+
+        # 5. Hapus personel
+        res_del = self.client.post(reverse('duty_schedule'), {
+            'action': 'remove_personnel',
+            'year': 2026,
+            'month': 12,
+            'personnel_id': p_first.id,
+            'keep_modal': 'personnelModal',
+        })
+        self.assertEqual(res_del.status_code, 302)
+        self.assertIn('open_modal=personnelModal', res_del.url)
+
+        # 6. Akses normal tanpa open_modal -> modal tertutup (hidden)
+        res_normal = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        self.assertEqual(res_normal.context['open_modal'], '')
+        self.assertContains(res_normal, '<div id="personnelModal" class="fixed inset-0 z-50 hidden bg-slate-950/70')
 
 

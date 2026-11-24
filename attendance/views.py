@@ -18,11 +18,14 @@ from .models import (
     DutyScheduleEntry,
     DutyHoliday,
     SCHEME_PRESETS,
+    WORK_SHIFT_CODES,
     default_shift_definitions,
+    normalize_allowed_shifts,
 )
 from .export_utils import prepare_attendance_dict, generate_attendance_excel, generate_attendance_pdf
 from .schedule_services import (
     build_default_title,
+    build_personnel_effective_pattern,
     build_scheme_description,
     build_schedule_matrix_context,
     compute_balanced_offsets,
@@ -671,7 +674,13 @@ def duty_schedule_view(request):
         return redirect('dashboard')
 
     year, month = _parse_year_month(request)
+    allowed_modals = {'personnelModal', 'schemeModal', 'holidayModal', 'generateModal'}
+    keep_modal = (request.POST.get('keep_modal') or '').strip() if request.method == 'POST' else ''
+    if keep_modal not in allowed_modals:
+        keep_modal = ''
     schedule_url = f"{request.path}?year={year}&month={month}"
+    if keep_modal:
+        schedule_url += f"&open_modal={keep_modal}"
     UserModel = get_user_model()
 
     # =========================================================================
@@ -732,6 +741,18 @@ def duty_schedule_view(request):
             plan.shift_definitions = defs
             plan.enforce_attendance = request.POST.get('enforce_attendance') in ('on', '1', 'true', 'True')
             plan.avoid_morning_on_weekdays = request.POST.get('avoid_morning_on_weekdays') in ('on', '1', 'true', 'True')
+
+            if 'has_shift_quotas_field' in request.POST or any(f'quota_{c}' in request.POST for c in WORK_SHIFT_CODES):
+                new_quotas = {}
+                for code in WORK_SHIFT_CODES:
+                    q_raw = (request.POST.get(f'quota_{code}') or '').strip()
+                    if q_raw != '':
+                        try:
+                            new_quotas[code] = max(0, min(100, int(q_raw)))
+                        except ValueError:
+                            pass
+                plan.shift_quotas = new_quotas
+
             plan.notes = (request.POST.get('notes') or '').strip()
             plan.updated_by = request.user
             plan.save()
@@ -785,14 +806,23 @@ def duty_schedule_view(request):
                     u = user_by_id.get(oid)
                     if not u or u.id in existing_ids:
                         continue
+
+                    raw_shifts = request.POST.getlist(f'allowed_shifts_{oid}')
+                    if not raw_shifts and len(clean_ids) == 1:
+                        raw_shifts = request.POST.getlist('allowed_shifts')
+                    if len(raw_shifts) == 1 and ',' in raw_shifts[0]:
+                        raw_shifts = raw_shifts[0]
+                    allowed_shifts_str = normalize_allowed_shifts(raw_shifts)
+                    eff_len = len(build_personnel_effective_pattern(pattern, allowed_shifts_str))
+
                     custom_offset = request.POST.get('rotation_offset')
                     if len(clean_ids) == 1 and custom_offset is not None and custom_offset.strip() != '':
                         try:
-                            off_val = int(custom_offset) % cycle_len
+                            off_val = int(custom_offset) % eff_len
                         except ValueError:
-                            off_val = next_order % cycle_len
+                            off_val = next_order % eff_len
                     else:
-                        off_val = next_order % cycle_len
+                        off_val = next_order % eff_len
 
                     p_obj = DutySchedulePersonnel.objects.create(
                         plan=plan,
@@ -800,6 +830,7 @@ def duty_schedule_view(request):
                         display_name=display_name_override,
                         order=next_order,
                         rotation_offset=off_val,
+                        allowed_shifts=allowed_shifts_str,
                     )
                     if not rebalance_after:
                         sync_personnel_schedule(plan, p_obj)
@@ -818,7 +849,7 @@ def duty_schedule_view(request):
                 messages.warning(request, 'Akun yang dipilih sudah terdaftar pada jadwal bulan ini.')
             return redirect(schedule_url)
 
-        # 3. Ubah / Ganti Akun / Ubah Offset / Ubah Urutan Personel
+        # 3. Ubah / Ganti Akun / Ubah Offset / Ubah Shift / Ubah Urutan Personel
         elif action == 'update_personnel':
             personnel_id = request.POST.get('personnel_id')
             p_obj = DutySchedulePersonnel.objects.select_related('plan', 'officer').filter(id=personnel_id).first()
@@ -828,7 +859,6 @@ def duty_schedule_view(request):
 
             plan = p_obj.plan
             pattern = plan.get_pattern_list()
-            cycle_len = len(pattern)
             new_officer_id = request.POST.get('officer_id')
             new_display_name = (request.POST.get('display_name') or '').strip()
             new_offset_raw = request.POST.get('rotation_offset')
@@ -868,25 +898,42 @@ def duty_schedule_view(request):
                         pass
 
                 p_obj.display_name = new_display_name
+
+                shifts_changed = False
+                if 'has_allowed_shifts_field' in request.POST or 'allowed_shifts' in request.POST:
+                    raw_shifts = request.POST.getlist('allowed_shifts')
+                    if len(raw_shifts) == 1 and ',' in raw_shifts[0]:
+                        raw_shifts = raw_shifts[0]
+                    new_allowed = normalize_allowed_shifts(raw_shifts)
+                    if new_allowed != (p_obj.allowed_shifts or ''):
+                        p_obj.allowed_shifts = new_allowed
+                        shifts_changed = True
+
+                eff_len = len(build_personnel_effective_pattern(pattern, p_obj.get_allowed_shifts_list()))
                 offset_changed = False
                 if new_offset_raw is not None and new_offset_raw.strip() != '':
                     try:
-                        new_off = int(new_offset_raw) % cycle_len
+                        new_off = int(new_offset_raw) % eff_len
                         if new_off != p_obj.rotation_offset:
                             p_obj.rotation_offset = new_off
                             offset_changed = True
                     except ValueError:
                         pass
+                elif shifts_changed and p_obj.rotation_offset >= eff_len:
+                    p_obj.rotation_offset = p_obj.rotation_offset % eff_len
 
                 p_obj.save()
 
                 if officer_changed:
                     # Pindahkan seluruh entri jadwal dari akun lama ke akun baru sehingga langsung terdistribusi ke akun pengganti
                     DutyScheduleEntry.objects.filter(plan=plan, personnel=p_obj).update(officer=p_obj.officer)
-                if offset_changed or not DutyScheduleEntry.objects.filter(plan=plan, personnel=p_obj).exists():
+                if shifts_changed or offset_changed or not DutyScheduleEntry.objects.filter(plan=plan, personnel=p_obj).exists():
                     sync_personnel_schedule(plan, p_obj)
 
-            messages.success(request, f'Data personel "{p_obj.label_name}" berhasil diperbarui dan disinkronkan ke akun.')
+            messages.success(
+                request,
+                f'Data personel "{p_obj.label_name}" (Shift: {p_obj.allowed_shifts_display}) berhasil diperbarui dan disinkronkan ke akun.'
+            )
             return redirect(schedule_url)
 
         # 4. Hapus Personel dari Jadwal Bulan Ini
@@ -904,6 +951,8 @@ def duty_schedule_view(request):
                             item.order = idx
                             item.save(update_fields=['order'])
                     _refresh_plan_description_if_preset(plan)
+                    if plan.has_shift_quotas() and plan.personnel.exists():
+                        distribute_schedule_entries(plan, overwrite_manual=False)
                 messages.success(request, f'Personel "{name}" berhasil dihapus dari jadwal bulan {get_month_name_id(month)} {year}.')
             return redirect(schedule_url)
 
@@ -1073,10 +1122,15 @@ def duty_schedule_view(request):
     if view_mode not in ('all', 'mine'):
         view_mode = 'all'
 
+    open_modal = (request.GET.get('open_modal') or '').strip() if is_admin else ''
+    if open_modal not in allowed_modals:
+        open_modal = ''
+
     presets_json = json.dumps(SCHEME_PRESETS)
 
     ctx.update({
         'is_admin': is_admin,
+        'open_modal': open_modal,
         'prev_year': prev_y,
         'prev_month': prev_m,
         'next_year': next_y,

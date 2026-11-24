@@ -280,6 +280,24 @@ def generate_schedule_excel(ctx):
     for idx in range(3, r_num_cols + 1):
         ws2.column_dimensions[get_column_letter(idx)].width = 16
 
+    # Pengaturan Halaman Cetak & Footer Margin Bawah pada kedua sheet
+    now_str = timezone.localtime().strftime('%d/%m/%Y %H:%M WIB')
+    footer_text = f"Dicetak melalui Sistem SADEWA Asrama BP3 Curug pada {now_str}"
+    for sheet in (ws, ws2):
+        sheet.page_setup.orientation = sheet.ORIENTATION_LANDSCAPE
+        sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+        sheet.page_setup.fitToWidth = 1
+        sheet.page_setup.fitToHeight = 0
+        sheet.sheet_properties.pageSetUpPr.fitToPage = True
+        sheet.page_margins.bottom = 0.65
+        sheet.page_margins.footer = 0.25
+        sheet.oddFooter.left.text = footer_text
+        sheet.oddFooter.left.size = 8
+        sheet.oddFooter.left.color = "64748B"
+        sheet.oddFooter.right.text = "Halaman &P dari &N"
+        sheet.oddFooter.right.size = 8
+        sheet.oddFooter.right.color = "64748B"
+
     output = io.BytesIO()
     wb.save(output)
     output.seek(0)
@@ -298,7 +316,7 @@ def generate_schedule_pdf(ctx):
         leftMargin=22,
         rightMargin=22,
         topMargin=22,
-        bottomMargin=22,
+        bottomMargin=32,
     )
 
     styles = getSampleStyleSheet()
@@ -462,9 +480,20 @@ def generate_schedule_pdf(ctx):
         elements.append(rt)
 
     now_str = timezone.localtime().strftime('%d/%m/%Y %H:%M WIB')
-    elements.append(Spacer(1, 6))
-    elements.append(Paragraph(f"Dicetak melalui Sistem SADEWA Asrama BP3 Curug pada {now_str}", small_style))
+    footer_text = f"Dicetak melalui Sistem SADEWA Asrama BP3 Curug pada {now_str}"
 
-    doc.build(elements)
+    def draw_page_footer(canvas, doc_obj):
+        canvas.saveState()
+        page_w, _ = landscape(A4)
+        canvas.setStrokeColor(colors.HexColor('#CBD5E1'))
+        canvas.setLineWidth(0.5)
+        canvas.line(doc_obj.leftMargin, 22, page_w - doc_obj.rightMargin, 22)
+        canvas.setFont('Helvetica', 7)
+        canvas.setFillColor(colors.HexColor('#64748B'))
+        canvas.drawString(doc_obj.leftMargin, 12, footer_text)
+        canvas.drawRightString(page_w - doc_obj.rightMargin, 12, f"Halaman {doc_obj.page}")
+        canvas.restoreState()
+
+    doc.build(elements, onFirstPage=draw_page_footer, onLaterPages=draw_page_footer)
     buffer.seek(0)
     return buffer.getvalue()

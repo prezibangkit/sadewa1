@@ -17,13 +17,13 @@ class AttendanceSessionAdmin(admin.ModelAdmin):
 
 @admin.register(DutySchedulePlan)
 class DutySchedulePlanAdmin(admin.ModelAdmin):
-    list_display = ('year', 'month', 'scheme_preset', 'rotation_pattern', 'enforce_attendance', 'updated_at')
+    list_display = ('year', 'month', 'scheme_preset', 'rotation_pattern', 'shift_quotas', 'enforce_attendance', 'updated_at')
     list_filter = ('year', 'scheme_preset', 'enforce_attendance')
 
 
 @admin.register(DutySchedulePersonnel)
 class DutySchedulePersonnelAdmin(admin.ModelAdmin):
-    list_display = ('plan', 'officer', 'display_name', 'order', 'rotation_offset')
+    list_display = ('plan', 'officer', 'display_name', 'allowed_shifts', 'order', 'rotation_offset')
     list_filter = ('plan',)
     search_fields = ('officer__username', 'officer__full_name', 'display_name')
 

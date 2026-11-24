@@ -154,6 +154,11 @@ class DutySchedulePlan(models.Model):
         default=False,
         verbose_name="Hindari Shift Pagi Selain Sabtu, Minggu & Tanggal Merah"
     )
+    shift_quotas = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name="Target Jumlah Personel per Shift (per Hari)"
+    )
     notes = models.TextField(blank=True, verbose_name="Catatan Jadwal")
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -191,6 +196,53 @@ class DutySchedulePlan(models.Model):
                     base[code] = merged
         return base
 
+    def get_shift_quotas(self):
+        """
+        Mengembalikan dict target jumlah personel per hari untuk tiap kode shift kerja
+        yang diatur secara eksplisit, misal {'P': 2, 'S': 2, 'M': 1}.
+        Dict kosong berarti distribusi mengikuti pola rotasi otomatis.
+        """
+        result = {}
+        if isinstance(self.shift_quotas, dict):
+            for code in WORK_SHIFT_CODES:
+                val = self.shift_quotas.get(code)
+                if val is None or val == '':
+                    continue
+                try:
+                    n = int(val)
+                    if n >= 0:
+                        result[code] = n
+                except (TypeError, ValueError):
+                    continue
+        return result
+
+    def has_shift_quotas(self):
+        return bool(self.get_shift_quotas())
+
+    def get_shift_quotas_display(self):
+        quotas = self.get_shift_quotas()
+        if not quotas:
+            return ''
+        return ' • '.join(f'{code}: {cnt}' for code, cnt in quotas.items())
+
+
+WORK_SHIFT_CODES = ('P', 'S', 'M', 'F1', 'F2')
+
+
+def normalize_allowed_shifts(codes):
+    """
+    Menormalisasi daftar atau string kode shift kerja yang diizinkan personel
+    menjadi string dipisahkan koma dalam urutan baku (P, S, M, F1, F2).
+    """
+    if isinstance(codes, str):
+        raw = [c.strip().upper() for c in codes.replace(' ', ',').split(',') if c.strip()]
+    elif isinstance(codes, (list, tuple, set)):
+        raw = [str(c).strip().upper() for c in codes if str(c).strip()]
+    else:
+        raw = []
+    valid = [c for c in WORK_SHIFT_CODES if c in raw]
+    return ','.join(valid)
+
 
 class DutySchedulePersonnel(models.Model):
     """
@@ -211,6 +263,12 @@ class DutySchedulePersonnel(models.Model):
     display_name = models.CharField(max_length=100, blank=True, verbose_name="Nama Tampil (Opsional)")
     order = models.PositiveIntegerField(default=0, verbose_name="Urutan Kolom")
     rotation_offset = models.IntegerField(default=0, verbose_name="Offset Awal Rotasi (Tanggal 1)")
+    allowed_shifts = models.CharField(
+        max_length=50,
+        blank=True,
+        default='',
+        verbose_name="Shift yang Dilaksanakan (pisahkan koma, kosong = semua shift)"
+    )
 
     class Meta:
         verbose_name = "Personel Jadwal Piket"
@@ -224,6 +282,20 @@ class DutySchedulePersonnel(models.Model):
     @property
     def label_name(self):
         return (self.display_name or '').strip() or (self.officer.full_name or '').strip() or self.officer.username
+
+    def get_allowed_shifts_list(self):
+        """
+        Mengembalikan daftar kode shift kerja yang diizinkan untuk personel ini
+        dalam urutan baku ['P', 'S', 'M', 'F1', 'F2'].
+        Daftar kosong berarti mengikuti seluruh shift pada pola jadwal rencana.
+        """
+        normalized = normalize_allowed_shifts(self.allowed_shifts)
+        return normalized.split(',') if normalized else []
+
+    @property
+    def allowed_shifts_display(self):
+        codes = self.get_allowed_shifts_list()
+        return ', '.join(codes) if codes else 'Semua'
 
 
 class DutyScheduleEntry(models.Model):
