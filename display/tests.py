@@ -418,3 +418,161 @@ class DisplaySettingsAndControlsTest(TestCase):
         self.assertIn('updateEffectiveDuration', content)
         self.assertIn('slideScrollIndicator', content)
         self.assertIn('maxScroll', content)
+
+
+class DisplayAutoLiveSyncTest(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.officer = User.objects.create_user(
+            username='petugas_live_sync',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Budi Petugas',
+            phone_wa='081234567890',
+        )
+
+    def _get_version(self, component):
+        from .models import ChangeStamp
+        stamp = ChangeStamp.objects.filter(component=component).first()
+        return stamp.version if stamp else 0
+
+    def test_signals_auto_bump_changestamp_on_data_changes(self):
+        """Setiap perubahan data pada model operasional otomatis menaikkan ChangeStamp."""
+        from django.utils import timezone
+        from rooms.models import Building, Room, Bed
+        from food.models import FoodMenu, TodayMenu, FoodAllergy
+        from info.models import Facility
+        from attendance.models import AttendanceSession
+
+        # 1. Room & Bed
+        v_sync_0 = self._get_version('sync')
+        b = Building.objects.create(name='Arjuna', room_type=Building.TYPE_STANDARD, visible=True)
+        r = Room.objects.create(building=b, number='101', key='Arjuna-101')
+        bed = Bed.objects.create(room=r, code='A', is_occupied=False)
+        self.assertGreater(self._get_version('sync'), v_sync_0)
+
+        # 2. TodayMenu & M2M menus
+        v_food_0 = self._get_version('food')
+        menu = FoodMenu.objects.create(name='Nasi Goreng Spesial', description='Hangat')
+        self.assertGreater(self._get_version('food'), v_food_0)
+
+        v_food_1 = self._get_version('food')
+        tm = TodayMenu.objects.create(date=timezone.localdate(), meal_time='Pagi')
+        tm.menus.add(menu)
+        self.assertGreater(self._get_version('food'), v_food_1)
+
+        # 3. FoodAllergy
+        v_allergy_0 = self._get_version('allergies')
+        today = timezone.localdate()
+        FoodAllergy.objects.create(
+            user=self.officer,
+            full_name='Peserta Uji',
+            start_date=today,
+            end_date=today,
+            allergy_note='Kacang',
+        )
+        self.assertGreater(self._get_version('allergies'), v_allergy_0)
+
+        # 4. Facility
+        v_fac_0 = self._get_version('facility')
+        fac = Facility.objects.create(name='Ruang Fitness Baru', description='Buka 24 Jam')
+        self.assertGreater(self._get_version('facility'), v_fac_0)
+
+        v_fac_1 = self._get_version('facility')
+        fac.delete()
+        self.assertGreater(self._get_version('facility'), v_fac_1)
+
+        # 5. AttendanceSession
+        v_att_0 = self._get_version('today_officers')
+        AttendanceSession.objects.create(
+            officer=self.officer,
+            shift=AttendanceSession.SHIFT_PAGI,
+            work_date=timezone.localdate(),
+            departure_at=timezone.now(),
+        )
+        self.assertGreater(self._get_version('today_officers'), v_att_0)
+
+        # 6. User profile update bumps today_officers, login-only last_login does not
+        v_user_0 = self._get_version('today_officers')
+        self.officer.last_login = timezone.now()
+        self.officer.save(update_fields=['last_login'])
+        self.assertEqual(self._get_version('today_officers'), v_user_0)
+
+        self.officer.full_name = 'Budi Santoso Updated'
+        self.officer.save()
+        self.assertGreater(self._get_version('today_officers'), v_user_0)
+
+    def test_live_version_api_etag_and_304_and_change_detection(self):
+        """Endpoint /api/display/live/ mendukung ETag/304 dan langsung berubah saat data diupdate."""
+        from info.models import Facility
+
+        url = reverse('api_display_live')
+        res1 = self.client.get(url)
+        self.assertEqual(res1.status_code, 200)
+        etag1 = res1['ETag']
+        data1 = res1.json()
+        self.assertIn('versions', data1)
+        self.assertIn('server_date', data1)
+
+        # Request ulang dengan ETag sama -> 304 Not Modified
+        res2 = self.client.get(url, HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(res2.status_code, 304)
+
+        # Ubah data -> ETag berubah dan mengembalikan 200 dengan versi baru
+        Facility.objects.create(name='Perpustakaan Mini', description='Lantai 1')
+        res3 = self.client.get(url, HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(res3.status_code, 200)
+        self.assertNotEqual(res3['ETag'], etag1)
+        self.assertGreater(
+            res3.json()['versions'].get('facility', 0),
+            data1['versions'].get('facility', 0),
+        )
+
+    def test_slides_content_api_returns_fresh_rendered_html(self):
+        """Endpoint /api/display/slides-content/ mengembalikan HTML terbaru setiap kali data berubah."""
+        from django.utils import timezone
+        from food.models import FoodMenu, TodayMenu
+        from info.models import Facility
+        from attendance.models import AttendanceSession
+
+        url = reverse('api_display_slides_content')
+
+        # Awalnya data belum ada
+        res_before = self.client.get(f"{url}?slides=today_menu,facilities,today_officers")
+        self.assertEqual(res_before.status_code, 200)
+        slides_before = res_before.json()['slides']
+        self.assertNotIn('Ayam Bakar Madu', slides_before['today_menu'])
+        self.assertNotIn('Kolam Renang VIP', slides_before['facilities'])
+        self.assertNotIn('Budi Petugas', slides_before['today_officers'])
+
+        # Tambah data baru
+        menu = FoodMenu.objects.create(name='Ayam Bakar Madu', description='Spesial')
+        tm = TodayMenu.objects.create(date=timezone.localdate(), meal_time='Siang')
+        tm.menus.add(menu)
+        Facility.objects.create(name='Kolam Renang VIP', description='Air Hangat')
+        AttendanceSession.objects.create(
+            officer=self.officer,
+            shift=AttendanceSession.SHIFT_SIANG,
+            work_date=timezone.localdate(),
+            departure_at=timezone.now(),
+        )
+
+        # Ambil ulang -> HTML langsung berisi data terbaru
+        res_after = self.client.get(f"{url}?slides=today_menu,facilities,today_officers")
+        self.assertEqual(res_after.status_code, 200)
+        slides_after = res_after.json()['slides']
+        self.assertIn('Ayam Bakar Madu', slides_after['today_menu'])
+        self.assertIn('Kolam Renang VIP', slides_after['facilities'])
+        self.assertIn('Budi Petugas', slides_after['today_officers'])
+
+    def test_fullscreen_embeds_live_sync_bootstrap_and_partial_refresher(self):
+        """Halaman display fullscreen memuat bootstrap versi awal dan mekanisme refresh parsial otomatis."""
+        url = reverse('display_fullscreen')
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        content = res.content.decode('utf-8')
+        self.assertIn('/api/display/slides-content/', content)
+        self.assertIn('refreshPartialSlides', content)
+        self.assertIn('COMPONENT_SLIDE_MAP', content)
+        self.assertIn('let isAutoScrollGlobal =', content)

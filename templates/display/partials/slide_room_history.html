@@ -1,0 +1,47 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                    </span>
+                    <span>Riwayat &amp; Catatan Hunian Kamar Terkini</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Kamar &amp; Hunian &rsaquo; Riwayat Kamar
+                </span>
+            </div>
+
+            <div class="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-950 text-slate-400 uppercase text-[10px] border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4">Kamar &amp; Ranjang</th>
+                            <th class="py-3 px-4">Nama Penghuni</th>
+                            <th class="py-3 px-4">Aktivitas / Status</th>
+                            <th class="py-3 px-4">Petugas</th>
+                            <th class="py-3 px-4 text-right">Waktu</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60 font-medium">
+                        {% for h in room_histories %}
+                        <tr class="hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-bold text-white">
+                                {{ h.room.building.name }} - {{ h.room.number }}
+                                {% if h.bed %}<span class="text-slate-400 font-normal">({{ h.bed.name }})</span>{% endif %}
+                            </td>
+                            <td class="py-3 px-4 text-slate-200">{{ h.occupant_name|default:"-" }}</td>
+                            <td class="py-3 px-4">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-900/60 text-blue-300 border border-blue-700/50">
+                                    {{ h.action }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 text-slate-400">{% if h.by_user %}{{ h.by_user.get_full_name|default:h.by_user.username }}{% else %}Sistem{% endif %}</td>
+                            <td class="py-3 px-4 text-right text-slate-400 font-mono">{{ h.created_at|date:"d M Y H:i" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="py-8 text-center text-slate-500">Belum ada riwayat hunian tercatat.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>

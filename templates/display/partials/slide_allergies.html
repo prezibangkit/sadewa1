@@ -1,0 +1,38 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </span>
+                    <span>Informasi Alergi &amp; Pantangan Makanan Tamu</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Konsumsi &rsaquo; Data Alergi
+                </span>
+            </div>
+
+            <div class="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-xl mt-2">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-950 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4">Nama Peserta / Tamu</th>
+                            <th class="py-3 px-4">Kegiatan Diklat</th>
+                            <th class="py-3 px-4">Pantangan / Jenis Alergi</th>
+                            <th class="py-3 px-4 text-emerald-400">Menu Pengganti Direkomendasikan</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60 font-medium">
+                        {% for a in allergies %}
+                        <tr class="hover:bg-slate-800/30">
+                            <td class="py-3 px-4 font-bold text-white">{{ a.full_name }}</td>
+                            <td class="py-3 px-4 text-slate-400">{{ a.training_name|default:"-" }}</td>
+                            <td class="py-3 px-4 font-bold text-rose-400">{{ a.allergy_note }}</td>
+                            <td class="py-3 px-4 text-emerald-300 font-semibold">{{ a.food_recommendation|default:"-" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="py-12 text-center text-slate-500">Tidak ada catatan alergi khusus saat ini.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>

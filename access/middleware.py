@@ -20,6 +20,7 @@ PUBLIC_PATH_PREFIXES = (
     '/api/bookings/public/',
     '/api/diklat/',
     '/api/display/live/',
+    '/api/display/slides-content/',
     '/api/rooms/summary/',
     '/static/',
     '/media/',

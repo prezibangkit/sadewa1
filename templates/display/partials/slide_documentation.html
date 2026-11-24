@@ -1,0 +1,38 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-pink-500/20 text-pink-400 flex items-center justify-center">
+                        <i class="fa-solid fa-camera"></i>
+                    </span>
+                    <span>Galeri &amp; Dokumentasi Kegiatan Asrama</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Informasi &rsaquo; Dokumentasi Kegiatan
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2">
+                {% for doc in documentations %}
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-lg flex flex-col justify-between">
+                    <div class="h-40 bg-slate-950 overflow-hidden relative">
+                        {% if doc.photo %}
+                        <img src="{{ doc.photo.url }}" alt="{{ doc.title }}" class="w-full h-full object-cover">
+                        {% else %}
+                        <div class="w-full h-full flex items-center justify-center text-slate-600 text-3xl">
+                            <i class="fa-solid fa-image"></i>
+                        </div>
+                        {% endif %}
+                        <div class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-bold text-pink-300 border border-pink-400/20">
+                            Dokumentasi
+                        </div>
+                    </div>
+                    <div class="p-3.5 space-y-1">
+                        <h4 class="font-bold text-xs text-white line-clamp-1">{{ doc.title }}</h4>
+                        <p class="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">{{ doc.description }}</p>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada foto dokumentasi yang diunggah.
+                </div>
+                {% endfor %}
+            </div>

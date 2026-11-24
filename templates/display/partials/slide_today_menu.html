@@ -1,0 +1,187 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-utensils"></i>
+                    </span>
+                    <span>Sajian Menu Makanan Asrama Hari Ini</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Konsumsi &rsaquo; Menu Makanan
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-4">
+                <!-- Sarapan Pagi -->
+                <div class="bg-slate-900/90 rounded-2xl border border-amber-500/30 p-5 flex flex-col justify-between shadow-xl">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-mug-hot"></i>
+                                </span>
+                                <div>
+                                    <h3 class="font-black text-base text-white">Sarapan Pagi</h3>
+                                    <p class="text-[11px] text-amber-400/80 font-mono">06:00 - 08:30 WIB</p>
+                                </div>
+                            </div>
+                            {% with tm=today_menus_dict.Pagi %}
+                            {% if tm and tm.menus.all %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">
+                                {{ tm.menus.count }} Menu
+                            </span>
+                            {% endif %}
+                            {% endwith %}
+                        </div>
+
+                        <div class="space-y-3">
+                            {% with tm=today_menus_dict.Pagi %}
+                            {% if tm and tm.menus.all %}
+                                {% for m in tm.menus.all %}
+                                <div class="bg-slate-950/80 p-3 rounded-2xl border border-slate-800 flex items-center gap-3.5 shadow-md hover:border-amber-500/40 transition">
+                                    {% if m.photo %}
+                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-700/80 bg-slate-900 flex-shrink-0 shadow-inner">
+                                        <img src="{{ m.photo.url }}" alt="{{ m.name }}" class="w-full h-full object-cover">
+                                    </div>
+                                    {% else %}
+                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-900 border border-slate-800 text-amber-400/80 flex items-center justify-center text-2xl flex-shrink-0 shadow-inner">
+                                        <i class="fa-solid fa-utensils"></i>
+                                    </div>
+                                    {% endif %}
+                                    <div class="min-w-0 flex-1 space-y-1">
+                                        <div class="flex items-center gap-2">
+                                            <span class="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0"></span>
+                                            <h4 class="font-bold text-sm sm:text-base text-white truncate">{{ m.name }}</h4>
+                                        </div>
+                                        <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                                            {{ m.description|default:"Menu hidangan bergizi asrama BP3 Curug." }}
+                                        </p>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="text-center py-10 px-4 bg-slate-950/40 rounded-2xl border border-dashed border-slate-800 text-slate-500">
+                                    <i class="fa-solid fa-bowl-food text-2xl text-slate-600 mb-2 block"></i>
+                                    <p class="text-xs font-medium">Menu belum dijadwalkan.</p>
+                                </div>
+                            {% endif %}
+                            {% endwith %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Makan Siang -->
+                <div class="bg-slate-900/90 rounded-2xl border border-emerald-500/30 p-5 flex flex-col justify-between shadow-xl">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-utensils"></i>
+                                </span>
+                                <div>
+                                    <h3 class="font-black text-base text-white">Makan Siang</h3>
+                                    <p class="text-[11px] text-emerald-400/80 font-mono">11:30 - 13:30 WIB</p>
+                                </div>
+                            </div>
+                            {% with tm=today_menus_dict.Siang %}
+                            {% if tm and tm.menus.all %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">
+                                {{ tm.menus.count }} Menu
+                            </span>
+                            {% endif %}
+                            {% endwith %}
+                        </div>
+
+                        <div class="space-y-3">
+                            {% with tm=today_menus_dict.Siang %}
+                            {% if tm and tm.menus.all %}
+                                {% for m in tm.menus.all %}
+                                <div class="bg-slate-950/80 p-3 rounded-2xl border border-slate-800 flex items-center gap-3.5 shadow-md hover:border-emerald-500/40 transition">
+                                    {% if m.photo %}
+                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-700/80 bg-slate-900 flex-shrink-0 shadow-inner">
+                                        <img src="{{ m.photo.url }}" alt="{{ m.name }}" class="w-full h-full object-cover">
+                                    </div>
+                                    {% else %}
+                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-900 border border-slate-800 text-emerald-400/80 flex items-center justify-center text-2xl flex-shrink-0 shadow-inner">
+                                        <i class="fa-solid fa-utensils"></i>
+                                    </div>
+                                    {% endif %}
+                                    <div class="min-w-0 flex-1 space-y-1">
+                                        <div class="flex items-center gap-2">
+                                            <span class="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0"></span>
+                                            <h4 class="font-bold text-sm sm:text-base text-white truncate">{{ m.name }}</h4>
+                                        </div>
+                                        <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                                            {{ m.description|default:"Menu hidangan bergizi asrama BP3 Curug." }}
+                                        </p>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="text-center py-10 px-4 bg-slate-950/40 rounded-2xl border border-dashed border-slate-800 text-slate-500">
+                                    <i class="fa-solid fa-bowl-food text-2xl text-slate-600 mb-2 block"></i>
+                                    <p class="text-xs font-medium">Menu belum dijadwalkan.</p>
+                                </div>
+                            {% endif %}
+                            {% endwith %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Makan Malam -->
+                <div class="bg-slate-900/90 rounded-2xl border border-indigo-500/30 p-5 flex flex-col justify-between shadow-xl">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-bowl-food"></i>
+                                </span>
+                                <div>
+                                    <h3 class="font-black text-base text-white">Makan Malam</h3>
+                                    <p class="text-[11px] text-indigo-400/80 font-mono">18:00 - 20:00 WIB</p>
+                                </div>
+                            </div>
+                            {% with tm=today_menus_dict.Malam %}
+                            {% if tm and tm.menus.all %}
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">
+                                {{ tm.menus.count }} Menu
+                            </span>
+                            {% endif %}
+                            {% endwith %}
+                        </div>
+
+                        <div class="space-y-3">
+                            {% with tm=today_menus_dict.Malam %}
+                            {% if tm and tm.menus.all %}
+                                {% for m in tm.menus.all %}
+                                <div class="bg-slate-950/80 p-3 rounded-2xl border border-slate-800 flex items-center gap-3.5 shadow-md hover:border-indigo-500/40 transition">
+                                    {% if m.photo %}
+                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-700/80 bg-slate-900 flex-shrink-0 shadow-inner">
+                                        <img src="{{ m.photo.url }}" alt="{{ m.name }}" class="w-full h-full object-cover">
+                                    </div>
+                                    {% else %}
+                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-900 border border-slate-800 text-indigo-400/80 flex items-center justify-center text-2xl flex-shrink-0 shadow-inner">
+                                        <i class="fa-solid fa-utensils"></i>
+                                    </div>
+                                    {% endif %}
+                                    <div class="min-w-0 flex-1 space-y-1">
+                                        <div class="flex items-center gap-2">
+                                            <span class="w-2 h-2 rounded-full bg-indigo-400 flex-shrink-0"></span>
+                                            <h4 class="font-bold text-sm sm:text-base text-white truncate">{{ m.name }}</h4>
+                                        </div>
+                                        <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                                            {{ m.description|default:"Menu hidangan bergizi asrama BP3 Curug." }}
+                                        </p>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="text-center py-10 px-4 bg-slate-950/40 rounded-2xl border border-dashed border-slate-800 text-slate-500">
+                                    <i class="fa-solid fa-bowl-food text-2xl text-slate-600 mb-2 block"></i>
+                                    <p class="text-xs font-medium">Menu belum dijadwalkan.</p>
+                                </div>
+                            {% endif %}
+                            {% endwith %}
+                        </div>
+                    </div>
+                </div>
+            </div>

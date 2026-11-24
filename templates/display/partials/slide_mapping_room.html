@@ -1,0 +1,125 @@
+            <div class="flex flex-wrap items-center justify-between mb-4 gap-3">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                        <i class="fa-solid fa-map-location-dot"></i>
+                    </span>
+                    <span>Denah &amp; Mapping Kamar Asrama</span>
+                </h2>
+                <div class="flex flex-wrap items-center gap-3 text-xs">
+                    <!-- Legend Status -->
+                    <div class="flex items-center space-x-3 bg-slate-900/90 px-3 py-1.5 rounded-lg border border-slate-800 text-xs font-semibold">
+                        <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-emerald-400"></i> <span class="text-emerald-300">Tersedia</span></span>
+                        <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-sky-400"></i> <span class="text-sky-300">Terisi</span></span>
+                        <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-amber-400"></i> <span class="text-amber-300">Hold</span></span>
+                        <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-rose-400"></i> <span class="text-rose-300">Rusak</span></span>
+                    </div>
+                    <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                        Menu: Kamar &amp; Hunian &rsaquo; Mapping Room
+                    </span>
+                </div>
+            </div>
+
+            <!-- Building Cards (Sesuai Tampilan Menu, Full Size) -->
+            <div class="space-y-6">
+                {% for building in mapping_buildings %}
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between border-b border-slate-100 pb-3 gap-3">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-3.5 h-3.5 rounded-full {% if building.room_type == 'Executive' %}bg-purple-600{% else %}bg-slate-600{% endif %}"></span>
+                            <h4 class="font-bold text-base text-slate-800">Gedung {{ building.name }}</h4>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-semibold {% if building.room_type == 'Executive' %}bg-purple-100 text-purple-700{% else %}bg-slate-100 text-slate-700{% endif %}">
+                                {{ building.room_type }}
+                            </span>
+                        </div>
+                        <span class="text-xs text-slate-500 font-medium bg-slate-50 px-2.5 py-1 rounded-full border border-slate-200">{{ building.rooms.count }} Kamar</span>
+                    </div>
+
+                    {% if building.is_divided %}
+                    <!-- Gedung Terbagi (Lantai 1 & Lantai 2 dengan Sayap Kiri & Sayap Kanan) -->
+                    <div class="space-y-6">
+                        {% for floor in building.floors %}
+                        <div class="floor-block bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-4">
+                            <!-- Floor Header -->
+                            <div class="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
+                                <div class="flex items-center space-x-2.5">
+                                    <span class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+                                        <i class="fa-solid fa-layer-group"></i>
+                                    </span>
+                                    <div>
+                                        <h5 class="font-extrabold text-sm text-slate-800 uppercase tracking-wide">{{ floor.name }}</h5>
+                                    </div>
+                                </div>
+                                <span class="text-[11px] font-semibold text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs">
+                                    {{ floor.total_rooms }} Kamar
+                                </span>
+                            </div>
+
+                            <!-- Wings Side-by-Side: Sayap Kiri (Kiri) & Sayap Kanan (Kanan) -->
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 items-start">
+                                {% for wing in floor.wings %}
+                                <div class="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-2xs space-y-3">
+                                    <!-- Wing Header -->
+                                    <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                                        <div class="flex items-center space-x-2.5">
+                                            <span class="w-6 h-6 rounded-md {% if wing.side == 'kiri' %}bg-sky-100 text-sky-700 border border-sky-200{% else %}bg-indigo-100 text-indigo-700 border border-indigo-200{% endif %} flex items-center justify-center text-[10px] font-bold shadow-2xs">
+                                                <i class="{% if wing.side == 'kiri' %}fa-solid fa-arrow-left{% else %}fa-solid fa-arrow-right{% endif %}"></i>
+                                            </span>
+                                            <div class="flex items-center space-x-2">
+                                                <h6 class="font-bold text-xs text-slate-800 uppercase tracking-wider">{{ wing.name }}</h6>
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if wing.side == 'kiri' %}bg-sky-50 text-sky-700 border border-sky-200{% else %}bg-indigo-50 text-indigo-700 border border-indigo-200{% endif %}">
+                                                    Kamar {{ wing.range_label }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <span class="text-[11px] font-semibold text-slate-500 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-100 flex items-center space-x-1">
+                                            <i class="fa-solid fa-bed text-slate-400 text-[10px]"></i>
+                                            <span>{{ wing.rooms|length }} Kamar</span>
+                                        </span>
+                                    </div>
+
+                                    <!-- Rooms Grid in Wing (Side-by-side view) -->
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
+                                        {% for room in wing.rooms %}
+                                            {% include 'rooms/inc_room_card.html' with room=room is_admin=False %}
+                                        {% empty %}
+                                            <div class="col-span-full text-center py-6 text-xs text-slate-400 italic">Belum ada kamar di sayap ini.</div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endfor %}
+
+                        <!-- Other Rooms if any -->
+                        {% if building.other_rooms %}
+                        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
+                            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                                <h6 class="font-bold text-xs text-slate-800 uppercase tracking-wider">Kamar Lainnya</h6>
+                                <span class="text-[11px] font-semibold text-slate-400">{{ building.other_rooms|length }} Kamar</span>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                                {% for room in building.other_rooms %}
+                                    {% include 'rooms/inc_room_card.html' with room=room is_admin=False %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <!-- Undivided Building (Arjuna, Kresna, Janoko, Abimanyu) -->
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                        {% for room in building.sorted_rooms %}
+                            {% include 'rooms/inc_room_card.html' with room=room is_admin=False %}
+                        {% empty %}
+                        <div class="col-span-full text-center py-6 text-xs text-slate-400">Belum ada kamar di gedung ini.</div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada data pemetaan gedung dan kamar.
+                </div>
+                {% endfor %}
+            </div>

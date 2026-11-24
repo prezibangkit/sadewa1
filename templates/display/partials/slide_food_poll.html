@@ -1,0 +1,39 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-square-poll-vertical"></i>
+                    </span>
+                    <span>Hasil Polling Menu Makanan Harian</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Konsumsi &rsaquo; Polling Makanan
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {% for p in poll_results %}
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 space-y-3 shadow-xl flex flex-col justify-between">
+                    <div class="space-y-2.5">
+                        {% if p.menu.photo %}
+                        <div class="w-full h-32 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 shadow-inner">
+                            <img src="{{ p.menu.photo.url }}" alt="{{ p.menu.name }}" class="w-full h-full object-cover">
+                        </div>
+                        {% endif %}
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                            <h4 class="font-bold text-sm text-white truncate">{{ p.menu.name }}</h4>
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-500/20 text-amber-400 border border-amber-500/30 flex-shrink-0">
+                                {{ p.votes }} Suara
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 line-clamp-2">{{ p.menu.description|default:"Pilihan hidangan favorit peserta diklat." }}</p>
+                    </div>
+                    <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                        <div class="bg-gradient-to-r from-amber-500 to-orange-500 h-full rounded-full" style="width: {% if p.votes > 0 %}85%{% else %}5%{% endif %}"></div>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada data polling makanan aktif hari ini.
+                </div>
+                {% endfor %}
+            </div>

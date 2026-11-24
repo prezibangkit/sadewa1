@@ -1,0 +1,30 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center">
+                        <i class="fa-solid fa-boxes-stacked"></i>
+                    </span>
+                    <span>Inventaris Perlengkapan Kamar &amp; Ruangan</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Informasi &rsaquo; Inventaris Ruangan
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                {% for inv in inventory_items %}
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 space-y-2 shadow-xl">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono text-xs font-bold text-teal-400">{% if inv.room %}{{ inv.room.number }}{% else %}Gudang{% endif %}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-900/60 text-teal-300 border border-teal-700/50">
+                            {{ inv.condition }} ({{ inv.condition_percentage }}%)
+                        </span>
+                    </div>
+                    <h4 class="font-bold text-sm text-white">{{ inv.item_name }}</h4>
+                    <p class="text-xs text-slate-400">Jumlah: <span class="font-bold text-slate-200">{{ inv.quantity }} Unit</span></p>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Data inventaris kamar dan ruangan belum tersedia.
+                </div>
+                {% endfor %}
+            </div>

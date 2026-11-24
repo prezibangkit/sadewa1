@@ -1,13 +1,17 @@
+import hashlib
 import json
+import sys
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from rest_framework import status
 from django.shortcuts import render, redirect
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.http import HttpResponse
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.db.models import Count
 from django.utils import timezone
 
 from .models import (
@@ -24,26 +28,210 @@ from rooms.models import RoomHistory, Room, Building
 from facilitycare.models import CareReport
 
 
+SLIDE_PARTIAL_TEMPLATES = {
+    'today_menu': 'display/partials/slide_today_menu.html',
+    'facilities': 'display/partials/slide_facilities.html',
+    'documentation': 'display/partials/slide_documentation.html',
+    'paid_food': 'display/partials/slide_paid_food.html',
+    'allergies': 'display/partials/slide_allergies.html',
+    'trainings': 'display/partials/slide_trainings.html',
+    'mapping_room': 'display/partials/slide_mapping_room.html',
+    'room_history': 'display/partials/slide_room_history.html',
+    'food_poll': 'display/partials/slide_food_poll.html',
+    'food_qc': 'display/partials/slide_food_qc.html',
+    'paid_food_orders': 'display/partials/slide_paid_food_orders.html',
+    'documents': 'display/partials/slide_documents.html',
+    'inventory_rooms': 'display/partials/slide_inventory_rooms.html',
+    'workorders': 'display/partials/slide_workorders.html',
+    'facility_care': 'display/partials/slide_facility_care.html',
+    'today_officers': 'display/partials/slide_today_officers.html',
+}
+
+
+def get_live_versions_snapshot():
+    """
+    Mengembalikan (versions_dict, server_date_iso, deterministic_etag) untuk sinkronisasi live Display.
+    """
+    today_iso = timezone.localdate().isoformat()
+    stamps = ChangeStamp.objects.all().order_by('component')
+    versions = {stamp.component: int(stamp.version) for stamp in stamps}
+    payload_str = json.dumps({'versions': versions, 'server_date': today_iso}, sort_keys=True)
+    etag_hash = hashlib.md5(payload_str.encode('utf-8')).hexdigest()
+    etag = f'"{etag_hash}"'
+    return versions, today_iso, etag
+
+
+def build_display_slide_context(slide_ids=None, today=None):
+    """
+    Menyiapkan data konteks untuk slide-slide Display yang diminta (atau seluruh slide jika slide_ids=None).
+    Digunakan bersama oleh display_fullscreen_view dan DisplaySlidesContentAPIView agar tampilan selalu identik.
+    """
+    if today is None:
+        today = timezone.localdate()
+
+    requested = set(SLIDE_PARTIAL_TEMPLATES.keys()) if slide_ids is None else (set(slide_ids) & set(SLIDE_PARTIAL_TEMPLATES.keys()))
+    ctx = {'today': today}
+
+    if 'today_menu' in requested:
+        today_menus_qs = TodayMenu.objects.filter(date=today).prefetch_related('menus')
+        ctx['today_menus_dict'] = {tm.meal_time: tm for tm in today_menus_qs}
+
+    if 'facilities' in requested:
+        ctx['facilities'] = Facility.objects.all().order_by('order', 'name')[:8]
+
+    if 'documentation' in requested:
+        ctx['documentations'] = Documentation.objects.all().order_by('order', '-id')[:8]
+
+    if 'paid_food' in requested:
+        ctx['paid_items'] = PaidFoodItem.objects.filter(is_available=True).order_by('category', 'name')[:8]
+
+    if 'allergies' in requested:
+        ctx['allergies'] = FoodAllergy.objects.all().order_by('-id')[:6]
+
+    if 'trainings' in requested:
+        from bookings.views import get_current_trainings_data
+        ctx['trainings'] = BookingRequest.objects.filter(
+            status__in=[BookingRequest.STATUS_KONFIRMASI, BookingRequest.STATUS_MENUNGGU]
+        ).order_by('-check_in')[:6]
+        current_trainings_data = get_current_trainings_data(selected_date=today, status_filter='running')
+        ctx['current_trainings'] = current_trainings_data.get('running_trainings', [])
+
+    if 'food_poll' in requested:
+        active_food_menus = list(FoodMenu.objects.filter(is_active=True))
+        vote_map = dict(
+            MenuPoll.objects.filter(date=today)
+            .values_list('menu_id')
+            .annotate(cnt=Count('id'))
+        )
+        ctx['poll_results'] = [{'menu': m, 'votes': vote_map.get(m.id, 0)} for m in active_food_menus]
+
+    if 'food_qc' in requested:
+        ctx['qc_inspections'] = FoodQCInspection.objects.filter(date=today).select_related('inspector').order_by('meal_time')
+
+    if 'documents' in requested:
+        ctx['documents'] = Document.objects.all().order_by('-updated_at')[:6]
+
+    if 'workorders' in requested:
+        ctx['workorders'] = LaporPAReport.objects.select_related('officer').order_by('-created_at')[:6]
+
+    if 'room_history' in requested:
+        ctx['room_histories'] = RoomHistory.objects.select_related(
+            'room', 'room__building', 'bed', 'by_user'
+        ).order_by('-created_at')[:8]
+
+    if 'paid_food_orders' in requested:
+        ctx['paid_orders'] = PaidFoodOrder.objects.all().order_by('-created_at')[:6]
+
+    if 'inventory_rooms' in requested:
+        ctx['inventory_items'] = InventoryItem.objects.select_related('room').order_by('-updated_at')[:8]
+
+    if 'facility_care' in requested:
+        ctx['care_reports'] = CareReport.objects.select_related(
+            'care_state__building', 'care_state__template', 'officer'
+        ).order_by('-check_date', '-created_at')[:6]
+
+    if 'today_officers' in requested:
+        from attendance.models import AttendanceSession
+        today_officers_qs = AttendanceSession.objects.select_related('officer').filter(
+            work_date=today
+        ).order_by('-departure_at', '-id')
+        today_officers = []
+        for s in today_officers_qs:
+            s.officer_name = (
+                s.officer.full_name
+                if (s.officer and s.officer.full_name)
+                else (s.officer.username if s.officer else getattr(s, 'officer_name_snapshot', 'Petugas'))
+            )
+            s.officer_phone = s.officer.phone_wa if (s.officer and s.officer.phone_wa) else ''
+            s.is_on_duty = bool(s.departure_at and not s.return_at)
+            s.has_profile_photo = False
+            s.profile_photo_url = ''
+            if s.officer and s.officer.profile_photo:
+                try:
+                    s.profile_photo_url = s.officer.profile_photo.url
+                    s.has_profile_photo = True
+                except Exception:
+                    pass
+            s.attendance_photo_url = ''
+            if s.departure_photo:
+                try:
+                    s.attendance_photo_url = s.departure_photo.url
+                except Exception:
+                    pass
+            elif s.return_photo:
+                try:
+                    s.attendance_photo_url = s.return_photo.url
+                except Exception:
+                    pass
+            s.photo_url = s.profile_photo_url or s.attendance_photo_url
+            today_officers.append(s)
+        ctx['today_officers'] = today_officers
+
+    if 'mapping_room' in requested:
+        from rooms.views import get_mapping_buildings_data
+        ctx['mapping_buildings'] = get_mapping_buildings_data()
+
+    return ctx
+
+
 class DisplayLiveVersionAPIView(APIView):
     """
     Endpoint pembaruan data live Display (F-DP-4, Bab 21.1).
-    Mengembalikan peta versi ChangeStamp seluruh komponen.
-    Mendukung ETag / 304 Not Modified untuk menghemat bandwidth.
+    Mengembalikan peta versi ChangeStamp seluruh komponen beserta tanggal server.
+    Mendukung ETag deterministik / 304 Not Modified untuk menghemat bandwidth.
     """
     permission_classes = [AllowAny]
 
     def get(self, request):
-        stamps = ChangeStamp.objects.all()
-        versions = {stamp.component: stamp.version for stamp in stamps}
+        if 'test' not in sys.argv:
+            try:
+                from bookings.services import process_auto_checkin_checkout
+                process_auto_checkin_checkout(force=False)
+            except Exception:
+                pass
 
-        # Buat ETag sederhana dari hash versi
-        etag = f'"{hash(frozenset(versions.items()))}"'
+        versions, server_date, etag = get_live_versions_snapshot()
         if_none_match = request.headers.get('If-None-Match')
         if if_none_match == etag:
-            return HttpResponse(status=304)
+            resp_304 = HttpResponse(status=304)
+            resp_304['ETag'] = etag
+            resp_304['Cache-Control'] = 'no-cache, must-revalidate'
+            return resp_304
 
-        response = Response({'versions': versions})
+        response = Response({'versions': versions, 'server_date': server_date})
         response['ETag'] = etag
+        response['Cache-Control'] = 'no-cache, must-revalidate'
+        return response
+
+
+class DisplaySlidesContentAPIView(APIView):
+    """
+    Endpoint pembaruan konten HTML per slide secara real-time tanpa reload halaman penuh.
+    Hanya mengambil dan merender slide yang terdampak perubahan data.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        raw_slides = request.query_params.get('slides', '').strip()
+        if raw_slides:
+            requested = [
+                sid.strip() for sid in raw_slides.split(',')
+                if sid.strip() in SLIDE_PARTIAL_TEMPLATES
+            ]
+        else:
+            requested = list(SLIDE_PARTIAL_TEMPLATES.keys())
+
+        today = timezone.localdate()
+        ctx = build_display_slide_context(requested, today=today)
+        rendered = {}
+        for sid in requested:
+            rendered[sid] = render_to_string(SLIDE_PARTIAL_TEMPLATES[sid], ctx, request=request)
+
+        response = Response({
+            'slides': rendered,
+            'server_date': today.isoformat(),
+        })
+        response['Cache-Control'] = 'no-store, no-cache, must-revalidate'
         return response
 
 
@@ -184,72 +372,8 @@ def display_fullscreen_view(request):
         config = global_config
 
     today = timezone.localdate()
-    today_menus_qs = TodayMenu.objects.filter(date=today).prefetch_related('menus')
-    today_menus_dict = {tm.meal_time: tm for tm in today_menus_qs}
-
-    facilities = Facility.objects.all().order_by('order', 'name')[:8]
-    documentations = Documentation.objects.all().order_by('order', '-id')[:8]
-    paid_items = PaidFoodItem.objects.filter(is_available=True).order_by('category', 'name')[:8]
-    allergies = FoodAllergy.objects.all().order_by('-id')[:6]
-    trainings = BookingRequest.objects.filter(status__in=[BookingRequest.STATUS_KONFIRMASI, BookingRequest.STATUS_MENUNGGU]).order_by('-check_in')[:6]
-    from bookings.views import get_current_trainings_data
-    current_trainings_data = get_current_trainings_data(selected_date=today, status_filter='running')
-    current_trainings = current_trainings_data.get('running_trainings', [])
-
-    # Data Polling Makanan Hari Ini (1 query agregasi)
-    from django.db.models import Count
-    active_food_menus = list(FoodMenu.objects.filter(is_active=True))
-    vote_map = dict(
-        MenuPoll.objects.filter(date=today)
-        .values_list('menu_id')
-        .annotate(cnt=Count('id'))
-    )
-    poll_results = [{'menu': m, 'votes': vote_map.get(m.id, 0)} for m in active_food_menus]
-
-    # Data QC Permakanan Hari Ini
-    qc_inspections = FoodQCInspection.objects.filter(date=today).select_related('inspector').order_by('meal_time')
-
-    # Data Dokumen SOP
-    documents = Document.objects.all().order_by('-updated_at')[:6]
-
-    # Data Lembar Kerja / Lapor PA
-    workorders = LaporPAReport.objects.select_related('officer').order_by('-created_at')[:6]
-
-    # Data Tambahan Submenu SADEWA
-    room_histories = RoomHistory.objects.select_related('room', 'room__building', 'bed', 'by_user').order_by('-created_at')[:8]
-    paid_orders = PaidFoodOrder.objects.all().order_by('-created_at')[:6]
-    inventory_items = InventoryItem.objects.select_related('room').order_by('-updated_at')[:8]
-    care_reports = CareReport.objects.select_related('care_state__building', 'care_state__template', 'officer').order_by('-check_date', '-created_at')[:6]
-    from attendance.models import AttendanceSession
-    today_officers_qs = AttendanceSession.objects.select_related('officer').filter(work_date=today).order_by('-departure_at', '-id')
-    today_officers = []
-    for s in today_officers_qs:
-        s.officer_name = s.officer.full_name if (s.officer and s.officer.full_name) else (s.officer.username if s.officer else getattr(s, 'officer_name_snapshot', 'Petugas'))
-        s.officer_phone = s.officer.phone_wa if (s.officer and s.officer.phone_wa) else ''
-        s.is_on_duty = bool(s.departure_at and not s.return_at)
-        s.has_profile_photo = False
-        s.profile_photo_url = ''
-        if s.officer and s.officer.profile_photo:
-            try:
-                s.profile_photo_url = s.officer.profile_photo.url
-                s.has_profile_photo = True
-            except Exception:
-                pass
-        s.attendance_photo_url = ''
-        if s.departure_photo:
-            try:
-                s.attendance_photo_url = s.departure_photo.url
-            except Exception:
-                pass
-        elif s.return_photo:
-            try:
-                s.attendance_photo_url = s.return_photo.url
-            except Exception:
-                pass
-        s.photo_url = s.profile_photo_url or s.attendance_photo_url
-        today_officers.append(s)
-    from rooms.views import get_mapping_buildings_data
-    mapping_buildings = get_mapping_buildings_data()
+    slide_ctx = build_display_slide_context(None, today=today)
+    initial_versions, initial_server_date, _ = get_live_versions_snapshot()
     from analytics.models import AnalyticsSetting
     target_occupancy = AnalyticsSetting.get_settings().target_occupancy
 
@@ -284,37 +408,26 @@ def display_fullscreen_view(request):
         if da and da.controls_own:
             can_manage = True
 
-    return render(request, 'display/fullscreen.html', {
+    context = {
         'scope': requested_scope,
         'config': config,
         'global_config': global_config,
         'slides': config.slides,
         'slides_json': json.dumps(config.slides),
-        'today': today,
-        'today_menus_dict': today_menus_dict,
-        'facilities': facilities,
-        'documentations': documentations,
-        'paid_items': paid_items,
-        'allergies': allergies,
-        'trainings': trainings,
-        'current_trainings': current_trainings,
-        'poll_results': poll_results,
-        'qc_inspections': qc_inspections,
-        'documents': documents,
-        'workorders': workorders,
-        'room_histories': room_histories,
-        'paid_orders': paid_orders,
-        'inventory_items': inventory_items,
-        'care_reports': care_reports,
-        'today_officers': today_officers,
-        'mapping_buildings': mapping_buildings,
+        'initial_versions_json': json.dumps(initial_versions),
+        'initial_server_date': initial_server_date,
         'can_manage_display': can_manage,
         'target_occupancy': target_occupancy,
         'disp_can_occupancy': disp_can_occupancy,
         'disp_can_maintenance': disp_can_maintenance,
         'disp_can_revenue': disp_can_revenue,
         'disp_can_attendance': disp_can_attendance,
-    })
+    }
+    context.update(slide_ctx)
+
+    response = render(request, 'display/fullscreen.html', context)
+    response['Cache-Control'] = 'no-store, no-cache, must-revalidate'
+    return response
 
 
 @login_required

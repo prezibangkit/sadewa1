@@ -384,11 +384,46 @@ class ChangeStamp(models.Model):
         verbose_name_plural = "Change Stamps"
 
     @classmethod
+    def bump_many(cls, *component_names):
+        from django.db import IntegrityError
+        from django.db.models import F
+        from django.utils import timezone
+
+        unique_names = [name for name in dict.fromkeys(component_names) if name]
+        if not unique_names:
+            return
+
+        now = timezone.now()
+        updated = cls.objects.filter(component__in=unique_names).update(
+            version=F('version') + 1,
+            updated_at=now,
+        )
+        if updated < len(unique_names):
+            existing = set(
+                cls.objects.filter(component__in=unique_names).values_list('component', flat=True)
+            )
+            for name in unique_names:
+                if name not in existing:
+                    try:
+                        obj, created = cls.objects.get_or_create(
+                            component=name,
+                            defaults={'version': 2},
+                        )
+                        if not created:
+                            cls.objects.filter(pk=obj.pk).update(
+                                version=F('version') + 1,
+                                updated_at=now,
+                            )
+                    except IntegrityError:
+                        cls.objects.filter(component=name).update(
+                            version=F('version') + 1,
+                            updated_at=now,
+                        )
+
+    @classmethod
     def bump(cls, component_name):
-        obj, _ = cls.objects.get_or_create(component=component_name)
-        obj.version += 1
-        obj.save()
-        return obj.version
+        cls.bump_many(component_name)
+        return cls.objects.filter(component=component_name).values_list('version', flat=True).first() or 1
 
     def __str__(self):
         return f"{self.component}: v{self.version}"

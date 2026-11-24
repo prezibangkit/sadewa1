@@ -419,1115 +419,111 @@
         <!-- SLIDE 3: MENU MAKANAN HARI INI                                        -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-today_menu" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
-                        <i class="fa-solid fa-utensils"></i>
-                    </span>
-                    <span>Sajian Menu Makanan Asrama Hari Ini</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Konsumsi &rsaquo; Menu Makanan
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-4">
-                <!-- Sarapan Pagi -->
-                <div class="bg-slate-900/90 rounded-2xl border border-amber-500/30 p-5 flex flex-col justify-between shadow-xl">
-                    <div class="space-y-4">
-                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                            <div class="flex items-center gap-2.5">
-                                <span class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-lg">
-                                    <i class="fa-solid fa-mug-hot"></i>
-                                </span>
-                                <div>
-                                    <h3 class="font-black text-base text-white">Sarapan Pagi</h3>
-                                    <p class="text-[11px] text-amber-400/80 font-mono">06:00 - 08:30 WIB</p>
-                                </div>
-                            </div>
-                            {% with tm=today_menus_dict.Pagi %}
-                            {% if tm and tm.menus.all %}
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">
-                                {{ tm.menus.count }} Menu
-                            </span>
-                            {% endif %}
-                            {% endwith %}
-                        </div>
-
-                        <div class="space-y-3">
-                            {% with tm=today_menus_dict.Pagi %}
-                            {% if tm and tm.menus.all %}
-                                {% for m in tm.menus.all %}
-                                <div class="bg-slate-950/80 p-3 rounded-2xl border border-slate-800 flex items-center gap-3.5 shadow-md hover:border-amber-500/40 transition">
-                                    {% if m.photo %}
-                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-700/80 bg-slate-900 flex-shrink-0 shadow-inner">
-                                        <img src="{{ m.photo.url }}" alt="{{ m.name }}" class="w-full h-full object-cover">
-                                    </div>
-                                    {% else %}
-                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-900 border border-slate-800 text-amber-400/80 flex items-center justify-center text-2xl flex-shrink-0 shadow-inner">
-                                        <i class="fa-solid fa-utensils"></i>
-                                    </div>
-                                    {% endif %}
-                                    <div class="min-w-0 flex-1 space-y-1">
-                                        <div class="flex items-center gap-2">
-                                            <span class="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0"></span>
-                                            <h4 class="font-bold text-sm sm:text-base text-white truncate">{{ m.name }}</h4>
-                                        </div>
-                                        <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                                            {{ m.description|default:"Menu hidangan bergizi asrama BP3 Curug." }}
-                                        </p>
-                                    </div>
-                                </div>
-                                {% endfor %}
-                            {% else %}
-                                <div class="text-center py-10 px-4 bg-slate-950/40 rounded-2xl border border-dashed border-slate-800 text-slate-500">
-                                    <i class="fa-solid fa-bowl-food text-2xl text-slate-600 mb-2 block"></i>
-                                    <p class="text-xs font-medium">Menu belum dijadwalkan.</p>
-                                </div>
-                            {% endif %}
-                            {% endwith %}
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Makan Siang -->
-                <div class="bg-slate-900/90 rounded-2xl border border-emerald-500/30 p-5 flex flex-col justify-between shadow-xl">
-                    <div class="space-y-4">
-                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                            <div class="flex items-center gap-2.5">
-                                <span class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg">
-                                    <i class="fa-solid fa-utensils"></i>
-                                </span>
-                                <div>
-                                    <h3 class="font-black text-base text-white">Makan Siang</h3>
-                                    <p class="text-[11px] text-emerald-400/80 font-mono">11:30 - 13:30 WIB</p>
-                                </div>
-                            </div>
-                            {% with tm=today_menus_dict.Siang %}
-                            {% if tm and tm.menus.all %}
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">
-                                {{ tm.menus.count }} Menu
-                            </span>
-                            {% endif %}
-                            {% endwith %}
-                        </div>
-
-                        <div class="space-y-3">
-                            {% with tm=today_menus_dict.Siang %}
-                            {% if tm and tm.menus.all %}
-                                {% for m in tm.menus.all %}
-                                <div class="bg-slate-950/80 p-3 rounded-2xl border border-slate-800 flex items-center gap-3.5 shadow-md hover:border-emerald-500/40 transition">
-                                    {% if m.photo %}
-                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-700/80 bg-slate-900 flex-shrink-0 shadow-inner">
-                                        <img src="{{ m.photo.url }}" alt="{{ m.name }}" class="w-full h-full object-cover">
-                                    </div>
-                                    {% else %}
-                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-900 border border-slate-800 text-emerald-400/80 flex items-center justify-center text-2xl flex-shrink-0 shadow-inner">
-                                        <i class="fa-solid fa-utensils"></i>
-                                    </div>
-                                    {% endif %}
-                                    <div class="min-w-0 flex-1 space-y-1">
-                                        <div class="flex items-center gap-2">
-                                            <span class="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0"></span>
-                                            <h4 class="font-bold text-sm sm:text-base text-white truncate">{{ m.name }}</h4>
-                                        </div>
-                                        <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                                            {{ m.description|default:"Menu hidangan bergizi asrama BP3 Curug." }}
-                                        </p>
-                                    </div>
-                                </div>
-                                {% endfor %}
-                            {% else %}
-                                <div class="text-center py-10 px-4 bg-slate-950/40 rounded-2xl border border-dashed border-slate-800 text-slate-500">
-                                    <i class="fa-solid fa-bowl-food text-2xl text-slate-600 mb-2 block"></i>
-                                    <p class="text-xs font-medium">Menu belum dijadwalkan.</p>
-                                </div>
-                            {% endif %}
-                            {% endwith %}
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Makan Malam -->
-                <div class="bg-slate-900/90 rounded-2xl border border-indigo-500/30 p-5 flex flex-col justify-between shadow-xl">
-                    <div class="space-y-4">
-                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                            <div class="flex items-center gap-2.5">
-                                <span class="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-lg">
-                                    <i class="fa-solid fa-bowl-food"></i>
-                                </span>
-                                <div>
-                                    <h3 class="font-black text-base text-white">Makan Malam</h3>
-                                    <p class="text-[11px] text-indigo-400/80 font-mono">18:00 - 20:00 WIB</p>
-                                </div>
-                            </div>
-                            {% with tm=today_menus_dict.Malam %}
-                            {% if tm and tm.menus.all %}
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">
-                                {{ tm.menus.count }} Menu
-                            </span>
-                            {% endif %}
-                            {% endwith %}
-                        </div>
-
-                        <div class="space-y-3">
-                            {% with tm=today_menus_dict.Malam %}
-                            {% if tm and tm.menus.all %}
-                                {% for m in tm.menus.all %}
-                                <div class="bg-slate-950/80 p-3 rounded-2xl border border-slate-800 flex items-center gap-3.5 shadow-md hover:border-indigo-500/40 transition">
-                                    {% if m.photo %}
-                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-slate-700/80 bg-slate-900 flex-shrink-0 shadow-inner">
-                                        <img src="{{ m.photo.url }}" alt="{{ m.name }}" class="w-full h-full object-cover">
-                                    </div>
-                                    {% else %}
-                                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-slate-900 border border-slate-800 text-indigo-400/80 flex items-center justify-center text-2xl flex-shrink-0 shadow-inner">
-                                        <i class="fa-solid fa-utensils"></i>
-                                    </div>
-                                    {% endif %}
-                                    <div class="min-w-0 flex-1 space-y-1">
-                                        <div class="flex items-center gap-2">
-                                            <span class="w-2 h-2 rounded-full bg-indigo-400 flex-shrink-0"></span>
-                                            <h4 class="font-bold text-sm sm:text-base text-white truncate">{{ m.name }}</h4>
-                                        </div>
-                                        <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                                            {{ m.description|default:"Menu hidangan bergizi asrama BP3 Curug." }}
-                                        </p>
-                                    </div>
-                                </div>
-                                {% endfor %}
-                            {% else %}
-                                <div class="text-center py-10 px-4 bg-slate-950/40 rounded-2xl border border-dashed border-slate-800 text-slate-500">
-                                    <i class="fa-solid fa-bowl-food text-2xl text-slate-600 mb-2 block"></i>
-                                    <p class="text-xs font-medium">Menu belum dijadwalkan.</p>
-                                </div>
-                            {% endif %}
-                            {% endwith %}
-                        </div>
-                    </div>
-                </div>
-            </div>
+            {% include 'display/partials/slide_today_menu.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 4: FASILITAS ASRAMA                                             -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-facilities" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center">
-                        <i class="fa-solid fa-building-circle-check"></i>
-                    </span>
-                    <span>Fasilitas Pendukung Asrama BP3 Curug</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Informasi &rsaquo; Fasilitas Asrama
-                </span>
-            </div>
-
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2">
-                {% for fac in facilities %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-lg flex flex-col justify-between">
-                    <div class="h-36 bg-slate-950 overflow-hidden relative">
-                        {% if fac.photo %}
-                        <img src="{{ fac.photo.url }}" alt="{{ fac.name }}" class="w-full h-full object-cover">
-                        {% else %}
-                        <div class="w-full h-full flex items-center justify-center text-slate-600 text-3xl">
-                            <i class="fa-solid fa-couch"></i>
-                        </div>
-                        {% endif %}
-                        <div class="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-bold text-teal-300 border border-teal-400/20">
-                            {{ fac.category|default:"Fasilitas" }}
-                        </div>
-                    </div>
-                    <div class="p-3.5 space-y-1">
-                        <h4 class="font-bold text-xs text-white line-clamp-1">{{ fac.name }}</h4>
-                        <p class="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">{{ fac.description|default:"Fasilitas siap digunakan untuk kenyamanan penghuni." }}</p>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Belum ada data fasilitas yang ditambahkan.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_facilities.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 5: DOKUMENTASI KEGIATAN                                         -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-documentation" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-pink-500/20 text-pink-400 flex items-center justify-center">
-                        <i class="fa-solid fa-camera"></i>
-                    </span>
-                    <span>Galeri &amp; Dokumentasi Kegiatan Asrama</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Informasi &rsaquo; Dokumentasi Kegiatan
-                </span>
-            </div>
-
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2">
-                {% for doc in documentations %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-lg flex flex-col justify-between">
-                    <div class="h-40 bg-slate-950 overflow-hidden relative">
-                        {% if doc.photo %}
-                        <img src="{{ doc.photo.url }}" alt="{{ doc.title }}" class="w-full h-full object-cover">
-                        {% else %}
-                        <div class="w-full h-full flex items-center justify-center text-slate-600 text-3xl">
-                            <i class="fa-solid fa-image"></i>
-                        </div>
-                        {% endif %}
-                        <div class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-bold text-pink-300 border border-pink-400/20">
-                            Dokumentasi
-                        </div>
-                    </div>
-                    <div class="p-3.5 space-y-1">
-                        <h4 class="font-bold text-xs text-white line-clamp-1">{{ doc.title }}</h4>
-                        <p class="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">{{ doc.description }}</p>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Belum ada foto dokumentasi yang diunggah.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_documentation.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 6: KANTIN & MAKANAN BERBAYAR                                    -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-paid_food" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                        <i class="fa-solid fa-store"></i>
-                    </span>
-                    <span>Kantin &amp; Makanan Berbayar Asrama</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Konsumsi &rsaquo; Makanan Berbayar
-                </span>
-            </div>
-
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2">
-                {% for item in paid_items %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-lg flex flex-col justify-between">
-                    <div class="h-36 bg-slate-950 overflow-hidden relative">
-                        {% if item.photo %}
-                        <img src="{{ item.photo.url }}" alt="{{ item.name }}" class="w-full h-full object-cover">
-                        {% else %}
-                        <div class="w-full h-full flex items-center justify-center text-slate-600 text-3xl">
-                            <i class="fa-solid fa-bowl-food"></i>
-                        </div>
-                        {% endif %}
-                        <!-- Badge Harga Tertera Langsung pada Foto -->
-                        <div class="absolute bottom-2 right-2 px-2.5 py-1 bg-slate-950/85 backdrop-blur-md text-amber-300 font-black text-xs rounded-lg border border-amber-400/30 shadow">
-                            Rp {{ item.price|floatformat:0 }}
-                        </div>
-                        <div class="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-950/75 text-[10px] font-extrabold text-white">
-                            {{ item.category }}
-                        </div>
-                    </div>
-                    <div class="p-3.5 space-y-1">
-                        <h4 class="font-bold text-xs text-white line-clamp-1">{{ item.name }}</h4>
-                        <p class="text-[11px] text-slate-400 line-clamp-1">{{ item.description|default:"Siap santap." }}</p>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Belum ada menu berbayar aktif.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_paid_food.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 7: CATATAN ALERGI MAKANAN TAMU                                  -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-allergies" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center">
-                        <i class="fa-solid fa-shield-halved"></i>
-                    </span>
-                    <span>Informasi Alergi &amp; Pantangan Makanan Tamu</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Konsumsi &rsaquo; Data Alergi
-                </span>
-            </div>
-
-            <div class="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-xl mt-2">
-                <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-950 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
-                        <tr>
-                            <th class="py-3 px-4">Nama Peserta / Tamu</th>
-                            <th class="py-3 px-4">Kegiatan Diklat</th>
-                            <th class="py-3 px-4">Pantangan / Jenis Alergi</th>
-                            <th class="py-3 px-4 text-emerald-400">Menu Pengganti Direkomendasikan</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-800/60 font-medium">
-                        {% for a in allergies %}
-                        <tr class="hover:bg-slate-800/30">
-                            <td class="py-3 px-4 font-bold text-white">{{ a.full_name }}</td>
-                            <td class="py-3 px-4 text-slate-400">{{ a.training_name|default:"-" }}</td>
-                            <td class="py-3 px-4 font-bold text-rose-400">{{ a.allergy_note }}</td>
-                            <td class="py-3 px-4 text-emerald-300 font-semibold">{{ a.food_recommendation|default:"-" }}</td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="4" class="py-12 text-center text-slate-500">Tidak ada catatan alergi khusus saat ini.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+            {% include 'display/partials/slide_allergies.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 8: JADWAL DIKLAT & KEGIATAN AKTIF                               -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-trainings" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center">
-                        <i class="fa-solid fa-graduation-cap"></i>
-                    </span>
-                    <span>Diklat Saat Ini (Sedang Berjalan)</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Pemesanan &rsaquo; Diklat Saat Ini
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
-                {% if current_trainings %}
-                {% for item in current_trainings %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-3 shadow-xl">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                        <span class="font-mono font-bold text-cyan-400 text-xs">{{ item.code }}</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-900/60 text-emerald-300 border border-emerald-700/50">
-                            SEDANG BERJALAN
-                        </span>
-                    </div>
-                    <div>
-                        <h4 class="font-bold text-sm text-white line-clamp-2">{{ item.training_name }}</h4>
-                        <div class="flex flex-wrap items-center gap-2 mt-2 text-xs">
-                            <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
-                                <i class="fa-solid fa-users mr-1"></i>{{ item.participants_count }} Peserta
-                            </span>
-                            <span class="px-2.5 py-0.5 rounded-lg bg-blue-500/20 text-blue-300 border border-blue-500/30 font-bold">
-                                <i class="fa-solid fa-bed mr-1"></i>{{ item.rooms_count }} Kamar
-                            </span>
-                        </div>
-                        <p class="text-xs text-slate-300 mt-2">
-                            <span class="text-slate-400">PIC:</span> <strong class="text-amber-300">{{ item.pic_name }}</strong>
-                        </p>
-                    </div>
-                    <div class="pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 flex justify-between">
-                        <span>Periode:</span>
-                        <span class="font-bold text-slate-200">{{ item.check_in|date:"d M" }} - {{ item.check_out|date:"d M Y" }}</span>
-                    </div>
-                </div>
-                {% endfor %}
-                {% else %}
-                {% for b in trainings %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-3 shadow-xl">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                        <span class="font-mono font-bold text-cyan-400 text-xs">{{ b.code|default:"BK-ACTIVE" }}</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-900/60 text-cyan-300 border border-cyan-700/50">
-                            {{ b.status|upper }}
-                        </span>
-                    </div>
-                    <div>
-                        <h4 class="font-bold text-sm text-white line-clamp-1">{{ b.institution_address|default:b.requester_name }}</h4>
-                        <p class="text-xs text-slate-400">PIC / Pemohon: {{ b.requester_name }} ({{ b.rooms_requested }} Kamar)</p>
-                    </div>
-                    <div class="pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 flex justify-between">
-                        <span>Periode:</span>
-                        <span class="font-bold text-slate-200">{{ b.check_in|date:"d M" }} - {{ b.check_out|date:"d M Y" }}</span>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Belum ada kegiatan diklat aktif saat ini.
-                </div>
-                {% endfor %}
-                {% endif %}
-            </div>
+            {% include 'display/partials/slide_trainings.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 9: MAPPING ROOM / DENAH KAMAR ASRAMA                            -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-mapping_room" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex flex-wrap items-center justify-between mb-4 gap-3">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
-                        <i class="fa-solid fa-map-location-dot"></i>
-                    </span>
-                    <span>Denah &amp; Mapping Kamar Asrama</span>
-                </h2>
-                <div class="flex flex-wrap items-center gap-3 text-xs">
-                    <!-- Legend Status -->
-                    <div class="flex items-center space-x-3 bg-slate-900/90 px-3 py-1.5 rounded-lg border border-slate-800 text-xs font-semibold">
-                        <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-emerald-400"></i> <span class="text-emerald-300">Tersedia</span></span>
-                        <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-sky-400"></i> <span class="text-sky-300">Terisi</span></span>
-                        <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-amber-400"></i> <span class="text-amber-300">Hold</span></span>
-                        <span class="flex items-center space-x-1.5"><i class="fa-solid fa-bed text-rose-400"></i> <span class="text-rose-300">Rusak</span></span>
-                    </div>
-                    <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                        Menu: Kamar &amp; Hunian &rsaquo; Mapping Room
-                    </span>
-                </div>
-            </div>
-
-            <!-- Building Cards (Sesuai Tampilan Menu, Full Size) -->
-            <div class="space-y-6">
-                {% for building in mapping_buildings %}
-                <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-                    <div class="flex flex-wrap items-center justify-between border-b border-slate-100 pb-3 gap-3">
-                        <div class="flex items-center space-x-2">
-                            <span class="w-3.5 h-3.5 rounded-full {% if building.room_type == 'Executive' %}bg-purple-600{% else %}bg-slate-600{% endif %}"></span>
-                            <h4 class="font-bold text-base text-slate-800">Gedung {{ building.name }}</h4>
-                            <span class="px-2 py-0.5 rounded text-[10px] font-semibold {% if building.room_type == 'Executive' %}bg-purple-100 text-purple-700{% else %}bg-slate-100 text-slate-700{% endif %}">
-                                {{ building.room_type }}
-                            </span>
-                        </div>
-                        <span class="text-xs text-slate-500 font-medium bg-slate-50 px-2.5 py-1 rounded-full border border-slate-200">{{ building.rooms.count }} Kamar</span>
-                    </div>
-
-                    {% if building.is_divided %}
-                    <!-- Gedung Terbagi (Lantai 1 & Lantai 2 dengan Sayap Kiri & Sayap Kanan) -->
-                    <div class="space-y-6">
-                        {% for floor in building.floors %}
-                        <div class="floor-block bg-slate-50/70 rounded-xl border border-slate-200 p-4 space-y-4">
-                            <!-- Floor Header -->
-                            <div class="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
-                                <div class="flex items-center space-x-2.5">
-                                    <span class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
-                                        <i class="fa-solid fa-layer-group"></i>
-                                    </span>
-                                    <div>
-                                        <h5 class="font-extrabold text-sm text-slate-800 uppercase tracking-wide">{{ floor.name }}</h5>
-                                    </div>
-                                </div>
-                                <span class="text-[11px] font-semibold text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 shadow-2xs">
-                                    {{ floor.total_rooms }} Kamar
-                                </span>
-                            </div>
-
-                            <!-- Wings Side-by-Side: Sayap Kiri (Kiri) & Sayap Kanan (Kanan) -->
-                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 items-start">
-                                {% for wing in floor.wings %}
-                                <div class="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-2xs space-y-3">
-                                    <!-- Wing Header -->
-                                    <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                                        <div class="flex items-center space-x-2.5">
-                                            <span class="w-6 h-6 rounded-md {% if wing.side == 'kiri' %}bg-sky-100 text-sky-700 border border-sky-200{% else %}bg-indigo-100 text-indigo-700 border border-indigo-200{% endif %} flex items-center justify-center text-[10px] font-bold shadow-2xs">
-                                                <i class="{% if wing.side == 'kiri' %}fa-solid fa-arrow-left{% else %}fa-solid fa-arrow-right{% endif %}"></i>
-                                            </span>
-                                            <div class="flex items-center space-x-2">
-                                                <h6 class="font-bold text-xs text-slate-800 uppercase tracking-wider">{{ wing.name }}</h6>
-                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if wing.side == 'kiri' %}bg-sky-50 text-sky-700 border border-sky-200{% else %}bg-indigo-50 text-indigo-700 border border-indigo-200{% endif %}">
-                                                    Kamar {{ wing.range_label }}
-                                                </span>
-                                            </div>
-                                        </div>
-                                        <span class="text-[11px] font-semibold text-slate-500 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-100 flex items-center space-x-1">
-                                            <i class="fa-solid fa-bed text-slate-400 text-[10px]"></i>
-                                            <span>{{ wing.rooms|length }} Kamar</span>
-                                        </span>
-                                    </div>
-
-                                    <!-- Rooms Grid in Wing (Side-by-side view) -->
-                                    <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-2.5 sm:gap-3">
-                                        {% for room in wing.rooms %}
-                                            {% include 'rooms/inc_room_card.html' with room=room is_admin=False %}
-                                        {% empty %}
-                                            <div class="col-span-full text-center py-6 text-xs text-slate-400 italic">Belum ada kamar di sayap ini.</div>
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                                {% endfor %}
-                            </div>
-                        </div>
-                        {% endfor %}
-
-                        <!-- Other Rooms if any -->
-                        {% if building.other_rooms %}
-                        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
-                            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                                <h6 class="font-bold text-xs text-slate-800 uppercase tracking-wider">Kamar Lainnya</h6>
-                                <span class="text-[11px] font-semibold text-slate-400">{{ building.other_rooms|length }} Kamar</span>
-                            </div>
-                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-                                {% for room in building.other_rooms %}
-                                    {% include 'rooms/inc_room_card.html' with room=room is_admin=False %}
-                                {% endfor %}
-                            </div>
-                        </div>
-                        {% endif %}
-                    </div>
-                    {% else %}
-                    <!-- Undivided Building (Arjuna, Kresna, Janoko, Abimanyu) -->
-                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-                        {% for room in building.sorted_rooms %}
-                            {% include 'rooms/inc_room_card.html' with room=room is_admin=False %}
-                        {% empty %}
-                        <div class="col-span-full text-center py-6 text-xs text-slate-400">Belum ada kamar di gedung ini.</div>
-                        {% endfor %}
-                    </div>
-                    {% endif %}
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Belum ada data pemetaan gedung dan kamar.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_mapping_room.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 10: RIWAYAT & STATUS KAMAR                                      -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-room_history" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
-                        <i class="fa-solid fa-clock-rotate-left"></i>
-                    </span>
-                    <span>Riwayat &amp; Catatan Hunian Kamar Terkini</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Kamar &amp; Hunian &rsaquo; Riwayat Kamar
-                </span>
-            </div>
-
-            <div class="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
-                <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-950 text-slate-400 uppercase text-[10px] border-b border-slate-800">
-                        <tr>
-                            <th class="py-3 px-4">Kamar &amp; Ranjang</th>
-                            <th class="py-3 px-4">Nama Penghuni</th>
-                            <th class="py-3 px-4">Aktivitas / Status</th>
-                            <th class="py-3 px-4">Petugas</th>
-                            <th class="py-3 px-4 text-right">Waktu</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-800/60 font-medium">
-                        {% for h in room_histories %}
-                        <tr class="hover:bg-slate-800/40">
-                            <td class="py-3 px-4 font-bold text-white">
-                                {{ h.room.building.name }} - {{ h.room.number }}
-                                {% if h.bed %}<span class="text-slate-400 font-normal">({{ h.bed.name }})</span>{% endif %}
-                            </td>
-                            <td class="py-3 px-4 text-slate-200">{{ h.occupant_name|default:"-" }}</td>
-                            <td class="py-3 px-4">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-900/60 text-blue-300 border border-blue-700/50">
-                                    {{ h.action }}
-                                </span>
-                            </td>
-                            <td class="py-3 px-4 text-slate-400">{% if h.by_user %}{{ h.by_user.get_full_name|default:h.by_user.username }}{% else %}Sistem{% endif %}</td>
-                            <td class="py-3 px-4 text-right text-slate-400 font-mono">{{ h.created_at|date:"d M Y H:i" }}</td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="5" class="py-8 text-center text-slate-500">Belum ada riwayat hunian tercatat.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+            {% include 'display/partials/slide_room_history.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 11: HASIL POLLING MAKANAN HARIAN                                -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-food_poll" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
-                        <i class="fa-solid fa-square-poll-vertical"></i>
-                    </span>
-                    <span>Hasil Polling Menu Makanan Harian</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Konsumsi &rsaquo; Polling Makanan
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {% for p in poll_results %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 space-y-3 shadow-xl flex flex-col justify-between">
-                    <div class="space-y-2.5">
-                        {% if p.menu.photo %}
-                        <div class="w-full h-32 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 shadow-inner">
-                            <img src="{{ p.menu.photo.url }}" alt="{{ p.menu.name }}" class="w-full h-full object-cover">
-                        </div>
-                        {% endif %}
-                        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                            <h4 class="font-bold text-sm text-white truncate">{{ p.menu.name }}</h4>
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-500/20 text-amber-400 border border-amber-500/30 flex-shrink-0">
-                                {{ p.votes }} Suara
-                            </span>
-                        </div>
-                        <p class="text-xs text-slate-400 line-clamp-2">{{ p.menu.description|default:"Pilihan hidangan favorit peserta diklat." }}</p>
-                    </div>
-                    <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                        <div class="bg-gradient-to-r from-amber-500 to-orange-500 h-full rounded-full" style="width: {% if p.votes > 0 %}85%{% else %}5%{% endif %}"></div>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Belum ada data polling makanan aktif hari ini.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_food_poll.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 12: QUALITY CONTROL (QC) PERMAKANAN                             -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-food_qc" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
-                        <i class="fa-solid fa-clipboard-check"></i>
-                    </span>
-                    <span>Quality Control (QC) Permakanan Dapur Asrama</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Konsumsi &rsaquo; QC Permakanan
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {% for qc in qc_inspections %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-3 shadow-xl">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                        <span class="font-extrabold text-amber-400 text-sm uppercase">{{ qc.get_meal_time_display|default:qc.meal_time }}</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] font-black {% if qc.item_1_1_status == 'Baik' %}bg-emerald-900/60 text-emerald-300 border border-emerald-700/50{% else %}bg-amber-900/60 text-amber-300 border border-amber-700/50{% endif %}">
-                            {{ qc.menu_name|default:"QC SELESAI"|truncatechars:18 }}
-                        </span>
-                    </div>
-                    <div class="space-y-1 text-xs">
-                        <p class="text-slate-300 font-bold">Petugas QC: <span class="text-slate-400 font-normal">{% if qc.inspector_name %}{{ qc.inspector_name }}{% elif qc.inspector %}{{ qc.inspector.get_full_name|default:qc.inspector.username }}{% else %}Petugas QC{% endif %}</span></p>
-                        <p class="text-slate-300 font-bold">Catatan Uji Mutu:</p>
-                        <p class="text-slate-400 text-[11px] leading-relaxed">{{ qc.item_1_1_notes|default:"Semua parameter higienitas, rasa, dan suhu hidangan memenuhi standar." }}</p>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Inspeksi QC makanan untuk hari ini belum diinput atau sedang berlangsung.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_food_qc.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 13: PESANAN MAKANAN BERBAYAR MASUK                              -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-paid_food_orders" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
-                        <i class="fa-solid fa-cash-register"></i>
-                    </span>
-                    <span>Daftar Transaksi Pesanan Makanan Berbayar</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Konsumsi &rsaquo; Pesanan Masuk
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {% for o in paid_orders %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-2.5 shadow-xl">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                        <span class="font-mono font-bold text-amber-400 text-xs">#{{ o.order_code }}</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-900/60 text-amber-300 border border-amber-700/50">
-                            {{ o.status|upper }}
-                        </span>
-                    </div>
-                    <div>
-                        <h4 class="font-bold text-sm text-white">{{ o.buyer_name }}</h4>
-                        <p class="text-xs text-slate-400">Info Kamar: {{ o.room_info|default:"Lobi/Kantin" }}</p>
-                    </div>
-                    <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                        <span class="text-slate-400 font-medium">Total Bayar:</span>
-                        <span class="font-black text-amber-400">Rp {{ o.total_price|default:"0" }}</span>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Belum ada transaksi pesanan makanan berbayar yang sedang diproses.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_paid_food_orders.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 14: DOKUMEN SOP & PANDUAN ASRAMA                                -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-documents" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center">
-                        <i class="fa-solid fa-file-shield"></i>
-                    </span>
-                    <span>Dokumen Asrama &amp; Standar Operasional Prosedur (SOP)</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Informasi &rsaquo; Dokumen SOP
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {% for d in documents %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-3 shadow-xl">
-                    <div class="flex items-center justify-between">
-                        <span class="w-8 h-8 rounded-lg bg-teal-900/60 text-teal-300 flex items-center justify-center text-xs">
-                            <i class="fa-solid fa-file-lines"></i>
-                        </span>
-                        <span class="text-[10px] text-slate-400 font-mono">{{ d.updated_at|date:"d M Y" }}</span>
-                    </div>
-                    <div>
-                        <h4 class="font-bold text-sm text-white line-clamp-1">{{ d.title }}</h4>
-                        <p class="text-xs text-slate-400 mt-1 line-clamp-2">{{ d.description|default:"Dokumen panduan dan pedoman resmi asrama BP3 Curug." }}</p>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Belum ada dokumen atau SOP yang dipublikasikan.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_documents.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 15: INVENTARIS KAMAR & RUANGAN                                  -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-inventory_rooms" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center">
-                        <i class="fa-solid fa-boxes-stacked"></i>
-                    </span>
-                    <span>Inventaris Perlengkapan Kamar &amp; Ruangan</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Informasi &rsaquo; Inventaris Ruangan
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                {% for inv in inventory_items %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 space-y-2 shadow-xl">
-                    <div class="flex items-center justify-between">
-                        <span class="font-mono text-xs font-bold text-teal-400">{% if inv.room %}{{ inv.room.number }}{% else %}Gudang{% endif %}</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-900/60 text-teal-300 border border-teal-700/50">
-                            {{ inv.condition }} ({{ inv.condition_percentage }}%)
-                        </span>
-                    </div>
-                    <h4 class="font-bold text-sm text-white">{{ inv.item_name }}</h4>
-                    <p class="text-xs text-slate-400">Jumlah: <span class="font-bold text-slate-200">{{ inv.quantity }} Unit</span></p>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Data inventaris kamar dan ruangan belum tersedia.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_inventory_rooms.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 16: LEMBAR KERJA & LAPOR KERUSAKAN (WORKORDERS)                 -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-workorders" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center">
-                        <i class="fa-solid fa-screwdriver-wrench"></i>
-                    </span>
-                    <span>Pemantauan Lembar Kerja &amp; Lapor Kerusakan Fasilitas</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Pemeliharaan &rsaquo; Lapor Kerusakan
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {% for w in workorders %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-2.5 shadow-xl">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                        <span class="font-mono font-bold text-rose-400 text-xs">#{{ w.id }}</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-900/60 text-rose-300 border border-rose-700/50">
-                            LAPOR PA
-                        </span>
-                    </div>
-                    <div>
-                        <h4 class="font-bold text-sm text-white line-clamp-1">{{ w.item9_laporan_kerusakan|default:w.item11_catatan_temuan|default:"Laporan Kerusakan &amp; Catatan PA" }}</h4>
-                        <p class="text-xs text-slate-400 mt-0.5 line-clamp-2">{{ w.item10_laporan_perbaikan|default:"Pemeriksaan harian sarana dan fasilitas asrama." }}</p>
-                    </div>
-                    <div class="pt-2 border-t border-slate-800/80 text-[10px] text-slate-400 flex items-center justify-between">
-                        <span>Petugas: {% if w.officer %}{{ w.officer.get_full_name|default:w.officer.username }}{% else %}Petugas Jaga{% endif %}</span>
-                        <span class="font-mono">{{ w.created_at|date:"d M Y H:i" }}</span>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Tidak ada laporan kerusakan fasilitas aktif saat ini.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_workorders.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 17: PERAWATAN FASILITAS ASRAMA                                  -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-facility_care" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center">
-                        <i class="fa-solid fa-broom"></i>
-                    </span>
-                    <span>Status Perawatan &amp; Pemeliharaan Rutin Sarana Fasilitas</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Pemeliharaan &rsaquo; Status Perbaikan
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {% for cr in care_reports %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-2.5 shadow-xl">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                        <span class="font-bold text-xs text-rose-400">{{ cr.care_state.building.name }}</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-900/60 text-emerald-300 border border-emerald-700/50">
-                            {{ cr.status }}
-                        </span>
-                    </div>
-                    <h4 class="font-bold text-sm text-white">{{ cr.care_state.template.title }}</h4>
-                    <p class="text-xs text-slate-400">{{ cr.notes|default:"Pemeriksaan berkala sarana telah diselesaikan sesuai SOP." }}</p>
-                    <div class="pt-2 border-t border-slate-800/80 text-[10px] text-slate-400 flex justify-between">
-                        <span>Pemeriksa: {% if cr.officer %}{{ cr.officer.get_full_name|default:cr.officer.username }}{% else %}Petugas{% endif %}</span>
-                        <span>{{ cr.check_date|date:"d M Y" }}</span>
-                    </div>
-                </div>
-                {% empty %}
-                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
-                    Belum ada catatan pemeliharaan fasilitas terbaru.
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_facility_care.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 17B: PETUGAS HARI INI (DATA PRESENSI) -->
         <div id="slide-today_officers" class="slide-frame p-6 overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
-                    <span class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                        <i class="fa-solid fa-id-badge"></i>
-                    </span>
-                    <span>Petugas Jaga Asrama Hari Ini ({{ today|date:"d F Y" }})</span>
-                </h2>
-                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
-                    Menu: Presensi &rsaquo; Petugas Hari Ini
-                </span>
-            </div>
-
-            <!-- DAFTAR ID CARD LENGKAP PETUGAS HARI INI -->
-            <div class="flex flex-wrap justify-center items-stretch gap-6 mt-4">
-                {% for att in today_officers %}
-                <!-- ===================== OFFICIAL DISPLAY ID CARD ===================== -->
-                <div class="w-72 sm:w-80 flex-shrink-0 relative bg-white text-slate-800 rounded-3xl border-2 {% if att.departure_at and not att.return_at %}border-emerald-400 ring-4 ring-emerald-500/20{% else %}border-slate-300{% endif %} shadow-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 hover:scale-[1.02] group">
-                    
-                    <!-- Notch Lubang Tali Lanyard (Simulasi ID Card Gantung) -->
-                    <div class="pt-2.5 pb-1 bg-slate-950 text-center relative z-20">
-                        <div class="w-14 h-2.5 bg-slate-900 rounded-full mx-auto border border-slate-700 shadow-inner flex items-center justify-center">
-                            <span class="w-8 h-1 bg-slate-800 rounded-full"></span>
-                        </div>
-                    </div>
-
-                    <!-- Header Institusi ID CARD -->
-                    <div class="bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white px-4 py-2.5 border-b-2 border-amber-400 relative">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-2">
-                                <div class="w-7 h-7 rounded-lg overflow-hidden bg-white/10 p-0.5 flex items-center justify-center flex-shrink-0">
-                                    <img src="{% static 'image/logo1.png' %}" alt="Logo SADEWA" class="w-full h-full object-contain">
-                                </div>
-                                <div class="text-left">
-                                    <h5 class="font-black text-xs tracking-wider text-white uppercase leading-none">SADEWA</h5>
-                                    <p class="text-[8.5px] text-amber-300 font-semibold tracking-tight mt-0.5">ASRAMA BP3 CURUG</p>
-                                </div>
-                            </div>
-                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow-xs">
-                                <i class="fa-solid fa-shield-halved text-[8px]"></i>
-                                <span>DUTY BADGE</span>
-                            </span>
-                        </div>
-                    </div>
-
-                    <!-- Area Foto Portrait ID CARD Petugas -->
-                    <div class="pt-4 pb-2 px-4 text-center bg-gradient-to-b from-slate-100 to-white relative">
-                        <!-- Bingkai Foto Portrait -->
-                        <div class="relative w-32 h-40 sm:w-36 sm:h-44 mx-auto rounded-2xl overflow-hidden border-2 border-white shadow-xl ring-2 ring-slate-200 bg-slate-900 flex-shrink-0">
-                            {% if att.officer.profile_photo %}
-                            <img src="{{ att.officer.profile_photo.url }}"
-                                alt="Foto {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}"
-                                class="w-full h-full object-cover">
-                            {% elif att.photo_url %}
-                            <img src="{{ att.photo_url }}"
-                                alt="Foto {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}"
-                                class="w-full h-full object-cover">
-                            {% elif att.departure_photo %}
-                            <img src="{{ att.departure_photo.url }}"
-                                alt="Foto {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}"
-                                class="w-full h-full object-cover">
-                            {% elif att.return_photo %}
-                            <img src="{{ att.return_photo.url }}"
-                                alt="Foto {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}"
-                                class="w-full h-full object-cover">
-                            {% else %}
-                            <div class="w-full h-full flex flex-col items-center justify-center text-slate-400 p-2 space-y-1">
-                                <i class="fa-solid fa-user-tie text-4xl text-slate-600"></i>
-                                <span class="text-[10px] text-slate-400 font-medium">Belum Ada Foto</span>
-                            </div>
-                            {% endif %}
-
-                            <!-- Badge Sumber Foto -->
-                            <div class="absolute bottom-2 left-2">
-                                {% if att.has_profile_photo or att.officer.profile_photo %}
-                                <span class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-blue-600/90 text-white backdrop-blur-xs shadow-xs">
-                                    Foto Profil
-                                </span>
-                                {% elif att.attendance_photo_url or att.departure_photo or att.return_photo %}
-                                <span class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-600/90 text-white backdrop-blur-xs shadow-xs">
-                                    Presensi
-                                </span>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <!-- Badge Status Tugas -->
-                        <div class="mt-3 flex justify-center">
-                            {% if att.departure_at and not att.return_at %}
-                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white shadow-md shadow-emerald-600/30">
-                                <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-                                <span>Sedang Bertugas</span>
-                            </span>
-                            {% else %}
-                            <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700">
-                                <i class="fa-solid fa-circle-check text-sky-600"></i>
-                                <span>Selesai Tugas</span>
-                            </span>
-                            {% endif %}
-                        </div>
-                    </div>
-
-                    <!-- Kredensial & Informasi Petugas -->
-                    <div class="px-4 pb-3 space-y-2.5 text-center flex-1">
-                        <!-- Nama & Role -->
-                        <div>
-                            <h4 class="font-black text-slate-900 text-base sm:text-lg leading-tight uppercase tracking-tight truncate" title="{{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}">
-                                {{ att.officer_name|default:att.officer.full_name|default:att.officer.username }}
-                            </h4>
-                            <div class="flex items-center justify-center gap-1.5 mt-1 text-[11px] text-slate-500 font-medium">
-                                <span class="font-mono text-[10px] text-slate-400">
-                                    {% if att.officer.nik %}NIK: {{ att.officer.nik }}{% else %}ID: #{{ att.officer.id }}{% endif %}
-                                </span>
-                                <span>&bull;</span>
-                                <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-extrabold text-[10px] uppercase tracking-wider">
-                                    {{ att.officer.get_role_display|default:att.officer.role }}
-                                </span>
-                            </div>
-                        </div>
-
-                        <!-- Shift Jaga & Jam Kehadiran -->
-                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5 text-xs text-left space-y-1 shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                                    <i class="fa-solid fa-clock text-blue-600"></i> Shift:
-                                </span>
-                                <span class="px-2.5 py-0.5 rounded text-[10px] font-extrabold
-                                    {% if att.shift == 'Pagi' %}bg-amber-100 text-amber-800 border border-amber-200
-                                    {% elif att.shift == 'Siang' %}bg-orange-100 text-orange-800 border border-orange-200
-                                    {% elif att.shift == 'Malam' %}bg-indigo-100 text-indigo-800 border border-indigo-200
-                                    {% else %}bg-blue-100 text-blue-800 border border-blue-200{% endif %}">
-                                    {{ att.get_shift_display }}
-                                </span>
-                            </div>
-                            <div class="flex items-center justify-between text-[11px] pt-1">
-                                <span class="text-slate-500">Masuk:</span>
-                                <span class="font-mono font-bold text-emerald-700">
-                                    {% if att.departure_at %}{{ att.departure_at|date:"H:i" }} WIB{% else %}-{% endif %}
-                                </span>
-                            </div>
-                            {% if att.return_at %}
-                            <div class="flex items-center justify-between text-[11px]">
-                                <span class="text-slate-500">Pulang:</span>
-                                <span class="font-mono font-bold text-rose-700">{{ att.return_at|date:"H:i" }} WIB</span>
-                            </div>
-                            {% endif %}
-                        </div>
-
-                        <!-- Kontak WhatsApp / Telepon -->
-                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-2.5 text-left">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mb-0.5">
-                                <i class="fa-brands fa-whatsapp text-emerald-600 text-xs"></i> No. WA / Telepon:
-                            </span>
-                            <div>
-                                {% if att.officer_phone or att.officer.phone_wa %}
-                                <span class="font-mono font-black text-sm text-slate-900 tracking-wider block">{{ att.officer_phone|default:att.officer.phone_wa }}</span>
-                                {% else %}
-                                <span class="text-[11px] text-slate-400 italic block">Belum dicantumkan</span>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Footer Barcode ID CARD Institusi Resmi -->
-                    <div class="p-3 bg-slate-50 border-t border-slate-200 text-center space-y-1">
-                        <div class="flex items-center justify-center gap-[2.5px] h-4 px-4 opacity-75">
-                            <span class="w-[2px] h-full bg-slate-800"></span>
-                            <span class="w-[4px] h-full bg-slate-800"></span>
-                            <span class="w-[1px] h-full bg-slate-800"></span>
-                            <span class="w-[3px] h-full bg-slate-800"></span>
-                            <span class="w-[1px] h-full bg-slate-800"></span>
-                            <span class="w-[2px] h-full bg-slate-800"></span>
-                            <span class="w-[5px] h-full bg-slate-800"></span>
-                            <span class="w-[1px] h-full bg-slate-800"></span>
-                            <span class="w-[3px] h-full bg-slate-800"></span>
-                            <span class="w-[2px] h-full bg-slate-800"></span>
-                            <span class="w-[4px] h-full bg-slate-800"></span>
-                        </div>
-                        <p class="font-mono text-[7.5px] text-slate-400 tracking-widest uppercase">
-                            OFFICIAL VERIFIED BADGE &bull; SADEWA BP3C
-                        </p>
-                    </div>
-
-                </div>
-                <!-- ===================== END DISPLAY ID CARD ===================== -->
-                {% empty %}
-                <div class="col-span-full py-16 text-center space-y-3 bg-slate-900/60 rounded-3xl border border-slate-800">
-                    <div class="w-16 h-16 rounded-2xl bg-blue-500/10 text-blue-400 flex items-center justify-center text-3xl mx-auto border border-blue-500/20">
-                        <i class="fa-solid fa-id-card-clip"></i>
-                    </div>
-                    <div>
-                        <h3 class="text-base font-bold text-white">Belum Ada Petugas Jaga Terdaftar Hari Ini</h3>
-                        <p class="text-xs text-slate-400 max-w-md mx-auto mt-1">
-                            Data kehadiran petugas jaga hari ini ({{ today|date:"d F Y" }}) akan otomatis ditampilkan begitu petugas melakukan presensi.
-                        </p>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
+            {% include 'display/partials/slide_today_officers.html' %}
         </div>
 
         <!-- --------------------------------------------------------------------- -->
@@ -1583,7 +579,7 @@
             activeSlides.push({ id: 'dashboard', duration: 15, transition: 'horizontal', auto_scroll: true });
         }
 
-        const isAutoScrollGlobal = {{ config.auto_scroll|yesno:"true,false" }};
+        let isAutoScrollGlobal = {{ config.auto_scroll|yesno:"true,false" }};
         const tickIntervalMs = 50;
         let currentSlideIdx = 0;
         let isPaused = false;
@@ -1592,7 +588,13 @@
         let currentTargetEl = null;
         let isUserScrolling = false;
         let userScrollTimeout = null;
-        let lastLiveVersions = {};
+        let lastLiveVersions = JSON.parse('{{ initial_versions_json|default:"{}"|escapejs }}');
+        let lastServerDate = '{{ initial_server_date|default:""|escapejs }}';
+        let lastLiveEtag = null;
+        let isLiveSyncInFlight = false;
+        const pendingPartialSlides = new Set();
+        let pendingDashboardRefresh = false;
+        let pendingAnalyticsRefresh = false;
 
         function getSlideElement(slideId) {
             return document.getElementById(`slide-${slideId}`);
@@ -1847,32 +849,222 @@ function updateEffectiveDuration() {
             }
         });
 
-        // Polling ChangeStamps Live Sync setiap 3 detik
-        async function checkLiveSync() {
+        // Pemetaan komponen ChangeStamp ke slide Display yang terdampak
+        const COMPONENT_SLIDE_MAP = {
+            sync: ['dashboard', 'analytics', 'mapping_room', 'room_history', 'trainings'],
+            columns: ['dashboard'],
+            analytics: ['analytics'],
+            room_history: ['room_history'],
+            trainings: ['trainings'],
+            food: ['today_menu', 'food_poll'],
+            menu: ['today_menu', 'food_poll'],
+            today: ['today_menu'],
+            poll: ['food_poll'],
+            food_qc: ['food_qc'],
+            allergies: ['allergies'],
+            paid_food: ['paid_food'],
+            paid: ['paid_food'],
+            paid_food_orders: ['paid_food_orders'],
+            facility: ['facilities'],
+            fas: ['facilities'],
+            documentation: ['documentation'],
+            dok: ['documentation'],
+            document: ['documents'],
+            inventory: ['inventory_rooms'],
+            workorders: ['workorders'],
+            facility_care: ['facility_care'],
+            today_officers: ['today_officers'],
+        };
+
+        const DATE_DEPENDENT_SLIDES = [
+            'dashboard', 'analytics', 'today_menu', 'food_poll',
+            'food_qc', 'trainings', 'today_officers', 'mapping_room',
+        ];
+
+        const ALL_PARTIAL_SLIDES = [
+            'today_menu', 'facilities', 'documentation', 'paid_food',
+            'allergies', 'trainings', 'mapping_room', 'room_history',
+            'food_poll', 'food_qc', 'paid_food_orders', 'documents',
+            'inventory_rooms', 'workorders', 'facility_care', 'today_officers',
+        ];
+
+        const PARTIAL_SLIDES_SET = new Set(ALL_PARTIAL_SLIDES);
+
+        async function refreshPartialSlides(slideIds) {
+            const validIds = slideIds.filter(sid => PARTIAL_SLIDES_SET.has(sid) && getSlideElement(sid));
+            if (validIds.length === 0) return true;
+
             try {
-                const res = await fetch('/api/display/live/');
+                const scopeQuery = '{{ scope|default:"global"|escapejs }}';
+                const url = `/api/display/slides-content/?slides=${encodeURIComponent(validIds.join(','))}&scope=${encodeURIComponent(scopeQuery)}`;
+                const res = await fetch(url, { cache: 'no-store' });
+                if (!res.ok) return false;
+                const data = await res.json();
+                const renderedSlides = data.slides || {};
+                const activeSlide = activeSlides[currentSlideIdx];
+                let activeUpdated = false;
+
+                Object.entries(renderedSlides).forEach(([sid, html]) => {
+                    const el = getSlideElement(sid);
+                    if (el && typeof html === 'string') {
+                        const prevScrollTop = el.scrollTop;
+                        el.innerHTML = html;
+                        const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+                        el.scrollTop = Math.min(prevScrollTop, maxScroll);
+                        if (activeSlide && activeSlide.id === sid) {
+                            activeUpdated = true;
+                        }
+                    }
+                    pendingPartialSlides.delete(sid);
+                });
+
+                if (activeUpdated) {
+                    updateEffectiveDuration();
+                    setTimeout(updateEffectiveDuration, 250);
+                }
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        async function flushPendingRefreshes() {
+            const tasks = [];
+            if (pendingDashboardRefresh) {
+                tasks.push(
+                    loadDashboardData().then(ok => {
+                        if (ok) pendingDashboardRefresh = false;
+                    })
+                );
+            }
+            if (pendingAnalyticsRefresh) {
+                const current = activeSlides[currentSlideIdx];
+                if (current && current.id === 'analytics') {
+                    tasks.push(
+                        loadAnalyticsData().then(ok => {
+                            if (ok) pendingAnalyticsRefresh = false;
+                        })
+                    );
+                } else {
+                    // Akan dimuat otomatis oleh showSlide() saat berpindah ke slide analytics
+                    pendingAnalyticsRefresh = false;
+                }
+            }
+            if (pendingPartialSlides.size > 0) {
+                tasks.push(refreshPartialSlides(Array.from(pendingPartialSlides)));
+            }
+            if (tasks.length > 0) {
+                await Promise.all(tasks);
+            }
+        }
+
+        // Polling ChangeStamps Live Sync setiap 2 detik (mendukung ETag 304 hemat bandwidth)
+        async function checkLiveSync() {
+            if (isLiveSyncInFlight) return;
+            isLiveSyncInFlight = true;
+
+            try {
+                if (pendingDashboardRefresh || pendingAnalyticsRefresh || pendingPartialSlides.size > 0) {
+                    await flushPendingRefreshes();
+                }
+
+                const headers = {};
+                if (lastLiveEtag) {
+                    headers['If-None-Match'] = lastLiveEtag;
+                }
+
+                const res = await fetch('/api/display/live/', {
+                    cache: 'no-store',
+                    headers: headers,
+                });
+
+                if (res.status === 304) {
+                    return;
+                }
+
                 if (res.status === 200) {
                     const data = await res.json();
-                    const v = data.versions;
-                    if (lastLiveVersions.config && lastLiveVersions.config !== v.config) {
+                    const nextVersions = data.versions || {};
+                    const nextServerDate = data.server_date || '';
+                    const nextEtag = res.headers.get('ETag');
+
+                    const allKeys = new Set([
+                        ...Object.keys(lastLiveVersions || {}),
+                        ...Object.keys(nextVersions || {}),
+                    ]);
+                    const changedComponents = [];
+                    allKeys.forEach(key => {
+                        const prevVal = Number((lastLiveVersions && lastLiveVersions[key]) || 0);
+                        const nextVal = Number(nextVersions[key] || 0);
+                        if (prevVal !== nextVal) {
+                            changedComponents.push(key);
+                        }
+                    });
+
+                    if (changedComponents.includes('config')) {
                         window.location.reload();
+                        return;
                     }
-                    if (lastLiveVersions.sync && lastLiveVersions.sync !== v.sync) {
-                        loadDashboardData();
+
+                    const affectedSlides = new Set();
+                    changedComponents.forEach(comp => {
+                        const mapped = COMPONENT_SLIDE_MAP[comp];
+                        if (mapped) {
+                            mapped.forEach(sid => affectedSlides.add(sid));
+                        } else {
+                            // Komponen baru yang belum dipetakan: segarkan seluruh slide agar tidak terlewat
+                            affectedSlides.add('dashboard');
+                            affectedSlides.add('analytics');
+                            ALL_PARTIAL_SLIDES.forEach(sid => affectedSlides.add(sid));
+                        }
+                    });
+
+                    if (lastServerDate && nextServerDate && lastServerDate !== nextServerDate) {
+                        DATE_DEPENDENT_SLIDES.forEach(sid => affectedSlides.add(sid));
                     }
-                    if (lastLiveVersions.analytics && lastLiveVersions.analytics !== v.analytics) {
-                        loadAnalyticsData();
+
+                    lastLiveVersions = nextVersions;
+                    if (nextServerDate) lastServerDate = nextServerDate;
+                    if (nextEtag) lastLiveEtag = nextEtag;
+
+                    if (affectedSlides.size > 0) {
+                        if (affectedSlides.has('dashboard')) {
+                            pendingDashboardRefresh = true;
+                        }
+                        if (affectedSlides.has('analytics')) {
+                            pendingAnalyticsRefresh = true;
+                        }
+                        affectedSlides.forEach(sid => {
+                            if (PARTIAL_SLIDES_SET.has(sid)) {
+                                pendingPartialSlides.add(sid);
+                            }
+                        });
+                        await flushPendingRefreshes();
                     }
-                    lastLiveVersions = v;
                 }
-            } catch(e) {}
+            } catch (e) {
+                // Abaikan gangguan jaringan sementara; polling berikutnya akan menyinkronkan ulang
+            } finally {
+                isLiveSyncInFlight = false;
+            }
         }
-        setInterval(checkLiveSync, 3000);
+
+        setInterval(checkLiveSync, 2000);
+        setTimeout(checkLiveSync, 1000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                checkLiveSync();
+            }
+        });
+        window.addEventListener('online', () => {
+            checkLiveSync();
+        });
 
         // Fetch Dashboard Data
         async function loadDashboardData() {
             try {
-                const res = await fetch('/api/rooms/summary/');
+                const res = await fetch('/api/rooms/summary/', { cache: 'no-store' });
+                if (!res.ok) return false;
                 const data = await res.json();
                 document.getElementById('disp-okupansi').innerText = (data.totals.okupansi_pct || 0) + '%';
                 document.getElementById('disp-tersedia').innerText = data.totals.tersedia || 0;
@@ -1918,7 +1110,10 @@ function updateEffectiveDuration() {
                 });
                 tbody.innerHTML = html;
                 updateEffectiveDuration();
-            } catch (e) {}
+                return true;
+            } catch (e) {
+                return false;
+            }
         }
 
         // Fetch Analytics Data (Sesuai Menu Bar Diagram Keseluruhan)
@@ -1933,7 +1128,8 @@ function updateEffectiveDuration() {
             try {
                 const scopeQuery = '{{ scope|default:"" }}';
                 const apiUrl = scopeQuery && scopeQuery !== 'global' ? `/api/analytics/summary/?scope=${encodeURIComponent(scopeQuery)}` : '/api/analytics/summary/';
-                const res = await fetch(apiUrl);
+                const res = await fetch(apiUrl, { cache: 'no-store' });
+                if (!res.ok) return false;
                 const data = await res.json();
 
                 // 1. Update Kartu Capaian KPI Sesuai Menu Bar
@@ -2158,8 +1354,10 @@ function updateEffectiveDuration() {
                 // Hitung ulang auto-scroll setelah semua elemen diagram dan kartu selesai dirender
                 updateEffectiveDuration();
                 setTimeout(updateEffectiveDuration, 300);
+                return true;
             } catch(e) {
                 console.error('Error loadAnalyticsData:', e);
+                return false;
             }
         }
 
