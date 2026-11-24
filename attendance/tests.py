@@ -509,3 +509,374 @@ class AttendanceLiveCameraAndGPSTests(TestCase):
         self.assertEqual(res_pdf.status_code, 200)
         self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
         self.assertTrue(res_pdf.content.startswith(b'%PDF'))
+
+
+class DutyScheduleAsramaTests(TestCase):
+    """
+    Pengujian lengkap Menu 'Jadwal Piket Asrama':
+    - Kalender & Tanggal Merah / Hari Libur Nasional otomatis sesuai bulan terpilih + kustom Admin
+    - Pengaturan & perubahan skema jadwal + pola rotasi oleh Admin
+    - Penambahan, pengubahan, penggantian, pengurutan, dan penghapusan personel berdasarkan akun
+    - Distribusi otomatis jadwal ke akun & sinkronisasi wajib dengan Presensi Petugas
+    - Edit sel shift langsung (AJAX) + otorisasi non-Admin
+    - Export Excel (.xlsx) dan PDF
+    """
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_piket',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Admin Asrama',
+        )
+        self.officers = []
+        names = [
+            ('ari_s', 'Ari Sulaeman', 'Petugas'),
+            ('andriana', 'Andriana', 'Petugas'),
+            ('nur_a', 'Nur Afriyanti', 'Petugas'),
+            ('rani_r', 'Rani Hartian', 'Petugas'),
+            ('raya_k', 'Raya Kastara', 'CS'),
+            ('khaerudin', 'Khaerudin', 'Petugas'),
+            ('raden_s', 'Raden Syaifullah', 'CS'),
+            ('agus_s', 'Agus Syahril', 'CS'),
+        ]
+        for uname, fname, role in names:
+            self.officers.append(
+                User.objects.create_user(
+                    username=uname,
+                    password='password123',
+                    role=role,
+                    status='active',
+                    full_name=fname,
+                )
+            )
+        self.extra_officer = User.objects.create_user(
+            username='budi_baru',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Budi Santoso',
+        )
+        self.client = Client()
+
+    def test_automatic_holidays_follow_selected_calendar_month(self):
+        self.client.login(username='admin_piket', password='password123')
+
+        # Desember 2026: harus otomatis memuat Hari Raya Natal (25 Des 2026)
+        res_dec = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        self.assertEqual(res_dec.status_code, 200)
+        self.assertContains(res_dec, 'Hari Raya Natal')
+        self.assertContains(res_dec, 'JADWAL SHIFT KERJA BULAN DESEMBER 2026')
+
+        # Agustus 2026: harus otomatis memuat 17 Agu (Hari Kemerdekaan RI) & 25 Agu (Maulid Nabi)
+        res_aug = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 8})
+        self.assertEqual(res_aug.status_code, 200)
+        self.assertContains(res_aug, 'Hari Kemerdekaan RI')
+        self.assertContains(res_aug, 'Maulid Nabi Muhammad SAW')
+
+        # Admin menambahkan Cuti Bersama kustom pada 24 Des 2026
+        res_add_hol = self.client.post(reverse('duty_schedule'), {
+            'action': 'save_holiday',
+            'year': 2026,
+            'month': 12,
+            'holiday_date': '2026-12-24',
+            'holiday_name': 'Cuti Bersama Natal',
+            'holiday_category': 'cuti_bersama',
+        })
+        self.assertEqual(res_add_hol.status_code, 302)
+        res_dec2 = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        self.assertContains(res_dec2, 'Cuti Bersama Natal')
+
+    def test_add_8_personnel_balanced_distribution_and_rekap_beban_kerja(self):
+        from .models import DutySchedulePlan, DutyScheduleEntry
+
+        self.client.login(username='admin_piket', password='password123')
+        res = self.client.post(reverse('duty_schedule'), {
+            'action': 'add_personnel',
+            'year': 2026,
+            'month': 12,
+            'officer_ids': [str(u.id) for u in self.officers],
+            'rebalance_after': '1',
+        })
+        self.assertEqual(res.status_code, 302)
+
+        plan = DutySchedulePlan.objects.get(year=2026, month=12)
+        self.assertEqual(plan.personnel.count(), 8)
+        # 8 personel x 31 hari di Desember 2026 = 248 entri terdistribusi
+        self.assertEqual(DutyScheduleEntry.objects.filter(plan=plan).count(), 8 * 31)
+
+        # Dengan 8 personel & siklus 8 hari P,P,S,S,M,M,L,L, setiap hari memiliki tepat 2 P, 2 S, 2 M, 2 L
+        res_view = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        self.assertEqual(res_view.status_code, 200)
+        rows = res_view.context['rows']
+        self.assertEqual(len(rows), 31)
+        for row in rows:
+            self.assertEqual(row['counts']['P'], 2)
+            self.assertEqual(row['counts']['S'], 2)
+            self.assertEqual(row['counts']['M'], 2)
+            self.assertEqual(row['counts']['L'], 2)
+
+        # Pastikan 25 Des 2026 bertanda Libur Nasional (Hari Raya Natal)
+        dec25 = next(r for r in rows if r['date_iso'] == '2026-12-25')
+        self.assertTrue(dec25['is_holiday'])
+        self.assertIn('Hari Raya Natal', dec25['keterangan'])
+
+        # Pastikan Rekapitulasi Beban Kerja Personil tampil lengkap
+        self.assertContains(res_view, 'REKAPITULASI BEBAN KERJA PERSONIL')
+        self.assertContains(res_view, 'Ari Sulaeman')
+        self.assertContains(res_view, 'TOTAL KESELURUHAN')
+
+    def test_admin_change_scheme_and_manage_personnel(self):
+        from .models import DutySchedulePlan, DutySchedulePersonnel, DutyScheduleEntry
+
+        self.client.login(username='admin_piket', password='password123')
+        # Tambah 4 personel untuk Desember 2026
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'add_personnel',
+            'year': 2026,
+            'month': 12,
+            'officer_ids': [str(u.id) for u in self.officers[:4]],
+            'rebalance_after': '1',
+        })
+
+        # Admin mengubah skema menjadi 2 Shift (Pagi, Siang) Pola 4 Kerja - 2 Libur
+        res_scheme = self.client.post(reverse('duty_schedule'), {
+            'action': 'save_scheme',
+            'year': 2026,
+            'month': 12,
+            'title': 'JADWAL 2 SHIFT DESEMBER 2026',
+            'scheme_preset': '2_shift_ps_4_2',
+            'rotation_pattern': 'P,P,S,S,L,L',
+            'enforce_attendance': '1',
+            'apply_now': '1',
+            'rebalance_offsets': '1',
+        })
+        self.assertEqual(res_scheme.status_code, 302)
+        plan = DutySchedulePlan.objects.get(year=2026, month=12)
+        self.assertEqual(plan.rotation_pattern, 'P,P,S,S,L,L')
+        # Tidak boleh ada kode M lagi pada entri bulan ini
+        self.assertFalse(DutyScheduleEntry.objects.filter(plan=plan, shift_code='M').exists())
+
+        # Admin mengganti personel pertama (Ari Sulaeman -> Budi Santoso)
+        first_p = DutySchedulePersonnel.objects.filter(plan=plan).order_by('order').first()
+        res_upd = self.client.post(reverse('duty_schedule'), {
+            'action': 'update_personnel',
+            'year': 2026,
+            'month': 12,
+            'personnel_id': first_p.id,
+            'officer_id': self.extra_officer.id,
+            'display_name': 'Budi S',
+            'rotation_offset': '0',
+        })
+        self.assertEqual(res_upd.status_code, 302)
+        first_p.refresh_from_db()
+        self.assertEqual(first_p.officer_id, self.extra_officer.id)
+        self.assertEqual(first_p.label_name, 'Budi S')
+        # Jadwal otomatis berpindah distribusi ke akun Budi Santoso
+        self.assertEqual(DutyScheduleEntry.objects.filter(plan=plan, officer=self.extra_officer).count(), 31)
+        self.assertEqual(DutyScheduleEntry.objects.filter(plan=plan, officer=self.officers[0]).count(), 0)
+
+        # Admin edit satu sel secara manual via AJAX
+        res_cell = self.client.post(
+            reverse('duty_schedule_update_cell'),
+            data={
+                'year': 2026,
+                'month': 12,
+                'officer_id': self.extra_officer.id,
+                'work_date': '2026-12-10',
+                'shift_code': 'M',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(res_cell.status_code, 200)
+        self.assertTrue(res_cell.json().get('success'))
+        entry = DutyScheduleEntry.objects.get(plan=plan, officer=self.extra_officer, work_date='2026-12-10')
+        self.assertEqual(entry.shift_code, 'M')
+        self.assertTrue(entry.is_manual_override)
+
+        # Non-admin dilarang mengubah sel via AJAX (403)
+        self.client.login(username='ari_s', password='password123')
+        res_forbid = self.client.post(
+            reverse('duty_schedule_update_cell'),
+            data={
+                'year': 2026,
+                'month': 12,
+                'officer_id': self.extra_officer.id,
+                'work_date': '2026-12-10',
+                'shift_code': 'P',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(res_forbid.status_code, 403)
+
+    def test_distributed_schedule_enforces_presensi_shift_and_off_duty(self):
+        from .models import DutySchedulePlan, DutyScheduleEntry
+
+        today = timezone.localdate()
+        officer_work = self.officers[0]
+        officer_off = self.officers[1]
+
+        self.client.login(username='admin_piket', password='password123')
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'add_personnel',
+            'year': today.year,
+            'month': today.month,
+            'officer_ids': [str(officer_work.id), str(officer_off.id)],
+        })
+
+        plan = DutySchedulePlan.objects.get(year=today.year, month=today.month)
+        # Paksa hari ini officer_work = Shift Siang (S), dan officer_off = Libur (L)
+        DutyScheduleEntry.objects.filter(plan=plan, officer=officer_work, work_date=today).update(shift_code='S')
+        DutyScheduleEntry.objects.filter(plan=plan, officer=officer_off, work_date=today).update(shift_code='L')
+
+        # 1. Login sebagai officer_work (terjadwal Siang):
+        #    Meskipun form POST mencoba mengirim shift 'Pagi', backend memaksa 'Siang' sesuai jadwal terdistribusi!
+        self.client.login(username=officer_work.username, password='password123')
+        res_get = self.client.get(reverse('attendance'))
+        self.assertEqual(res_get.status_code, 200)
+        self.assertContains(res_get, 'Jadwal Piket Hari Ini: Shift Siang')
+        self.assertContains(res_get, 'Sesuai Jadwal')
+
+        res_post = self.client.post(reverse('attendance'), {
+            'action_type': 'check_in',
+            'shift': 'Pagi',  # mencoba memilih shift berbeda
+            'gps': '-6.239123,106.561234',
+            'location_area': 'Asrama BP3 Curug',
+            'photo_data': DUMMY_BASE64_IMAGE,
+        })
+        self.assertEqual(res_post.status_code, 302)
+        sess = AttendanceSession.objects.filter(officer=officer_work, work_date=today).first()
+        self.assertIsNotNone(sess)
+        self.assertEqual(sess.shift, 'Siang')
+
+        # 2. Login sebagai officer_off (terjadwal Libur / L):
+        #    Presensi masuk ditolak karena jadwal hari ini adalah Libur.
+        self.client.login(username=officer_off.username, password='password123')
+        res_off_get = self.client.get(reverse('attendance'))
+        self.assertEqual(res_off_get.status_code, 200)
+        self.assertContains(res_off_get, 'Libur / Off Duty (L)')
+
+        res_off_post = self.client.post(reverse('attendance'), {
+            'action_type': 'check_in',
+            'shift': 'Pagi',
+            'gps': '-6.239123,106.561234',
+            'location_area': 'Asrama BP3 Curug',
+            'photo_data': DUMMY_BASE64_IMAGE,
+        })
+        self.assertEqual(res_off_post.status_code, 302)
+        self.assertFalse(AttendanceSession.objects.filter(officer=officer_off, work_date=today).exists())
+
+    def test_duty_schedule_export_excel_and_pdf(self):
+        import io
+        import openpyxl
+
+        self.client.login(username='admin_piket', password='password123')
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'add_personnel',
+            'year': 2026,
+            'month': 12,
+            'officer_ids': [str(u.id) for u in self.officers],
+            'rebalance_after': '1',
+        })
+
+        # Export Excel
+        res_xl = self.client.get(reverse('duty_schedule_export'), {'year': 2026, 'month': 12, 'format': 'excel'})
+        self.assertEqual(res_xl.status_code, 200)
+        self.assertIn('.xlsx"', res_xl['Content-Disposition'])
+        wb = openpyxl.load_workbook(io.BytesIO(res_xl.content))
+        self.assertIn('Jadwal Shift', wb.sheetnames)
+        self.assertIn('Rekap Beban Kerja', wb.sheetnames)
+
+        # Export PDF
+        res_pdf = self.client.get(reverse('duty_schedule_export'), {'year': 2026, 'month': 12, 'format': 'pdf'})
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(res_pdf.content.startswith(b'%PDF'))
+
+    def test_avoid_morning_shift_on_weekdays_checkbox_rule(self):
+        """
+        Pengujian aturan ceklist/unchecklist 'Hindari Shift Pagi Selain Sabtu, Minggu & Tanggal Merah':
+        - Saat dicentang: Senin–Jumat bukan tanggal merah TIDAK memiliki shift P (Cek P == 0),
+          sedangkan Sabtu, Minggu, dan Tanggal Merah (misal 25 Des Natal & Cuti Bersama kustom) tetap memiliki shift P.
+        - Saat centang dihapus (unchecklist): Shift P kembali aktif di semua hari kerja.
+        """
+        from .models import DutySchedulePlan
+
+        self.client.login(username='admin_piket', password='password123')
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'add_personnel',
+            'year': 2026,
+            'month': 12,
+            'officer_ids': [str(u.id) for u in self.officers],
+            'rebalance_after': '1',
+        })
+
+        # 1. Aktifkan ceklist 'avoid_morning_on_weekdays'
+        res_on = self.client.post(reverse('duty_schedule'), {
+            'action': 'save_scheme',
+            'year': 2026,
+            'month': 12,
+            'title': 'JADWAL SHIFT KERJA BULAN DESEMBER 2026',
+            'scheme_preset': '3_shift_6_2',
+            'rotation_pattern': 'P,P,S,S,M,M,L,L',
+            'enforce_attendance': '1',
+            'avoid_morning_on_weekdays': '1',
+            'apply_now': '1',
+            'rebalance_offsets': '1',
+        })
+        self.assertEqual(res_on.status_code, 302)
+
+        plan = DutySchedulePlan.objects.get(year=2026, month=12)
+        self.assertTrue(plan.avoid_morning_on_weekdays)
+
+        res_view = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        self.assertEqual(res_view.status_code, 200)
+        self.assertContains(res_view, 'Hindari Shift Pagi (Selain Sabtu, Minggu &amp; Tanggal Merah)')
+
+        for row in res_view.context['rows']:
+            if row['is_weekend'] or row['is_holiday']:
+                # Sabtu, Minggu, dan Tanggal Merah (termasuk Jumat 25 Des Natal) tetap ada Shift Pagi (2 orang)
+                self.assertEqual(row['counts']['P'], 2, f"Tanggal {row['date_iso']} ({row['day_name']}) harus tetap ada shift P")
+            else:
+                # Senin–Jumat biasa: TIDAK ada shift Pagi
+                self.assertEqual(row['counts']['P'], 0, f"Tanggal {row['date_iso']} ({row['day_name']}) harus menghindari shift P")
+            # Shift Siang & Malam tetap terjaga 2 orang setiap hari
+            self.assertEqual(row['counts']['S'], 2)
+            self.assertEqual(row['counts']['M'], 2)
+
+        # 2. Tambahkan Tanggal Merah kustom pada Kamis 24 Des 2026 -> otomatis Shift Pagi aktif pada 24 Des!
+        self.client.post(reverse('duty_schedule'), {
+            'action': 'save_holiday',
+            'year': 2026,
+            'month': 12,
+            'holiday_date': '2026-12-24',
+            'holiday_name': 'Cuti Bersama Natal',
+            'holiday_category': 'cuti_bersama',
+        })
+        res_hol = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        dec24 = next(r for r in res_hol.context['rows'] if r['date_iso'] == '2026-12-24')
+        self.assertTrue(dec24['is_holiday'])
+        self.assertEqual(dec24['counts']['P'], 2)
+
+        # 3. Hapus centang (unchecklist) 'avoid_morning_on_weekdays' -> Shift Pagi kembali aktif di semua hari
+        res_off = self.client.post(reverse('duty_schedule'), {
+            'action': 'save_scheme',
+            'year': 2026,
+            'month': 12,
+            'title': 'JADWAL SHIFT KERJA BULAN DESEMBER 2026',
+            'scheme_preset': '3_shift_6_2',
+            'rotation_pattern': 'P,P,S,S,M,M,L,L',
+            'enforce_attendance': '1',
+            'apply_now': '1',
+            'rebalance_offsets': '1',
+        })
+        self.assertEqual(res_off.status_code, 302)
+        plan.refresh_from_db()
+        self.assertFalse(plan.avoid_morning_on_weekdays)
+
+        res_view_off = self.client.get(reverse('duty_schedule'), {'year': 2026, 'month': 12})
+        for row in res_view_off.context['rows']:
+            self.assertEqual(row['counts']['P'], 2)
+
+

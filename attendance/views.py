@@ -1,6 +1,8 @@
 import base64
+import datetime
 import uuid
 from django.shortcuts import render, redirect
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.files.base import ContentFile
@@ -9,8 +11,32 @@ from django.db.models import Q
 import json
 from django.http import HttpResponse, JsonResponse
 from django.db import transaction
-from .models import AttendanceSession
+from .models import (
+    AttendanceSession,
+    DutySchedulePlan,
+    DutySchedulePersonnel,
+    DutyScheduleEntry,
+    DutyHoliday,
+    SCHEME_PRESETS,
+    default_shift_definitions,
+)
 from .export_utils import prepare_attendance_dict, generate_attendance_excel, generate_attendance_pdf
+from .schedule_services import (
+    build_default_title,
+    build_scheme_description,
+    build_schedule_matrix_context,
+    compute_balanced_offsets,
+    copy_plan_from_previous_month,
+    distribute_schedule_entries,
+    get_next_month,
+    get_officer_schedule_for_date,
+    get_officer_upcoming_schedule,
+    get_prev_month,
+    sync_personnel_schedule,
+    SHIFT_BADGE_STYLES,
+)
+from .schedule_export import generate_schedule_excel, generate_schedule_pdf
+from .holidays_id import INDONESIAN_MONTHS, get_month_name_id
 from access.permissions import can_view, can_do
 
 
@@ -39,9 +65,27 @@ def _process_attendance_photo(photo_file, photo_data_base64, username, prefix):
 def attendance_view(request):
     """
     Halaman Presensi Petugas (Check-In Masuk & Check-Out Pulang dengan Kamera Langsung & GPS Area).
+    Terintegrasi otomatis dengan Jadwal Piket Asrama terdistribusi berdasarkan akun login.
     """
     today = timezone.localdate()
+    now_local = timezone.localtime()
     current_session = AttendanceSession.objects.filter(officer=request.user, work_date=today).first()
+
+    # Dukung check-out untuk Shift Malam / Full time 2 dari kemarin yang masih berjalan hingga pagi ini (< 11:00 WIB)
+    if not current_session and now_local.hour < 11:
+        yesterday = today - datetime.timedelta(days=1)
+        overnight_session = AttendanceSession.objects.filter(
+            officer=request.user,
+            work_date=yesterday,
+            shift__in=(AttendanceSession.SHIFT_MALAM, AttendanceSession.SHIFT_FULL_2),
+            departure_at__isnull=False,
+            return_at__isnull=True,
+        ).first()
+        if overnight_session:
+            current_session = overnight_session
+
+    today_schedule = get_officer_schedule_for_date(request.user, today)
+    upcoming_schedule = get_officer_upcoming_schedule(request.user, today, days=7)
 
     if request.method == 'POST':
         action_type = request.POST.get('action_type')
@@ -62,6 +106,18 @@ def attendance_view(request):
             if current_session:
                 messages.warning(request, 'Anda sudah melakukan presensi masuk untuk shift ini hari ini.')
             else:
+                # Sinkronisasi dan validasi terhadap Jadwal Piket Asrama terdistribusi
+                if today_schedule and today_schedule['enforce_attendance']:
+                    if today_schedule['is_off_duty']:
+                        messages.error(
+                            request,
+                            'Sesuai Jadwal Piket Asrama, hari ini Anda dijadwalkan Libur / Off Duty (L). '
+                            'Hubungi Admin apabila terdapat penyesuaian atau tukar jadwal piket.'
+                        )
+                        return redirect('attendance')
+                    if today_schedule['attendance_shift']:
+                        shift = today_schedule['attendance_shift']
+
                 if not photo:
                     messages.error(request, 'Gagal: Foto bukti kehadiran wajib diambil langsung melalui kamera perangkat.')
                     return redirect('attendance')
@@ -83,7 +139,7 @@ def attendance_view(request):
                         request.user.save(update_fields=['profile_photo'])
                     except Exception:
                         pass
-                messages.success(request, 'Presensi masuk berhasil dicatat dengan foto kamera langsung dan titik lokasi GPS akurat!')
+                messages.success(request, f'Presensi masuk (Shift {shift}) berhasil dicatat dengan foto kamera langsung dan titik lokasi GPS akurat!')
 
         elif action_type == 'check_out':
             if not current_session:
@@ -110,6 +166,8 @@ def attendance_view(request):
         'current_session': current_session,
         'my_attendances': my_attendances,
         'today': today,
+        'today_schedule': today_schedule,
+        'upcoming_schedule': upcoming_schedule,
     })
     response['Permissions-Policy'] = 'camera=(self), geolocation=(self)'
     return response
@@ -542,3 +600,602 @@ def attendance_bulk_delete_view(request):
         return JsonResponse({'success': True, 'deleted_count': deleted_count, 'message': msg})
 
     return redirect('attendance_recap')
+
+
+# =============================================================================
+# MENU: JADWAL PIKET ASRAMA
+# =============================================================================
+
+def _is_schedule_admin(user):
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    return bool(
+        user.is_superuser
+        or str(getattr(user, 'role', '')).lower() == 'admin'
+        or getattr(user, 'is_admin', False)
+    )
+
+
+def _parse_year_month(request):
+    today = timezone.localdate()
+    try:
+        year = int(request.GET.get('year') or request.POST.get('year') or today.year)
+    except (TypeError, ValueError):
+        year = today.year
+    try:
+        month = int(request.GET.get('month') or request.POST.get('month') or today.month)
+    except (TypeError, ValueError):
+        month = today.month
+    year = max(2020, min(2100, year))
+    month = max(1, min(12, month))
+    return year, month
+
+
+def _get_or_create_plan(year, month, user=None):
+    plan, created = DutySchedulePlan.objects.get_or_create(
+        year=year,
+        month=month,
+        defaults={
+            'title': build_default_title(year, month),
+            'scheme_preset': '3_shift_6_2',
+            'scheme_description': build_scheme_description('3_shift_6_2', 0),
+            'rotation_pattern': SCHEME_PRESETS['3_shift_6_2']['pattern'],
+            'shift_definitions': default_shift_definitions(),
+            'enforce_attendance': True,
+            'updated_by': user,
+        },
+    )
+    return plan, created
+
+
+def _refresh_plan_description_if_preset(plan):
+    if plan.scheme_preset != 'custom':
+        count = plan.personnel.count()
+        plan.scheme_description = build_scheme_description(plan.scheme_preset, count, plan.rotation_pattern)
+        plan.save(update_fields=['scheme_description', 'updated_at'])
+
+
+@login_required
+def duty_schedule_view(request):
+    """
+    Halaman Utama Menu 'Jadwal Piket Asrama':
+    - Menampilkan matriks jadwal bulanan lengkap dengan Cek Shift, Tanggal Merah/Hari Libur Nasional otomatis,
+      Footer total per personel, Keterangan kode & jam kerja, serta Rekapitulasi Beban Kerja Personil.
+    - Admin dapat mengubah skema jadwal & pola rotasi, menambah/mengubah/mengganti/menghapus personel berdasarkan akun,
+      mengelola tanggal merah kustom, dan mengedit sel shift langsung.
+    - Jadwal terdistribusi otomatis ke setiap akun yang dipilih dan langsung terhubung dengan Presensi Petugas.
+    """
+    is_admin = _is_schedule_admin(request.user)
+    if not (is_admin or can_view(request.user, 'duty_schedule')):
+        messages.error(request, 'Anda tidak memiliki hak akses untuk melihat Jadwal Piket Asrama.')
+        return redirect('dashboard')
+
+    year, month = _parse_year_month(request)
+    schedule_url = f"{request.path}?year={year}&month={month}"
+    UserModel = get_user_model()
+
+    # =========================================================================
+    # PENANGANAN AKSI ADMIN (POST)
+    # =========================================================================
+    if request.method == 'POST':
+        if not is_admin:
+            messages.error(request, 'Hanya Admin yang berwenang mengubah skema, personel, atau jadwal piket asrama.')
+            return redirect(schedule_url)
+
+        action = (request.POST.get('action') or '').strip()
+
+        # 1. Simpan / Ubah Skema Jadwal & Pola Rotasi
+        if action == 'save_scheme':
+            plan, _ = _get_or_create_plan(year, month, user=request.user)
+            preset = (request.POST.get('scheme_preset') or '3_shift_6_2').strip()
+            if preset not in SCHEME_PRESETS:
+                preset = 'custom'
+
+            title = (request.POST.get('title') or '').strip() or build_default_title(year, month)
+            raw_pattern = (request.POST.get('rotation_pattern') or '').strip().upper()
+            if not raw_pattern:
+                raw_pattern = SCHEME_PRESETS[preset]['pattern']
+
+            # Perbarui definisi jam kerja shift jika diubah Admin
+            defs = plan.get_shift_definitions()
+            for code in ('P', 'S', 'M', 'F1', 'F2', 'L'):
+                t_val = request.POST.get(f'time_{code}')
+                h_val = request.POST.get(f'hours_{code}')
+                if t_val is not None and t_val.strip():
+                    defs[code]['time'] = t_val.strip()
+                if h_val is not None and h_val.strip() != '':
+                    try:
+                        defs[code]['hours'] = max(0, min(24, int(h_val)))
+                    except ValueError:
+                        pass
+
+            # Validasi kode pola terhadap shift_definitions
+            valid_codes = set(defs.keys())
+            cleaned_tokens = [c.strip().upper() for c in raw_pattern.replace(' ', ',').split(',') if c.strip()]
+            cleaned_tokens = [c for c in cleaned_tokens if c in valid_codes]
+            if not cleaned_tokens:
+                messages.error(request, 'Pola rotasi tidak valid. Gunakan kode shift yang tersedia (contoh: P,P,S,S,M,M,L,L).')
+                return redirect(schedule_url)
+
+            pattern_str = ','.join(cleaned_tokens)
+            custom_desc = (request.POST.get('scheme_description') or '').strip()
+            p_count = plan.personnel.count()
+            if preset != 'custom' and not custom_desc:
+                desc = build_scheme_description(preset, p_count, pattern_str)
+            else:
+                desc = custom_desc or build_scheme_description(preset, p_count, pattern_str)
+
+            plan.title = title
+            plan.scheme_preset = preset
+            plan.scheme_description = desc
+            plan.rotation_pattern = pattern_str
+            plan.shift_definitions = defs
+            plan.enforce_attendance = request.POST.get('enforce_attendance') in ('on', '1', 'true', 'True')
+            plan.avoid_morning_on_weekdays = request.POST.get('avoid_morning_on_weekdays') in ('on', '1', 'true', 'True')
+            plan.notes = (request.POST.get('notes') or '').strip()
+            plan.updated_by = request.user
+            plan.save()
+
+            apply_now = request.POST.get('apply_now', '1') in ('on', '1', 'true', 'True')
+            rebalance = request.POST.get('rebalance_offsets') in ('on', '1', 'true', 'True')
+            overwrite_manual = request.POST.get('overwrite_manual', '1') in ('on', '1', 'true', 'True')
+            if apply_now and plan.personnel.exists():
+                distribute_schedule_entries(
+                    plan,
+                    overwrite_manual=overwrite_manual,
+                    rebalance_offsets=rebalance,
+                )
+                messages.success(request, f'Skema jadwal bulan {get_month_name_id(month)} {year} berhasil diperbarui dan langsung didistribusikan ke seluruh akun personel!')
+            else:
+                messages.success(request, f'Pengaturan skema jadwal bulan {get_month_name_id(month)} {year} berhasil disimpan.')
+            return redirect(schedule_url)
+
+        # 2. Tambah Personel (satu atau banyak akun sekaligus)
+        elif action == 'add_personnel':
+            officer_ids = request.POST.getlist('officer_ids')
+            single_id = request.POST.get('officer_id')
+            if single_id and single_id not in officer_ids:
+                officer_ids.append(single_id)
+
+            clean_ids = []
+            for oid in officer_ids:
+                try:
+                    clean_ids.append(int(oid))
+                except (TypeError, ValueError):
+                    continue
+
+            if not clean_ids:
+                messages.error(request, 'Silakan pilih minimal satu akun personel yang akan ditambahkan.')
+                return redirect(schedule_url)
+
+            plan, _ = _get_or_create_plan(year, month, user=request.user)
+            pattern = plan.get_pattern_list()
+            cycle_len = len(pattern)
+            existing_ids = set(plan.personnel.values_list('officer_id', flat=True))
+            next_order = plan.personnel.count()
+            display_name_override = (request.POST.get('display_name') or '').strip() if len(clean_ids) == 1 else ''
+            rebalance_after = request.POST.get('rebalance_after') in ('on', '1', 'true', 'True')
+
+            added = 0
+            users_to_add = list(UserModel.objects.filter(id__in=clean_ids, status='active'))
+            # Pertahankan urutan pilihan
+            user_by_id = {u.id: u for u in users_to_add}
+            with transaction.atomic():
+                for oid in clean_ids:
+                    u = user_by_id.get(oid)
+                    if not u or u.id in existing_ids:
+                        continue
+                    custom_offset = request.POST.get('rotation_offset')
+                    if len(clean_ids) == 1 and custom_offset is not None and custom_offset.strip() != '':
+                        try:
+                            off_val = int(custom_offset) % cycle_len
+                        except ValueError:
+                            off_val = next_order % cycle_len
+                    else:
+                        off_val = next_order % cycle_len
+
+                    p_obj = DutySchedulePersonnel.objects.create(
+                        plan=plan,
+                        officer=u,
+                        display_name=display_name_override,
+                        order=next_order,
+                        rotation_offset=off_val,
+                    )
+                    if not rebalance_after:
+                        sync_personnel_schedule(plan, p_obj)
+                    existing_ids.add(u.id)
+                    next_order += 1
+                    added += 1
+
+                if added > 0:
+                    _refresh_plan_description_if_preset(plan)
+                    if rebalance_after:
+                        distribute_schedule_entries(plan, overwrite_manual=True, rebalance_offsets=True)
+
+            if added > 0:
+                messages.success(request, f'Berhasil menambahkan {added} akun personel dan mendistribusikan jadwal piket otomatis ke akun tersebut.')
+            else:
+                messages.warning(request, 'Akun yang dipilih sudah terdaftar pada jadwal bulan ini.')
+            return redirect(schedule_url)
+
+        # 3. Ubah / Ganti Akun / Ubah Offset / Ubah Urutan Personel
+        elif action == 'update_personnel':
+            personnel_id = request.POST.get('personnel_id')
+            p_obj = DutySchedulePersonnel.objects.select_related('plan', 'officer').filter(id=personnel_id).first()
+            if not p_obj:
+                messages.error(request, 'Data personel jadwal tidak ditemukan.')
+                return redirect(schedule_url)
+
+            plan = p_obj.plan
+            pattern = plan.get_pattern_list()
+            cycle_len = len(pattern)
+            new_officer_id = request.POST.get('officer_id')
+            new_display_name = (request.POST.get('display_name') or '').strip()
+            new_offset_raw = request.POST.get('rotation_offset')
+            move_dir = (request.POST.get('move_dir') or '').strip()
+
+            with transaction.atomic():
+                if move_dir in ('up', 'down'):
+                    ordered = list(plan.personnel.order_by('order', 'id'))
+                    idx = next((i for i, item in enumerate(ordered) if item.id == p_obj.id), None)
+                    if idx is not None:
+                        swap_idx = idx - 1 if move_dir == 'up' else idx + 1
+                        if 0 <= swap_idx < len(ordered):
+                            ordered[idx], ordered[swap_idx] = ordered[swap_idx], ordered[idx]
+                            for new_ord, item in enumerate(ordered):
+                                if item.order != new_ord:
+                                    item.order = new_ord
+                                    item.save(update_fields=['order'])
+                    messages.success(request, f'Urutan kolom personel {p_obj.label_name} berhasil diperbarui.')
+                    return redirect(schedule_url)
+
+                old_officer_id = p_obj.officer_id
+                officer_changed = False
+                if new_officer_id:
+                    try:
+                        new_oid = int(new_officer_id)
+                        if new_oid != old_officer_id:
+                            if plan.personnel.filter(officer_id=new_oid).exclude(id=p_obj.id).exists():
+                                messages.error(request, 'Gagal: Akun pengganti sudah terdaftar pada jadwal bulan ini.')
+                                return redirect(schedule_url)
+                            new_user = UserModel.objects.filter(id=new_oid, status='active').first()
+                            if not new_user:
+                                messages.error(request, 'Akun pengganti tidak ditemukan atau tidak aktif.')
+                                return redirect(schedule_url)
+                            p_obj.officer = new_user
+                            officer_changed = True
+                    except ValueError:
+                        pass
+
+                p_obj.display_name = new_display_name
+                offset_changed = False
+                if new_offset_raw is not None and new_offset_raw.strip() != '':
+                    try:
+                        new_off = int(new_offset_raw) % cycle_len
+                        if new_off != p_obj.rotation_offset:
+                            p_obj.rotation_offset = new_off
+                            offset_changed = True
+                    except ValueError:
+                        pass
+
+                p_obj.save()
+
+                if officer_changed:
+                    # Pindahkan seluruh entri jadwal dari akun lama ke akun baru sehingga langsung terdistribusi ke akun pengganti
+                    DutyScheduleEntry.objects.filter(plan=plan, personnel=p_obj).update(officer=p_obj.officer)
+                if offset_changed or not DutyScheduleEntry.objects.filter(plan=plan, personnel=p_obj).exists():
+                    sync_personnel_schedule(plan, p_obj)
+
+            messages.success(request, f'Data personel "{p_obj.label_name}" berhasil diperbarui dan disinkronkan ke akun.')
+            return redirect(schedule_url)
+
+        # 4. Hapus Personel dari Jadwal Bulan Ini
+        elif action == 'remove_personnel':
+            personnel_id = request.POST.get('personnel_id')
+            p_obj = DutySchedulePersonnel.objects.select_related('plan', 'officer').filter(id=personnel_id).first()
+            if p_obj:
+                plan = p_obj.plan
+                name = p_obj.label_name
+                with transaction.atomic():
+                    p_obj.delete()
+                    # Rapikan ulang urutan
+                    for idx, item in enumerate(plan.personnel.order_by('order', 'id')):
+                        if item.order != idx:
+                            item.order = idx
+                            item.save(update_fields=['order'])
+                    _refresh_plan_description_if_preset(plan)
+                messages.success(request, f'Personel "{name}" berhasil dihapus dari jadwal bulan {get_month_name_id(month)} {year}.')
+            return redirect(schedule_url)
+
+        # 5. Generate & Distribusikan Ulang Jadwal Otomatis
+        elif action == 'auto_generate':
+            plan = DutySchedulePlan.objects.filter(year=year, month=month).first()
+            if not plan or not plan.personnel.exists():
+                messages.warning(request, 'Tambahkan minimal satu personel terlebih dahulu sebelum mendistribusikan jadwal.')
+                return redirect(schedule_url)
+            rebalance = request.POST.get('rebalance_offsets') in ('on', '1', 'true', 'True')
+            continue_prev = request.POST.get('continue_from_prev') in ('on', '1', 'true', 'True')
+            overwrite_manual = request.POST.get('overwrite_manual', '1') in ('on', '1', 'true', 'True')
+            total_cells = distribute_schedule_entries(
+                plan,
+                overwrite_manual=overwrite_manual,
+                rebalance_offsets=rebalance,
+                continue_from_prev=continue_prev,
+            )
+            plan.updated_by = request.user
+            plan.save(update_fields=['updated_by', 'updated_at'])
+            messages.success(
+                request,
+                f'Jadwal piket bulan {get_month_name_id(month)} {year} ({total_cells} entri shift) berhasil didistribusikan otomatis ke seluruh akun personel!'
+            )
+            return redirect(schedule_url)
+
+        # 6. Salin Skema & Personel dari Bulan Sebelumnya
+        elif action == 'copy_prev_month':
+            continue_rot = request.POST.get('continue_rotation', '1') in ('on', '1', 'true', 'True')
+            plan, err = copy_plan_from_previous_month(year, month, user=request.user, continue_rotation=continue_rot)
+            if err:
+                messages.warning(request, err)
+            else:
+                messages.success(
+                    request,
+                    f'Skema dan personel dari bulan sebelumnya berhasil disalin & didistribusikan otomatis ke bulan {get_month_name_id(month)} {year}!'
+                )
+            return redirect(schedule_url)
+
+        # 7. Muat Cepat Personel Petugas & CS Aktif (Inisialisasi 1 Klik)
+        elif action == 'quick_seed_officers':
+            plan, _ = _get_or_create_plan(year, month, user=request.user)
+            candidates = list(
+                UserModel.objects.filter(status='active', role__in=['Petugas', 'CS'])
+                .exclude(username__icontains='test')
+                .order_by('role', 'full_name', 'username')[:8]
+            )
+            if not candidates:
+                messages.warning(request, 'Tidak ditemukan akun aktif dengan peran Petugas atau CS.')
+                return redirect(schedule_url)
+            existing_ids = set(plan.personnel.values_list('officer_id', flat=True))
+            next_ord = plan.personnel.count()
+            added = 0
+            with transaction.atomic():
+                for u in candidates:
+                    if u.id in existing_ids:
+                        continue
+                    DutySchedulePersonnel.objects.create(
+                        plan=plan,
+                        officer=u,
+                        display_name='',
+                        order=next_ord,
+                        rotation_offset=next_ord,
+                    )
+                    next_ord += 1
+                    added += 1
+                _refresh_plan_description_if_preset(plan)
+                distribute_schedule_entries(plan, overwrite_manual=True, rebalance_offsets=True)
+            messages.success(request, f'Berhasil memuat {added} akun personel aktif dan mendistribusikan jadwal shift otomatis!')
+            return redirect(schedule_url)
+
+        # 8. Tambah / Ubah Tanggal Merah / Hari Libur Kustom
+        elif action == 'save_holiday':
+            h_date_str = (request.POST.get('holiday_date') or '').strip()
+            h_name = (request.POST.get('holiday_name') or '').strip()
+            h_cat = (request.POST.get('holiday_category') or DutyHoliday.CATEGORY_NASIONAL).strip()
+            if not h_date_str or not h_name:
+                messages.error(request, 'Tanggal dan nama hari libur wajib diisi.')
+                return redirect(schedule_url)
+            try:
+                h_date = datetime.date.fromisoformat(h_date_str)
+            except ValueError:
+                messages.error(request, 'Format tanggal hari libur tidak valid.')
+                return redirect(schedule_url)
+
+            if h_cat not in (DutyHoliday.CATEGORY_NASIONAL, DutyHoliday.CATEGORY_CUTI, DutyHoliday.CATEGORY_LOKAL):
+                h_cat = DutyHoliday.CATEGORY_NASIONAL
+
+            DutyHoliday.objects.update_or_create(
+                holiday_date=h_date,
+                defaults={
+                    'name': h_name,
+                    'category': h_cat,
+                    'is_active': True,
+                    'created_by': request.user,
+                },
+            )
+            # Jika aturan "Hindari Shift Pagi selain Sabtu, Minggu & Tanggal Merah" aktif, sinkronkan ulang otomatis
+            affected_plan = DutySchedulePlan.objects.filter(year=h_date.year, month=h_date.month, avoid_morning_on_weekdays=True).first()
+            if affected_plan and affected_plan.personnel.exists():
+                distribute_schedule_entries(affected_plan, overwrite_manual=False)
+            messages.success(request, f'Tanggal merah "{h_name}" ({h_date.strftime("%d/%m/%Y")}) berhasil disimpan.')
+            return redirect(f"{request.path}?year={h_date.year}&month={h_date.month}")
+
+        # 9. Hapus / Nonaktifkan Tanggal Merah pada Tanggal Tertentu
+        elif action == 'delete_holiday':
+            h_date_str = (request.POST.get('holiday_date') or '').strip()
+            h_source = (request.POST.get('holiday_source') or 'custom').strip()
+            try:
+                h_date = datetime.date.fromisoformat(h_date_str)
+            except ValueError:
+                messages.error(request, 'Tanggal tidak valid.')
+                return redirect(schedule_url)
+
+            if h_source == 'auto':
+                # Tandai libur bawaan sebagai nonaktif di DB agar tidak tampil
+                DutyHoliday.objects.update_or_create(
+                    holiday_date=h_date,
+                    defaults={
+                        'name': 'Dinonaktifkan',
+                        'category': DutyHoliday.CATEGORY_NASIONAL,
+                        'is_active': False,
+                        'created_by': request.user,
+                    },
+                )
+                msg_del = f'Tanggal merah otomatis pada {h_date.strftime("%d/%m/%Y")} telah disembunyikan.'
+            else:
+                DutyHoliday.objects.filter(holiday_date=h_date).delete()
+                msg_del = f'Tanggal merah kustom pada {h_date.strftime("%d/%m/%Y")} berhasil dihapus.'
+
+            affected_plan = DutySchedulePlan.objects.filter(year=h_date.year, month=h_date.month, avoid_morning_on_weekdays=True).first()
+            if affected_plan and affected_plan.personnel.exists():
+                distribute_schedule_entries(affected_plan, overwrite_manual=False)
+            messages.success(request, msg_del)
+            return redirect(schedule_url)
+
+    # =========================================================================
+    # PERSIAPAN DATA TAMPILAN (GET)
+    # =========================================================================
+    plan = DutySchedulePlan.objects.filter(year=year, month=month).first()
+    ctx = build_schedule_matrix_context(plan, year, month, current_user=request.user)
+
+    prev_y, prev_m = get_prev_month(year, month)
+    next_y, next_m = get_next_month(year, month)
+    has_prev_plan = DutySchedulePlan.objects.filter(year=prev_y, month=prev_m).exists()
+
+    # Daftar akun aktif yang bisa dipilih Admin sebagai personel jadwal piket
+    all_active_users = list(
+        UserModel.objects.filter(status='active')
+        .exclude(role__in=['Viewer'])
+        .order_by('role', 'full_name', 'username')
+    )
+    assigned_ids = {p.officer_id for p in ctx['personnel_list']}
+    available_users = [u for u in all_active_users if u.id not in assigned_ids]
+
+    # Jadwal 7 hari ke depan milik user yang login (untuk kartu personal)
+    today = timezone.localdate()
+    my_upcoming = get_officer_upcoming_schedule(request.user, today, days=7)
+    my_today_schedule = get_officer_schedule_for_date(request.user, today)
+
+    # Daftar pilihan tahun & bulan
+    base_year = today.year
+    year_choices = list(range(min(2024, base_year - 2), max(2031, base_year + 5)))
+    month_choices = [(m, INDONESIAN_MONTHS[m]) for m in range(1, 13)]
+
+    view_mode = (request.GET.get('view') or 'all').strip()
+    if view_mode not in ('all', 'mine'):
+        view_mode = 'all'
+
+    presets_json = json.dumps(SCHEME_PRESETS)
+
+    ctx.update({
+        'is_admin': is_admin,
+        'prev_year': prev_y,
+        'prev_month': prev_m,
+        'next_year': next_y,
+        'next_month': next_m,
+        'has_prev_plan': has_prev_plan,
+        'year_choices': year_choices,
+        'month_choices': month_choices,
+        'all_active_users': all_active_users,
+        'available_users': available_users,
+        'scheme_presets': SCHEME_PRESETS,
+        'presets_json': presets_json,
+        'my_upcoming': my_upcoming,
+        'my_today_schedule': my_today_schedule,
+        'view_mode': view_mode,
+        'shift_badge_styles': SHIFT_BADGE_STYLES,
+        'shift_codes_all': ['P', 'S', 'M', 'F1', 'F2', 'L'],
+    })
+    return render(request, 'attendance/duty_schedule.html', ctx)
+
+
+@login_required
+def duty_schedule_update_cell_view(request):
+    """
+    Endpoint AJAX bagi Admin untuk mengubah shift satu sel (1 personel pada 1 tanggal)
+    secara instan di matriks Jadwal Piket Asrama.
+    """
+    if not _is_schedule_admin(request.user):
+        return JsonResponse({'error': 'Hanya Admin yang dapat mengubah sel jadwal piket.'}, status=403)
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Metode HTTP harus POST.'}, status=405)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8')) if request.body else request.POST
+    except Exception:
+        payload = request.POST
+
+    try:
+        year = int(payload.get('year'))
+        month = int(payload.get('month'))
+        officer_id = int(payload.get('officer_id'))
+        work_date = datetime.date.fromisoformat(str(payload.get('work_date')))
+    except Exception:
+        return JsonResponse({'error': 'Parameter tanggal atau personel tidak valid.'}, status=400)
+
+    shift_code = str(payload.get('shift_code') or '').strip().upper()
+    valid_codes = {'P', 'S', 'M', 'F1', 'F2', 'L'}
+    if shift_code not in valid_codes:
+        return JsonResponse({'error': f'Kode shift "{shift_code}" tidak dikenali.'}, status=400)
+
+    plan = DutySchedulePlan.objects.filter(year=year, month=month).first()
+    if not plan:
+        return JsonResponse({'error': 'Rencana jadwal bulan tersebut tidak ditemukan.'}, status=404)
+
+    personnel = DutySchedulePersonnel.objects.filter(plan=plan, officer_id=officer_id).first()
+    if not personnel:
+        return JsonResponse({'error': 'Personel tidak terdaftar pada jadwal bulan tersebut.'}, status=404)
+
+    entry, _ = DutyScheduleEntry.objects.update_or_create(
+        plan=plan,
+        officer_id=officer_id,
+        work_date=work_date,
+        defaults={
+            'personnel': personnel,
+            'shift_code': shift_code,
+            'is_manual_override': True,
+        },
+    )
+
+    # Hitung ulang ringkasan baris tanggal tersebut & total kolom personel tersebut
+    ctx = build_schedule_matrix_context(plan, year, month, current_user=request.user)
+    target_row = next((r for r in ctx['rows'] if r['date'] == work_date), None)
+    target_workload = next((w for w in ctx['workload_rows'] if w['officer'].id == officer_id), None)
+
+    return JsonResponse({
+        'success': True,
+        'work_date': work_date.isoformat(),
+        'officer_id': officer_id,
+        'shift_code': entry.shift_code,
+        'badge': SHIFT_BADGE_STYLES.get(entry.shift_code, SHIFT_BADGE_STYLES['L']),
+        'row_counts': target_row['counts'] if target_row else {},
+        'active_all_codes': ctx['active_all_codes'],
+        'workload': {
+            'counts': target_workload['counts'],
+            'total_work_days': target_workload['total_work_days'],
+            'total_off_days': target_workload['total_off_days'],
+            'estimated_hours': target_workload['estimated_hours'],
+        } if target_workload else {},
+    })
+
+
+@login_required
+def duty_schedule_export_view(request):
+    """
+    Export Jadwal Piket Asrama bulan terpilih ke Excel (.xlsx) atau PDF (A4 Landscape).
+    """
+    is_admin = _is_schedule_admin(request.user)
+    if not (is_admin or can_view(request.user, 'duty_schedule')):
+        messages.error(request, 'Anda tidak memiliki hak akses untuk mengekspor Jadwal Piket Asrama.')
+        return redirect('dashboard')
+
+    year, month = _parse_year_month(request)
+    export_format = (request.GET.get('format') or 'excel').lower().strip()
+    plan = DutySchedulePlan.objects.filter(year=year, month=month).first()
+    ctx = build_schedule_matrix_context(plan, year, month, current_user=request.user)
+
+    month_slug = get_month_name_id(month)
+    if export_format == 'pdf':
+        pdf_bytes = generate_schedule_pdf(ctx)
+        filename = f"Jadwal_Piket_Asrama_{month_slug}_{year}.pdf"
+        resp = HttpResponse(pdf_bytes, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return resp
+    else:
+        excel_bytes = generate_schedule_excel(ctx)
+        filename = f"Jadwal_Piket_Asrama_{month_slug}_{year}.xlsx"
+        resp = HttpResponse(
+            excel_bytes,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        resp['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return resp
+

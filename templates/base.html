@@ -214,7 +214,7 @@
             {% endif %}
 
             <!-- Group 5: Presensi -->
-            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_presensi or user_perms.today_officers %}
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_presensi or user_perms.today_officers or user_perms.duty_schedule %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Presensi</p>
                 <div class="space-y-0.5">
@@ -222,6 +222,12 @@
                     <a href="{% url 'today_officers' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/kehadiran/petugas-hari-ini' in request.path or request.resolver_match.url_name == 'today_officers' %}bg-slate-800 text-white font-medium{% endif %}">
                         <i class="fa-solid fa-id-badge w-5 text-emerald-400"></i>
                         <span>Petugas Hari Ini</span>
+                    </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.duty_schedule %}
+                    <a href="{% url 'duty_schedule' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/kehadiran/jadwal-piket' in request.path or request.resolver_match.url_name == 'duty_schedule' %}bg-slate-800 text-white font-medium{% endif %}">
+                        <i class="fa-solid fa-calendar-days w-5 text-amber-400"></i>
+                        <span>Jadwal Piket Asrama</span>
                     </a>
                     {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.attendance %}
@@ -431,6 +437,10 @@
                     </a>
                     {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser %}
+                    <a href="{% url 'backup_gdrive' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/administrasi/backup-gdrive' in request.path or request.resolver_match.url_name == 'backup_gdrive' %}bg-slate-800 text-white font-medium{% endif %}">
+                        <i class="fa-brands fa-google-drive w-5 text-sky-400"></i>
+                        <span>Backup &amp; Recall Drive</span>
+                    </a>
                     <a href="{% url 'notification_settings' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
                         <i class="fa-brands fa-whatsapp w-5 text-emerald-400"></i>
                         <span>Pengaturan WA &amp; Lonceng</span>

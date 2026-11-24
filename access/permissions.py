@@ -338,6 +338,22 @@ ACCESS_CATALOG = [
         'level': 0,
     },
     {
+        'key': 'duty_schedule',
+        'label': 'Sub Menu: Jadwal Piket Asrama',
+        'category': 'submenu',
+        'menubar_key': 'menubar_presensi',
+        'parent_key': 'menubar_presensi',
+        'level': 0,
+    },
+    {
+        'key': 'tbl_duty_schedule',
+        'label': 'Tabel: Matriks & Pengaturan Jadwal Piket Asrama',
+        'category': 'table',
+        'menubar_key': 'menubar_presensi',
+        'parent_key': 'duty_schedule',
+        'level': 0,
+    },
+    {
         'key': 'attendance',
         'label': 'Sub Menu: Presensi Petugas',
         'category': 'submenu',
@@ -811,6 +827,7 @@ TO_RESTRICTED_MENUS = {
 
 PATH_ACCESS_MAP = [
     ('/administrasi/hak-akses/', 'access_settings', 'tbl_access_settings'),
+    ('/administrasi/backup-gdrive/', 'access_settings', 'tbl_access_settings'),
     ('/administrasi/role/', 'accounts', 'tbl_accounts'),
     ('/administrasi/akun/live/', 'accounts', 'tbl_accounts'),
     ('/administrasi/akun/', 'accounts', 'tbl_accounts'),
@@ -824,6 +841,7 @@ PATH_ACCESS_MAP = [
     ('/keuangan/invoice/', 'invoices', 'tbl_invoices'),
     ('/keuangan/rekap-sewa/', 'rent_recap', 'tbl_rent_recap'),
     ('/kehadiran/petugas-hari-ini/', 'today_officers', 'tbl_today_officers'),
+    ('/kehadiran/jadwal-piket/', 'duty_schedule', 'tbl_duty_schedule'),
     ('/kehadiran/presensi/', 'attendance', 'tbl_attendance'),
     ('/kehadiran/rekap/', 'attendance_recap', 'tbl_attendance_recap'),
     ('/kehadiran/rekap/delete/', 'attendance_recap', 'tbl_attendance_recap'),
@@ -976,8 +994,8 @@ def get_default_view_for_role(role, menu_key):
     if role in ('Admin', 'Petugas', 'Keuangan', 'Monitoring', 'UPU', 'CS'):
         return True
 
-    # Menu informasi Petugas Hari Ini (dan grup menubar_presensi) serta Diklat Saat Ini dapat dilihat oleh seluruh role aktif secara bawaan
-    if menu_key in ('menubar_presensi', 'today_officers', 'tbl_today_officers', 'current_trainings', 'tbl_current_trainings'):
+    # Menu informasi Petugas Hari Ini, Jadwal Piket Asrama (dan grup menubar_presensi) serta Diklat Saat Ini dapat dilihat oleh seluruh role aktif secara bawaan
+    if menu_key in ('menubar_presensi', 'today_officers', 'tbl_today_officers', 'duty_schedule', 'tbl_duty_schedule', 'current_trainings', 'tbl_current_trainings'):
         return True
 
     if role == 'Teknisi':
