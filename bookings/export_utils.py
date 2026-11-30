@@ -729,8 +729,8 @@ def get_reservation_column_definitions(selected_columns=None, include_ttd=False)
         'institution': ('institution', 'UNIT KERJA / ALAMAT', 26, 'center'),
         'wa': ('wa', 'NO. HP / WA', 18, 'center'),
         'room': ('room', 'GEDUNG & NOMOR KAMAR', 24, 'center'),
-        'check_in': ('check_in', 'CHECK-IN', 15, 'center'),
-        'check_out': ('check_out', 'CHECK-OUT', 15, 'center'),
+        'check_in': ('check_in', 'CHECK-IN', 19, 'center'),
+        'check_out': ('check_out', 'CHECK-OUT', 19, 'center'),
         'status': ('status', 'STATUS', 16, 'center'),
     }
 

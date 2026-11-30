@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from datetime import timedelta
+from datetime import datetime, timedelta
 import sys
 import time
 from rooms.models import Room, Bed, Building, RoomHistory
@@ -13,6 +13,56 @@ from notifications.services import send_whatsapp_notification, clean_target_dest
 _last_auto_sync_mono = 0.0
 _last_auto_sync_date = None
 _last_auto_sync_stamp = None
+
+
+def evaluate_reservation_schedule(rsv, setting=None, now=None):
+    """
+    Mengevaluasi apakah suatu reservasi sedang aktif secara operasional pada waktu `now`
+    berdasarkan tanggal Check-In, tanggal Check-Out, serta pengaturan Jam Check-In
+    dan Jam Check-Out (BookingSetting).
+
+    Mengembalikan tuple: (is_active: bool, status_label: str, reason: str)
+    """
+    if not rsv:
+        return False, 'Tidak Aktif', 'inactive_status'
+
+    if rsv.status == 'Batal':
+        return False, 'Batal', 'inactive_status'
+    if rsv.status == 'Check Out Dipercepat':
+        return False, 'Checkout Cepat', 'inactive_status'
+    if rsv.status == 'Selesai':
+        return False, 'Selesai', 'inactive_status'
+    if rsv.status != BookingRequest.STATUS_KONFIRMASI:
+        return False, rsv.status or 'Tidak Aktif', 'inactive_status'
+
+    ci = rsv.check_in
+    co = rsv.check_out
+    if not ci or not co:
+        return False, 'Tidak Aktif', 'inactive_status'
+
+    if setting is None:
+        setting = BookingSetting.get_settings()
+    if now is None:
+        now = timezone.localtime()
+    elif timezone.is_aware(now):
+        now = timezone.localtime(now)
+
+    today = now.date()
+    current_time = now.time()
+
+    if today < ci:
+        return False, 'Mendatang', 'upcoming_date'
+
+    if today > co:
+        return False, 'Selesai', 'expired_date'
+
+    if today == co and setting.auto_checkout_enabled and current_time >= setting.check_out_time:
+        return False, 'Selesai', 'after_checkout_time'
+
+    if today == ci and current_time < setting.check_in_time:
+        return False, 'Mendatang', 'before_checkin_time'
+
+    return True, 'Aktif', 'active'
 
 
 def get_available_beds(check_in, check_out, room_type=None, building_id=None, exclude_to_assignment_id=None, exclude_reservation_id=None):
@@ -465,18 +515,14 @@ def create_reservation_atomic(
     # Evaluasi apakah bed langsung di-check-in / diisi sekarang ke Mapping Room
     setting = BookingSetting.get_settings()
     now = timezone.localtime()
-    today = now.date()
-    current_time = now.time()
 
     if occupy_now is not None:
         should_occupy = bool(occupy_now)
     else:
-        # Penghuni aktif hanya jika tanggal saat ini sudah berada dalam periode check-in dan check-out
-        not_expired = (check_out > today) or (
-            check_out == today and (not setting.auto_checkout_enabled or current_time < setting.check_out_time)
-        )
-        is_current_period = (check_in <= today) and not_expired
-        should_occupy = is_current_period
+        # Penghuni otomatis masuk ke Mapping Room hanya jika tanggal & jam check-in sudah tiba,
+        # belum melewati batas jam check-out, dan fitur Auto Check-In aktif.
+        is_current_period, _, _ = evaluate_reservation_schedule(reservation, setting=setting, now=now)
+        should_occupy = bool(is_current_period and setting.auto_checkin_enabled)
 
     if should_occupy:
         locked_bed.is_occupied = True
@@ -488,16 +534,16 @@ def create_reservation_atomic(
             room=locked_bed.room,
             bed=locked_bed,
             occupant_name=guest_name,
-            action=f"Pemesanan / Check-In ({reservation.code}): {check_in.strftime('%d/%m/%Y')} s.d {check_out.strftime('%d/%m/%Y')}",
+            action=f"Check-In ({reservation.code}): {check_in.strftime('%d/%m/%Y')} {setting.check_in_time.strftime('%H:%M')} - {check_out.strftime('%d/%m/%Y')} {setting.check_out_time.strftime('%H:%M')}"[:100],
             by_user=by_user if (by_user and getattr(by_user, 'is_authenticated', False)) else None
         )
     else:
-        # Check-in terjadwal otomatis sesuai tanggal masuk (Aturan Auto Check-In)
+        # Check-in terjadwal otomatis sesuai tanggal dan jam masuk (Aturan Auto Check-In)
         RoomHistory.objects.create(
             room=locked_bed.room,
             bed=locked_bed,
             occupant_name=guest_name,
-            action=f"Pemesanan Terkonfirmasi ({reservation.code}): Jadwal Masuk {check_in.strftime('%d/%m/%Y')} (Pkl {setting.check_in_time.strftime('%H:%M')}) s.d {check_out.strftime('%d/%m/%Y')}",
+            action=f"Terjadwal ({reservation.code}): {check_in.strftime('%d/%m/%Y')} {setting.check_in_time.strftime('%H:%M')} - {check_out.strftime('%d/%m/%Y')} {setting.check_out_time.strftime('%H:%M')}"[:100],
             by_user=by_user if (by_user and getattr(by_user, 'is_authenticated', False)) else None
         )
 
@@ -529,6 +575,8 @@ def process_auto_checkin_checkout(now=None, force=False):
     is_auto_call = (now is None and not force and 'test' not in sys.argv)
     if now is None:
         now = timezone.localtime()
+    elif timezone.is_aware(now):
+        now = timezone.localtime(now)
 
     today = now.date()
     current_time = now.time()
@@ -536,13 +584,14 @@ def process_auto_checkin_checkout(now=None, force=False):
     if is_auto_call:
         mono_now = time.monotonic()
         if _last_auto_sync_date == today and (mono_now - _last_auto_sync_mono) < 20.0:
-            return {'checkout_count': 0, 'checkin_count': 0, 'throttled': True}
+            return {'checkout_count': 0, 'checkin_count': 0, 'cleared_count': 0, 'throttled': True}
         _last_auto_sync_mono = mono_now
         _last_auto_sync_date = today
 
     setting = BookingSetting.get_settings()
     checkout_count = 0
     checkin_count = 0
+    cleared_count = 0
     affected_rooms = set()
 
     # 1. AUTO CHECK-OUT
@@ -607,7 +656,8 @@ def process_auto_checkin_checkout(now=None, force=False):
             to.save()
 
     # 2. AUTO CHECK-IN & SINKRONISASI DAFTAR RESERVASI KAMAR AKTIF KE MAPPING ROOM
-    # Hanya reservasi yang statusnya 'Sudah Dikonfirmasi' DAN periode menginapnya sudah tiba/aktif (check_in <= today <= check_out)
+    # Hanya reservasi berstatus 'Sudah Dikonfirmasi' yang sudah tiba tanggal & jam check-in
+    # serta belum melewati batas tanggal & jam check-out sesuai BookingSetting.
     confirmed_rsvs = (
         Reservation.objects.filter(
             status='Sudah Dikonfirmasi',
@@ -618,53 +668,45 @@ def process_auto_checkin_checkout(now=None, force=False):
         .order_by('check_in', 'id')
     )
 
-    # Pilih reservasi aktif utama per bed (yang periode menginapnya mencakup hari ini)
     active_rsv_by_bed = {}
     for rsv in confirmed_rsvs:
         if not rsv.bed_id:
             continue
-        # Lewati jika sudah kedaluwarsa sesuai jam operasional check-out
-        if rsv.check_out == today and (
-            setting.auto_checkout_enabled and current_time >= setting.check_out_time
-        ):
+        is_active_now, _, _ = evaluate_reservation_schedule(rsv, setting=setting, now=now)
+        if not is_active_now:
             continue
 
-        existing = active_rsv_by_bed.get(rsv.bed_id)
-        if existing is None:
+        if rsv.bed_id not in active_rsv_by_bed:
             active_rsv_by_bed[rsv.bed_id] = rsv
-        else:
-            existing_covers_today = (existing.check_in <= today <= existing.check_out)
-            candidate_covers_today = (rsv.check_in <= today <= rsv.check_out)
-            if candidate_covers_today and not existing_covers_today:
-                active_rsv_by_bed[rsv.bed_id] = rsv
 
-    for bed_id, rsv in active_rsv_by_bed.items():
-        bed = rsv.bed
-        if not bed:
-            continue
+    if setting.auto_checkin_enabled:
+        for bed_id, rsv in active_rsv_by_bed.items():
+            bed = rsv.bed
+            if not bed:
+                continue
 
-        # Bed hanya diisi jika tanggal check-in sudah tiba (check_in <= today)
-        should_sync_bed = (rsv.check_in <= today)
-        if should_sync_bed and (not bed.is_occupied or bed.current_occupant != rsv.guest_name):
-            bed.is_occupied = True
-            bed.current_occupant = rsv.guest_name
-            bed.save()
-            if rsv.room:
+            if not bed.is_occupied or bed.current_occupant != rsv.guest_name:
+                bed.is_occupied = True
+                bed.current_occupant = rsv.guest_name
+                bed.save()
+                if rsv.room:
+                    affected_rooms.add(rsv.room)
+                RoomHistory.objects.create(
+                    room=rsv.room,
+                    bed=bed,
+                    occupant_name=rsv.guest_name,
+                    action=f"Auto Check-In ({rsv.code})",
+                    by_user=None
+                )
+                checkin_count += 1
+            elif bed.is_occupied and rsv.room and (
+                rsv.room.status != Room.STATUS_TERISI or rsv.guest_name not in (rsv.room.occupant_summary or '')
+            ):
                 affected_rooms.add(rsv.room)
-            RoomHistory.objects.create(
-                room=rsv.room,
-                bed=bed,
-                occupant_name=rsv.guest_name,
-                action=f"Auto Check-In ({rsv.code})",
-                by_user=None
-            )
-            checkin_count += 1
-        elif bed.is_occupied and rsv.room and (
-            rsv.room.status != Room.STATUS_TERISI or rsv.guest_name not in (rsv.room.occupant_summary or '')
-        ):
-            affected_rooms.add(rsv.room)
 
-    # Kosongkan bed yang sebelumnya keliru terisi oleh tamu dari reservasi yang BELUM masuk periode check-in atau sudah tidak aktif
+    # Kosongkan bed yang sebelumnya keliru terisi oleh tamu dari reservasi yang BELUM masuk
+    # tanggal/jam check-in atau sudah tidak aktif
+    active_rsv_ids = [r.id for r in active_rsv_by_bed.values()]
     occupied_beds = Bed.objects.filter(is_occupied=True).select_related('room')
     for b in occupied_beds:
         if b.id not in active_rsv_by_bed:
@@ -674,22 +716,21 @@ def process_auto_checkin_checkout(now=None, force=False):
                 has_inactive_rsv = Reservation.objects.filter(
                     bed=b,
                     guest_name__iexact=occ_name
-                ).exclude(
-                    status='Sudah Dikonfirmasi',
-                    check_in__lte=today,
-                    check_out__gte=today
-                ).exists()
+                ).exclude(id__in=active_rsv_ids).exists()
                 if has_inactive_rsv:
                     should_clear = True
 
             if not should_clear:
-                has_future_rsv_this_bed = Reservation.objects.filter(
+                has_pending_rsv_this_bed = Reservation.objects.filter(
                     bed=b,
                     status='Sudah Dikonfirmasi',
-                    check_in__gt=today
-                ).exists()
-                if has_future_rsv_this_bed:
-                    if not occ_name or Reservation.objects.filter(bed=b, guest_name__iexact=occ_name, check_in__gt=today).exists():
+                    check_in__gte=today
+                ).exclude(id__in=active_rsv_ids).exists()
+                if has_pending_rsv_this_bed:
+                    if not occ_name or Reservation.objects.filter(
+                        bed=b,
+                        guest_name__iexact=occ_name
+                    ).exclude(id__in=active_rsv_ids).exists():
                         should_clear = True
 
             if should_clear:
@@ -698,6 +739,7 @@ def process_auto_checkin_checkout(now=None, force=False):
                 b.save()
                 if b.room:
                     affected_rooms.add(b.room)
+                cleared_count += 1
 
     # Pastikan setiap kamar yang memiliki bed terisi berstatus 'terisi' di Mapping Room
     for rm in Room.objects.filter(beds__is_occupied=True).exclude(status=Room.STATUS_TERISI).distinct():
@@ -714,11 +756,12 @@ def process_auto_checkin_checkout(now=None, force=False):
     except Exception:
         pass
 
-    if checkout_count > 0 or checkin_count > 0:
+    if checkout_count > 0 or checkin_count > 0 or cleared_count > 0:
         ChangeStamp.bump('sync')
         ChangeStamp.bump('analytics')
 
     return {
         'checkout_count': checkout_count,
         'checkin_count': checkin_count,
+        'cleared_count': cleared_count,
     }

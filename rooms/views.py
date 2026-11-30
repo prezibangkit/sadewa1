@@ -951,10 +951,11 @@ def get_mapping_buildings_data():
 
     buildings_qs = Building.objects.filter(visible=True, is_asrama=True).prefetch_related('rooms', 'rooms__beds').order_by('order', 'name')
 
-    today = timezone.localdate()
+    now = timezone.localtime()
+    today = now.date()
     from bookings.models import Reservation, BookingSetting
+    from bookings.services import evaluate_reservation_schedule
     setting = BookingSetting.get_settings()
-    current_time = timezone.localtime().time()
 
     active_rsv_by_bed = {}
     inactive_rsv_pairs = set()
@@ -971,11 +972,11 @@ def get_mapping_buildings_data():
         for rsv in active_reservations:
             if not rsv.bed_id:
                 continue
-            if rsv.check_out == today and (
-                setting.auto_checkout_enabled and current_time >= setting.check_out_time
-            ):
+            is_active_now, _, _ = evaluate_reservation_schedule(rsv, setting=setting, now=now)
+            if not is_active_now:
                 continue
-            active_rsv_by_bed[rsv.bed_id] = rsv
+            if rsv.bed_id not in active_rsv_by_bed:
+                active_rsv_by_bed[rsv.bed_id] = rsv
 
         active_rsv_ids = [rsv.id for rsv in active_rsv_by_bed.values()]
         for b_id, g_name in Reservation.objects.exclude(id__in=active_rsv_ids).values_list('bed_id', 'guest_name'):
@@ -996,12 +997,17 @@ def get_mapping_buildings_data():
             for bed in r.beds.all():
                 active_rsv = active_rsv_by_bed.get(bed.id)
                 if active_rsv:
-                    bed.is_occupied = True
-                    bed.current_occupant = active_rsv.guest_name
-                    room_active_beds += 1
+                    if setting.auto_checkin_enabled:
+                        bed.is_occupied = True
+                        bed.current_occupant = active_rsv.guest_name
+                        room_active_beds += 1
+                    elif bed.is_occupied:
+                        room_active_beds += 1
+                    else:
+                        bed.current_occupant = ''
                 else:
-                    # Jika tidak ada reservasi aktif untuk bed ini hari ini:
-                    # Bed hanya boleh occupied jika walk-in manual yang bukan dari reservasi mendatang/lampau.
+                    # Jika tidak ada reservasi aktif untuk bed ini pada tanggal & jam saat ini:
+                    # Bed hanya boleh occupied jika walk-in manual yang bukan dari reservasi mendatang/lampau/belum jam masuk.
                     if bed.is_occupied:
                         occ_name = (bed.current_occupant or '').strip()
                         if (not occ_name) or ((bed.id, occ_name.lower()) in inactive_rsv_pairs):
@@ -1120,11 +1126,14 @@ def room_mapping_view(request):
         or can_do(request.user, 'room_management', 'add', cache=perm_cache)
     )
     buildings = get_mapping_buildings_data()
+    from bookings.models import BookingSetting
+    booking_setting = BookingSetting.get_settings()
 
     return render(request, 'rooms/mapping.html', {
         'buildings': buildings,
         'all_buildings': buildings,
         'is_admin': is_admin,
+        'booking_setting': booking_setting,
     })
 
 

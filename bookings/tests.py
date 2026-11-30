@@ -4197,8 +4197,17 @@ class BookingCollisionAndStatusTest(TestCase):
         rsv_future.check_in = today
         rsv_future.save()
 
-        # Pastikan saat tanggal masuk tiba, reservasi aktif langsung masuk ke Mapping Room via Auto Check-In
-        simulated_now = dt.datetime.combine(today, dt.time(9, 0))
+        # Sebelum jam check-in tiba (09:00 < 14:00), tamu BELUM masuk ke Mapping Room
+        simulated_before = dt.datetime.combine(today, dt.time(9, 0))
+        sync_before = process_auto_checkin_checkout(now=simulated_before)
+        self.assertEqual(sync_before['checkin_count'], 0)
+        self.bed.refresh_from_db()
+        self.room.refresh_from_db()
+        self.assertFalse(self.bed.is_occupied)
+        self.assertEqual(self.bed.current_occupant, '')
+
+        # Saat jam check-in tiba (14:00 >= 14:00), reservasi aktif otomatis masuk ke Mapping Room via Auto Check-In
+        simulated_now = dt.datetime.combine(today, dt.time(14, 0))
         sync_res = process_auto_checkin_checkout(now=simulated_now)
         self.assertGreaterEqual(sync_res['checkin_count'], 1)
 
@@ -4211,6 +4220,138 @@ class BookingCollisionAndStatusTest(TestCase):
         history = RoomHistory.objects.filter(room=self.room, bed=self.bed, occupant_name='Tamu Besok').first()
         self.assertIsNotNone(history)
         self.assertIn('Auto Check-In', history.action)
+
+    def test_booking_list_and_mapping_room_follow_checkin_checkout_time_settings(self):
+        """
+        Pengujian bahwa Daftar Reservasi Kamar dan Mapping Room mengikuti pengaturan
+        Jam Check-In & Check-Out secara sinkron (otomatis masuk dan keluar sesuai tanggal dan jam).
+        """
+        import datetime as dt
+        from unittest.mock import patch
+        from django.utils import timezone
+
+        jakarta_tz = timezone.get_current_timezone()
+        today = timezone.localdate()
+        yesterday = today - timedelta(days=1)
+        in_two_days = today + timedelta(days=2)
+
+        setting = BookingSetting.get_settings()
+        setting.check_in_time = dt.time(14, 0)
+        setting.check_out_time = dt.time(12, 0)
+        setting.auto_checkin_enabled = True
+        setting.auto_checkout_enabled = True
+        setting.save()
+
+        # Tamu A check-out hari ini (12:00), Tamu B check-in hari ini (14:00) pada bed yang sama
+        rsv_a = create_reservation_atomic(
+            guest_name='Tamu Keluar Siang',
+            room=self.room,
+            bed=self.bed,
+            check_in=yesterday,
+            check_out=today,
+            occupy_now=True,
+        )
+        rsv_b = create_reservation_atomic(
+            guest_name='Tamu Masuk Sore',
+            room=self.room,
+            bed=self.bed,
+            check_in=today,
+            check_out=in_two_days,
+            occupy_now=False,
+        )
+
+        def make_aware_wib(t):
+            return timezone.make_aware(dt.datetime.combine(today, t), jakarta_tz)
+
+        self.client.force_login(self.admin)
+
+        # 1. Pukul 11:00 WIB (< 12:00 checkout & < 14:00 checkin)
+        with patch('django.utils.timezone.now', return_value=make_aware_wib(dt.time(11, 0))):
+            res_list = self.client.get('/pemesanan/daftar/')
+            self.assertEqual(res_list.status_code, 200)
+            html_list = res_list.content.decode('utf-8')
+            self.assertIn('14:00 WIB', html_list)
+            self.assertIn('12:00 WIB', html_list)
+
+            rsvs_map = {r.id: r for r in res_list.context['reservations']}
+            self.assertTrue(rsvs_map[rsv_a.id].is_active_guest)
+            self.assertFalse(rsvs_map[rsv_b.id].is_active_guest)
+            self.assertEqual(rsvs_map[rsv_b.id].guest_status_label, 'Mendatang')
+
+            # Filter status Penghuni Aktif vs Mendatang harus akurat sesuai jam
+            res_akt = self.client.get('/pemesanan/daftar/?guest_status=Aktif')
+            ids_akt = [r.id for r in res_akt.context['reservations']]
+            self.assertIn(rsv_a.id, ids_akt)
+            self.assertNotIn(rsv_b.id, ids_akt)
+
+            res_mend = self.client.get('/pemesanan/daftar/?guest_status=Mendatang')
+            ids_mend = [r.id for r in res_mend.context['reservations']]
+            self.assertIn(rsv_b.id, ids_mend)
+            self.assertNotIn(rsv_a.id, ids_mend)
+
+            # Mapping Room pukul 11:00 menampilkan Tamu A, belum Tamu B
+            res_map = self.client.get('/kamar/mapping/')
+            self.assertEqual(res_map.status_code, 200)
+            map_html = res_map.content.decode('utf-8')
+            self.assertIn('Tamu Keluar Siang', map_html)
+            self.assertNotIn('Tamu Masuk Sore', map_html)
+
+        # 2. Pukul 12:30 WIB (>= 12:00 checkout, < 14:00 checkin)
+        with patch('django.utils.timezone.now', return_value=make_aware_wib(dt.time(12, 30))):
+            res_map_noon = self.client.get('/kamar/mapping/')
+            self.assertEqual(res_map_noon.status_code, 200)
+            map_html_noon = res_map_noon.content.decode('utf-8')
+            self.assertNotIn('Tamu Keluar Siang', map_html_noon)
+            self.assertNotIn('Tamu Masuk Sore', map_html_noon)
+
+            rsv_a.refresh_from_db()
+            self.assertEqual(rsv_a.status, 'Selesai')
+            self.bed.refresh_from_db()
+            self.assertFalse(self.bed.is_occupied)
+            self.assertEqual(self.bed.current_occupant, '')
+
+        # 3. Pukul 14:05 WIB (>= 14:00 checkin) -> Tamu B otomatis masuk Mapping Room
+        with patch('django.utils.timezone.now', return_value=make_aware_wib(dt.time(14, 5))):
+            res_map_aft = self.client.get('/kamar/mapping/')
+            self.assertEqual(res_map_aft.status_code, 200)
+            map_html_aft = res_map_aft.content.decode('utf-8')
+            self.assertIn('Tamu Masuk Sore', map_html_aft)
+
+            self.bed.refresh_from_db()
+            self.assertTrue(self.bed.is_occupied)
+            self.assertEqual(self.bed.current_occupant, 'Tamu Masuk Sore')
+
+            res_list_aft = self.client.get('/pemesanan/daftar/')
+            rsvs_aft = {r.id: r for r in res_list_aft.context['reservations']}
+            self.assertTrue(rsvs_aft[rsv_b.id].is_active_guest)
+
+            # 4. Ubah jam check-in via API menjadi 15:00 (saat ini 14:05) -> Tamu B otomatis keluar dari Mapping Room
+            api_client = APIClient()
+            api_client.force_authenticate(user=self.admin)
+            res_set = api_client.post('/api/bookings/settings/', {
+                'check_in_time': '15:00',
+                'check_out_time': '12:00',
+                'auto_checkin_enabled': True,
+                'auto_checkout_enabled': True,
+            }, format='json')
+            self.assertEqual(res_set.status_code, 200)
+
+            self.bed.refresh_from_db()
+            self.assertFalse(self.bed.is_occupied)
+            self.assertEqual(self.bed.current_occupant, '')
+
+            # Ubah kembali jam check-in menjadi 13:00 -> Tamu B langsung masuk kembali ke Mapping Room
+            res_set2 = api_client.post('/api/bookings/settings/', {
+                'check_in_time': '13:00',
+                'check_out_time': '12:00',
+                'auto_checkin_enabled': True,
+                'auto_checkout_enabled': True,
+            }, format='json')
+            self.assertEqual(res_set2.status_code, 200)
+
+            self.bed.refresh_from_db()
+            self.assertTrue(self.bed.is_occupied)
+            self.assertEqual(self.bed.current_occupant, 'Tamu Masuk Sore')
 
     def test_active_and_upcoming_residents_period_logic(self):
         """

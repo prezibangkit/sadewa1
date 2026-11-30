@@ -24,6 +24,7 @@ from .services import (
     get_available_beds,
     create_reservation_atomic,
     process_auto_checkin_checkout,
+    evaluate_reservation_schedule,
     get_pending_rooms_breakdown,
     compute_quota_adjusted_counts,
     get_effective_room_availability,
@@ -195,7 +196,7 @@ class CheckAvailabilityAPIView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            process_auto_checkin_checkout()
+            process_auto_checkin_checkout(force=True)
         except Exception:
             pass
 
@@ -884,9 +885,15 @@ class ReservationBulkCheckoutAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # Validasi bahwa tamu sudah memasuki periode check-in
-            today = timezone.localdate()
-            premature_rsvs = [r for r in active_rsvs if r.check_in and r.check_in > today]
+            # Validasi bahwa tamu sudah memasuki periode check-in (tanggal & jam atau sudah terisi manual)
+            now_dt = timezone.localtime()
+            setting_chk = BookingSetting.get_settings()
+            premature_rsvs = []
+            for r in active_rsvs:
+                is_act_now, _, reason = evaluate_reservation_schedule(r, setting=setting_chk, now=now_dt)
+                is_manually_occupied = bool(r.bed and r.bed.is_occupied and r.bed.current_occupant == r.guest_name)
+                if not is_act_now and reason in ('upcoming_date', 'before_checkin_time') and not is_manually_occupied:
+                    premature_rsvs.append(r)
             if premature_rsvs:
                 premature_names = ", ".join([f"{r.guest_name} ({r.code})" for r in premature_rsvs[:3]])
                 return Response(
@@ -948,7 +955,7 @@ class ReservationBulkCheckoutAPIView(APIView):
         ChangeStamp.bump('analytics')
 
         try:
-            process_auto_checkin_checkout()
+            process_auto_checkin_checkout(force=True)
         except Exception:
             pass
 
@@ -1151,12 +1158,9 @@ class ReservationChangeRoomAPIView(APIView):
             return res
 
         def _is_rsv_active_now(r_obj, setting_obj, today_dt, cur_time):
-            if setting_obj.auto_checkout_enabled:
-                not_expired = (r_obj.check_out > today_dt) or (r_obj.check_out == today_dt and cur_time < setting_obj.check_out_time)
-            else:
-                not_expired = (r_obj.check_out >= today_dt)
-            is_checked_in = (r_obj.check_in <= today_dt)
-            return (r_obj.status == BookingRequest.STATUS_KONFIRMASI) and is_checked_in and not_expired
+            now_dt = timezone.localtime()
+            is_act, _, _ = evaluate_reservation_schedule(r_obj, setting=setting_obj, now=now_dt)
+            return bool(is_act and setting_obj.auto_checkin_enabled)
 
         with transaction.atomic():
             rsv = get_object_or_404(
@@ -1747,15 +1751,12 @@ class ReservationChangeDatesAPIView(APIView):
                     br.save(update_fields=['check_in', 'check_out', 'updated_at'])
 
             # Evaluasi Keterisian Kamar / Bed (Mapping Room)
-            today = timezone.localdate()
+            now_dt = timezone.localtime()
+            today = now_dt.date()
             setting = BookingSetting.get_settings()
-            now_time = timezone.localtime().time()
 
-            # Apakah reservasi ini aktif di hari ini
-            not_expired = (new_check_out > today) or (
-                new_check_out == today and (not setting.auto_checkout_enabled or now_time < setting.check_out_time)
-            )
-            is_active_today = not_expired and (new_check_in <= today)
+            is_active_today, _, _ = evaluate_reservation_schedule(rsv, setting=setting, now=now_dt)
+            is_active_today = bool(is_active_today and setting.auto_checkin_enabled)
 
             if is_active_today:
                 if not locked_bed.is_occupied:
@@ -1763,13 +1764,16 @@ class ReservationChangeDatesAPIView(APIView):
                     locked_bed.current_occupant = rsv.guest_name
                     locked_bed.save(update_fields=['is_occupied', 'current_occupant'])
             else:
-                has_other_today = Reservation.objects.filter(
-                    bed=locked_bed,
-                    status=BookingRequest.STATUS_KONFIRMASI,
-                    check_in__lte=today,
-                    check_out__gt=today
-                ).exclude(pk=rsv.pk).exists()
-                if not has_other_today and locked_bed.current_occupant == rsv.guest_name:
+                other_active = any(
+                    evaluate_reservation_schedule(oth, setting=setting, now=now_dt)[0]
+                    for oth in Reservation.objects.filter(
+                        bed=locked_bed,
+                        status=BookingRequest.STATUS_KONFIRMASI,
+                        check_in__lte=today,
+                        check_out__gte=today,
+                    ).exclude(pk=rsv.pk)
+                )
+                if not other_active and locked_bed.current_occupant == rsv.guest_name:
                     locked_bed.is_occupied = False
                     locked_bed.current_occupant = ''
                     locked_bed.save(update_fields=['is_occupied', 'current_occupant'])
@@ -1950,7 +1954,7 @@ class ReservationDeleteAPIView(APIView):
         ChangeStamp.bump('analytics')
 
         try:
-            process_auto_checkin_checkout()
+            process_auto_checkin_checkout(force=True)
         except Exception:
             pass
 
@@ -2306,23 +2310,27 @@ def _get_filtered_reservations_queryset(request):
             Q(booking_request__institution_address__icontains=q_diklat_alamat)
         )
 
-    # 4. Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif)
-    if guest_status == 'Aktif':
-        qs = qs.filter(
-            status='Sudah Dikonfirmasi',
-            check_in__lte=today,
-            check_out__gte=today
-        )
-    elif guest_status == 'Mendatang':
-        qs = qs.filter(
-            status='Sudah Dikonfirmasi',
-            check_in__gt=today
-        )
-    elif guest_status == 'Tidak Aktif':
-        qs = qs.filter(
-            Q(status__in=['Selesai', 'Check Out Dipercepat', 'Batal']) |
-            Q(check_out__lt=today)
-        )
+    # 4. Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif) berdasarkan tanggal & jam pengaturan
+    if guest_status in ('Aktif', 'Mendatang', 'Tidak Aktif'):
+        setting_flt = BookingSetting.get_settings()
+        now_flt = timezone.localtime()
+        today_flt = now_flt.date()
+        cur_time_flt = now_flt.time()
+        has_passed_checkin = (cur_time_flt >= setting_flt.check_in_time)
+        has_passed_checkout = (setting_flt.auto_checkout_enabled and cur_time_flt >= setting_flt.check_out_time)
+
+        if guest_status == 'Aktif':
+            ci_q = Q(check_in__lte=today_flt) if has_passed_checkin else Q(check_in__lt=today_flt)
+            co_q = Q(check_out__gt=today_flt) if has_passed_checkout else Q(check_out__gte=today_flt)
+            qs = qs.filter(Q(status='Sudah Dikonfirmasi') & ci_q & co_q)
+        elif guest_status == 'Mendatang':
+            up_q = Q(check_in__gt=today_flt) if has_passed_checkin else Q(check_in__gte=today_flt)
+            qs = qs.filter(Q(status='Sudah Dikonfirmasi') & up_q)
+        elif guest_status == 'Tidak Aktif':
+            exp_q = Q(check_out__lte=today_flt) if has_passed_checkout else Q(check_out__lt=today_flt)
+            qs = qs.filter(
+                Q(status__in=['Selesai', 'Check Out Dipercepat', 'Batal']) | exp_q
+            )
     elif guest_status in ('Sudah Dikonfirmasi', 'Selesai', 'Check Out Dipercepat', 'Batal'):
         qs = qs.filter(status=guest_status)
 
@@ -2354,8 +2362,9 @@ def booking_list_view(request):
     from billing.views import is_reservation_active_for_period
 
     # Jalankan proses auto check-in dan auto check-out sistem
-    process_auto_checkin_checkout()
+    process_auto_checkin_checkout(force=True)
     booking_setting = BookingSetting.get_settings()
+    now_dt = timezone.localtime()
 
     requests_list = BookingRequest.objects.prefetch_related(
         'reservations', 'reservations__room', 'reservations__bed', 'reservations__room__building'
@@ -2393,7 +2402,9 @@ def booking_list_view(request):
             inst_val = rsv.booking_request.institution_address.strip()
         rsv.display_institution = inst_val
 
-        is_act, guest_lbl = is_reservation_active_for_period(rsv, today=today, start_date=sd, end_date=ed)
+        is_act, guest_lbl = is_reservation_active_for_period(
+            rsv, today=today, start_date=sd, end_date=ed, now=now_dt, setting=booking_setting
+        )
         rsv.is_active_guest = is_act
         rsv.guest_status_label = guest_lbl
         if is_act:
@@ -2428,6 +2439,7 @@ def booking_list_view(request):
         'is_admin': is_admin,
         'is_admin_or_petugas': is_admin_or_petugas,
         'booking_setting': booking_setting,
+        'today': today,
         'showcase_photos': showcase_photos_qs,
         'showcase_photos_json': json.dumps(showcase_photos_serialized),
     })
@@ -2821,14 +2833,21 @@ def reservation_export_view(request):
 
     from billing.views import is_reservation_active_for_period
 
+    booking_setting = BookingSetting.get_settings()
+    in_time_str = booking_setting.check_in_time.strftime('%H:%M') if booking_setting.check_in_time else '14:00'
+    out_time_str = booking_setting.check_out_time.strftime('%H:%M') if booking_setting.check_out_time else '12:00'
+
     reservations_data = []
-    today = timezone.localdate()
+    now_dt = timezone.localtime()
+    today = now_dt.date()
     for rsv in reservations:
         room = rsv.room
         bed = rsv.bed
         bldg = room.building if room else None
 
-        is_act, guest_lbl = is_reservation_active_for_period(rsv, today=today)
+        is_act, guest_lbl = is_reservation_active_for_period(
+            rsv, today=today, now=now_dt, setting=booking_setting
+        )
         if rsv.status == BookingRequest.STATUS_KONFIRMASI:
             if is_act:
                 export_status = 'Penghuni Aktif'
@@ -2854,8 +2873,8 @@ def reservation_export_view(request):
             'room_type': bldg.room_type if bldg else getattr(rsv, 'room_type', ''),
             'bed_id': bed.id if bed else None,
             'bed_code': bed.code if bed else '',
-            'check_in': rsv.check_in.strftime('%d/%m/%Y') if rsv.check_in else '-',
-            'check_out': rsv.check_out.strftime('%d/%m/%Y') if rsv.check_out else '-',
+            'check_in': f"{rsv.check_in.strftime('%d/%m/%Y')} ({in_time_str})" if rsv.check_in else '-',
+            'check_out': f"{rsv.check_out.strftime('%d/%m/%Y')} ({out_time_str})" if rsv.check_out else '-',
             'status': export_status,
             'extra_bed': getattr(rsv, 'extra_bed', False),
         })
@@ -4111,15 +4130,10 @@ class TOSharedParticipantManageAPIView(APIView):
 
                 setting_to = BookingSetting.get_settings()
                 now_to = timezone.localtime()
-                today_to = now_to.date()
-                cur_time_to = now_to.time()
 
                 def _is_to_rsv_active_now(r_obj):
-                    if setting_to.auto_checkout_enabled:
-                        not_exp = (r_obj.check_out > today_to) or (r_obj.check_out == today_to and cur_time_to < setting_to.check_out_time)
-                    else:
-                        not_exp = (r_obj.check_out >= today_to)
-                    return (r_obj.status == BookingRequest.STATUS_KONFIRMASI) and (r_obj.check_in <= today_to) and not_exp
+                    is_act_to, _, _ = evaluate_reservation_schedule(r_obj, setting=setting_to, now=now_to)
+                    return bool(is_act_to and setting_to.auto_checkin_enabled)
 
                 if target_rsv is None:
                     # Pemindahan ke bed kosong
@@ -4335,7 +4349,7 @@ def actual_checkout_view(request):
         rsv.status = 'Selesai'
         rsv.save()
         BedNight.objects.filter(reservation=rsv).delete()
-        process_auto_checkin_checkout()
+        process_auto_checkin_checkout(force=True)
 
         ChangeStamp.bump('sync')
         ChangeStamp.bump('analytics')
@@ -4419,7 +4433,9 @@ class BookingSettingsAPIView(APIView):
         setting.save()
 
         # Otomatis sinkronkan status setelah perubahan setting
-        sync_result = process_auto_checkin_checkout()
+        sync_result = process_auto_checkin_checkout(force=True)
+        ChangeStamp.bump('sync')
+        ChangeStamp.bump('analytics')
 
         return Response({
             'message': 'Pengaturan jam operasional check-in dan check-out berhasil disimpan.',
@@ -4447,11 +4463,14 @@ class RunAutoCheckInOutAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        result = process_auto_checkin_checkout()
+        result = process_auto_checkin_checkout(force=True)
+        ChangeStamp.bump('sync')
+        ChangeStamp.bump('analytics')
         return Response({
             'message': f"Sinkronisasi berhasil: {result['checkout_count']} tamu otomatis di-checkout, {result['checkin_count']} tamu otomatis di-checkin.",
             'checkout_count': result['checkout_count'],
             'checkin_count': result['checkin_count'],
+            'cleared_count': result.get('cleared_count', 0),
         })
 
 
@@ -4828,7 +4847,7 @@ class BulkCheckInAvailabilityAPIView(APIView):
             )
 
         try:
-            process_auto_checkin_checkout()
+            process_auto_checkin_checkout(force=True)
         except Exception:
             pass
 

@@ -415,38 +415,27 @@ def invoice_detail_print_view(request, pk):
     })
 
 
-def is_reservation_active_for_period(rsv, today=None, start_date=None, end_date=None):
+def is_reservation_active_for_period(rsv, today=None, start_date=None, end_date=None, now=None, setting=None):
     """
-    Menghitung keaktifan penghuni kamar berdasarkan periode tanggal check-in/check-out,
-    bukan tanggal pemesanan (created_at).
-    Penghuni aktif adalah penghuni yang saat ini berada dalam periode check-in dan check-out (check_in <= today <= check_out).
+    Menghitung keaktifan penghuni kamar berdasarkan periode tanggal serta Jam Check-In
+    dan Jam Check-Out pada pengaturan operasional (BookingSetting), bukan tanggal pemesanan (created_at).
     """
-    if not rsv:
-        return False, 'Tidak Aktif'
-    if today is None:
-        today = timezone.localdate()
+    from bookings.models import BookingSetting
+    from bookings.services import evaluate_reservation_schedule
 
-    if rsv.status == 'Batal':
-        return False, 'Batal'
-    if rsv.status == 'Check Out Dipercepat':
-        return False, 'Checkout Cepat'
-    if rsv.status == 'Selesai':
-        return False, 'Selesai'
-    if rsv.status != 'Sudah Dikonfirmasi':
-        return False, rsv.status or 'Tidak Aktif'
+    if setting is None:
+        setting = BookingSetting.get_settings()
 
-    ci = rsv.check_in
-    co = rsv.check_out
-    if not ci or not co:
-        return False, 'Tidak Aktif'
+    if now is None:
+        local_now = timezone.localtime()
+        if today is None or today == local_now.date():
+            now = local_now
+        else:
+            naive_dt = datetime.combine(today, setting.check_in_time)
+            now = timezone.make_aware(naive_dt, timezone.get_current_timezone())
 
-    # Penghuni aktif harus sesuai periode check in dan check out terhadap hari ini
-    if ci <= today <= co:
-        return True, 'Aktif'
-    elif today < ci:
-        return False, 'Mendatang'
-    else:
-        return False, 'Selesai'
+    is_active, label, _ = evaluate_reservation_schedule(rsv, setting=setting, now=now)
+    return is_active, label
 
 
 def _prepare_invoice_dict(inv, today=None, start_date=None, end_date=None):
@@ -570,23 +559,28 @@ def _get_filtered_invoices_queryset(request):
             Q(reservation__booking_request__institution_address__icontains=q_diklat_alamat)
         )
 
-    # Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif)
-    if guest_status == 'Aktif':
-        qs = qs.filter(
-            reservation__status='Sudah Dikonfirmasi',
-            reservation__check_in__lte=today,
-            reservation__check_out__gte=today
-        )
-    elif guest_status == 'Mendatang':
-        qs = qs.filter(
-            reservation__status='Sudah Dikonfirmasi',
-            reservation__check_in__gt=today
-        )
-    elif guest_status == 'Tidak Aktif':
-        qs = qs.filter(
-            Q(reservation__status__in=['Selesai', 'Check Out Dipercepat', 'Batal']) |
-            Q(reservation__check_out__lt=today)
-        )
+    # Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif) berdasarkan tanggal & jam pengaturan
+    if guest_status in ('Aktif', 'Mendatang', 'Tidak Aktif'):
+        from bookings.models import BookingSetting
+        setting = BookingSetting.get_settings()
+        now_dt = timezone.localtime()
+        today = now_dt.date()
+        cur_time = now_dt.time()
+        has_passed_checkin = (cur_time >= setting.check_in_time)
+        has_passed_checkout = (setting.auto_checkout_enabled and cur_time >= setting.check_out_time)
+
+        if guest_status == 'Aktif':
+            ci_q = Q(reservation__check_in__lte=today) if has_passed_checkin else Q(reservation__check_in__lt=today)
+            co_q = Q(reservation__check_out__gt=today) if has_passed_checkout else Q(reservation__check_out__gte=today)
+            qs = qs.filter(Q(reservation__status='Sudah Dikonfirmasi') & ci_q & co_q)
+        elif guest_status == 'Mendatang':
+            up_q = Q(reservation__check_in__gt=today) if has_passed_checkin else Q(reservation__check_in__gte=today)
+            qs = qs.filter(Q(reservation__status='Sudah Dikonfirmasi') & up_q)
+        elif guest_status == 'Tidak Aktif':
+            exp_q = Q(reservation__check_out__lte=today) if has_passed_checkout else Q(reservation__check_out__lt=today)
+            qs = qs.filter(
+                Q(reservation__status__in=['Selesai', 'Check Out Dipercepat', 'Batal']) | exp_q
+            )
 
     # Filter Type Kamar
     if room_type in ['Executive', 'Standard']:

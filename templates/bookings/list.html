@@ -168,7 +168,9 @@
                     </span>
                     {% endif %}
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5">Daftar reservasi tamu kamar asrama. Penghuni aktif adalah penghuni yang berada dalam periode check-in s.d check-out.</p>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Daftar reservasi tamu kamar asrama. Penghuni otomatis masuk &amp; keluar di Mapping Room sesuai tanggal serta Jam Check-In (<strong id="subCheckInTimeText">{{ booking_setting.check_in_time|time:"H:i" }} WIB</strong>) dan Jam Check-Out (<strong id="subCheckOutTimeText">{{ booking_setting.check_out_time|time:"H:i" }} WIB</strong>).
+                </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 {% if is_admin_or_petugas %}
@@ -374,11 +376,21 @@
                         </td>
                         <td class="py-3 px-4">{{ rsv.room.building.name }} ({{ rsv.room_type }})</td>
                         <td class="py-3 px-4">
-                            <span id="rsvCheckIn-{{ rsv.id }}">{{ rsv.check_in|date:"d/m/Y" }}</span>
+                            <div class="font-semibold text-slate-800" id="rsvCheckIn-{{ rsv.id }}">{{ rsv.check_in|date:"d/m/Y" }}</div>
+                            <div class="text-[10px] font-mono text-emerald-700 font-semibold mt-0.5 inline-flex items-center gap-1" title="Jam Check-In sesuai pengaturan operasional">
+                                <i class="fa-regular fa-clock text-[9px]"></i>
+                                <span>{{ booking_setting.check_in_time|time:"H:i" }} WIB</span>
+                            </div>
                         </td>
                         <td class="py-3 px-4">
                             <div class="flex items-center space-x-1.5">
-                                <span class="font-semibold text-slate-800" id="rsvCheckOut-{{ rsv.id }}">{{ rsv.check_out|date:"d/m/Y" }}</span>
+                                <div>
+                                    <div class="font-semibold text-slate-800" id="rsvCheckOut-{{ rsv.id }}">{{ rsv.check_out|date:"d/m/Y" }}</div>
+                                    <div class="text-[10px] font-mono text-rose-700 font-semibold mt-0.5 inline-flex items-center gap-1" title="Jam batas Check-Out sesuai pengaturan operasional">
+                                        <i class="fa-regular fa-clock text-[9px]"></i>
+                                        <span>{{ booking_setting.check_out_time|time:"H:i" }} WIB</span>
+                                    </div>
+                                </div>
                                 {% if rsv.status == 'Sudah Dikonfirmasi' and is_admin_or_petugas %}
                                 <button type="button"
                                     onclick="openChangeDatesModal({{ rsv.id }}, '{{ rsv.code|escapejs }}', '{{ rsv.guest_name|escapejs }}', '{{ rsv.room.key|escapejs }}', '{{ rsv.bed.code|escapejs }}', '{{ rsv.check_in|date:'Y-m-d' }}', '{{ rsv.check_out|date:'Y-m-d' }}', '{{ rsv.guest_wa|default:''|escapejs }}')"
@@ -396,15 +408,20 @@
                         </td>
                         <td class="py-3 px-4 text-center">
                             {% if rsv.is_active_guest %}
-                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center space-x-1" title="Penghuni Aktif: Sedang menginap sesuai periode Check-In s.d Check-Out">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center space-x-1" title="Penghuni Aktif: Sedang menginap sesuai periode Check-In ({{ rsv.check_in|date:'d/m/Y' }} {{ booking_setting.check_in_time|time:'H:i' }}) s.d Check-Out ({{ rsv.check_out|date:'d/m/Y' }} {{ booking_setting.check_out_time|time:'H:i' }})">
                                 <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse"></span>
                                 <span>Penghuni Aktif</span>
                             </span>
                             {% elif rsv.guest_status_label == 'Mendatang' %}
-                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center space-x-1" title="Reservasi Terkonfirmasi: Belum Memasuki Periode Check-In (Jadwal Masuk: {{ rsv.check_in|date:'d/m/Y' }})">
-                                <i class="fa-solid fa-clock text-[9px] text-amber-600"></i>
-                                <span>Mendatang</span>
-                            </span>
+                            <div class="inline-flex flex-col items-center gap-0.5">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center space-x-1" title="Reservasi Terkonfirmasi: Belum Memasuki Waktu Check-In (Jadwal Masuk: {{ rsv.check_in|date:'d/m/Y' }} Pkl {{ booking_setting.check_in_time|time:'H:i' }} WIB)">
+                                    <i class="fa-solid fa-clock text-[9px] text-amber-600"></i>
+                                    <span>Mendatang</span>
+                                </span>
+                                {% if rsv.check_in == today %}
+                                <span class="text-[9px] font-semibold text-amber-700">Masuk pkl {{ booking_setting.check_in_time|time:"H:i" }} WIB</span>
+                                {% endif %}
+                            </div>
                             {% elif rsv.status == 'Selesai' %}
                             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
                                 Selesai
@@ -886,11 +903,11 @@
             <div class="p-3 bg-blue-50/60 rounded-xl border border-blue-100 space-y-2">
                 <label class="flex items-center space-x-2 cursor-pointer font-medium text-slate-700">
                     <input type="checkbox" id="settingAutoCheckIn" name="auto_checkin_enabled" class="rounded text-blue-600 focus:ring-blue-500">
-                    <span>Aktifkan <strong>Auto Check-In</strong> otomatis sesuai tanggal masuk</span>
+                    <span>Aktifkan <strong>Auto Check-In</strong> otomatis sesuai tanggal &amp; jam masuk</span>
                 </label>
                 <label class="flex items-center space-x-2 cursor-pointer font-medium text-slate-700">
                     <input type="checkbox" id="settingAutoCheckOut" name="auto_checkout_enabled" class="rounded text-blue-600 focus:ring-blue-500">
-                    <span>Aktifkan <strong>Auto Check-Out</strong> otomatis saat masa sewa berakhir</span>
+                    <span>Aktifkan <strong>Auto Check-Out</strong> otomatis sesuai tanggal &amp; jam keluar</span>
                 </label>
             </div>
 
