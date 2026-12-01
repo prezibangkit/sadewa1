@@ -349,6 +349,13 @@ class AnalyticsOccupancyFilterAndExportTest(TestCase):
         wb = openpyxl.load_workbook(io.BytesIO(res_xlsx.content))
         self.assertEqual(wb.sheetnames, ['Ringkasan Okupansi', 'Okupansi Harian', 'Detail Penghuni'])
 
+        # Verifikasi footer resmi dan penomoran halaman di seluruh sheet Excel
+        expected_footer = 'Portal SADEWA - Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug'
+        for sheet_name in wb.sheetnames:
+            ws = wb[sheet_name]
+            self.assertEqual(ws.oddFooter.left.text, expected_footer)
+            self.assertEqual(ws.oddFooter.right.text, 'Halaman &P dari &N')
+
         # Verifikasi konten Detail Penghuni memuat Budi Santoso & Ani Wijaya, bukan Tamu Batal
         ws_det = wb['Detail Penghuni']
         det_values = [
@@ -374,6 +381,39 @@ class AnalyticsOccupancyFilterAndExportTest(TestCase):
         self.assertIn('2026-11-01_sd_2026-11-04_Arjuna.pdf', res_pdf['Content-Disposition'])
         self.assertTrue(res_pdf.content.startswith(b'%PDF'))
         self.assertGreater(len(res_pdf.content), 1500)
+
+        # Verifikasi PDF menggunakan OccupancyNumberedCanvas untuk menggambar footer resmi & nomor halaman
+        from unittest.mock import patch
+        from .export_utils import OccupancyNumberedCanvas, generate_occupancy_pdf
+        from .services import get_occupancy_report_data
+
+        rep_data = get_occupancy_report_data(
+            start_date='2026-11-01',
+            end_date='2026-11-04',
+            building_id=self.bldg_exec.id,
+            include_details=True,
+        )
+        drawn_strings = []
+        drawn_right_strings = []
+        orig_draw_string = OccupancyNumberedCanvas.drawString
+        orig_draw_right = OccupancyNumberedCanvas.drawRightString
+
+        def spy_draw_string(c_self, x, y, text, *args, **kwargs):
+            drawn_strings.append(text)
+            return orig_draw_string(c_self, x, y, text, *args, **kwargs)
+
+        def spy_draw_right(c_self, x, y, text, *args, **kwargs):
+            drawn_right_strings.append(text)
+            return orig_draw_right(c_self, x, y, text, *args, **kwargs)
+
+        with patch.object(OccupancyNumberedCanvas, 'drawString', spy_draw_string), \
+             patch.object(OccupancyNumberedCanvas, 'drawRightString', spy_draw_right):
+            pdf_spied = generate_occupancy_pdf(rep_data)
+            self.assertTrue(pdf_spied.startswith(b'%PDF'))
+
+        self.assertIn(expected_footer, drawn_strings)
+        self.assertTrue(any(t.startswith('Halaman 1 dari ') for t in drawn_right_strings))
+        self.assertTrue(any(t.startswith('Halaman 2 dari ') for t in drawn_right_strings))
 
         # 3. Export PDF pada periode kosong (tanpa data hunian) tetap berhasil
         res_pdf_empty = self.client.get(pdf_url, {

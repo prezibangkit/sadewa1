@@ -8,7 +8,9 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
+from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.units import cm
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, PageBreak
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib import colors
@@ -100,13 +102,66 @@ def build_occupancy_export_filename(report_data, ext):
     return f"Laporan_Okupansi_Asrama_{date_part}{suffix}.{ext}"
 
 
-def _setup_sheet_page(ws):
+OFFICIAL_FOOTER_TEXT = "Portal SADEWA - Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug"
+
+
+def _setup_sheet_page(ws, print_title_rows=None):
     ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
+
+    ws.page_margins.left = 0.4
+    ws.page_margins.right = 0.4
+    ws.page_margins.top = 0.5
+    ws.page_margins.bottom = round(1.5 / 2.54, 3)
+    ws.page_margins.header = 0.3
+    ws.page_margins.footer = 0.3
+
+    if print_title_rows:
+        ws.print_title_rows = print_title_rows
+
+    ws.oddFooter.left.text = OFFICIAL_FOOTER_TEXT
+    ws.oddFooter.left.size = 8
+    ws.oddFooter.left.color = "64748B"
+    ws.oddFooter.right.text = "Halaman &P dari &N"
+    ws.oddFooter.right.size = 8
+    ws.oddFooter.right.color = "64748B"
+
     ws.views.sheetView[0].showGridLines = True
+
+
+class OccupancyNumberedCanvas(canvas.Canvas):
+    """Canvas dua tahap untuk menambahkan nomor halaman 'Halaman X dari Y' dan footer resmi."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._saved_page_states = []
+
+    def showPage(self):
+        self._saved_page_states.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self):
+        num_pages = len(self._saved_page_states)
+        for state in self._saved_page_states:
+            self.__dict__.update(state)
+            self.draw_page_decorations(num_pages)
+            super().showPage()
+        super().save()
+
+    def draw_page_decorations(self, page_count):
+        self.saveState()
+        page_w = landscape(A4)[0]
+        self.setStrokeColor(colors.HexColor('#CBD5E1'))
+        self.setLineWidth(0.5)
+        self.line(20, 24, page_w - 20, 24)
+
+        self.setFont(PDF_FONT_REGULAR, 8)
+        self.setFillColor(colors.HexColor('#64748B'))
+        self.drawString(20, 12, OFFICIAL_FOOTER_TEXT)
+        self.drawRightString(page_w - 20, 12, f"Halaman {self._pageNumber} dari {page_count}")
+        self.restoreState()
 
 
 def generate_occupancy_excel(report_data):
@@ -492,7 +547,7 @@ def generate_occupancy_excel(report_data):
         c.border = sum_border
         c.alignment = Alignment(horizontal="center", vertical="center")
 
-    _setup_sheet_page(ws2)
+    _setup_sheet_page(ws2, print_title_rows='1:4')
 
     # =========================================================================
     # SHEET 3: DETAIL PENGHUNI PADA PERIODE FILTER
@@ -585,7 +640,7 @@ def generate_occupancy_excel(report_data):
         c_empty.alignment = Alignment(horizontal="center", vertical="center")
         ws3.row_dimensions[r_idx].height = 26
 
-    _setup_sheet_page(ws3)
+    _setup_sheet_page(ws3, print_title_rows='1:4')
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -608,7 +663,7 @@ def generate_occupancy_pdf(report_data):
         leftMargin=20,
         rightMargin=20,
         topMargin=20,
-        bottomMargin=20,
+        bottomMargin=1.3 * cm,
     )
     styles = getSampleStyleSheet()
     available_width = 801.0  # A4 landscape (~842pt) - 40pt margins
@@ -984,5 +1039,5 @@ def generate_occupancy_pdf(report_data):
     else:
         story.append(Paragraph("Tidak ada data penghuni pada periode dan filter yang dipilih.", style_sub))
 
-    doc.build(story)
+    doc.build(story, canvasmaker=OccupancyNumberedCanvas)
     return buf.getvalue()
