@@ -134,6 +134,9 @@ class LaporPAReport(models.Model):
     officer_signature = models.TextField(blank=True, default='', verbose_name="Tanda Tangan Digital Petugas (Base64)")
     show_kanit_signature = models.BooleanField(default=True, verbose_name="Tampilkan Tanda Tangan Kanit Asrama")
 
+    # Data Kegiatan & Operasional Harian Asrama (Dinamis, keyed by LaporPAOperationalItem.id)
+    operational_responses = models.JSONField(default=dict, blank=True, verbose_name="Isian Kegiatan Operasional Harian (JSON)")
+
     # File PDF
     pdf_file = models.FileField(upload_to='lapor_pa/pdf/', blank=True, null=True, verbose_name="File PDF Lapor PA")
     pdf_updated_at = models.DateTimeField(null=True, blank=True, verbose_name="Waktu Update PDF")
@@ -151,12 +154,64 @@ class LaporPAReport(models.Model):
         return f"LAPOR PA - {self.officer.full_name or self.officer.username} ({self.report_date})"
 
 
+class LaporPAOperationalItem(models.Model):
+    """
+    Master daftar kegiatan & operasional harian asrama pada bagian I LAPOR PA.
+    Admin dapat menambahkan, mengubah, menghapus, dan mengatur urutan kegiatan.
+    """
+    INPUT_AUTO_CHECK = 'auto_check'
+    INPUT_CHECKBOX = 'checkbox'
+    INPUT_ROOM_CHECKLIST = 'room_checklist'
+    INPUT_MANUAL_TEXT = 'manual_text'
+
+    INPUT_TYPE_CHOICES = [
+        (INPUT_AUTO_CHECK, 'Otomatis Terceklist (Rutin)'),
+        (INPUT_CHECKBOX, 'Ceklist Sederhana (Ya / Tidak)'),
+        (INPUT_ROOM_CHECKLIST, 'Ceklist Gedung & Nomor Kamar'),
+        (INPUT_MANUAL_TEXT, 'Isian Teks Manual'),
+    ]
+
+    legacy_key = models.CharField(max_length=64, blank=True, default='', db_index=True, verbose_name="Kunci Legacy")
+    title = models.CharField(max_length=255, verbose_name="Uraian Kegiatan / Tugas")
+    description = models.CharField(max_length=255, blank=True, default='', verbose_name="Keterangan Singkat")
+    input_type = models.CharField(
+        max_length=30,
+        choices=INPUT_TYPE_CHOICES,
+        default=INPUT_ROOM_CHECKLIST,
+        verbose_name="Jenis Input"
+    )
+    default_text = models.TextField(blank=True, default='', verbose_name="Teks Bawaan (Untuk Isian Manual)")
+    is_required = models.BooleanField(default=False, verbose_name="Wajib Diisi")
+    order = models.PositiveIntegerField(default=1, verbose_name="Urutan Tampil")
+    is_active = models.BooleanField(default=True, verbose_name="Aktif Ditampilkan")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Item Kegiatan Operasional Lapor PA"
+        verbose_name_plural = "Daftar Kegiatan Operasional Lapor PA"
+        ordering = ['order', 'id']
+
+    @property
+    def dom_prefix(self):
+        return f"op_{self.id}"
+
+    @property
+    def field_name(self):
+        return f"op_item_{self.id}"
+
+    def __str__(self):
+        return f"{self.order}. {self.title} ({self.get_input_type_display()})"
+
+
 class LaporPASetting(models.Model):
     """
     Pengaturan Global Lapor PA (dikontrol oleh Admin):
     - Kontrol visibilitas tanda tangan Kanit Asrama (ADE SUGANDI)
+    - Penanda inisialisasi item kegiatan operasional bawaan
     """
     show_kanit_signature = models.BooleanField(default=True, verbose_name="Tampilkan TTD Kanit Asrama Secara Bawaan")
+    operational_items_initialized = models.BooleanField(default=False, verbose_name="Item Kegiatan Operasional Sudah Diinisialisasi")
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Diperbarui Oleh")
 

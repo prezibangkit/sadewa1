@@ -4,8 +4,8 @@ from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.urls import reverse
-from .models import LaporPAReport
-from .services import get_or_create_daily_lapor_pa
+from .models import LaporPAReport, LaporPAOperationalItem
+from .services import get_or_create_daily_lapor_pa, ensure_default_operational_items, get_report_operational_rows
 from .pdf_generator import generate_lapor_pa_pdf_bytes, save_lapor_pa_pdf_file
 from maintenance.models import DamageReport
 from rooms.models import Building, Room
@@ -279,3 +279,160 @@ class LaporPATestCase(TestCase):
         self.assertEqual(resp.status_code, 200)
         reports = list(resp.context['my_reports'])
         self.assertEqual(len(reports), 3)  # today, yest, 5days
+
+
+class LaporPAOperationalItemManagementTest(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username='admin_op_pa',
+            password='password123',
+            email='admin_op@example.com',
+        )
+        self.petugas = User.objects.create_user(
+            username='petugas_op_pa',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Petugas Uji',
+        )
+        self.building = Building.objects.create(name='Arjuna', room_type=Building.TYPE_EXECUTIVE)
+        self.room1 = Room.objects.create(building=self.building, number='101', key='Arjuna-101')
+        self.room2 = Room.objects.create(building=self.building, number='102', key='Arjuna-102')
+
+    def test_admin_can_add_edit_reorder_and_delete_operational_items(self):
+        import json
+        self.client.login(username='admin_op_pa', password='password123')
+
+        # Akses halaman workorders pertama kali -> 8 item bawaan terinisialisasi
+        page = self.client.get(reverse('workorders'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'id="btnAddOperationalItem"')
+        self.assertContains(page, 'id="operationalItemModal"')
+        self.assertEqual(LaporPAOperationalItem.objects.count(), 8)
+
+        # 1. Tambah kegiatan baru (Ceklist Sederhana & Ceklist Kamar)
+        res_add = self.client.post(
+            reverse('lapor_pa_item_create'),
+            data=json.dumps({
+                'title': 'Pengecekan dispenser air minum koridor',
+                'description': 'Pastikan galon terisi penuh',
+                'input_type': LaporPAOperationalItem.INPUT_CHECKBOX,
+                'order': 9,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_add.status_code, 200)
+        add_data = res_add.json()
+        self.assertEqual(add_data['status'], 'success')
+        new_id = add_data['item']['id']
+        self.assertEqual(LaporPAOperationalItem.objects.count(), 9)
+
+        # 2. Ubah kegiatan
+        res_edit = self.client.post(
+            reverse('lapor_pa_item_update', kwargs={'pk': new_id}),
+            data=json.dumps({
+                'title': 'Pengecekan dispenser & gelas koridor',
+                'description': 'Ceklist nama Gedung & nomor kamar',
+                'input_type': LaporPAOperationalItem.INPUT_ROOM_CHECKLIST,
+                'order': 9,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_edit.status_code, 200)
+        edited_item = LaporPAOperationalItem.objects.get(pk=new_id)
+        self.assertEqual(edited_item.title, 'Pengecekan dispenser & gelas koridor')
+        self.assertEqual(edited_item.input_type, LaporPAOperationalItem.INPUT_ROOM_CHECKLIST)
+
+        # 3. Ubah urutan (naik ke atas)
+        res_reorder = self.client.post(
+            reverse('lapor_pa_item_reorder', kwargs={'pk': new_id}),
+            data=json.dumps({'direction': 'up'}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_reorder.status_code, 200)
+        edited_item.refresh_from_db()
+        self.assertEqual(edited_item.order, 8)
+
+        # 4. Submit laporan dengan item dinamis baru dan pastikan tersimpan & tercetak di PDF
+        today = timezone.localdate()
+        report = get_or_create_daily_lapor_pa(self.admin, report_date=today)
+        post_payload = {
+            'op_items_submitted': '1',
+            f'op_item_{new_id}': ['Arjuna-101', 'Arjuna-102'],
+            'item9_laporan_kerusakan': '',
+            'item10_laporan_perbaikan': '',
+            'item11_catatan_temuan': '',
+            'catatan_masa_lampau': '',
+        }
+        res_save = self.client.post(reverse('workorders'), data=post_payload, follow=True)
+        self.assertEqual(res_save.status_code, 200)
+
+        report.refresh_from_db()
+        self.assertEqual(report.operational_responses.get(str(new_id)), ['Arjuna-101', 'Arjuna-102'])
+        pdf_bytes = generate_lapor_pa_pdf_bytes(report)
+        self.assertTrue(pdf_bytes.startswith(b'%PDF'))
+
+        # 5. Hapus item (dan pastikan item yang dihapus tidak muncul kembali saat halaman diakses ulang)
+        res_del = self.client.post(
+            reverse('lapor_pa_item_delete', kwargs={'pk': new_id}),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_del.status_code, 200)
+        self.assertFalse(LaporPAOperationalItem.objects.filter(pk=new_id).exists())
+
+        # Hapus salah satu item bawaan (item ke-2) dan cek tidak muncul kembali
+        item2 = LaporPAOperationalItem.objects.filter(legacy_key='item2_air_mineral').first()
+        self.assertIsNotNone(item2)
+        res_del2 = self.client.post(
+            reverse('lapor_pa_item_delete', kwargs={'pk': item2.id}),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_del2.status_code, 200)
+        ensure_default_operational_items()
+        self.assertFalse(LaporPAOperationalItem.objects.filter(legacy_key='item2_air_mineral').exists())
+        self.assertEqual(LaporPAOperationalItem.objects.count(), 7)
+
+    def test_non_admin_forbidden_from_managing_operational_items(self):
+        import json
+        ensure_default_operational_items()
+        existing_item = LaporPAOperationalItem.objects.first()
+
+        self.client.login(username='petugas_op_pa', password='password123')
+
+        # Petugas tidak melihat tombol Tambah Kegiatan di halaman workorders
+        page = self.client.get(reverse('workorders'))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'id="btnAddOperationalItem"')
+        self.assertNotContains(page, 'id="operationalItemModal"')
+
+        # Petugas ditolak (403) saat mencoba tambah/ubah/hapus/reorder via endpoint
+        res_add = self.client.post(
+            reverse('lapor_pa_item_create'),
+            data=json.dumps({'title': 'Kegiatan ilegal', 'input_type': 'checkbox'}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_add.status_code, 403)
+
+        res_edit = self.client.post(
+            reverse('lapor_pa_item_update', kwargs={'pk': existing_item.id}),
+            data=json.dumps({'title': 'Diubah petugas', 'input_type': existing_item.input_type}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_edit.status_code, 403)
+
+        res_del = self.client.post(
+            reverse('lapor_pa_item_delete', kwargs={'pk': existing_item.id}),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_del.status_code, 403)
+
+        res_reorder = self.client.post(
+            reverse('lapor_pa_item_reorder', kwargs={'pk': existing_item.id}),
+            data=json.dumps({'direction': 'down'}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_reorder.status_code, 403)
+

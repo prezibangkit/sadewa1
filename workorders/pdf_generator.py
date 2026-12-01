@@ -2,6 +2,7 @@ import base64
 import io
 import os
 from datetime import datetime
+from xml.sax.saxutils import escape as xml_escape
 from django.utils import timezone
 from django.conf import settings
 from django.core.files.base import ContentFile
@@ -196,8 +197,11 @@ def generate_lapor_pa_pdf_bytes(report):
     story.append(meta_table)
     story.append(Spacer(1, 6))
 
-    # 3. Bagian I: Ceklist Kegiatan Operasional & Kebersihan Asrama
+    # 3. Bagian I: Ceklist Kegiatan Operasional & Kebersihan Asrama (Dinamis sesuai konfigurasi Admin)
     story.append(Paragraph("I. KEGIATAN &amp; OPERASIONAL HARIAN ASRAMA", style_section))
+
+    from .models import LaporPAOperationalItem
+    from .services import get_report_operational_rows
 
     ops_table_data = [
         [
@@ -205,47 +209,52 @@ def generate_lapor_pa_pdf_bytes(report):
             Paragraph("URAIAN TUGAS / CEKLIST OPERASIONAL", style_cell_header),
             Paragraph("HASIL PELAKSANAAN / DETAIL LOKASI", style_cell_header),
         ],
-        [
-            Paragraph("1", style_cell_bold),
-            Paragraph("Melakukan kegiatan kebersihan kamar asrama", style_cell_bold),
-            Paragraph("<font color='#059669'><b>[Terceklist Otomatis]</b></font> Terlaksana dan Selesai", style_cell),
-        ],
-        [
-            Paragraph("2", style_cell_bold),
-            Paragraph("Menyiapkan air mineral di kamar asrama", style_cell),
-            Paragraph(format_room_list_display(report.item2_air_mineral), style_cell),
-        ],
-        [
-            Paragraph("3", style_cell_bold),
-            Paragraph("Mengganti handuk kotor penghuni asrama dengan handuk bersih", style_cell),
-            Paragraph(format_room_list_display(report.item3_handuk_bersih), style_cell),
-        ],
-        [
-            Paragraph("4", style_cell_bold),
-            Paragraph("Mengganti sprei kotor penghuni asrama dengan sprei bersih", style_cell),
-            Paragraph(format_room_list_display(report.item4_sprei_bersih), style_cell),
-        ],
-        [
-            Paragraph("5", style_cell_bold),
-            Paragraph("Mengatur dan Menyiapkan kunci-kunci ruangan dan kamar asrama", style_cell),
-            Paragraph(format_room_list_display(report.item5_kunci_kamar), style_cell),
-        ],
-        [
-            Paragraph("6", style_cell_bold),
-            Paragraph("Mengambil pakaian kotor penghuni asrama untuk diserahkan ke Laundry", style_cell),
-            Paragraph(format_room_list_display(report.item6_laundry_kotor), style_cell),
-        ],
-        [
-            Paragraph("7", style_cell_bold),
-            Paragraph("Menyerahkan pakaian bersih dari Laundry kepada penghuni asrama", style_cell),
-            Paragraph(format_room_list_display(report.item7_laundry_bersih), style_cell),
-        ],
-        [
-            Paragraph("8", style_cell_bold),
-            Paragraph("Melakukan Kebersihan di Lingkungan Asrama (Isian Manual)", style_cell_bold),
-            Paragraph(report.item8_kebersihan_lingkungan.replace('\n', '<br/>') if report.item8_kebersihan_lingkungan else "<font color='#64748B'><i>(Tidak ada catatan lingkungan)</i></font>", style_cell),
-        ],
     ]
+
+    op_rows = get_report_operational_rows(report, include_inactive=False)
+    if op_rows:
+        for row in op_rows:
+            idx = row['index']
+            item = row['item']
+            val = row['value']
+
+            title_html = xml_escape(item.title or '')
+            if item.description:
+                desc_html = f"<br/><font color='#64748B' size='7.5'>({xml_escape(item.description)})</font>"
+            else:
+                desc_html = ""
+
+            if item.input_type == LaporPAOperationalItem.INPUT_AUTO_CHECK:
+                result_html = "<font color='#059669'><b>[Terceklist Otomatis]</b></font> Terlaksana dan Selesai"
+                title_style = style_cell_bold
+            elif item.input_type == LaporPAOperationalItem.INPUT_CHECKBOX:
+                if val:
+                    result_html = "<font color='#059669'><b>[Terlaksana]</b></font> Sudah Dilaksanakan"
+                else:
+                    result_html = "<font color='#64748B'><i>(Belum diceklist)</i></font>"
+                title_style = style_cell
+            elif item.input_type == LaporPAOperationalItem.INPUT_ROOM_CHECKLIST:
+                result_html = format_room_list_display(val)
+                title_style = style_cell
+            else:
+                text_val = str(val or '').strip()
+                if text_val:
+                    result_html = xml_escape(text_val).replace('\n', '<br/>')
+                else:
+                    result_html = "<font color='#64748B'><i>(Tidak ada catatan)</i></font>"
+                title_style = style_cell_bold
+
+            ops_table_data.append([
+                Paragraph(str(idx), style_cell_bold),
+                Paragraph(f"{title_html}{desc_html}", title_style),
+                Paragraph(result_html, style_cell),
+            ])
+    else:
+        ops_table_data.append([
+            Paragraph("-", style_cell_bold),
+            Paragraph("<i>Belum ada item kegiatan operasional harian yang aktif.</i>", style_cell),
+            Paragraph("-", style_cell),
+        ])
 
     ops_table = Table(ops_table_data, colWidths=[25, 250, 270])
     ops_table.setStyle(TableStyle([

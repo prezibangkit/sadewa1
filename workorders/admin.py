@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import WorkTemplate, WorkEntry, WorkPdf, LaporPAReport, LaporPASetting
+from .models import WorkTemplate, WorkEntry, WorkPdf, LaporPAReport, LaporPAOperationalItem, LaporPASetting
 
 
 @admin.register(WorkTemplate)
@@ -27,6 +27,14 @@ class LaporPAReportAdmin(admin.ModelAdmin):
     search_fields = ('officer__username', 'officer__full_name', 'item8_kebersihan_lingkungan')
 
 
+@admin.register(LaporPAOperationalItem)
+class LaporPAOperationalItemAdmin(admin.ModelAdmin):
+    list_display = ('order', 'title', 'input_type', 'is_active', 'legacy_key')
+    list_filter = ('input_type', 'is_active')
+    search_fields = ('title', 'description', 'legacy_key')
+    ordering = ('order', 'id')
+
+
 @admin.register(LaporPASetting)
 class LaporPASettingAdmin(admin.ModelAdmin):
-    list_display = ('id', 'show_kanit_signature', 'updated_at', 'updated_by')
+    list_display = ('id', 'show_kanit_signature', 'operational_items_initialized', 'updated_at', 'updated_by')

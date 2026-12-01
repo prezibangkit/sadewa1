@@ -65,121 +65,236 @@
         {% csrf_token %}
 
         <!-- ========================================================================= -->
-        <!-- BAGIAN 1: CEKLIST OPERASIONAL & KEBERSIHAN ASRAMA                         -->
+        <!-- BAGIAN 1: CEKLIST OPERASIONAL & KEBERSIHAN ASRAMA (DINAMIS)               -->
         <!-- ========================================================================= -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center space-x-2.5">
                     <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">I</span>
-                    <h3 class="font-bold text-sm text-slate-800">Kegiatan &amp; Operasional Harian Asrama</h3>
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-800">Kegiatan &amp; Operasional Harian Asrama</h3>
+                        <p class="text-[11px] text-slate-500">Ceklist operasional harian gedung, kamar, dan lingkungan asrama</p>
+                    </div>
                 </div>
-                <span class="text-[11px] font-semibold text-slate-500">Ceklist gedung dan nomor kamar</span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-[11px] font-semibold text-slate-500">{{ operational_rows|length }} Item Kegiatan</span>
+                    {% if is_admin %}
+                    <button type="button" id="btnAddOperationalItem" onclick="openOperationalItemModal()"
+                        class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Tambah Kegiatan</span>
+                    </button>
+                    {% endif %}
+                </div>
             </div>
 
-            <div class="p-5 sm:p-6 space-y-6 text-xs">
-                <!-- 1) Melakukan kegiatan kebersihan kamar asrama (otomatis terceklist) -->
-                <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-start space-x-3">
-                    <div class="pt-0.5">
-                        <input type="checkbox" id="item1_kebersihan_kamar" name="item1_kebersihan_kamar" checked disabled
-                            class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-not-allowed">
-                    </div>
-                    <div>
-                        <label for="item1_kebersihan_kamar" class="font-bold text-slate-900 block text-xs cursor-pointer">
-                            1) Melakukan kegiatan kebersihan kamar asrama
-                        </label>
-                        <p class="text-[11px] text-emerald-800 mt-0.5">
-                            <i class="fa-solid fa-circle-check mr-1"></i>
-                            <strong>Otomatis Terceklist:</strong> Tugas kebersihan kamar rutin tercatat aktif secara otomatis untuk jadwal hari ini.
-                        </p>
-                    </div>
-                </div>
+            <input type="hidden" name="op_items_submitted" value="1">
 
-                <!-- 2) Menyiapkan air mineral di kamar asrama -->
-                <div class="space-y-2 border-t border-slate-100 pt-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <div class="p-5 sm:p-6 space-y-5 text-xs">
+                {% for row in operational_rows %}
+                {% with item=row.item val=row.value %}
+                <div class="{% if not forloop.first %}border-t border-slate-100 pt-4{% endif %} space-y-2" data-operational-item-id="{{ item.id }}">
+                    {% if item.input_type == 'auto_check' %}
+                    <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div class="flex items-start space-x-3">
+                            <div class="pt-0.5">
+                                <input type="checkbox" id="op_chk_{{ item.id }}" name="{{ row.field_name }}" checked disabled
+                                    class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-not-allowed">
+                            </div>
+                            <div>
+                                <label for="op_chk_{{ item.id }}" class="font-bold text-slate-900 block text-xs">
+                                    {{ row.index }}) {{ item.title }}
+                                </label>
+                                <p class="text-[11px] text-emerald-800 mt-0.5">
+                                    <i class="fa-solid fa-circle-check mr-1"></i>
+                                    <strong>Otomatis Terceklist:</strong> {{ item.description|default:"Tugas rutin tercatat aktif secara otomatis untuk jadwal hari ini." }}
+                                </p>
+                            </div>
+                        </div>
+
+                        {% if is_admin %}
+                        <div class="flex items-center gap-1 shrink-0 self-end sm:self-start">
+                            <button type="button" onclick="reorderOperationalItem({{ item.id }}, 'up')" {% if forloop.first %}disabled{% endif %}
+                                class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-[11px]" title="Naikkan urutan">
+                                <i class="fa-solid fa-arrow-up"></i>
+                            </button>
+                            <button type="button" onclick="reorderOperationalItem({{ item.id }}, 'down')" {% if forloop.last %}disabled{% endif %}
+                                class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-[11px]" title="Turunkan urutan">
+                                <i class="fa-solid fa-arrow-down"></i>
+                            </button>
+                            <button type="button" onclick="openOperationalItemModal(this)"
+                                data-id="{{ item.id }}"
+                                data-title="{{ item.title }}"
+                                data-description="{{ item.description }}"
+                                data-input-type="{{ item.input_type }}"
+                                data-default-text="{{ item.default_text }}"
+                                data-is-required="{% if item.is_required %}1{% else %}0{% endif %}"
+                                data-order="{{ item.order }}"
+                                class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-amber-700 font-semibold text-[11px] flex items-center gap-1 transition" title="Ubah kegiatan">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                                <span>Ubah</span>
+                            </button>
+                            <button type="button" onclick="deleteOperationalItem({{ item.id }}, '{{ item.title|escapejs }}')"
+                                class="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-rose-600 font-semibold text-[11px] flex items-center gap-1 transition" title="Hapus kegiatan">
+                                <i class="fa-solid fa-trash-can"></i>
+                                <span>Hapus</span>
+                            </button>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {% elif item.input_type == 'checkbox' %}
+                    <div class="p-4 rounded-xl bg-slate-50/80 border border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <label class="flex items-start space-x-3 cursor-pointer flex-1">
+                            <div class="pt-0.5">
+                                <input type="checkbox" id="op_chk_{{ item.id }}" name="{{ row.field_name }}" value="1"
+                                    {% if val %}checked{% endif %}
+                                    class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500 cursor-pointer">
+                            </div>
+                            <div>
+                                <span class="font-bold text-slate-900 block text-xs">
+                                    {{ row.index }}) {{ item.title }}
+                                </span>
+                                {% if item.description %}
+                                <span class="text-[11px] text-slate-500 block mt-0.5">{{ item.description }}</span>
+                                {% endif %}
+                            </div>
+                        </label>
+
+                        {% if is_admin %}
+                        <div class="flex items-center gap-1 shrink-0 self-end sm:self-start">
+                            <button type="button" onclick="reorderOperationalItem({{ item.id }}, 'up')" {% if forloop.first %}disabled{% endif %}
+                                class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-[11px]" title="Naikkan urutan">
+                                <i class="fa-solid fa-arrow-up"></i>
+                            </button>
+                            <button type="button" onclick="reorderOperationalItem({{ item.id }}, 'down')" {% if forloop.last %}disabled{% endif %}
+                                class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-[11px]" title="Turunkan urutan">
+                                <i class="fa-solid fa-arrow-down"></i>
+                            </button>
+                            <button type="button" onclick="openOperationalItemModal(this)"
+                                data-id="{{ item.id }}"
+                                data-title="{{ item.title }}"
+                                data-description="{{ item.description }}"
+                                data-input-type="{{ item.input_type }}"
+                                data-default-text="{{ item.default_text }}"
+                                data-is-required="{% if item.is_required %}1{% else %}0{% endif %}"
+                                data-order="{{ item.order }}"
+                                class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-amber-700 font-semibold text-[11px] flex items-center gap-1 transition" title="Ubah kegiatan">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                                <span>Ubah</span>
+                            </button>
+                            <button type="button" onclick="deleteOperationalItem({{ item.id }}, '{{ item.title|escapejs }}')"
+                                class="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-rose-600 font-semibold text-[11px] flex items-center gap-1 transition" title="Hapus kegiatan">
+                                <i class="fa-solid fa-trash-can"></i>
+                                <span>Hapus</span>
+                            </button>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {% elif item.input_type == 'room_checklist' %}
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <label class="font-bold text-slate-800 text-xs">
-                            2) Menyiapkan air mineral di kamar asrama <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
+                            {{ row.index }}) {{ item.title }}
+                            {% if item.description %}
+                            <span class="text-slate-400 font-normal">({{ item.description }})</span>
+                            {% endif %}
                         </label>
-                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_air_mineral">
-                            {{ report.item2_air_mineral|length }} Kamar Dipilih
-                        </span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-[11px] text-indigo-600 font-semibold" id="count_{{ row.dom_prefix }}">
+                                {{ val|length }} Kamar Dipilih
+                            </span>
+                            {% if is_admin %}
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="reorderOperationalItem({{ item.id }}, 'up')" {% if forloop.first %}disabled{% endif %}
+                                    class="px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-[11px]" title="Naikkan urutan">
+                                    <i class="fa-solid fa-arrow-up"></i>
+                                </button>
+                                <button type="button" onclick="reorderOperationalItem({{ item.id }}, 'down')" {% if forloop.last %}disabled{% endif %}
+                                    class="px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-[11px]" title="Turunkan urutan">
+                                    <i class="fa-solid fa-arrow-down"></i>
+                                </button>
+                                <button type="button" onclick="openOperationalItemModal(this)"
+                                    data-id="{{ item.id }}"
+                                    data-title="{{ item.title }}"
+                                    data-description="{{ item.description }}"
+                                    data-input-type="{{ item.input_type }}"
+                                    data-default-text="{{ item.default_text }}"
+                                    data-is-required="{% if item.is_required %}1{% else %}0{% endif %}"
+                                    data-order="{{ item.order }}"
+                                    class="px-2.5 py-1 rounded-lg bg-amber-50/70 hover:bg-amber-100 border border-amber-200 text-amber-700 font-semibold text-[11px] flex items-center gap-1 transition" title="Ubah kegiatan">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                    <span>Ubah</span>
+                                </button>
+                                <button type="button" onclick="deleteOperationalItem({{ item.id }}, '{{ item.title|escapejs }}')"
+                                    class="px-2.5 py-1 rounded-lg bg-rose-50/70 hover:bg-rose-100 border border-rose-200 text-rose-600 font-semibold text-[11px] flex items-center gap-1 transition" title="Hapus kegiatan">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                    <span>Hapus</span>
+                                </button>
+                            </div>
+                            {% endif %}
+                        </div>
                     </div>
-                    {% include 'workorders/inc_room_selector.html' with field_name="item2_air_mineral" selected_rooms=report.item2_air_mineral prefix="air" %}
-                </div>
+                    {% include 'workorders/inc_room_selector.html' with field_name=row.field_name selected_rooms=val prefix=row.dom_prefix %}
 
-                <!-- 3) Mengganti handuk kotor penghuni asrama dengan handuk bersih -->
-                <div class="space-y-2 border-t border-slate-100 pt-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                        <label class="font-bold text-slate-800 text-xs">
-                            3) Mengganti handuk kotor penghuni asrama dengan handuk bersih <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
+                    {% else %}
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label for="op_txt_{{ item.id }}" class="font-bold text-slate-800 text-xs block">
+                            {{ row.index }}) {{ item.title }}
+                            {% if item.is_required %}<span class="text-red-500 font-bold">*</span>{% endif %}
+                            {% if item.description %}
+                            <span class="text-slate-400 font-normal">({{ item.description }})</span>
+                            {% endif %}
                         </label>
-                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_handuk">
-                            {{ report.item3_handuk_bersih|length }} Kamar Dipilih
-                        </span>
+                        {% if is_admin %}
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="reorderOperationalItem({{ item.id }}, 'up')" {% if forloop.first %}disabled{% endif %}
+                                class="px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-[11px]" title="Naikkan urutan">
+                                <i class="fa-solid fa-arrow-up"></i>
+                            </button>
+                            <button type="button" onclick="reorderOperationalItem({{ item.id }}, 'down')" {% if forloop.last %}disabled{% endif %}
+                                class="px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-[11px]" title="Turunkan urutan">
+                                <i class="fa-solid fa-arrow-down"></i>
+                            </button>
+                            <button type="button" onclick="openOperationalItemModal(this)"
+                                data-id="{{ item.id }}"
+                                data-title="{{ item.title }}"
+                                data-description="{{ item.description }}"
+                                data-input-type="{{ item.input_type }}"
+                                data-default-text="{{ item.default_text }}"
+                                data-is-required="{% if item.is_required %}1{% else %}0{% endif %}"
+                                data-order="{{ item.order }}"
+                                class="px-2.5 py-1 rounded-lg bg-amber-50/70 hover:bg-amber-100 border border-amber-200 text-amber-700 font-semibold text-[11px] flex items-center gap-1 transition" title="Ubah kegiatan">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                                <span>Ubah</span>
+                            </button>
+                            <button type="button" onclick="deleteOperationalItem({{ item.id }}, '{{ item.title|escapejs }}')"
+                                class="px-2.5 py-1 rounded-lg bg-rose-50/70 hover:bg-rose-100 border border-rose-200 text-rose-600 font-semibold text-[11px] flex items-center gap-1 transition" title="Hapus kegiatan">
+                                <i class="fa-solid fa-trash-can"></i>
+                                <span>Hapus</span>
+                            </button>
+                        </div>
+                        {% endif %}
                     </div>
-                    {% include 'workorders/inc_room_selector.html' with field_name="item3_handuk_bersih" selected_rooms=report.item3_handuk_bersih prefix="hdk" %}
+                    <textarea id="op_txt_{{ item.id }}" name="{{ row.field_name }}" rows="3" {% if item.is_required %}required{% endif %}
+                        placeholder="Tuliskan rincian pelaksanaan kegiatan {{ item.title|lower }}..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800 bg-white font-medium">{{ val }}</textarea>
+                    {% endif %}
                 </div>
-
-                <!-- 4) Mengganti sprei kotor penghuni asrama dengan sprei bersih -->
-                <div class="space-y-2 border-t border-slate-100 pt-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                        <label class="font-bold text-slate-800 text-xs">
-                            4) Mengganti sprei kotor penghuni asrama dengan sprei bersih <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
-                        </label>
-                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_sprei">
-                            {{ report.item4_sprei_bersih|length }} Kamar Dipilih
-                        </span>
-                    </div>
-                    {% include 'workorders/inc_room_selector.html' with field_name="item4_sprei_bersih" selected_rooms=report.item4_sprei_bersih prefix="spr" %}
+                {% endwith %}
+                {% empty %}
+                <div class="p-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl space-y-2">
+                    <i class="fa-solid fa-clipboard-list text-2xl text-slate-300"></i>
+                    <p class="text-xs font-medium text-slate-500">Belum ada item Kegiatan &amp; Operasional Harian Asrama.</p>
+                    {% if is_admin %}
+                    <button type="button" onclick="openOperationalItemModal()"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Tambah Kegiatan Pertama</span>
+                    </button>
+                    {% endif %}
                 </div>
-
-                <!-- 5) Mengatur dan Menyiapkan kunci-kunci ruangan dan kamar asrama -->
-                <div class="space-y-2 border-t border-slate-100 pt-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                        <label class="font-bold text-slate-800 text-xs">
-                            5) Mengatur dan Menyiapkan kunci-kunci ruangan dan kamar asrama <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
-                        </label>
-                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_kunci">
-                            {{ report.item5_kunci_kamar|length }} Kamar Dipilih
-                        </span>
-                    </div>
-                    {% include 'workorders/inc_room_selector.html' with field_name="item5_kunci_kamar" selected_rooms=report.item5_kunci_kamar prefix="knc" %}
-                </div>
-
-                <!-- 6) Mengambil pakaian kotor penghuni asrama untuk diserahkan ke Laundry -->
-                <div class="space-y-2 border-t border-slate-100 pt-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                        <label class="font-bold text-slate-800 text-xs">
-                            6) Mengambil pakaian kotor penghuni asrama untuk diserahkan ke Laundry <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
-                        </label>
-                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_laundry_kotor">
-                            {{ report.item6_laundry_kotor|length }} Kamar Dipilih
-                        </span>
-                    </div>
-                    {% include 'workorders/inc_room_selector.html' with field_name="item6_laundry_kotor" selected_rooms=report.item6_laundry_kotor prefix="ldk" %}
-                </div>
-
-                <!-- 7) Menyerahkan pakaian bersih dari Laundry kepada penghuni asrama -->
-                <div class="space-y-2 border-t border-slate-100 pt-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                        <label class="font-bold text-slate-800 text-xs">
-                            7) Menyerahkan pakaian bersih dari Laundry kepada penghuni asrama <span class="text-slate-400 font-normal">(Ceklist nama Gedung &amp; nomor kamar)</span>
-                        </label>
-                        <span class="text-[11px] text-indigo-600 font-semibold" id="count_laundry_bersih">
-                            {{ report.item7_laundry_bersih|length }} Kamar Dipilih
-                        </span>
-                    </div>
-                    {% include 'workorders/inc_room_selector.html' with field_name="item7_laundry_bersih" selected_rooms=report.item7_laundry_bersih prefix="ldb" %}
-                </div>
-
-                <!-- 8) Melakukan Kebersihan di Lingkungan Asrama (isi manual) -->
-                <div class="space-y-2 border-t border-slate-100 pt-4">
-                    <label class="font-bold text-slate-800 text-xs block">
-                        8) Melakukan Kebersihan di Lingkungan Asrama <span class="text-red-500 font-bold">*</span> <span class="text-slate-400 font-normal">(Isi manual rincian kegiatan lingkungan)</span>
-                    </label>
-                    <textarea name="item8_kebersihan_lingkungan" rows="3" required placeholder="Tuliskan kegiatan kebersihan lingkungan asrama yang dilakukan (misal: penyapuan selasar gedung, pembersihan selokan, penataan tanaman, dsb)..."
-                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800 bg-white font-medium">{{ report.item8_kebersihan_lingkungan }}</textarea>
-                </div>
+                {% endfor %}
             </div>
         </div>
 
@@ -731,6 +846,95 @@
     </div>
 
     <!-- ========================================================================= -->
+    <!-- MODAL TAMBAH / UBAH KEGIATAN & OPERASIONAL HARIAN ASRAMA (KHUSUS ADMIN)   -->
+    <!-- ========================================================================= -->
+    {% if is_admin %}
+    <div id="operationalItemModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-sm">
+                        <i class="fa-solid fa-clipboard-list"></i>
+                    </span>
+                    <div>
+                        <h4 id="opModalTitle" class="font-bold text-sm text-slate-800">Tambah Kegiatan Operasional</h4>
+                        <p class="text-[11px] text-slate-500">Atur item Kegiatan &amp; Operasional Harian Asrama pada Lapor PA</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeOperationalItemModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="operationalItemForm" onsubmit="submitOperationalItemForm(event)" class="p-5 space-y-4 text-xs">
+                <input type="hidden" id="opItemId" value="">
+
+                <div>
+                    <label for="opItemTitle" class="block font-bold text-slate-700 mb-1">
+                        Uraian Kegiatan / Tugas <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="opItemTitle" required maxlength="255"
+                        placeholder="Contoh: Mengecek ketersediaan perlengkapan mandi kamar"
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="opItemType" class="block font-bold text-slate-700 mb-1">Jenis Input</label>
+                        <select id="opItemType" onchange="onOpItemTypeChange()"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800 bg-white">
+                            {% for val, label in operational_input_types %}
+                            <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="opItemOrder" class="block font-bold text-slate-700 mb-1">Urutan Tampil</label>
+                        <input type="number" id="opItemOrder" min="1" value="{{ operational_rows|length|add:1 }}"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="opItemDesc" class="block font-bold text-slate-700 mb-1">Keterangan Singkat</label>
+                    <input type="text" id="opItemDesc" maxlength="255"
+                        placeholder="Contoh: Ceklist nama Gedung &amp; nomor kamar"
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800">
+                </div>
+
+                <div id="opItemManualOptions" class="space-y-3 hidden">
+                    <div>
+                        <label for="opItemDefaultText" class="block font-bold text-slate-700 mb-1">Teks Bawaan (Opsional)</label>
+                        <textarea id="opItemDefaultText" rows="2"
+                            placeholder="Isi bawaan otomatis untuk laporan baru..."
+                            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:outline-none text-slate-800"></textarea>
+                    </div>
+                    <label class="inline-flex items-center gap-2 cursor-pointer text-slate-700 font-semibold">
+                        <input type="checkbox" id="opItemRequired" class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500">
+                        <span>Wajib diisi oleh petugas sebelum menyimpan</span>
+                    </label>
+                </div>
+
+                <div id="opItemErrorBox" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium"></div>
+
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeOperationalItemModal()"
+                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">
+                        Batal
+                    </button>
+                    <button type="submit" id="btnSubmitOpItem"
+                        class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-sm transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span id="btnSubmitOpItemText">Simpan Kegiatan</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ========================================================================= -->
     <!-- MODAL CANVAS TANDA TANGAN LANGSUNG PETUGAS                                -->
     <!-- ========================================================================= -->
     <div id="signatureModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 hidden">
@@ -795,16 +999,14 @@
 
     function updateRoomCount(prefix, countElId) {
         const chks = document.querySelectorAll(`input[data-prefix="${prefix}"]:checked`);
-        const el = document.getElementById(countElId);
+        const el = document.getElementById(countElId || (`count_${prefix}`));
         if (el) {
             el.innerText = `${chks.length} Kamar Dipilih`;
         }
     }
 
     function onRoomItemChanged(prefix) {
-        if (countIdMap[prefix]) {
-            updateRoomCount(prefix, countIdMap[prefix]);
-        }
+        updateRoomCount(prefix, countIdMap[prefix] || `count_${prefix}`);
     }
 
     function toggleBuildingRooms(btnEl, prefix, buildingId) {
@@ -814,8 +1016,175 @@
         const allChecked = Array.from(chks).every(c => c.checked);
         chks.forEach(c => c.checked = !allChecked);
 
-        if (countIdMap[prefix]) {
-            updateRoomCount(prefix, countIdMap[prefix]);
+        updateRoomCount(prefix, countIdMap[prefix] || `count_${prefix}`);
+    }
+
+    // =========================================================================
+    // KONTROL ADMIN: KELOLA KEGIATAN & OPERASIONAL HARIAN ASRAMA
+    // =========================================================================
+    function onOpItemTypeChange() {
+        const typeEl = document.getElementById('opItemType');
+        const manualBox = document.getElementById('opItemManualOptions');
+        if (!typeEl || !manualBox) return;
+        if (typeEl.value === 'manual_text') {
+            manualBox.classList.remove('hidden');
+        } else {
+            manualBox.classList.add('hidden');
+        }
+    }
+
+    function openOperationalItemModal(btnEl = null) {
+        const modal = document.getElementById('operationalItemModal');
+        if (!modal) return;
+
+        const idInput = document.getElementById('opItemId');
+        const titleInput = document.getElementById('opItemTitle');
+        const descInput = document.getElementById('opItemDesc');
+        const typeInput = document.getElementById('opItemType');
+        const defaultInput = document.getElementById('opItemDefaultText');
+        const reqInput = document.getElementById('opItemRequired');
+        const orderInput = document.getElementById('opItemOrder');
+        const modalTitle = document.getElementById('opModalTitle');
+        const submitText = document.getElementById('btnSubmitOpItemText');
+        const errBox = document.getElementById('opItemErrorBox');
+        if (errBox) errBox.classList.add('hidden');
+
+        if (btnEl && btnEl.dataset && btnEl.dataset.id) {
+            idInput.value = btnEl.dataset.id;
+            titleInput.value = btnEl.dataset.title || '';
+            descInput.value = btnEl.dataset.description || '';
+            typeInput.value = btnEl.dataset.inputType || 'room_checklist';
+            defaultInput.value = btnEl.dataset.defaultText || '';
+            reqInput.checked = btnEl.dataset.isRequired === '1';
+            orderInput.value = btnEl.dataset.order || '1';
+            modalTitle.innerText = 'Ubah Kegiatan Operasional';
+            submitText.innerText = 'Simpan Perubahan';
+        } else {
+            idInput.value = '';
+            titleInput.value = '';
+            descInput.value = '';
+            typeInput.value = 'room_checklist';
+            defaultInput.value = '';
+            reqInput.checked = false;
+            const currentCount = document.querySelectorAll('[data-operational-item-id]').length;
+            orderInput.value = String(currentCount + 1);
+            modalTitle.innerText = 'Tambah Kegiatan Operasional';
+            submitText.innerText = 'Tambah Kegiatan';
+        }
+
+        onOpItemTypeChange();
+        modal.classList.remove('hidden');
+        setTimeout(() => titleInput.focus(), 50);
+    }
+
+    function closeOperationalItemModal() {
+        const modal = document.getElementById('operationalItemModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    async function submitOperationalItemForm(e) {
+        e.preventDefault();
+        const itemId = document.getElementById('opItemId')?.value;
+        const errBox = document.getElementById('opItemErrorBox');
+        const btn = document.getElementById('btnSubmitOpItem');
+        const csrfToken = document.querySelector('#laporPAForm input[name="csrfmiddlewaretoken"]')?.value;
+
+        const payload = {
+            title: document.getElementById('opItemTitle')?.value || '',
+            description: document.getElementById('opItemDesc')?.value || '',
+            input_type: document.getElementById('opItemType')?.value || 'room_checklist',
+            default_text: document.getElementById('opItemDefaultText')?.value || '',
+            is_required: Boolean(document.getElementById('opItemRequired')?.checked),
+            order: parseInt(document.getElementById('opItemOrder')?.value || '1', 10) || 1,
+        };
+
+        const url = itemId
+            ? `/pemeliharaan/lapor-pa/kegiatan/${itemId}/ubah/`
+            : `/pemeliharaan/lapor-pa/kegiatan/tambah/`;
+
+        if (btn) btn.disabled = true;
+        if (errBox) errBox.classList.add('hidden');
+
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRFToken': csrfToken || '',
+                },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.status === 'success') {
+                window.location.reload();
+            } else {
+                if (errBox) {
+                    errBox.innerText = data.message || 'Gagal menyimpan item kegiatan.';
+                    errBox.classList.remove('hidden');
+                } else {
+                    alert(data.message || 'Gagal menyimpan item kegiatan.');
+                }
+            }
+        } catch (err) {
+            console.error(err);
+            if (errBox) {
+                errBox.innerText = 'Terjadi kesalahan koneksi ke server.';
+                errBox.classList.remove('hidden');
+            }
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function deleteOperationalItem(itemId, title) {
+        if (!confirm(`Hapus kegiatan "${title}" dari daftar Kegiatan & Operasional Harian Asrama Lapor PA?`)) {
+            return;
+        }
+        const csrfToken = document.querySelector('#laporPAForm input[name="csrfmiddlewaretoken"]')?.value;
+        try {
+            const res = await fetch(`/pemeliharaan/lapor-pa/kegiatan/${itemId}/hapus/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRFToken': csrfToken || '',
+                },
+                body: JSON.stringify({}),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.status === 'success') {
+                window.location.reload();
+            } else {
+                alert(data.message || 'Gagal menghapus kegiatan.');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Terjadi kesalahan koneksi saat menghapus kegiatan.');
+        }
+    }
+
+    async function reorderOperationalItem(itemId, direction) {
+        const csrfToken = document.querySelector('#laporPAForm input[name="csrfmiddlewaretoken"]')?.value;
+        try {
+            const res = await fetch(`/pemeliharaan/lapor-pa/kegiatan/${itemId}/urutan/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRFToken': csrfToken || '',
+                },
+                body: JSON.stringify({ direction: direction }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.status === 'success') {
+                window.location.reload();
+            } else {
+                alert(data.message || 'Gagal mengubah urutan kegiatan.');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Terjadi kesalahan koneksi saat mengatur urutan.');
         }
     }
 
