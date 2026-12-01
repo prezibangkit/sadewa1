@@ -1,7 +1,9 @@
+import io
+from datetime import datetime, time as dt_time
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 from django.db import transaction
 from django.db.models import Sum, Q, Max
 from django.utils import timezone
@@ -1904,19 +1906,122 @@ def overtime_view(request):
     return render(request, 'info/overtime.html', {'reports': reports})
 
 
+def _parse_need_date(raw_val):
+    if not raw_val:
+        return None
+    try:
+        return datetime.strptime(str(raw_val).strip()[:10], '%Y-%m-%d').date()
+    except (ValueError, TypeError):
+        return None
+
+
+def _get_filtered_need_reports(request):
+    """Mengambil queryset NeedReport terfilter berdasarkan periode tanggal, urgensi, dan kata kunci."""
+    date_from_str = (request.GET.get('date_from') or '').strip()
+    date_to_str = (request.GET.get('date_to') or '').strip()
+    urgency_filter = (request.GET.get('urgency') or '').strip()
+    search_q = (request.GET.get('q') or '').strip()
+
+    date_from = _parse_need_date(date_from_str)
+    date_to = _parse_need_date(date_to_str)
+    if date_from and date_to and date_from > date_to:
+        date_from, date_to = date_to, date_from
+        date_from_str = date_from.strftime('%Y-%m-%d')
+        date_to_str = date_to.strftime('%Y-%m-%d')
+
+    qs = NeedReport.objects.select_related('officer').all().order_by('-created_at')
+    tz = timezone.get_current_timezone()
+    if date_from:
+        start_dt = timezone.make_aware(datetime.combine(date_from, dt_time.min), tz)
+        qs = qs.filter(created_at__gte=start_dt)
+    if date_to:
+        end_dt = timezone.make_aware(datetime.combine(date_to, dt_time.max), tz)
+        qs = qs.filter(created_at__lte=end_dt)
+    if urgency_filter in ('Biasa', 'Penting', 'Darurat'):
+        qs = qs.filter(urgency=urgency_filter)
+    else:
+        urgency_filter = ''
+    if search_q:
+        qs = qs.filter(
+            Q(item_name__icontains=search_q)
+            | Q(reason__icontains=search_q)
+            | Q(officer__username__icontains=search_q)
+            | Q(officer__full_name__icontains=search_q)
+        )
+
+    return qs, {
+        'date_from': date_from,
+        'date_to': date_to,
+        'date_from_str': date_from.strftime('%Y-%m-%d') if date_from else '',
+        'date_to_str': date_to.strftime('%Y-%m-%d') if date_to else '',
+        'urgency_filter': urgency_filter,
+        'search_q': search_q,
+    }
+
+
+def _need_reports_redirect_url(request):
+    params = []
+    df = (request.POST.get('date_from') or request.GET.get('date_from') or '').strip()
+    dt = (request.POST.get('date_to') or request.GET.get('date_to') or '').strip()
+    if _parse_need_date(df):
+        params.append(f"date_from={df}")
+    if _parse_need_date(dt):
+        params.append(f"date_to={dt}")
+    if params:
+        return f"/informasi/kebutuhan/?{'&'.join(params)}"
+    return 'need_reports'
+
+
 @login_required
 def need_report_view(request):
     """
-    Laporan Kebutuhan Pengadaan Sarana & Prasarana.
+    Laporan Kebutuhan Asrama BP3 Curug.
     Mendukung multiple usulan barang/kebutuhan dalam satu formulir,
-    pencarian cepat, filter tingkat urgensi, KPI summary, serta edit dan hapus data usulan.
+    pencarian cepat, filter periode tanggal & urgensi, KPI summary,
+    export PDF/Excel, edit, hapus tunggal, serta hapus massal (checklist).
     """
     is_admin = request.user.is_superuser or getattr(request.user, 'role', '') == 'Admin'
 
     if request.method == 'POST':
         action = request.POST.get('action')
 
-        # 1. Hapus usulan barang
+        # 1a. Hapus massal berdasarkan baris yang di-checklist
+        if action == 'bulk_delete':
+            raw_ids = request.POST.getlist('selected_ids[]') or request.POST.getlist('selected_ids')
+            clean_ids = []
+            for rid in raw_ids:
+                try:
+                    clean_ids.append(int(rid))
+                except (ValueError, TypeError):
+                    continue
+
+            if not clean_ids:
+                messages.warning(request, 'Tidak ada baris usulan yang dipilih untuk dihapus.')
+                return redirect(_need_reports_redirect_url(request))
+
+            target_qs = NeedReport.objects.filter(id__in=clean_ids)
+            if not is_admin:
+                allowed_qs = target_qs.filter(officer=request.user)
+                skipped = target_qs.count() - allowed_qs.count()
+            else:
+                allowed_qs = target_qs
+                skipped = 0
+
+            deleted_count = allowed_qs.count()
+            if deleted_count > 0:
+                allowed_qs.delete()
+                if skipped > 0:
+                    messages.success(
+                        request,
+                        f'Berhasil menghapus {deleted_count} usulan kebutuhan ({skipped} usulan milik petugas lain dilewati).'
+                    )
+                else:
+                    messages.success(request, f'Berhasil menghapus {deleted_count} usulan kebutuhan terpilih.')
+            else:
+                messages.error(request, 'Anda tidak memiliki hak untuk menghapus usulan yang dipilih.')
+            return redirect(_need_reports_redirect_url(request))
+
+        # 1b. Hapus usulan barang tunggal
         if action == 'delete':
             report_id = request.POST.get('report_id')
             report = get_object_or_404(NeedReport, id=report_id)
@@ -1926,7 +2031,7 @@ def need_report_view(request):
                 messages.success(request, f'Usulan kebutuhan "{deleted_name}" berhasil dihapus.')
             else:
                 messages.error(request, 'Anda tidak memiliki hak untuk menghapus usulan ini.')
-            return redirect('need_reports')
+            return redirect(_need_reports_redirect_url(request))
 
         # 2. Edit usulan barang
         if action == 'edit':
@@ -1950,7 +2055,7 @@ def need_report_view(request):
                     messages.error(request, 'Nama barang tidak boleh kosong.')
             else:
                 messages.error(request, 'Anda tidak memiliki hak untuk mengubah usulan ini.')
-            return redirect('need_reports')
+            return redirect(_need_reports_redirect_url(request))
 
         # 3. Tambah usulan (Mendukung Multiple Usulan Barang / Kebutuhan)
         names = request.POST.getlist('item_name[]') or request.POST.getlist('item_name')
@@ -1999,16 +2104,17 @@ def need_report_view(request):
         else:
             messages.warning(request, 'Tidak ada usulan barang yang dikirim. Pastikan minimal satu nama barang diisi.')
 
-        return redirect('need_reports')
+        return redirect(_need_reports_redirect_url(request))
 
-    reports = NeedReport.objects.select_related('officer').all().order_by('-created_at')
+    reports, filters_meta = _get_filtered_need_reports(request)
 
-    # Summary KPI
+    # Summary KPI (mengikuti periode tanggal yang dipilih)
     total_reports = reports.count()
     total_units = sum(r.quantity for r in reports)
     darurat_count = sum(1 for r in reports if r.urgency == 'Darurat')
     penting_count = sum(1 for r in reports if r.urgency == 'Penting')
     biasa_count = sum(1 for r in reports if r.urgency == 'Biasa')
+    has_deletable_rows = is_admin or any(r.officer_id == request.user.id for r in reports)
 
     # Auto-suggestions barang dari inventaris, barang RT, dan riwayat usulan
     inv_names = list(InventoryItem.objects.values_list('item_name', flat=True).distinct())
@@ -2025,8 +2131,266 @@ def need_report_view(request):
         'biasa_count': biasa_count,
         'item_suggestions': item_suggestions,
         'is_admin': is_admin,
+        'has_deletable_rows': has_deletable_rows,
+        'date_from': filters_meta['date_from_str'],
+        'date_to': filters_meta['date_to_str'],
+        'urgency_filter': filters_meta['urgency_filter'],
+        'search_q': filters_meta['search_q'],
     }
     return render(request, 'info/needs.html', context)
+
+
+def _format_need_period_label(filters_meta):
+    df = filters_meta.get('date_from')
+    dt = filters_meta.get('date_to')
+    if df and dt:
+        return f"{df.strftime('%d/%m/%Y')} s.d. {dt.strftime('%d/%m/%Y')}"
+    if df:
+        return f"Mulai {df.strftime('%d/%m/%Y')}"
+    if dt:
+        return f"Sampai {dt.strftime('%d/%m/%Y')}"
+    return "Semua Periode"
+
+
+@login_required
+def need_report_export_pdf_view(request):
+    """Export Daftar Usulan Kebutuhan Asrama ke PDF sesuai filter periode tanggal, urgensi, dan pencarian."""
+    from xml.sax.saxutils import escape as xml_escape
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import cm
+    from reportlab.pdfgen import canvas as rl_canvas
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    reports_qs, filters_meta = _get_filtered_need_reports(request)
+    reports = list(reports_qs)
+    period_label = _format_need_period_label(filters_meta)
+
+    class NeedReportNumberedCanvas(rl_canvas.Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._saved_page_states = []
+
+        def showPage(self):
+            self._saved_page_states.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            num_pages = len(self._saved_page_states)
+            for state in self._saved_page_states:
+                self.__dict__.update(state)
+                self._draw_footer(num_pages)
+                super().showPage()
+            super().save()
+
+        def _draw_footer(self, page_count):
+            self.saveState()
+            page_w = landscape(A4)[0]
+            self.setStrokeColor(colors.HexColor('#CBD5E1'))
+            self.setLineWidth(0.5)
+            self.line(1.5 * cm, 1.35 * cm, page_w - 1.5 * cm, 1.35 * cm)
+            self.setFont('Helvetica', 8)
+            self.setFillColor(colors.HexColor('#64748B'))
+            self.drawString(1.5 * cm, 0.95 * cm, 'Portal SADEWA - Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug')
+            self.drawRightString(page_w - 1.5 * cm, 0.95 * cm, f'Halaman {self._pageNumber} dari {page_count}')
+            self.restoreState()
+
+    buf = io.BytesIO()
+    page_size = landscape(A4)
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=page_size,
+        leftMargin=1.5 * cm,
+        rightMargin=1.5 * cm,
+        topMargin=1.4 * cm,
+        bottomMargin=1.8 * cm,
+        title='Daftar Usulan Kebutuhan Asrama',
+    )
+    usable_w = page_size[0] - 3.0 * cm
+
+    styles = getSampleStyleSheet()
+    st_title = ParagraphStyle('NRTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=14, leading=18, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
+    st_sub = ParagraphStyle('NRSub', parent=styles['Normal'], fontName='Helvetica', fontSize=9.5, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#475569'))
+    st_th = ParagraphStyle('NRTH', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, leading=11, alignment=TA_CENTER, textColor=colors.white)
+    st_td = ParagraphStyle('NRTD', parent=styles['Normal'], fontName='Helvetica', fontSize=8.5, leading=11.5, alignment=TA_LEFT, textColor=colors.HexColor('#0F172A'))
+    st_td_c = ParagraphStyle('NRTDC', parent=st_td, alignment=TA_CENTER)
+
+    story = [
+        Paragraph('DAFTAR USULAN KEBUTUHAN ASRAMA BP3 C', st_title),
+        Paragraph('Unit Asrama, Kelas, &amp; Tata Boga — Balai Pendidikan dan Pelatihan Penerbangan Curug', st_sub),
+        Spacer(1, 0.2 * cm),
+    ]
+
+    meta_parts = [f"Periode: <b>{xml_escape(period_label)}</b>"]
+    if filters_meta['urgency_filter']:
+        meta_parts.append(f"Urgensi: <b>{xml_escape(filters_meta['urgency_filter'])}</b>")
+    if filters_meta['search_q']:
+        meta_parts.append(f"Pencarian: <b>{xml_escape(filters_meta['search_q'])}</b>")
+    total_units = sum(r.quantity for r in reports)
+    meta_parts.append(f"Total Usulan: <b>{len(reports)} item ({total_units} unit)</b>")
+    story.append(Paragraph(' &nbsp;|&nbsp; '.join(meta_parts), st_sub))
+    story.append(Spacer(1, 0.35 * cm))
+
+    table_data = [[
+        Paragraph('NO', st_th),
+        Paragraph('TANGGAL', st_th),
+        Paragraph('NAMA BARANG / PENGADAAN', st_th),
+        Paragraph('JUMLAH', st_th),
+        Paragraph('URGENSI', st_th),
+        Paragraph('ALASAN KEBUTUHAN', st_th),
+        Paragraph('PENGUSUL', st_th),
+    ]]
+
+    for idx, r in enumerate(reports, start=1):
+        tgl_str = timezone.localtime(r.created_at).strftime('%d/%m/%Y %H:%M') if r.created_at else '-'
+        pengusul = (r.officer.full_name or r.officer.username) if r.officer else '-'
+        table_data.append([
+            Paragraph(str(idx), st_td_c),
+            Paragraph(xml_escape(tgl_str), st_td_c),
+            Paragraph(f"<b>{xml_escape(r.item_name)}</b>", st_td),
+            Paragraph(f"{r.quantity} unit", st_td_c),
+            Paragraph(xml_escape(r.urgency), st_td_c),
+            Paragraph(xml_escape(r.reason or '-').replace('\n', '<br/>'), st_td),
+            Paragraph(xml_escape(pengusul), st_td),
+        ])
+
+    if len(table_data) == 1:
+        table_data.append([
+            Paragraph('-', st_td_c),
+            Paragraph('-', st_td_c),
+            Paragraph('Tidak ada data usulan kebutuhan sesuai filter.', st_td),
+            Paragraph('-', st_td_c),
+            Paragraph('-', st_td_c),
+            Paragraph('-', st_td),
+            Paragraph('-', st_td),
+        ])
+
+    col_widths = [
+        1.1 * cm,
+        3.0 * cm,
+        6.2 * cm,
+        2.1 * cm,
+        2.2 * cm,
+        usable_w - (1.1 + 3.0 + 6.2 + 2.1 + 2.2 + 3.6) * cm,
+        3.6 * cm,
+    ]
+    tbl = Table(table_data, colWidths=col_widths, repeatRows=1)
+    tbl.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E3A8A')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F8FAFC')]),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+        ('BOX', (0, 0), (-1, -1), 0.8, colors.HexColor('#1E293B')),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 5),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 5),
+    ]))
+    story.append(tbl)
+
+    doc.build(story, canvasmaker=NeedReportNumberedCanvas)
+    pdf_bytes = buf.getvalue()
+    today_tag = timezone.localdate().strftime('%Y%m%d')
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+    response['Content-Disposition'] = f'{disposition}; filename="Daftar_Usulan_Kebutuhan_{today_tag}.pdf"'
+    return response
+
+
+@login_required
+def need_report_export_excel_view(request):
+    """Export Daftar Usulan Kebutuhan Asrama ke Excel (.xlsx) sesuai filter periode tanggal, urgensi, dan pencarian."""
+    import openpyxl
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    reports_qs, filters_meta = _get_filtered_need_reports(request)
+    reports = list(reports_qs)
+    period_label = _format_need_period_label(filters_meta)
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Usulan Kebutuhan'
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.oddFooter.left.text = 'Portal SADEWA - Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug'
+    ws.oddFooter.right.text = 'Halaman &P dari &N'
+
+    thin_side = Side(style='thin', color='CBD5E1')
+    border_all = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    # Judul & Info Periode
+    ws.merge_cells('A1:G1')
+    ws['A1'] = 'DAFTAR USULAN KEBUTUHAN ASRAMA BP3 CURUG'
+    ws['A1'].font = Font(name='Calibri', size=13, bold=True, color='0F172A')
+    ws['A1'].alignment = Alignment(horizontal='center', vertical='center')
+    ws.row_dimensions[1].height = 24
+
+    ws.merge_cells('A2:G2')
+    ws['A2'] = f'Periode: {period_label} | Dicetak: {timezone.localtime().strftime("%d/%m/%Y %H:%M")} WIB'
+    ws['A2'].font = Font(name='Calibri', size=10, italic=True, color='475569')
+    ws['A2'].alignment = Alignment(horizontal='center', vertical='center')
+
+    headers = ['NO', 'TANGGAL', 'NAMA BARANG / PENGADAAN', 'JUMLAH (UNIT)', 'URGENSI', 'ALASAN KEBUTUHAN', 'PENGUSUL']
+    header_fill = PatternFill(start_color='1E3A8A', end_color='1E3A8A', fill_type='solid')
+    header_font = Font(name='Calibri', size=10, bold=True, color='FFFFFF')
+
+    ws.row_dimensions[4].height = 22
+    for c_idx, h_text in enumerate(headers, start=1):
+        cell = ws.cell(row=4, column=c_idx, value=h_text)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        cell.border = border_all
+
+    total_units = 0
+    row_num = 5
+    for idx, r in enumerate(reports, start=1):
+        tgl_str = timezone.localtime(r.created_at).strftime('%d/%m/%Y %H:%M') if r.created_at else '-'
+        pengusul = (r.officer.full_name or r.officer.username) if r.officer else '-'
+        total_units += r.quantity
+        vals = [idx, tgl_str, r.item_name, r.quantity, r.urgency, r.reason or '-', pengusul]
+        for c_idx, val in enumerate(vals, start=1):
+            cell = ws.cell(row=row_num, column=c_idx, value=val)
+            cell.font = Font(name='Calibri', size=10, color='0F172A')
+            cell.border = border_all
+            horiz = 'center' if c_idx in (1, 2, 4, 5) else 'left'
+            cell.alignment = Alignment(horizontal=horiz, vertical='center', wrap_text=True)
+        row_num += 1
+
+    # Baris Total
+    total_fill = PatternFill(start_color='F1F5F9', end_color='F1F5F9', fill_type='solid')
+    ws.cell(row=row_num, column=1, value='').fill = total_fill
+    ws.cell(row=row_num, column=2, value='').fill = total_fill
+    c_lbl = ws.cell(row=row_num, column=3, value=f'TOTAL ({len(reports)} Usulan)')
+    c_lbl.font = Font(name='Calibri', size=10, bold=True)
+    c_lbl.fill = total_fill
+    c_tot = ws.cell(row=row_num, column=4, value=total_units)
+    c_tot.font = Font(name='Calibri', size=10, bold=True)
+    c_tot.alignment = Alignment(horizontal='center', vertical='center')
+    c_tot.fill = total_fill
+    for c_idx in range(1, 8):
+        ws.cell(row=row_num, column=c_idx).border = border_all
+        ws.cell(row=row_num, column=c_idx).fill = total_fill
+
+    col_widths = [6, 18, 32, 15, 13, 42, 24]
+    for i, width in enumerate(col_widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = width
+
+    out = io.BytesIO()
+    wb.save(out)
+    today_tag = timezone.localdate().strftime('%Y%m%d')
+    response = HttpResponse(
+        out.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="Daftar_Usulan_Kebutuhan_{today_tag}.xlsx"'
+    return response
 
 
 

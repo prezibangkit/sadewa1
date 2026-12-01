@@ -1,5 +1,5 @@
 import re
-from datetime import datetime
+from datetime import datetime, time as dt_time
 from django.db.models import Q
 from django.utils import timezone
 
@@ -429,9 +429,11 @@ def fetch_nodin_source_data(source_key, search='', status_filter='', date_from='
         if q:
             qs = qs.filter(Q(item_name__icontains=q) | Q(reason__icontains=q))
         if d_from:
-            qs = qs.filter(created_at__date__gte=d_from)
+            tz = timezone.get_current_timezone()
+            qs = qs.filter(created_at__gte=timezone.make_aware(datetime.combine(d_from, dt_time.min), tz))
         if d_to:
-            qs = qs.filter(created_at__date__lte=d_to)
+            tz = timezone.get_current_timezone()
+            qs = qs.filter(created_at__lte=timezone.make_aware(datetime.combine(d_to, dt_time.max), tz))
         for idx, obj in enumerate(qs[:limit], start=1):
             officer_name = (obj.officer.full_name or obj.officer.username) if obj.officer else '-'
             items.append({
@@ -455,9 +457,11 @@ def fetch_nodin_source_data(source_key, search='', status_filter='', date_from='
                 | Q(room__building__name__icontains=q)
             )
         if d_from:
-            qs = qs.filter(reported_at__date__gte=d_from)
+            tz = timezone.get_current_timezone()
+            qs = qs.filter(reported_at__gte=timezone.make_aware(datetime.combine(d_from, dt_time.min), tz))
         if d_to:
-            qs = qs.filter(reported_at__date__lte=d_to)
+            tz = timezone.get_current_timezone()
+            qs = qs.filter(reported_at__lte=timezone.make_aware(datetime.combine(d_to, dt_time.max), tz))
         for idx, obj in enumerate(qs[:limit], start=1):
             loc = obj.location_name
             status_disp = obj.get_progress_display()

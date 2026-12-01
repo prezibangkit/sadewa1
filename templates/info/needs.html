@@ -147,17 +147,57 @@
                             <p class="text-[11px] text-slate-500">Riwayat pengajuan pengadaan barang logistik &amp; fasilitas</p>
                         </div>
                     </div>
-                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 shadow-2xs">
-                        Total {{ total_reports }} Usulan
-                    </span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <a id="exportNeedsPdfBtn" href="{% url 'need_reports_export_pdf' %}?date_from={{ date_from }}&date_to={{ date_to }}&urgency={{ urgency_filter }}&q={{ search_q|urlencode }}" target="_blank"
+                            class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-xs transition inline-flex items-center gap-1">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span>Export PDF</span>
+                        </a>
+                        <a id="exportNeedsExcelBtn" href="{% url 'need_reports_export_excel' %}?date_from={{ date_from }}&date_to={{ date_to }}&urgency={{ urgency_filter }}&q={{ search_q|urlencode }}"
+                            class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition inline-flex items-center gap-1">
+                            <i class="fa-solid fa-file-excel"></i>
+                            <span>Export Excel</span>
+                        </a>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 shadow-2xs">
+                            Total {{ total_reports }} Usulan
+                        </span>
+                    </div>
                 </div>
+
+                <!-- Filter Periode Tanggal -->
+                <form method="GET" action="{% url 'need_reports' %}" id="needDateFilterForm"
+                    class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs text-xs">
+                    <div class="sm:col-span-4 space-y-0.5">
+                        <label for="filterDateFrom" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Dari Tanggal</label>
+                        <input type="date" name="date_from" id="filterDateFrom" value="{{ date_from }}"
+                            class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="sm:col-span-4 space-y-0.5">
+                        <label for="filterDateTo" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Sampai Tanggal</label>
+                        <input type="date" name="date_to" id="filterDateTo" value="{{ date_to }}"
+                            class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="sm:col-span-4 flex items-center gap-1.5">
+                        <button type="submit"
+                            class="flex-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs transition inline-flex items-center justify-center gap-1 cursor-pointer">
+                            <i class="fa-solid fa-filter text-[10px]"></i>
+                            <span>Filter</span>
+                        </button>
+                        {% if date_from or date_to or urgency_filter or search_q %}
+                        <a href="{% url 'need_reports' %}"
+                            class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs transition text-center">
+                            Reset
+                        </a>
+                        {% endif %}
+                    </div>
+                </form>
 
                 <!-- Toolbar Pencarian & Filter Urgensi -->
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1">
                     <!-- Input Pencarian -->
                     <div class="sm:col-span-7 relative">
                         <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                        <input type="text" id="tableSearchInput" onkeyup="filterNeedTable()"
+                        <input type="text" id="tableSearchInput" value="{{ search_q }}" onkeyup="filterNeedTable()"
                             placeholder="Cari nama barang, alasan, atau pengusul..."
                             class="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 shadow-2xs">
                     </div>
@@ -182,6 +222,25 @@
                         </button>
                     </div>
                 </div>
+
+                <!-- Bar Aksi Hapus Massal (Muncul Saat Baris Di-checklist) -->
+                <div id="bulkDeleteBar" class="hidden flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs">
+                    <div class="flex items-center gap-2 text-rose-800 font-bold">
+                        <i class="fa-solid fa-check-square text-rose-600"></i>
+                        <span><span id="bulkSelectedCount">0</span> baris dipilih untuk dihapus</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="clearNeedCheckboxes()"
+                            class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold transition cursor-pointer">
+                            Batal Pilih
+                        </button>
+                        <button type="button" onclick="openBulkDeleteNeedModal()"
+                            class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-xs transition inline-flex items-center gap-1 cursor-pointer">
+                            <i class="fa-solid fa-trash-can"></i>
+                            <span>Hapus Terpilih</span>
+                        </button>
+                    </div>
+                </div>
             </div>
 
             <!-- Table -->
@@ -189,7 +248,14 @@
                 <table class="w-full text-left text-xs text-slate-600" id="needReportsTable">
                     <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                         <tr>
-                            <th class="py-3 px-3.5 text-center w-12">No</th>
+                            <th class="py-3 px-3 text-center w-10">
+                                {% if has_deletable_rows %}
+                                <input type="checkbox" id="selectAllNeedsCheckbox" onchange="toggleSelectAllNeeds(this.checked)"
+                                    class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                    title="Pilih semua baris yang tampil">
+                                {% endif %}
+                            </th>
+                            <th class="py-3 px-3 text-center w-10">No</th>
                             <th class="py-3 px-4">Nama Barang / Pengadaan</th>
                             <th class="py-3 px-3 text-center">Jumlah</th>
                             <th class="py-3 px-3 text-center">Urgensi</th>
@@ -203,7 +269,15 @@
                         <tr class="hover:bg-blue-50/30 transition need-report-row"
                             data-urgency="{{ n.urgency }}"
                             data-search="{{ n.item_name|lower }} {{ n.reason|lower }} {{ n.officer.username|lower }} {{ n.officer.get_full_name|lower }}">
-                            <td class="py-3 px-3.5 text-center font-mono text-slate-400 text-[11px] row-number-cell">
+                            <td class="py-3 px-3 text-center">
+                                {% if is_admin or n.officer == request.user %}
+                                <input type="checkbox" class="need-row-checkbox rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                    value="{{ n.id }}" data-name="{{ n.item_name }}" onchange="updateBulkDeleteBar()">
+                                {% else %}
+                                <span class="text-slate-300">-</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-3 text-center font-mono text-slate-400 text-[11px] row-number-cell">
                                 {{ forloop.counter }}
                             </td>
                             <td class="py-3 px-4">
@@ -256,7 +330,7 @@
                         </tr>
                         {% empty %}
                         <tr id="emptyTableMessage">
-                            <td colspan="7" class="text-center py-12 text-slate-400">
+                            <td colspan="8" class="text-center py-12 text-slate-400">
                                 <div class="flex flex-col items-center justify-center space-y-2">
                                     <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-300 text-xl">
                                         <i class="fa-solid fa-inbox"></i>
@@ -268,7 +342,7 @@
                         </tr>
                         {% endfor %}
                         <tr id="noSearchResultRow" class="hidden">
-                            <td colspan="7" class="text-center py-10 text-slate-400">
+                            <td colspan="8" class="text-center py-10 text-slate-400">
                                 <i class="fa-solid fa-magnifying-glass text-slate-300 text-lg mb-1 block"></i>
                                 Tidak ditemukan usulan yang sesuai dengan kriteria pencarian/filter.
                             </td>
@@ -381,6 +455,8 @@
             {% csrf_token %}
             <input type="hidden" name="action" value="delete">
             <input type="hidden" name="report_id" id="delete_report_id">
+            <input type="hidden" name="date_from" value="{{ date_from }}">
+            <input type="hidden" name="date_to" value="{{ date_to }}">
 
             <button type="button" onclick="closeDeleteNeedModal()"
                 class="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-lg transition cursor-pointer">
@@ -390,6 +466,44 @@
                 class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer">
                 <i class="fa-solid fa-trash-can"></i>
                 <span>Ya, Hapus</span>
+            </button>
+        </form>
+    </div>
+</div>
+
+<!-- ================================================================= -->
+<!-- MODAL HAPUS MASSAL (CHECKLIST) USULAN KEBUTUHAN                   -->
+<!-- ================================================================= -->
+<div id="bulkDeleteNeedModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
+        <div class="p-5 text-center space-y-3">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-xl shadow-xs">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+            <div>
+                <h4 class="font-bold text-base text-slate-800">Hapus Usulan Terpilih?</h4>
+                <p class="text-xs text-slate-500 mt-1">
+                    Anda akan menghapus <span id="bulkDeleteCountLabel" class="font-extrabold text-rose-600">0</span> usulan kebutuhan sarana yang telah dicentang.
+                </p>
+                <p class="text-[11px] text-rose-500 mt-1">Tindakan ini tidak dapat dibatalkan.</p>
+            </div>
+        </div>
+
+        <form method="POST" id="bulkDeleteNeedForm" class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="bulk_delete">
+            <input type="hidden" name="date_from" value="{{ date_from }}">
+            <input type="hidden" name="date_to" value="{{ date_to }}">
+            <div id="bulkDeleteHiddenInputs"></div>
+
+            <button type="button" onclick="closeBulkDeleteNeedModal()"
+                class="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-lg transition cursor-pointer">
+                Batal
+            </button>
+            <button type="submit"
+                class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-trash-can"></i>
+                <span>Ya, Hapus Semua Terpilih</span>
             </button>
         </form>
     </div>
@@ -603,6 +717,84 @@
                 noResultRow.classList.add('hidden');
             }
         }
+        syncNeedExportLinks();
+        updateBulkDeleteBar();
+    }
+
+    const NEED_EXPORT_PDF_BASE = "{% url 'need_reports_export_pdf' %}";
+    const NEED_EXPORT_EXCEL_BASE = "{% url 'need_reports_export_excel' %}";
+
+    function syncNeedExportLinks() {
+        const df = document.getElementById('filterDateFrom')?.value || '';
+        const dt = document.getElementById('filterDateTo')?.value || '';
+        const q = (document.getElementById('tableSearchInput')?.value || '').trim();
+        const urg = currentUrgencyFilter === 'all' ? '' : currentUrgencyFilter;
+
+        const params = new URLSearchParams();
+        if (df) params.set('date_from', df);
+        if (dt) params.set('date_to', dt);
+        if (urg) params.set('urgency', urg);
+        if (q) params.set('q', q);
+        const qs = params.toString() ? `?${params.toString()}` : '';
+
+        const pdfBtn = document.getElementById('exportNeedsPdfBtn');
+        const excelBtn = document.getElementById('exportNeedsExcelBtn');
+        if (pdfBtn) pdfBtn.href = NEED_EXPORT_PDF_BASE + qs;
+        if (excelBtn) excelBtn.href = NEED_EXPORT_EXCEL_BASE + qs;
+    }
+
+    // --- 2b. CHECKLIST HAPUS MASSAL (BULK DELETE) ---
+    function getVisibleRowCheckboxes() {
+        return Array.from(document.querySelectorAll('.need-report-row:not(.hidden) .need-row-checkbox'));
+    }
+
+    function toggleSelectAllNeeds(checked) {
+        getVisibleRowCheckboxes().forEach(cb => { cb.checked = checked; });
+        updateBulkDeleteBar();
+    }
+
+    function clearNeedCheckboxes() {
+        document.querySelectorAll('.need-row-checkbox').forEach(cb => { cb.checked = false; });
+        const allCb = document.getElementById('selectAllNeedsCheckbox');
+        if (allCb) allCb.checked = false;
+        updateBulkDeleteBar();
+    }
+
+    function updateBulkDeleteBar() {
+        const checkedBoxes = Array.from(document.querySelectorAll('.need-row-checkbox:checked'));
+        const bar = document.getElementById('bulkDeleteBar');
+        const countEl = document.getElementById('bulkSelectedCount');
+        if (countEl) countEl.textContent = checkedBoxes.length;
+        if (bar) {
+            bar.classList.toggle('hidden', checkedBoxes.length === 0);
+        }
+
+        const visibleBoxes = getVisibleRowCheckboxes();
+        const allCb = document.getElementById('selectAllNeedsCheckbox');
+        if (allCb) {
+            allCb.checked = visibleBoxes.length > 0 && visibleBoxes.every(cb => cb.checked);
+        }
+    }
+
+    function openBulkDeleteNeedModal() {
+        const checkedBoxes = Array.from(document.querySelectorAll('.need-row-checkbox:checked'));
+        if (checkedBoxes.length === 0) return;
+
+        document.getElementById('bulkDeleteCountLabel').textContent = checkedBoxes.length;
+        const container = document.getElementById('bulkDeleteHiddenInputs');
+        container.innerHTML = '';
+        checkedBoxes.forEach(cb => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = 'selected_ids[]';
+            inp.value = cb.value;
+            container.appendChild(inp);
+        });
+        document.getElementById('bulkDeleteNeedModal').classList.remove('hidden');
+    }
+
+    function closeBulkDeleteNeedModal() {
+        document.getElementById('bulkDeleteNeedModal').classList.add('hidden');
     }
 
     // --- 3. MODAL EDIT & HAPUS USULAN ---
@@ -640,6 +832,16 @@
         if (e.key === 'Escape') {
             closeEditNeedModal();
             closeDeleteNeedModal();
+            closeBulkDeleteNeedModal();
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const initUrgency = "{{ urgency_filter|default:'' }}";
+        if (initUrgency) {
+            setUrgencyFilter(initUrgency);
+        } else {
+            syncNeedExportLinks();
         }
     });
 </script>

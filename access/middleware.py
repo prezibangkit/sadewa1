@@ -167,7 +167,7 @@ class RoleAccessControlMiddleware:
             or ''
         ).lower().strip()
 
-        if act_param in ('delete', 'hapus', 'remove', 'cancel', 'batalkan', 'deactivate'):
+        if act_param in ('delete', 'bulk_delete', 'hapus', 'remove', 'cancel', 'batalkan', 'deactivate'):
             return 'delete'
         if act_param in ('edit', 'ubah', 'update', 'update_condition_percentage', 'update_role', 'approve', 'confirm', 'status', 'update_menu_permissions', 'mark_all_read', 'read', 'mark_read'):
             return 'edit'

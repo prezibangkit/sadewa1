@@ -2658,6 +2658,122 @@ class NotaDinasWorkflowTests(TestCase):
         self.assertEqual(d_sum['items'][0]['cells'][1:5], ['Budi Petugas Asrama', '2', '1', '1'])
 
 
+class NeedReportExportAndBulkDeleteTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_needs',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Admin Sarana',
+        )
+        self.staff_a = User.objects.create_user(
+            username='staff_needs_a',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Petugas A',
+        )
+        self.staff_b = User.objects.create_user(
+            username='staff_needs_b',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Petugas B',
+        )
+        self.client = Client()
+
+    def test_date_range_filter_and_pdf_excel_exports(self):
+        """Filter periode tanggal menyaring Daftar Usulan Kebutuhan Sarana dan diterapkan ke Export PDF & Excel."""
+        import io
+        from datetime import datetime
+        import openpyxl
+        from django.utils import timezone
+        from .models import NeedReport
+
+        tz = timezone.get_current_timezone()
+        r_old = NeedReport.objects.create(officer=self.admin, item_name='Lampu Sorot Lama', quantity=2, urgency='Biasa', reason='Periode November')
+        r_mid = NeedReport.objects.create(officer=self.staff_a, item_name='Dispenser Air Panas', quantity=3, urgency='Darurat', reason='Kebutuhan ruang makan')
+        r_new = NeedReport.objects.create(officer=self.staff_b, item_name='Sprei Putih Standar', quantity=10, urgency='Penting', reason='Penggantian linen')
+
+        NeedReport.objects.filter(pk=r_old.pk).update(created_at=timezone.make_aware(datetime(2026, 11, 15, 9, 0), tz))
+        NeedReport.objects.filter(pk=r_mid.pk).update(created_at=timezone.make_aware(datetime(2026, 12, 2, 10, 0), tz))
+        NeedReport.objects.filter(pk=r_new.pk).update(created_at=timezone.make_aware(datetime(2026, 12, 10, 14, 0), tz))
+
+        self.client.login(username='admin_needs', password='password123')
+
+        # 1. Filter periode 2026-12-01 s.d. 2026-12-05 -> hanya r_mid
+        res = self.client.get(reverse('need_reports'), {'date_from': '2026-12-01', 'date_to': '2026-12-05'})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(list(res.context['reports']), [r_mid])
+        self.assertEqual(res.context['total_reports'], 1)
+        self.assertEqual(res.context['total_units'], 3)
+        self.assertContains(res, 'Dispenser Air Panas')
+        self.assertContains(res, 'id="selectAllNeedsCheckbox"')
+        self.assertContains(res, 'id="exportNeedsPdfBtn"')
+        self.assertContains(res, 'id="exportNeedsExcelBtn"')
+
+        # 2. Export PDF sesuai filter periode
+        pdf_res = self.client.get(reverse('need_reports_export_pdf'), {'date_from': '2026-12-01', 'date_to': '2026-12-05'})
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf_res.content.startswith(b'%PDF'))
+
+        # 3. Export Excel sesuai filter periode + cek isi & footer resmi
+        xlsx_res = self.client.get(reverse('need_reports_export_excel'), {'date_from': '2026-12-01', 'date_to': '2026-12-05'})
+        self.assertEqual(xlsx_res.status_code, 200)
+        self.assertIn('spreadsheetml.sheet', xlsx_res['Content-Type'])
+        wb = openpyxl.load_workbook(io.BytesIO(xlsx_res.content))
+        ws = wb.active
+        all_vals = [str(c.value) for row in ws.rows for c in row if c.value is not None]
+        self.assertTrue(any('Dispenser Air Panas' in v for v in all_vals))
+        self.assertFalse(any('Lampu Sorot Lama' in v for v in all_vals))
+        self.assertFalse(any('Sprei Putih Standar' in v for v in all_vals))
+        self.assertIn('Portal SADEWA - Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug', ws.oddFooter.left.text)
+        self.assertIn('&P', ws.oddFooter.right.text)
+
+    def test_bulk_delete_with_checkboxes_respects_ownership_and_admin_role(self):
+        """Hapus massal checklist menghapus baris terpilih milik sendiri (untuk Petugas) atau semua baris terpilih (untuk Admin)."""
+        from access.models import MenuPermission
+        from .models import NeedReport
+
+        # Beri akses menu need_report kepada role Petugas agar dapat mengakses halaman & menghapus usulan miliknya sendiri
+        for mkey in ('need_report', 'tbl_needs'):
+            MenuPermission.objects.update_or_create(
+                role='Petugas',
+                menu_key=mkey,
+                defaults={'level': 1, 'custom_allowed': True},
+            )
+
+        r1 = NeedReport.objects.create(officer=self.staff_a, item_name='Barang Milik A 1', quantity=1, urgency='Biasa', reason='Uji A1')
+        r2 = NeedReport.objects.create(officer=self.staff_a, item_name='Barang Milik A 2', quantity=2, urgency='Penting', reason='Uji A2')
+        r3 = NeedReport.objects.create(officer=self.staff_b, item_name='Barang Milik B 1', quantity=3, urgency='Darurat', reason='Uji B1')
+        r4 = NeedReport.objects.create(officer=self.staff_b, item_name='Barang Milik B 2', quantity=4, urgency='Biasa', reason='Uji B2')
+
+        # 1. Petugas A mencoba bulk delete r1 (milik A) + r3 (milik B) -> hanya r1 terhapus, r3 aman
+        self.client.login(username='staff_needs_a', password='password123')
+        res_a = self.client.post(reverse('need_reports'), {
+            'action': 'bulk_delete',
+            'selected_ids[]': [str(r1.id), str(r3.id)],
+        }, follow=True)
+        self.assertEqual(res_a.status_code, 200)
+        self.assertFalse(NeedReport.objects.filter(pk=r1.pk).exists())
+        self.assertTrue(NeedReport.objects.filter(pk=r3.pk).exists())
+
+        # 2. Admin menghapus massal r2 dan r3 sekaligus -> keduanya terhapus, r4 yang tidak dicentang tetap ada
+        self.client.logout()
+        self.client.login(username='admin_needs', password='password123')
+        res_adm = self.client.post(reverse('need_reports'), {
+            'action': 'bulk_delete',
+            'selected_ids[]': [str(r2.id), str(r3.id)],
+        }, follow=True)
+        self.assertEqual(res_adm.status_code, 200)
+        self.assertFalse(NeedReport.objects.filter(pk=r2.pk).exists())
+        self.assertFalse(NeedReport.objects.filter(pk=r3.pk).exists())
+        self.assertTrue(NeedReport.objects.filter(pk=r4.pk).exists())
+
+
+
 
 
 

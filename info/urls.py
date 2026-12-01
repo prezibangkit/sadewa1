@@ -35,4 +35,6 @@ urlpatterns = [
     path('pinjam-barang/<int:pk>/pdf/', views.public_item_loan_pdf_view, name='public_item_loan_pdf'),
     path('informasi/lembur/', views.overtime_view, name='overtime_reports'),
     path('informasi/kebutuhan/', views.need_report_view, name='need_reports'),
+    path('informasi/kebutuhan/export-pdf/', views.need_report_export_pdf_view, name='need_reports_export_pdf'),
+    path('informasi/kebutuhan/export-excel/', views.need_report_export_excel_view, name='need_reports_export_excel'),
 ]
