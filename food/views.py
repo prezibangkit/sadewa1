@@ -9,14 +9,16 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.files.base import ContentFile
+from django.db.models import Max
 from django.http import FileResponse, HttpResponse, HttpResponseForbidden
 from django.utils import timezone
 from .models import (
     FoodMenu, TodayMenu, MenuPoll, FoodAllergy,
     PaidFoodItem, PaidFoodOrder, PaidFoodOrderLine, PaidFoodChat, PaymentSetting,
-    FoodQCInspection
+    FoodQCInspection, FoodQCCategory, FoodQCItem
 )
 from .qc_pdf_generator import save_food_qc_pdf_file, generate_food_qc_pdf_bytes, compress_qc_photo_bytes
+from .services import apply_qc_checklist_post, build_structured_qc_items, ensure_default_qc_items
 from access.permissions import can_view, can_do
 from display.models import ChangeStamp
 
@@ -1024,12 +1026,45 @@ def paid_food_orders_view(request):
     })
 
 
+def _is_qc_admin(user):
+    return bool(
+        user
+        and user.is_authenticated
+        and (user.is_superuser or str(getattr(user, 'role', '')).strip().lower() == 'admin')
+    )
+
+
+def _require_qc_admin(request):
+    if not _is_qc_admin(request.user):
+        return HttpResponseForbidden(
+            "Akses ditolak. Hanya Admin yang dapat mengelola kategori, poin inspeksi, dan standar kualitas QC."
+        )
+    return None
+
+
+def _qc_redirect_url(request):
+    tanggal = (request.POST.get('tanggal') or request.GET.get('tanggal') or '').strip()
+    sesi = (request.POST.get('sesi') or request.GET.get('sesi') or '').strip()
+    params = []
+    if tanggal:
+        try:
+            datetime.strptime(tanggal, '%Y-%m-%d')
+            params.append(f"tanggal={tanggal}")
+        except ValueError:
+            pass
+    if sesi in ('Pagi', 'Siang', 'Sore'):
+        params.append(f"sesi={sesi}")
+    if params:
+        return f"/makanan/qc/?{'&'.join(params)}"
+    return "/makanan/qc/"
+
+
 @login_required
 def food_qc_view(request):
     """
     Quality Control (QC) Permakanan Peserta Diklat:
     - 3 Sesi dalam 1 hari: Pagi, Siang, Sore
-    - Ceklist 11 poin standar kualitas makanan
+    - Ceklist poin standar kualitas makanan (dinamis dikelola Admin)
     - Default ceklist bernilai L (Lolos) semua
     - Nama petugas QC terisi otomatis sesuai nama akun yang login
     - Tanda tangan digital langsung / unggah tanda tangan
@@ -1040,6 +1075,7 @@ def food_qc_view(request):
         messages.error(request, 'Anda tidak memiliki hak akses ke menu QC Permakanan.')
         return redirect('dashboard')
 
+    ensure_default_qc_items()
     today = timezone.localdate()
 
     # 1. Parameter tanggal & sesi
@@ -1129,16 +1165,8 @@ def food_qc_view(request):
         inspection_obj.inspector = request.user
         inspection_obj.inspector_name = (request.user.full_name or request.user.username).strip()
 
-        # Update 11 checklist items
-        for cat in inspection_obj.get_structured_items():
-            for item in cat['items']:
-                field_prefix = item['field']
-                status_val = request.POST.get(f"{field_prefix}_status", 'L')
-                if status_val not in ['L', 'G']:
-                    status_val = 'L'
-                notes_val = request.POST.get(f"{field_prefix}_notes", '').strip()
-                setattr(inspection_obj, f"{field_prefix}_status", status_val)
-                setattr(inspection_obj, f"{field_prefix}_notes", notes_val)
+        # Update checklist items secara dinamis (sekaligus sinkronisasi field legacy)
+        apply_qc_checklist_post(inspection_obj, request.POST)
 
         # Foto Dokumentasi (Kamera Langsung / File Lokal Terkompresi)
         _apply_qc_photo_slot(inspection_obj, 1, request, post_date, post_sesi)
@@ -1171,6 +1199,9 @@ def food_qc_view(request):
     # Riwayat arsip QC terbaru (20 data terakhir)
     recent_inspections = FoodQCInspection.objects.all().order_by('-date', 'meal_time')[:20]
 
+    structured_categories = build_structured_qc_items(inspection)
+    is_qc_admin = _is_qc_admin(request.user)
+
     now_time = timezone.localtime().strftime('%H:%M')
 
     return render(request, 'food/qc_form.html', {
@@ -1183,7 +1214,221 @@ def food_qc_view(request):
         'last_sig': last_sig,
         'daily_sessions': daily_sessions,
         'recent_inspections': recent_inspections,
+        'structured_categories': structured_categories,
+        'is_qc_admin': is_qc_admin,
     })
+
+
+@login_required
+def food_qc_category_create(request):
+    """Tambah kategori inspeksi QC Permakanan (khusus Admin)."""
+    forbidden = _require_qc_admin(request)
+    if forbidden:
+        return forbidden
+    if request.method == 'POST':
+        ensure_default_qc_items()
+        name = (request.POST.get('name') or '').strip()
+        if not name:
+            messages.error(request, 'Nama kategori inspeksi wajib diisi.')
+            return redirect(_qc_redirect_url(request))
+        raw_order = (request.POST.get('order') or '').strip()
+        order_val = None
+        if raw_order:
+            try:
+                order_val = max(0, int(raw_order))
+            except ValueError:
+                order_val = None
+        if order_val is None:
+            max_order = FoodQCCategory.objects.filter(is_active=True).aggregate(m=Max('order'))['m'] or 0
+            order_val = max_order + 10
+        FoodQCCategory.objects.create(name=name, order=order_val, is_active=True)
+        messages.success(request, f'Kategori "{name}" berhasil ditambahkan.')
+    return redirect(_qc_redirect_url(request))
+
+
+@login_required
+def food_qc_category_update(request, pk):
+    """Ubah kategori inspeksi QC Permakanan (khusus Admin)."""
+    forbidden = _require_qc_admin(request)
+    if forbidden:
+        return forbidden
+    category = get_object_or_404(FoodQCCategory, pk=pk)
+    if request.method == 'POST':
+        name = (request.POST.get('name') or '').strip()
+        if not name:
+            messages.error(request, 'Nama kategori inspeksi tidak boleh kosong.')
+            return redirect(_qc_redirect_url(request))
+        category.name = name
+        raw_order = (request.POST.get('order') or '').strip()
+        if raw_order:
+            try:
+                category.order = max(0, int(raw_order))
+            except ValueError:
+                pass
+        category.save()
+        messages.success(request, f'Kategori "{category.name}" berhasil diperbarui.')
+    return redirect(_qc_redirect_url(request))
+
+
+@login_required
+def food_qc_category_delete(request, pk):
+    """Hapus kategori inspeksi QC Permakanan beserta seluruh poinnya (khusus Admin)."""
+    forbidden = _require_qc_admin(request)
+    if forbidden:
+        return forbidden
+    category = get_object_or_404(FoodQCCategory, pk=pk)
+    if request.method == 'POST':
+        ensure_default_qc_items()
+        name = category.name
+        category.delete()
+        messages.success(request, f'Kategori "{name}" berhasil dihapus.')
+    return redirect(_qc_redirect_url(request))
+
+
+@login_required
+def food_qc_category_reorder(request, pk):
+    """Ubah urutan tampil kategori inspeksi QC Permakanan (khusus Admin)."""
+    forbidden = _require_qc_admin(request)
+    if forbidden:
+        return forbidden
+    category = get_object_or_404(FoodQCCategory, pk=pk)
+    if request.method == 'POST':
+        direction = (request.POST.get('direction') or '').strip().lower()
+        categories = list(FoodQCCategory.objects.filter(is_active=True).order_by('order', 'id'))
+        for idx, c in enumerate(categories):
+            new_order = (idx + 1) * 10
+            if c.order != new_order:
+                c.order = new_order
+                c.save(update_fields=['order'])
+        try:
+            pos = next(i for i, c in enumerate(categories) if c.id == category.id)
+        except StopIteration:
+            pos = -1
+        if pos != -1:
+            if direction == 'up' and pos > 0:
+                prev_c = categories[pos - 1]
+                categories[pos].order, prev_c.order = prev_c.order, categories[pos].order
+                categories[pos].save(update_fields=['order'])
+                prev_c.save(update_fields=['order'])
+            elif direction == 'down' and pos < len(categories) - 1:
+                next_c = categories[pos + 1]
+                categories[pos].order, next_c.order = next_c.order, categories[pos].order
+                categories[pos].save(update_fields=['order'])
+                next_c.save(update_fields=['order'])
+    return redirect(_qc_redirect_url(request))
+
+
+@login_required
+def food_qc_item_create(request):
+    """Tambah poin inspeksi & standar kualitas (target) QC Permakanan (khusus Admin)."""
+    forbidden = _require_qc_admin(request)
+    if forbidden:
+        return forbidden
+    if request.method == 'POST':
+        ensure_default_qc_items()
+        category = get_object_or_404(FoodQCCategory, pk=request.POST.get('category_id'), is_active=True)
+        name = (request.POST.get('name') or '').strip()
+        target = (request.POST.get('target') or '').strip()
+        if not name or not target:
+            messages.error(request, 'Nama poin inspeksi dan standar kualitas (target) wajib diisi.')
+            return redirect(_qc_redirect_url(request))
+        raw_order = (request.POST.get('order') or '').strip()
+        order_val = None
+        if raw_order:
+            try:
+                order_val = max(0, int(raw_order))
+            except ValueError:
+                order_val = None
+        if order_val is None:
+            max_order = FoodQCItem.objects.filter(category=category, is_active=True).aggregate(m=Max('order'))['m'] or 0
+            order_val = max_order + 10
+        FoodQCItem.objects.create(
+            category=category,
+            name=name,
+            target=target,
+            order=order_val,
+            is_active=True,
+        )
+        messages.success(request, f'Poin inspeksi "{name}" berhasil ditambahkan ke kategori "{category.name}".')
+    return redirect(_qc_redirect_url(request))
+
+
+@login_required
+def food_qc_item_update(request, pk):
+    """Ubah poin inspeksi & standar kualitas (target) QC Permakanan (khusus Admin)."""
+    forbidden = _require_qc_admin(request)
+    if forbidden:
+        return forbidden
+    item = get_object_or_404(FoodQCItem, pk=pk)
+    if request.method == 'POST':
+        name = (request.POST.get('name') or '').strip()
+        target = (request.POST.get('target') or '').strip()
+        if not name or not target:
+            messages.error(request, 'Nama poin inspeksi dan standar kualitas (target) tidak boleh kosong.')
+            return redirect(_qc_redirect_url(request))
+        category_id = request.POST.get('category_id')
+        if category_id:
+            category = get_object_or_404(FoodQCCategory, pk=category_id, is_active=True)
+            item.category = category
+        item.name = name
+        item.target = target
+        raw_order = (request.POST.get('order') or '').strip()
+        if raw_order:
+            try:
+                item.order = max(0, int(raw_order))
+            except ValueError:
+                pass
+        item.save()
+        messages.success(request, f'Poin inspeksi "{item.name}" berhasil diperbarui.')
+    return redirect(_qc_redirect_url(request))
+
+
+@login_required
+def food_qc_item_delete(request, pk):
+    """Hapus poin inspeksi QC Permakanan (khusus Admin)."""
+    forbidden = _require_qc_admin(request)
+    if forbidden:
+        return forbidden
+    item = get_object_or_404(FoodQCItem, pk=pk)
+    if request.method == 'POST':
+        ensure_default_qc_items()
+        name = item.name
+        item.delete()
+        messages.success(request, f'Poin inspeksi "{name}" berhasil dihapus.')
+    return redirect(_qc_redirect_url(request))
+
+
+@login_required
+def food_qc_item_reorder(request, pk):
+    """Ubah urutan tampil poin inspeksi di dalam kategorinya (khusus Admin)."""
+    forbidden = _require_qc_admin(request)
+    if forbidden:
+        return forbidden
+    item = get_object_or_404(FoodQCItem, pk=pk)
+    if request.method == 'POST':
+        direction = (request.POST.get('direction') or '').strip().lower()
+        items = list(FoodQCItem.objects.filter(category=item.category, is_active=True).order_by('order', 'id'))
+        for idx, it in enumerate(items):
+            new_order = (idx + 1) * 10
+            if it.order != new_order:
+                it.order = new_order
+                it.save(update_fields=['order'])
+        try:
+            pos = next(i for i, it in enumerate(items) if it.id == item.id)
+        except StopIteration:
+            pos = -1
+        if pos != -1:
+            if direction == 'up' and pos > 0:
+                prev_it = items[pos - 1]
+                items[pos].order, prev_it.order = prev_it.order, items[pos].order
+                items[pos].save(update_fields=['order'])
+                prev_it.save(update_fields=['order'])
+            elif direction == 'down' and pos < len(items) - 1:
+                next_it = items[pos + 1]
+                items[pos].order, next_it.order = next_it.order, items[pos].order
+                items[pos].save(update_fields=['order'])
+                next_it.save(update_fields=['order'])
+    return redirect(_qc_redirect_url(request))
 
 
 @login_required

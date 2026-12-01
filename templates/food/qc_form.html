@@ -132,6 +132,7 @@
         {% csrf_token %}
         <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
         <input type="hidden" name="meal_time" value="{{ selected_sesi }}">
+        <input type="hidden" name="qc_items_submitted" value="1">
 
         <!-- Kartu Utama Form QC -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -212,350 +213,190 @@
                     </div>
                 </div>
 
-                <!-- 2. TABEL CEKLIST INSPEKSI (11 POIN RESMI) -->
-                <div class="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs border-collapse">
-                            <thead>
-                                <tr class="bg-blue-900 text-white font-bold uppercase text-[11px] tracking-wider">
-                                    <th class="py-3 px-3 w-12 text-center">NO</th>
-                                    <th class="py-3 px-3 w-52">KATEGORI &amp; POIN INSPEKSI</th>
-                                    <th class="py-3 px-3">STANDAR KUALITAS (TARGET)</th>
-                                    <th class="py-3 px-3 w-36 text-center">STATUS</th>
-                                    <th class="py-3 px-3 w-56">CATATAN</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100 text-[11px]">
-
-                                <!-- ================================================= -->
-                                <!-- I. SENSORY & ORGANOLEPTIK                         -->
-                                <!-- ================================================= -->
-                                <tr class="bg-slate-100 font-bold text-blue-900 border-t border-b border-slate-200">
-                                    <td class="py-2 px-3 text-center">I</td>
-                                    <td colspan="4" class="py-2 px-3 tracking-wide">SENSORY &amp; ORGANOLEPTIK</td>
-                                </tr>
-
-                                <!-- 1.1 Warna -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.1</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Warna</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Warna cerah alami, tidak kusam, tidak gosong.</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_1_1_status" value="L"
-                                                    {% if not inspection or inspection.item_1_1_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_1_1_status" value="G"
-                                                    {% if inspection and inspection.item_1_1_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_1_1_notes" value="{{ inspection.item_1_1_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- 1.2 Tata Saji / Presentasi -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.2</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Tata saji / Presentasi</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Rapi, menarik, tidak berantakan.</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_1_2_status" value="L"
-                                                    {% if not inspection or inspection.item_1_2_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_1_2_status" value="G"
-                                                    {% if inspection and inspection.item_1_2_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_1_2_notes" value="{{ inspection.item_1_2_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- 1.3 Aroma (Bau) -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.3</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Aroma (Bau)</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Harum khas masakan, tidak langu.</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_1_3_status" value="L"
-                                                    {% if not inspection or inspection.item_1_3_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_1_3_status" value="G"
-                                                    {% if inspection and inspection.item_1_3_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_1_3_notes" value="{{ inspection.item_1_3_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- 1.4 Cita rasa (rasa) -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.4</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Cita rasa (rasa)</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Seimbang (asin, manis, gurih pas).</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_1_4_status" value="L"
-                                                    {% if not inspection or inspection.item_1_4_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_1_4_status" value="G"
-                                                    {% if inspection and inspection.item_1_4_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_1_4_notes" value="{{ inspection.item_1_4_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- 1.5 Tekstur (Konsistensi) -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">1.5</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Tekstur (Konsistensi)</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Matang sempurna, tekstur pas.</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_1_5_status" value="L"
-                                                    {% if not inspection or inspection.item_1_5_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_1_5_status" value="G"
-                                                    {% if inspection and inspection.item_1_5_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_1_5_notes" value="{{ inspection.item_1_5_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- ================================================= -->
-                                <!-- II. FISIK & HIGIENE                               -->
-                                <!-- ================================================= -->
-                                <tr class="bg-slate-100 font-bold text-blue-900 border-t border-b border-slate-200">
-                                    <td class="py-2 px-3 text-center">II</td>
-                                    <td colspan="4" class="py-2 px-3 tracking-wide">FISIK &amp; HIGIENE</td>
-                                </tr>
-
-                                <!-- 2.1 Kebersihan produk -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">2.1</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Kebersihan produk</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Bebas dari benda asing.</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_2_1_status" value="L"
-                                                    {% if not inspection or inspection.item_2_1_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_2_1_status" value="G"
-                                                    {% if inspection and inspection.item_2_1_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_2_1_notes" value="{{ inspection.item_2_1_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- 2.2 Suhu Produk -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">2.2</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Suhu Produk</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Makanan hangat, disajikan kondisi hangat.</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_2_2_status" value="L"
-                                                    {% if not inspection or inspection.item_2_2_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_2_2_status" value="G"
-                                                    {% if inspection and inspection.item_2_2_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_2_2_notes" value="{{ inspection.item_2_2_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- 2.3 Porsi / Berat -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">2.3</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Porsi / Berat</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Akurasi porsi, berat atau volume sesuai kebutuhan.</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_2_3_status" value="L"
-                                                    {% if not inspection or inspection.item_2_3_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_2_3_status" value="G"
-                                                    {% if inspection and inspection.item_2_3_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_2_3_notes" value="{{ inspection.item_2_3_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- ================================================= -->
-                                <!-- III. PENGEMASAN                                   -->
-                                <!-- ================================================= -->
-                                <tr class="bg-slate-100 font-bold text-blue-900 border-t border-b border-slate-200">
-                                    <td class="py-2 px-3 text-center">III</td>
-                                    <td colspan="4" class="py-2 px-3 tracking-wide">PENGEMASAN</td>
-                                </tr>
-
-                                <!-- 3.1 Wadah (Kemasan Primer) -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">3.1</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Wadah (Kemasan Primer)</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Bersih, utuh, tidak rusak, food-grade.</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_3_1_status" value="L"
-                                                    {% if not inspection or inspection.item_3_1_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_3_1_status" value="G"
-                                                    {% if inspection and inspection.item_3_1_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_3_1_notes" value="{{ inspection.item_3_1_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- 3.2 Penutupan (Segel / Tutup) -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">3.2</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Penutupan (Segel / Tutup)</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Tertutup rapat, kedap udara, tidak bocor/tumpah.</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_3_2_status" value="L"
-                                                    {% if not inspection or inspection.item_3_2_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_3_2_status" value="G"
-                                                    {% if inspection and inspection.item_3_2_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_3_2_notes" value="{{ inspection.item_3_2_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                                <!-- 3.3 Pelabelan Informasi -->
-                                <tr class="hover:bg-slate-50 transition">
-                                    <td class="py-2.5 px-3 text-center font-bold text-slate-500">3.3</td>
-                                    <td class="py-2.5 px-3 font-semibold text-slate-800">Pelabelan Informasi</td>
-                                    <td class="py-2.5 px-3 text-slate-600">Lengkap (nama produk, tgl produksi, expired date).</td>
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
-                                                <input type="radio" name="item_3_3_status" value="L"
-                                                    {% if not inspection or inspection.item_3_3_status == 'L' %}checked{% endif %}
-                                                    class="text-blue-600 focus:ring-blue-500">
-                                                <span>L</span>
-                                            </label>
-                                            <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
-                                                <input type="radio" name="item_3_3_status" value="G"
-                                                    {% if inspection and inspection.item_3_3_status == 'G' %}checked{% endif %}
-                                                    class="text-rose-600 focus:ring-rose-500">
-                                                <span>G</span>
-                                            </label>
-                                        </div>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="item_3_3_notes" value="{{ inspection.item_3_3_notes|default:'' }}"
-                                            placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
-                                    </td>
-                                </tr>
-
-                            </tbody>
-                        </table>
+                <!-- 2. TABEL CEKLIST INSPEKSI (DINAMIS - KELOLA ADMIN) -->
+                <div class="space-y-2.5">
+                    {% if is_qc_admin %}
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80">
+                        <div class="flex items-center gap-2 text-xs text-indigo-900">
+                            <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-[11px]">
+                                <i class="fa-solid fa-sliders"></i>
+                            </span>
+                            <div>
+                                <span class="font-bold">Mode Admin QC:</span>
+                                <span class="text-indigo-700">Kelola Kategori, Poin Inspeksi &amp; Standar Kualitas (Target)</span>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="openQCCategoryModal()"
+                                class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-folder-plus"></i>
+                                <span>Tambah Kategori</span>
+                            </button>
+                            {% if structured_categories %}
+                            <button type="button" onclick="openQCItemModal()"
+                                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-plus"></i>
+                                <span>Tambah Poin Inspeksi</span>
+                            </button>
+                            {% endif %}
+                        </div>
                     </div>
-                    <div class="p-3 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
-                        <span>*Keterangan Status: <strong class="text-blue-600">L = Lolos</strong> / <strong class="text-rose-600">G = Gagal</strong></span>
-                        <button type="button" onclick="setAllToLolos()" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1">
-                            <i class="fa-solid fa-check-double"></i> Setel Semua ke Lolos (L)
-                        </button>
+                    {% endif %}
+
+                    <div class="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-blue-900 text-white font-bold uppercase text-[11px] tracking-wider">
+                                        <th class="py-3 px-3 w-12 text-center">NO</th>
+                                        <th class="py-3 px-3 w-52">KATEGORI &amp; POIN INSPEKSI</th>
+                                        <th class="py-3 px-3">STANDAR KUALITAS (TARGET)</th>
+                                        <th class="py-3 px-3 w-36 text-center">STATUS</th>
+                                        <th class="py-3 px-3 w-56">CATATAN</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 text-[11px]">
+                                    {% for cat in structured_categories %}
+                                    <!-- Kategori {{ cat.category_num }}: {{ cat.category_name }} -->
+                                    <tr class="bg-slate-100 font-bold text-blue-900 border-t border-b border-slate-200">
+                                        <td class="py-2 px-3 text-center">{{ cat.category_num }}</td>
+                                        <td colspan="4" class="py-2 px-3 tracking-wide">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <span>{{ cat.category_name }}</span>
+                                                {% if is_qc_admin %}
+                                                <div class="flex flex-wrap items-center gap-1 font-normal">
+                                                    <button type="button"
+                                                        data-cat-id="{{ cat.id }}"
+                                                        onclick="openQCItemModalForCategory(this)"
+                                                        class="px-2 py-1 rounded-md bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                                                        title="Tambah poin ke kategori ini">
+                                                        <i class="fa-solid fa-plus"></i>
+                                                        <span>Poin</span>
+                                                    </button>
+                                                    <button type="button"
+                                                        onclick="submitQCMasterAction('{% url 'food_qc_category_reorder' cat.id %}', null, 'up')"
+                                                        class="w-6 h-6 rounded-md bg-white hover:bg-slate-200 text-slate-600 border border-slate-300 flex items-center justify-center text-[10px] transition cursor-pointer"
+                                                        title="Geser Kategori Naik">
+                                                        <i class="fa-solid fa-arrow-up"></i>
+                                                    </button>
+                                                    <button type="button"
+                                                        onclick="submitQCMasterAction('{% url 'food_qc_category_reorder' cat.id %}', null, 'down')"
+                                                        class="w-6 h-6 rounded-md bg-white hover:bg-slate-200 text-slate-600 border border-slate-300 flex items-center justify-center text-[10px] transition cursor-pointer"
+                                                        title="Geser Kategori Turun">
+                                                        <i class="fa-solid fa-arrow-down"></i>
+                                                    </button>
+                                                    <button type="button"
+                                                        data-id="{{ cat.id }}"
+                                                        data-name="{{ cat.category_name }}"
+                                                        data-order="{{ cat.order }}"
+                                                        onclick="openEditQCCategoryFromBtn(this)"
+                                                        class="px-2 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-800 text-[10px] font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                                                        title="Ubah Kategori">
+                                                        <i class="fa-solid fa-pen"></i>
+                                                        <span>Ubah</span>
+                                                    </button>
+                                                    <button type="button"
+                                                        data-url="{% url 'food_qc_category_delete' cat.id %}"
+                                                        data-label="{{ cat.category_name }}"
+                                                        onclick="confirmDeleteQCCategory(this)"
+                                                        class="px-2 py-1 rounded-md bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                                                        title="Hapus Kategori">
+                                                        <i class="fa-solid fa-trash"></i>
+                                                    </button>
+                                                </div>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                    </tr>
+
+                                    {% for item in cat.items %}
+                                    <tr class="hover:bg-slate-50 transition">
+                                        <td class="py-2.5 px-3 text-center font-bold text-slate-500">{{ item.no }}</td>
+                                        <td class="py-2.5 px-3 font-semibold text-slate-800">
+                                            <div class="flex flex-col gap-1">
+                                                <span>{{ item.name }}</span>
+                                                {% if is_qc_admin %}
+                                                <div class="flex flex-wrap items-center gap-1">
+                                                    <button type="button"
+                                                        onclick="submitQCMasterAction('{% url 'food_qc_item_reorder' item.id %}', null, 'up')"
+                                                        class="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 flex items-center justify-center text-[9px] transition cursor-pointer"
+                                                        title="Geser Poin Naik">
+                                                        <i class="fa-solid fa-arrow-up"></i>
+                                                    </button>
+                                                    <button type="button"
+                                                        onclick="submitQCMasterAction('{% url 'food_qc_item_reorder' item.id %}', null, 'down')"
+                                                        class="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 flex items-center justify-center text-[9px] transition cursor-pointer"
+                                                        title="Geser Poin Turun">
+                                                        <i class="fa-solid fa-arrow-down"></i>
+                                                    </button>
+                                                    <button type="button"
+                                                        data-id="{{ item.id }}"
+                                                        data-cat-id="{{ item.category_id }}"
+                                                        data-name="{{ item.name }}"
+                                                        data-target="{{ item.target }}"
+                                                        data-order="{{ item.order }}"
+                                                        onclick="openEditQCItemFromBtn(this)"
+                                                        class="px-1.5 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[9px] font-bold transition inline-flex items-center gap-0.5 cursor-pointer"
+                                                        title="Ubah Poin &amp; Target">
+                                                        <i class="fa-solid fa-pen"></i> Ubah
+                                                    </button>
+                                                    <button type="button"
+                                                        data-url="{% url 'food_qc_item_delete' item.id %}"
+                                                        data-label="{{ item.name }}"
+                                                        onclick="confirmDeleteQCItem(this)"
+                                                        class="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[9px] font-bold transition inline-flex items-center gap-0.5 cursor-pointer"
+                                                        title="Hapus Poin">
+                                                        <i class="fa-solid fa-trash"></i>
+                                                    </button>
+                                                </div>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                        <td class="py-2.5 px-3 text-slate-600 whitespace-pre-line">{{ item.target }}</td>
+                                        <td class="py-2.5 px-3 text-center">
+                                            <div class="inline-flex items-center space-x-3 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                                <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-blue-700">
+                                                    <input type="radio" name="qc_item_{{ item.id }}_status" value="L" data-qc-status="L"
+                                                        {% if item.status != 'G' %}checked{% endif %}
+                                                        class="text-blue-600 focus:ring-blue-500">
+                                                    <span>L</span>
+                                                </label>
+                                                <label class="inline-flex items-center space-x-1 cursor-pointer font-bold text-rose-600">
+                                                    <input type="radio" name="qc_item_{{ item.id }}_status" value="G" data-qc-status="G"
+                                                        {% if item.status == 'G' %}checked{% endif %}
+                                                        class="text-rose-600 focus:ring-rose-500">
+                                                    <span>G</span>
+                                                </label>
+                                            </div>
+                                        </td>
+                                        <td class="py-2.5 px-3">
+                                            <input type="text" name="qc_item_{{ item.id }}_notes" value="{{ item.notes|default:'' }}"
+                                                placeholder="Catatan..." class="w-full px-2 py-1 text-xs border border-slate-200 rounded-lg">
+                                        </td>
+                                    </tr>
+                                    {% empty %}
+                                    <tr>
+                                        <td colspan="5" class="py-4 px-4 text-center text-slate-400 italic">
+                                            Belum ada poin inspeksi pada kategori ini.
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                    {% empty %}
+                                    <tr>
+                                        <td colspan="5" class="py-8 px-4 text-center text-slate-400">
+                                            Belum ada kategori &amp; poin inspeksi QC Permakanan.
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="p-3 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
+                            <span>*Keterangan Status: <strong class="text-blue-600">L = Lolos</strong> / <strong class="text-rose-600">G = Gagal</strong></span>
+                            <button type="button" onclick="setAllToLolos()" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1">
+                                <i class="fa-solid fa-check-double"></i> Setel Semua ke Lolos (L)
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -970,10 +811,253 @@
         </div>
     </div>
 
+    {% if is_qc_admin %}
+    <!-- ========================================================================= -->
+    <!-- FORM TERSEMBUNYI UNTUK AKSI HAPUS / URUTAN KATEGORI & POIN INSPEKSI       -->
+    <!-- ========================================================================= -->
+    <form id="qcMasterActionForm" method="POST" class="hidden">
+        {% csrf_token %}
+        <input type="hidden" name="tanggal" value="{{ selected_date|date:'Y-m-d' }}">
+        <input type="hidden" name="sesi" value="{{ selected_sesi }}">
+        <input type="hidden" name="direction" id="qcMasterActionDirection" value="">
+    </form>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL ADMIN: TAMBAH / UBAH KATEGORI INSPEKSI QC                           -->
+    <!-- ========================================================================= -->
+    <div id="qcCategoryModal" class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <h4 id="qcCategoryModalTitle" class="font-bold text-sm text-slate-800">Tambah Kategori Inspeksi QC</h4>
+                <button type="button" onclick="closeQCCategoryModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="qcCategoryModalForm" method="POST" action="{% url 'food_qc_category_create' %}" class="p-5 space-y-4">
+                {% csrf_token %}
+                <input type="hidden" name="tanggal" value="{{ selected_date|date:'Y-m-d' }}">
+                <input type="hidden" name="sesi" value="{{ selected_sesi }}">
+                <div class="space-y-1.5">
+                    <label for="qcCategoryNameInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Nama Kategori Inspeksi <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="qcCategoryNameInput" name="name" required
+                        placeholder="Contoh: KEAMANAN PANGAN &amp; SANITASI"
+                        class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="space-y-1.5">
+                    <label for="qcCategoryOrderInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Urutan Tampil <span class="text-slate-400 font-normal">(Opsional)</span>
+                    </label>
+                    <input type="number" id="qcCategoryOrderInput" name="order" min="0"
+                        placeholder="Otomatis di urutan terakhir jika dikosongkan"
+                        class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeQCCategoryModal()"
+                        class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit" id="qcCategorySubmitBtn"
+                        class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md transition cursor-pointer">
+                        Simpan Kategori
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL ADMIN: TAMBAH / UBAH POIN INSPEKSI & STANDAR KUALITAS (TARGET)      -->
+    <!-- ========================================================================= -->
+    <div id="qcItemModal" class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <h4 id="qcItemModalTitle" class="font-bold text-sm text-slate-800">Tambah Poin Inspeksi QC</h4>
+                <button type="button" onclick="closeQCItemModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="qcItemModalForm" method="POST" action="{% url 'food_qc_item_create' %}" class="p-5 space-y-4">
+                {% csrf_token %}
+                <input type="hidden" name="tanggal" value="{{ selected_date|date:'Y-m-d' }}">
+                <input type="hidden" name="sesi" value="{{ selected_sesi }}">
+                <div class="space-y-1.5">
+                    <label for="qcItemCategorySelect" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Kategori <span class="text-rose-500">*</span>
+                    </label>
+                    <select id="qcItemCategorySelect" name="category_id" required
+                        class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        {% for cat in structured_categories %}
+                        <option value="{{ cat.id }}">{{ cat.category_num }}. {{ cat.category_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="space-y-1.5">
+                    <label for="qcItemNameInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Poin Inspeksi <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="qcItemNameInput" name="name" required
+                        placeholder="Contoh: Kebersihan Alat Saji"
+                        class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="space-y-1.5">
+                    <label for="qcItemTargetInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Standar Kualitas (Target) <span class="text-rose-500">*</span>
+                    </label>
+                    <textarea id="qcItemTargetInput" name="target" rows="3" required
+                        placeholder="Contoh: Alat saji bersih, kering, bebas noda minyak, dan food-grade."
+                        class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                </div>
+                <div class="space-y-1.5">
+                    <label for="qcItemOrderInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Urutan Tampil <span class="text-slate-400 font-normal">(Opsional)</span>
+                    </label>
+                    <input type="number" id="qcItemOrderInput" name="order" min="0"
+                        placeholder="Otomatis di urutan terakhir kategori jika dikosongkan"
+                        class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeQCItemModal()"
+                        class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit" id="qcItemSubmitBtn"
+                        class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition cursor-pointer">
+                        Simpan Poin Inspeksi
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
 </div>
 
 <!-- Script Interaktif QC Permakanan -->
 <script>
+    const QC_CATEGORY_CREATE_URL = "{% url 'food_qc_category_create' %}";
+    const QC_ITEM_CREATE_URL = "{% url 'food_qc_item_create' %}";
+
+    function submitQCMasterAction(actionUrl, confirmMsg, direction) {
+        if (confirmMsg && !confirm(confirmMsg)) {
+            return;
+        }
+        const form = document.getElementById('qcMasterActionForm');
+        const dirInput = document.getElementById('qcMasterActionDirection');
+        if (!form) return;
+        form.action = actionUrl;
+        if (dirInput) {
+            dirInput.value = direction || '';
+        }
+        form.submit();
+    }
+
+    function openQCCategoryModal(catId, catName, catOrder) {
+        const modal = document.getElementById('qcCategoryModal');
+        const form = document.getElementById('qcCategoryModalForm');
+        const titleEl = document.getElementById('qcCategoryModalTitle');
+        const nameInput = document.getElementById('qcCategoryNameInput');
+        const orderInput = document.getElementById('qcCategoryOrderInput');
+        const submitBtn = document.getElementById('qcCategorySubmitBtn');
+        if (!modal || !form) return;
+
+        if (catId) {
+            form.action = `/makanan/qc/kategori/${catId}/ubah/`;
+            titleEl.textContent = 'Ubah Kategori Inspeksi QC';
+            submitBtn.textContent = 'Simpan Perubahan';
+            nameInput.value = catName || '';
+            orderInput.value = (catOrder !== undefined && catOrder !== null) ? catOrder : '';
+        } else {
+            form.action = QC_CATEGORY_CREATE_URL;
+            titleEl.textContent = 'Tambah Kategori Inspeksi QC';
+            submitBtn.textContent = 'Simpan Kategori';
+            nameInput.value = '';
+            orderInput.value = '';
+        }
+        modal.classList.remove('hidden');
+        setTimeout(() => nameInput.focus(), 50);
+    }
+
+    function openEditQCCategoryFromBtn(btn) {
+        openQCCategoryModal(btn.dataset.id, btn.dataset.name, btn.dataset.order);
+    }
+
+    function closeQCCategoryModal() {
+        const modal = document.getElementById('qcCategoryModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function confirmDeleteQCCategory(btn) {
+        const label = btn.dataset.label || '';
+        submitQCMasterAction(
+            btn.dataset.url,
+            `Hapus kategori "${label}" beserta seluruh poin inspeksi di dalamnya?`
+        );
+    }
+
+    function openQCItemModal(itemId, categoryId, itemName, itemTarget, itemOrder) {
+        const modal = document.getElementById('qcItemModal');
+        const form = document.getElementById('qcItemModalForm');
+        const titleEl = document.getElementById('qcItemModalTitle');
+        const catSelect = document.getElementById('qcItemCategorySelect');
+        const nameInput = document.getElementById('qcItemNameInput');
+        const targetInput = document.getElementById('qcItemTargetInput');
+        const orderInput = document.getElementById('qcItemOrderInput');
+        const submitBtn = document.getElementById('qcItemSubmitBtn');
+        if (!modal || !form) return;
+
+        if (itemId) {
+            form.action = `/makanan/qc/poin/${itemId}/ubah/`;
+            titleEl.textContent = 'Ubah Poin Inspeksi & Standar Kualitas';
+            submitBtn.textContent = 'Simpan Perubahan';
+            if (catSelect && categoryId) catSelect.value = String(categoryId);
+            nameInput.value = itemName || '';
+            targetInput.value = itemTarget || '';
+            orderInput.value = (itemOrder !== undefined && itemOrder !== null) ? itemOrder : '';
+        } else {
+            form.action = QC_ITEM_CREATE_URL;
+            titleEl.textContent = 'Tambah Poin Inspeksi & Standar Kualitas';
+            submitBtn.textContent = 'Simpan Poin Inspeksi';
+            if (catSelect && categoryId) {
+                catSelect.value = String(categoryId);
+            } else if (catSelect && catSelect.options.length > 0) {
+                catSelect.selectedIndex = 0;
+            }
+            nameInput.value = '';
+            targetInput.value = '';
+            orderInput.value = '';
+        }
+        modal.classList.remove('hidden');
+        setTimeout(() => nameInput.focus(), 50);
+    }
+
+    function openQCItemModalForCategory(btn) {
+        openQCItemModal(null, btn.dataset.catId, '', '', '');
+    }
+
+    function openEditQCItemFromBtn(btn) {
+        openQCItemModal(
+            btn.dataset.id,
+            btn.dataset.catId,
+            btn.dataset.name,
+            btn.dataset.target,
+            btn.dataset.order
+        );
+    }
+
+    function closeQCItemModal() {
+        const modal = document.getElementById('qcItemModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function confirmDeleteQCItem(btn) {
+        const label = btn.dataset.label || '';
+        submitQCMasterAction(
+            btn.dataset.url,
+            `Hapus poin inspeksi "${label}"?`
+        );
+    }
     const QC_LOCAL_MAX_PX = 960;
     const QC_LOCAL_JPEG_QUALITY = 0.72;
 

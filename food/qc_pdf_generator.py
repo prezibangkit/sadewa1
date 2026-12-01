@@ -2,6 +2,7 @@ import base64
 import io
 import os
 from datetime import datetime
+from xml.sax.saxutils import escape as xml_escape
 from django.utils import timezone
 from django.conf import settings
 from django.core.files.base import ContentFile
@@ -369,9 +370,11 @@ def generate_food_qc_pdf_bytes(inspection):
     category_rows = []
 
     for cat in structured_categories:
+        cat_num_esc = xml_escape(str(cat.get('category_num') or ''))
+        cat_name_esc = xml_escape(str(cat.get('category_name') or ''))
         table_data.append([
-            Paragraph(f"<b>{cat['category_num']}</b>", style_cat_header),
-            Paragraph(f"<b>{cat['category_name']}</b>", style_cat_header),
+            Paragraph(f"<b>{cat_num_esc}</b>", style_cat_header),
+            Paragraph(f"<b>{cat_name_esc}</b>", style_cat_header),
             "",
             "",
             "",
@@ -379,16 +382,29 @@ def generate_food_qc_pdf_bytes(inspection):
         category_rows.append(row_idx)
         row_idx += 1
 
-        for item in cat['items']:
-            notes_text = item['notes'] or "-"
+        for item in cat.get('items', []):
+            notes_raw = item.get('notes') or "-"
+            item_no_esc = xml_escape(str(item.get('no') or ''))
+            item_name_esc = xml_escape(str(item.get('name') or ''))
+            item_target_esc = xml_escape(str(item.get('target') or '')).replace('\n', '<br/>')
+            notes_esc = xml_escape(str(notes_raw)).replace('\n', '<br/>')
             table_data.append([
-                Paragraph(item['no'], style_cell_center),
-                Paragraph(item['name'], style_cell),
-                Paragraph(item['target'], style_cell),
-                render_status_pill(item['status']),
-                Paragraph(notes_text, style_cell),
+                Paragraph(item_no_esc, style_cell_center),
+                Paragraph(item_name_esc, style_cell),
+                Paragraph(item_target_esc, style_cell),
+                render_status_pill(item.get('status', 'L')),
+                Paragraph(notes_esc, style_cell),
             ])
             row_idx += 1
+
+    if len(table_data) == 1:
+        table_data.append([
+            Paragraph("-", style_cell_center),
+            Paragraph("Belum ada kategori &amp; poin inspeksi aktif.", style_cell),
+            Paragraph("-", style_cell),
+            Paragraph("-", style_cell_center),
+            Paragraph("-", style_cell),
+        ])
 
     qc_table = Table(table_data, colWidths=[26, 130, 195, 64, 130])
     ts = [

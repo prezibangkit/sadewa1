@@ -290,44 +290,68 @@ class FoodQCInspection(models.Model):
     def __str__(self):
         return f"QC Permakanan {self.meal_time} - {self.date.strftime('%d/%m/%Y')} ({self.inspector_name})"
 
+    qc_items_data = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Status dan catatan checklist dinamis terindeks oleh ID FoodQCItem."
+    )
+
     @property
     def is_all_passed(self):
         statuses = [
-            self.item_1_1_status, self.item_1_2_status, self.item_1_3_status, self.item_1_4_status, self.item_1_5_status,
-            self.item_2_1_status, self.item_2_2_status, self.item_2_3_status,
-            self.item_3_1_status, self.item_3_2_status, self.item_3_3_status,
+            item['status']
+            for cat in self.get_structured_items()
+            for item in cat.get('items', [])
         ]
         return all(s == self.STATUS_LOLOS for s in statuses)
 
     def get_structured_items(self):
-        return [
-            {
-                'category_num': 'I',
-                'category_name': 'SENSORY & ORGANOLEPTIK',
-                'items': [
-                    {'no': '1.1', 'name': 'Warna', 'target': 'Warna cerah alami, tidak kusam, tidak gosong.', 'status': self.item_1_1_status, 'notes': self.item_1_1_notes, 'field': 'item_1_1'},
-                    {'no': '1.2', 'name': 'Tata saji / Presentasi', 'target': 'Rapi, menarik, tidak berantakan.', 'status': self.item_1_2_status, 'notes': self.item_1_2_notes, 'field': 'item_1_2'},
-                    {'no': '1.3', 'name': 'Aroma (Bau)', 'target': 'Harum khas masakan, tidak langu.', 'status': self.item_1_3_status, 'notes': self.item_1_3_notes, 'field': 'item_1_3'},
-                    {'no': '1.4', 'name': 'Cita rasa (rasa)', 'target': 'Seimbang (asin, manis, gurih pas).', 'status': self.item_1_4_status, 'notes': self.item_1_4_notes, 'field': 'item_1_4'},
-                    {'no': '1.5', 'name': 'Tekstur (Konsistensi)', 'target': 'Matang sempurna, tekstur pas.', 'status': self.item_1_5_status, 'notes': self.item_1_5_notes, 'field': 'item_1_5'},
-                ]
-            },
-            {
-                'category_num': 'II',
-                'category_name': 'FISIK & HIGIENE',
-                'items': [
-                    {'no': '2.1', 'name': 'Kebersihan produk', 'target': 'Bebas dari benda asing.', 'status': self.item_2_1_status, 'notes': self.item_2_1_notes, 'field': 'item_2_1'},
-                    {'no': '2.2', 'name': 'Suhu Produk', 'target': 'Makanan hangat, disajikan kondisi hangat.', 'status': self.item_2_2_status, 'notes': self.item_2_2_notes, 'field': 'item_2_2'},
-                    {'no': '2.3', 'name': 'Porsi / Berat', 'target': 'Akurasi porsi, berat atau volume sesuai kebutuhan.', 'status': self.item_2_3_status, 'notes': self.item_2_3_notes, 'field': 'item_2_3'},
-                ]
-            },
-            {
-                'category_num': 'III',
-                'category_name': 'PENGEMASAN',
-                'items': [
-                    {'no': '3.1', 'name': 'Wadah (Kemasan Primer)', 'target': 'Bersih, utuh, tidak rusak, food-grade.', 'status': self.item_3_1_status, 'notes': self.item_3_1_notes, 'field': 'item_3_1'},
-                    {'no': '3.2', 'name': 'Penutupan (Segel / Tutup)', 'target': 'Tertutup rapat, kedap udara, tidak bocor/tumpah.', 'status': self.item_3_2_status, 'notes': self.item_3_2_notes, 'field': 'item_3_2'},
-                    {'no': '3.3', 'name': 'Pelabelan Informasi', 'target': 'Lengkap (nama produk, tgl produksi, expired date).', 'status': self.item_3_3_status, 'notes': self.item_3_3_notes, 'field': 'item_3_3'},
-                ]
-            },
-        ]
+        from .services import build_structured_qc_items
+        return build_structured_qc_items(self)
+
+
+class FoodQCSetting(models.Model):
+    """Singleton pengaturan master QC Permakanan (mis. status inisialisasi poin bawaan)."""
+    qc_items_initialized = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Pengaturan QC Permakanan (initialized={self.qc_items_initialized})"
+
+    @classmethod
+    def get_settings(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class FoodQCCategory(models.Model):
+    """Master Kategori Inspeksi QC Permakanan yang dapat dikelola Admin."""
+    name = models.CharField(max_length=150)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['order', 'id']
+
+    def __str__(self):
+        return self.name
+
+
+class FoodQCItem(models.Model):
+    """Master Poin Inspeksi & Standar Kualitas (Target) QC Permakanan yang dapat dikelola Admin."""
+    category = models.ForeignKey(FoodQCCategory, on_delete=models.CASCADE, related_name='items')
+    name = models.CharField(max_length=150)
+    target = models.TextField(help_text="Standar Kualitas (Target)")
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    legacy_field = models.CharField(max_length=32, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['order', 'id']
+
+    def __str__(self):
+        return f"{self.category.name} - {self.name}"

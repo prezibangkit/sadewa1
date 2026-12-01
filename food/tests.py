@@ -5,7 +5,8 @@ from django.utils import timezone
 from django.core.files.uploadedfile import SimpleUploadedFile
 from .models import (
     FoodMenu, TodayMenu, PaidFoodItem, PaidFoodOrder,
-    PaidFoodOrderLine, FoodAllergy, MenuPoll, FoodQCInspection, PaymentSetting
+    PaidFoodOrderLine, FoodAllergy, MenuPoll, FoodQCInspection, PaymentSetting,
+    FoodQCCategory, FoodQCItem, FoodQCSetting
 )
 
 User = get_user_model()
@@ -472,6 +473,163 @@ class PaidFoodStoreAndSubmenuSearchTests(TestCase):
         self.assertTrue(pdf_bytes.startswith(b'%PDF'))
         self.assertIn(b'/Subtype /Image', pdf_bytes)
         self.assertLess(len(pdf_bytes), 150 * 1024)
+
+
+class FoodQCDynamicMasterTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_qc',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Admin QC Sadewa'
+        )
+        self.kitchen = User.objects.create_user(
+            username='petugas_qc',
+            password='password123',
+            role='Kitchen',
+            status='active',
+            full_name='Petugas QC Dapur'
+        )
+        self.client = Client()
+
+    def test_default_qc_categories_and_items_seeded_once(self):
+        """Halaman QC otomatis melakukan seeder awal 3 kategori & 11 poin standar serta menampilkan kontrol Admin hanya untuk Admin."""
+        self.client.login(username='admin_qc', password='password123')
+        res = self.client.get(reverse('food_qc'))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(FoodQCCategory.objects.count(), 3)
+        self.assertEqual(FoodQCItem.objects.count(), 11)
+        self.assertContains(res, 'openQCCategoryModal()')
+        self.assertContains(res, 'openQCItemModal()')
+
+        # Pengguna non-admin dapat melihat poin inspeksi tetapi tidak melihat tombol kelola Admin
+        self.client.logout()
+        self.client.login(username='petugas_qc', password='password123')
+        res_non_admin = self.client.get(reverse('food_qc'))
+        self.assertEqual(res_non_admin.status_code, 200)
+        self.assertNotContains(res_non_admin, 'openQCCategoryModal()')
+        self.assertNotContains(res_non_admin, 'id="qcCategoryModal"')
+
+    def test_admin_can_crud_and_reorder_qc_category_and_item_with_target(self):
+        """Admin dapat menambah, mengubah, mengurutkan, dan menghapus Kategori, Poin Inspeksi, serta Standar Kualitas (Target)."""
+        self.client.login(username='admin_qc', password='password123')
+        self.client.get(reverse('food_qc'))
+
+        # 1. Tambah kategori baru
+        res_add_cat = self.client.post(reverse('food_qc_category_create'), {
+            'name': 'KEAMANAN PANGAN & SANITASI',
+            'order': 40,
+        })
+        self.assertEqual(res_add_cat.status_code, 302)
+        new_cat = FoodQCCategory.objects.filter(name='KEAMANAN PANGAN & SANITASI').first()
+        self.assertIsNotNone(new_cat)
+
+        # 2. Ubah nama kategori
+        res_upd_cat = self.client.post(reverse('food_qc_category_update', args=[new_cat.id]), {
+            'name': 'KEAMANAN PANGAN & SANITASI DAPUR',
+        })
+        self.assertEqual(res_upd_cat.status_code, 302)
+        new_cat.refresh_from_db()
+        self.assertEqual(new_cat.name, 'KEAMANAN PANGAN & SANITASI DAPUR')
+
+        # 3. Reorder kategori naik
+        res_reord_cat = self.client.post(reverse('food_qc_category_reorder', args=[new_cat.id]), {
+            'direction': 'up',
+        })
+        self.assertEqual(res_reord_cat.status_code, 302)
+        ordered_cats = list(FoodQCCategory.objects.order_by('order', 'id').values_list('id', flat=True))
+        self.assertEqual(ordered_cats[-2], new_cat.id)
+
+        # 4. Tambah poin inspeksi + standar kualitas (target) ke kategori baru
+        res_add_item = self.client.post(reverse('food_qc_item_create'), {
+            'category_id': new_cat.id,
+            'name': 'Uji Cepat Formalin & Boraks',
+            'target': 'Hasil test kit negatif (-) 100% bebas bahan berbahaya.',
+            'order': 10,
+        })
+        self.assertEqual(res_add_item.status_code, 302)
+        new_item = FoodQCItem.objects.filter(category=new_cat, name='Uji Cepat Formalin & Boraks').first()
+        self.assertIsNotNone(new_item)
+
+        # 5. Ubah poin inspeksi & standar kualitas (target)
+        res_upd_item = self.client.post(reverse('food_qc_item_update', args=[new_item.id]), {
+            'category_id': new_cat.id,
+            'name': 'Uji Cepat Keamanan Bahan',
+            'target': 'Bebas formalin, boraks & pewarna tekstil.',
+        })
+        self.assertEqual(res_upd_item.status_code, 302)
+        new_item.refresh_from_db()
+        self.assertEqual(new_item.name, 'Uji Cepat Keamanan Bahan')
+        self.assertEqual(new_item.target, 'Bebas formalin, boraks & pewarna tekstil.')
+
+        # 6. Simpan inspeksi QC menggunakan poin dinamis & verifikasi evaluasi status + PDF
+        today_str = timezone.localdate().strftime('%Y-%m-%d')
+        res_submit = self.client.post(reverse('food_qc'), {
+            'date': today_str,
+            'meal_time': 'Pagi',
+            'inspection_time': '07:15',
+            'menu_name': 'Nasi Uduk & Ayam Bakar',
+            'sample_count': 2,
+            'qc_items_submitted': '1',
+            f'qc_item_{new_item.id}_status': 'G',
+            f'qc_item_{new_item.id}_notes': 'Perlu verifikasi ulang batch tahu',
+        }, follow=True)
+        self.assertEqual(res_submit.status_code, 200)
+        qc = FoodQCInspection.objects.get(date=timezone.localdate(), meal_time='Pagi')
+        self.assertFalse(qc.is_all_passed)
+        structured = qc.get_structured_items()
+        matched_items = [it for c in structured for it in c['items'] if it['id'] == new_item.id]
+        self.assertEqual(len(matched_items), 1)
+        self.assertEqual(matched_items[0]['status'], 'G')
+        self.assertEqual(matched_items[0]['notes'], 'Perlu verifikasi ulang batch tahu')
+
+        # Pastikan halaman PDF tetap tergenerate valid meski memuat karakter khusus (&) pada kategori & target
+        pdf_res = self.client.get(reverse('food_qc_pdf', args=[qc.id]))
+        self.assertEqual(pdf_res.status_code, 200)
+        pdf_bytes = b''.join(pdf_res.streaming_content) if hasattr(pdf_res, 'streaming_content') else pdf_res.content
+        self.assertTrue(pdf_bytes.startswith(b'%PDF'))
+
+        # 7. Hapus poin inspeksi & kategori, pastikan tidak otomatis dibuat ulang (initialized flag tetap True)
+        res_del_item = self.client.post(reverse('food_qc_item_delete', args=[new_item.id]))
+        self.assertEqual(res_del_item.status_code, 302)
+        self.assertFalse(FoodQCItem.objects.filter(id=new_item.id).exists())
+
+        res_del_cat = self.client.post(reverse('food_qc_category_delete', args=[new_cat.id]))
+        self.assertEqual(res_del_cat.status_code, 302)
+        self.assertFalse(FoodQCCategory.objects.filter(id=new_cat.id).exists())
+
+        # Hapus seluruh kategori pun tidak memicu seeder ulang
+        for cat in list(FoodQCCategory.objects.all()):
+            self.client.post(reverse('food_qc_category_delete', args=[cat.id]))
+        self.assertEqual(FoodQCCategory.objects.count(), 0)
+        res_empty = self.client.get(reverse('food_qc'))
+        self.assertEqual(res_empty.status_code, 200)
+        self.assertEqual(FoodQCCategory.objects.count(), 0)
+        self.assertTrue(FoodQCSetting.get_settings().qc_items_initialized)
+
+    def test_non_admin_forbidden_from_qc_master_endpoints(self):
+        """Pengguna non-admin mendapat 403 Forbidden saat mengakses endpoint kelola kategori/poin QC."""
+        self.client.login(username='admin_qc', password='password123')
+        self.client.get(reverse('food_qc'))
+        cat = FoodQCCategory.objects.first()
+        item = FoodQCItem.objects.first()
+        self.client.logout()
+
+        self.client.login(username='petugas_qc', password='password123')
+        endpoints = [
+            (reverse('food_qc_category_create'), {'name': 'Hack Kategori'}),
+            (reverse('food_qc_category_update', args=[cat.id]), {'name': 'Hack Edit'}),
+            (reverse('food_qc_category_delete', args=[cat.id]), {}),
+            (reverse('food_qc_category_reorder', args=[cat.id]), {'direction': 'down'}),
+            (reverse('food_qc_item_create'), {'category_id': cat.id, 'name': 'Hack Poin', 'target': 'Hack'}),
+            (reverse('food_qc_item_update', args=[item.id]), {'name': 'Hack', 'target': 'Hack'}),
+            (reverse('food_qc_item_delete', args=[item.id]), {}),
+            (reverse('food_qc_item_reorder', args=[item.id]), {'direction': 'down'}),
+        ]
+        for url, payload in endpoints:
+            res = self.client.post(url, payload)
+            self.assertEqual(res.status_code, 403, f"Expected 403 for {url}, got {res.status_code}")
 
 
 class PaidFoodMultiOrderWorkflowTests(TestCase):

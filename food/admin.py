@@ -2,7 +2,7 @@ from django.contrib import admin
 from .models import (
     FoodMenu, TodayMenu, MenuPoll, FoodAllergy,
     PaidFoodItem, PaidFoodOrder, PaidFoodOrderLine, PaidFoodChat, PaymentSetting,
-    FoodQCInspection
+    FoodQCInspection, FoodQCSetting, FoodQCCategory, FoodQCItem
 )
 
 
@@ -66,3 +66,23 @@ class FoodQCInspectionAdmin(admin.ModelAdmin):
     list_display = ('date', 'meal_time', 'inspector_name', 'is_all_passed', 'pdf_updated_at', 'pdf_file')
     list_filter = ('date', 'meal_time')
     search_fields = ('menu_name', 'inspector_name')
+
+
+@admin.register(FoodQCSetting)
+class FoodQCSettingAdmin(admin.ModelAdmin):
+    list_display = ('id', 'qc_items_initialized', 'updated_at')
+
+
+@admin.register(FoodQCCategory)
+class FoodQCCategoryAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'order', 'is_active', 'updated_at')
+    list_filter = ('is_active',)
+    ordering = ('order', 'id')
+
+
+@admin.register(FoodQCItem)
+class FoodQCItemAdmin(admin.ModelAdmin):
+    list_display = ('id', 'category', 'name', 'order', 'is_active', 'legacy_field', 'updated_at')
+    list_filter = ('category', 'is_active')
+    search_fields = ('name', 'target')
+    ordering = ('category__order', 'order', 'id')
