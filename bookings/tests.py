@@ -4424,11 +4424,75 @@ class BookingCollisionAndStatusTest(TestCase):
         self.assertEqual(chk_res.status_code, 400)
         self.assertIn('belum memasuki periode check-in', chk_res.data.get('error', ''))
 
+    def test_guest_status_batal_filter_dropdown_and_queryset(self):
+        """
+        Memastikan opsi filter Status Penghuni 'Batal' tersedia pada dropdown
+        Filter & Pencarian Daftar Reservasi Kamar dan menyaring hanya reservasi berstatus 'Batal'.
+        """
+        today = date.today()
+        yesterday = today - timedelta(days=1)
+        tomorrow = today + timedelta(days=2)
 
+        rsv_active = Reservation.objects.create(
+            guest_name='Tamu Aktif Filter',
+            room=self.room,
+            bed=self.bed,
+            check_in=yesterday,
+            check_out=tomorrow,
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        rsv_selesai = Reservation.objects.create(
+            guest_name='Tamu Selesai Filter',
+            room=self.room,
+            bed=self.bed_b,
+            check_in=today - timedelta(days=5),
+            check_out=today - timedelta(days=2),
+            status='Selesai',
+        )
+        rsv_batal = Reservation.objects.create(
+            guest_name='Tamu Batal Filter',
+            room=self.room2,
+            bed=self.bed_r2,
+            check_in=yesterday,
+            check_out=tomorrow,
+            status=BookingRequest.STATUS_BATAL,
+        )
 
+        self.client.force_login(self.admin)
 
+        # 1. Pastikan opsi dropdown 'Batal' tampil di halaman Daftar Reservasi Kamar
+        res_all = self.client.get('/pemesanan/daftar/')
+        self.assertEqual(res_all.status_code, 200)
+        html_all = res_all.content.decode('utf-8')
+        self.assertIn('<option value="Batal" >Batal</option>', html_all)
 
+        # 2. Filter guest_status=Batal hanya menampilkan reservasi berstatus 'Batal'
+        res_batal = self.client.get('/pemesanan/daftar/?guest_status=Batal')
+        self.assertEqual(res_batal.status_code, 200)
+        html_batal = res_batal.content.decode('utf-8')
+        self.assertIn('<option value="Batal" selected>Batal</option>', html_batal)
+        self.assertTrue(res_batal.context['has_active_filters'])
 
+        rsv_ids = [r.id for r in res_batal.context['reservations']]
+        self.assertEqual(rsv_ids, [rsv_batal.id])
+        self.assertNotIn(rsv_active.id, rsv_ids)
+        self.assertNotIn(rsv_selesai.id, rsv_ids)
+        self.assertIn('Tamu Batal Filter', html_batal)
+        self.assertNotIn('Tamu Aktif Filter', html_batal)
+        self.assertNotIn('Tamu Selesai Filter', html_batal)
+
+        # 3. Export berdasarkan filter guest_status=Batal tanpa selected_ids hanya memuat tamu Batal
+        res_exp = self.client.post('/pemesanan/reservasi/export/', {
+            'format': 'excel',
+            'guest_status': 'Batal',
+            'columns': 'no,name,status',
+        })
+        self.assertEqual(res_exp.status_code, 200)
+        import openpyxl, io
+        wb = openpyxl.load_workbook(io.BytesIO(res_exp.content))
+        ws = wb.active
+        exported_names = [ws.cell(row=r, column=2).value for r in range(5, 10) if ws.cell(row=r, column=2).value]
+        self.assertEqual(exported_names, ['Tamu Batal Filter'])
 
     def test_reservation_delete_api_single_and_bulk(self):
 

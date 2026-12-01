@@ -2258,7 +2258,7 @@ def _get_filtered_reservations_queryset(request):
     - start_date & end_date (periode tanggal Check-In / Check-Out)
     - q_name (Nama Penghuni / ID Reservasi / Nomor Kamar)
     - q_diklat_alamat (Nama Diklat / Alamat / Unit Kerja)
-    - guest_status (Aktif / Tidak Aktif)
+    - guest_status (Aktif / Mendatang / Tidak Aktif / Batal)
     - room_type (Executive / Standard)
     """
     qs = Reservation.objects.select_related(
@@ -2310,7 +2310,7 @@ def _get_filtered_reservations_queryset(request):
             Q(booking_request__institution_address__icontains=q_diklat_alamat)
         )
 
-    # 4. Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif) berdasarkan tanggal & jam pengaturan
+    # 4. Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif / Batal) berdasarkan tanggal & jam pengaturan
     if guest_status in ('Aktif', 'Mendatang', 'Tidak Aktif'):
         setting_flt = BookingSetting.get_settings()
         now_flt = timezone.localtime()

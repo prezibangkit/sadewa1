@@ -264,7 +264,7 @@
                     </div>
                 </div>
 
-                <!-- Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif) -->
+                <!-- Filter Status Penghuni (Aktif / Mendatang / Tidak Aktif / Batal) -->
                 <div>
                     <label class="block text-[11px] font-bold text-slate-600 mb-1">Status Penghuni</label>
                     <select name="guest_status" id="rsvFilterGuestStatus"
@@ -273,6 +273,7 @@
                         <option value="Aktif" {% if filters.guest_status == 'Aktif' %}selected{% endif %}>Penghuni Aktif (Sedang Menginap)</option>
                         <option value="Mendatang" {% if filters.guest_status == 'Mendatang' %}selected{% endif %}>Reservasi Mendatang (Belum Masuk Periode)</option>
                         <option value="Tidak Aktif" {% if filters.guest_status == 'Tidak Aktif' %}selected{% endif %}>Tidak Aktif / Selesai</option>
+                        <option value="Batal" {% if filters.guest_status == 'Batal' %}selected{% endif %}>Batal</option>
                     </select>
                 </div>
 
