@@ -114,6 +114,8 @@ def generate_rent_recap_excel(invoices_data, meta_info=None, selected_columns=No
 
     cols_def = get_column_definitions(selected_columns, include_ttd)
     num_cols = len(cols_def) or 1
+    col_keys = {c[0] for c in cols_def}
+    show_financial_summary = ('subtotal' in col_keys) and ('paid_status' in col_keys)
 
     # Palet Warna Full Colour SADEWA
     navy_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
@@ -157,9 +159,12 @@ def generate_rent_recap_excel(invoices_data, meta_info=None, selected_columns=No
     # 3. Baris Ringkasan Info (di luar tabel, tanpa border/shading)
     count_data = len(invoices_data)
     ws.merge_cells(start_row=3, start_column=1, end_row=3, end_column=num_cols)
+    info_text = f"Total Transaksi: {count_data} Data"
+    if show_financial_summary:
+        info_text += f" | Total Terbayar (Lunas): {format_currency(total_lunas)}"
     cell_info = ws.cell(
         row=3, column=1,
-        value=f"Total Transaksi: {count_data} Data | Total Terbayar (Lunas): {format_currency(total_lunas)}"
+        value=info_text
     )
     cell_info.font = Font(name="Calibri", size=11, bold=True, color="0F172A")
     cell_info.alignment = Alignment(horizontal="right", vertical="center")
@@ -246,7 +251,7 @@ def generate_rent_recap_excel(invoices_data, meta_info=None, selected_columns=No
             c.alignment = Alignment(horizontal=align_type, vertical="center", wrap_text=True)
 
     # 6. Baris Ringkasan Total (Summary Row Proporsional)
-    if invoices_data:
+    if invoices_data and show_financial_summary:
         summary_row_idx = len(invoices_data) + 5
         ws.row_dimensions[summary_row_idx].height = 32
 
@@ -330,6 +335,8 @@ def generate_rent_recap_pdf(invoices_data, meta_info=None, selected_columns=None
 
     cols_def = get_column_definitions(selected_columns, include_ttd)
     num_cols = len(cols_def) or 1
+    col_keys = {c[0] for c in cols_def}
+    show_financial_summary = ('subtotal' in col_keys) and ('paid_status' in col_keys)
 
     total_requested_width = sum(w for _, _, w, _ in cols_def)
     available_width = 805.0
@@ -372,8 +379,11 @@ def generate_rent_recap_pdf(invoices_data, meta_info=None, selected_columns=None
     )
 
     count_data = len(invoices_data)
+    info_html = f"<b>Total Transaksi:</b> {count_data} Data"
+    if show_financial_summary:
+        info_html += f" &nbsp;&bull;&nbsp; <b>Total Terbayar (Lunas):</b> {format_currency(total_lunas)}"
     info_paragraph = Paragraph(
-        f"<b>Total Transaksi:</b> {count_data} Data &nbsp;&bull;&nbsp; <b>Total Terbayar (Lunas):</b> {format_currency(total_lunas)}",
+        info_html,
         style_info_right
     )
 
@@ -486,7 +496,8 @@ def generate_rent_recap_pdf(invoices_data, meta_info=None, selected_columns=None
         table_data.append(row_cells)
 
     # 3. Baris Ringkasan Total (Summary Row Proporsional)
-    if invoices_data:
+    has_summary_row = bool(invoices_data) and show_financial_summary
+    if has_summary_row:
         summary_cells = []
         amt_col_indices_0 = [i for i, (col_key, _, _, _) in enumerate(cols_def) if col_key in ('subtotal', 'total_due')]
 
@@ -537,13 +548,16 @@ def generate_rent_recap_pdf(invoices_data, meta_info=None, selected_columns=None
         ('BOTTOMPADDING', (0, 0), (-1, 0), 6),
         # Data Rows
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
-        ('ROWBACKGROUNDS', (0, 1), (-1, -2 if len(invoices_data) else -1), [colors.white, colors.HexColor('#F8FAFC')]),
         ('TOPPADDING', (0, 1), (-1, -1), 5),
         ('BOTTOMPADDING', (0, 1), (-1, -1), 5),
     ]
-
-    # Style untuk baris total di paling bawah jika ada data
     if invoices_data:
+        table_style_list.append(
+            ('ROWBACKGROUNDS', (0, 1), (-1, -2 if has_summary_row else -1), [colors.white, colors.HexColor('#F8FAFC')])
+        )
+
+    # Style untuk baris total di paling bawah jika ditampilkan
+    if has_summary_row:
         summary_row_0 = total_rows - 1
         table_style_list.extend([
             ('BACKGROUND', (0, summary_row_0), (-1, summary_row_0), colors.HexColor('#0F172A')),

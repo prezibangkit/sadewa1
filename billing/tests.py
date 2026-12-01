@@ -549,3 +549,103 @@ class RentRecapTests(TestCase):
         res_recap = self.client.get(reverse('rent_recap'))
         self.assertEqual(res_recap.status_code, 200)
         self.assertContains(res_recap, 'Rp 1.000.000')
+
+    def test_rent_recap_export_hides_totals_when_subtotal_or_paid_status_unchecked(self):
+        """
+        Memastikan pada Export Rekap Sewa Kamar (Excel & PDF):
+        - Jika kolom subtotal DAN status bayar (paid_status) dicentang, tampilkan
+          'Total Terbayar (Lunas):' dan baris 'TOTAL KESELURUHAN'.
+        - Jika subtotal ATAU status bayar di-uncheck (salah satu atau keduanya),
+          hasil export tidak menampilkan 'Total Terbayar (Lunas):' maupun baris 'TOTAL KESELURUHAN'.
+        """
+        import base64
+        import openpyxl
+        import re
+        import zlib
+
+        def extract_pdf_text(pdf_bytes):
+            chunks = [pdf_bytes]
+            for raw_stream in re.findall(rb'stream\r?\n(.*?)\r?\n?endstream', pdf_bytes, re.S):
+                data = raw_stream.strip()
+                try:
+                    data = base64.a85decode(data, adobe=True)
+                except Exception:
+                    pass
+                try:
+                    data = zlib.decompress(data)
+                except Exception:
+                    pass
+                chunks.append(data)
+            text = b'\n'.join(chunks).decode('latin1', errors='ignore')
+            return text.replace('\\(', '(').replace('\\)', ')')
+
+        url = reverse('rent_recap_export')
+
+        # 1. Kedua kolom (subtotal & paid_status) dicentang -> tampilkan keduanya
+        cols_both = 'no,guest_name,subtotal,total_due,paid_status'
+        res_xls_both = self.client.get(url, {
+            'format': 'excel',
+            'columns': cols_both,
+            'selected_ids': str(self.invoice.id),
+        })
+        self.assertEqual(res_xls_both.status_code, 200)
+        wb_both = openpyxl.load_workbook(io.BytesIO(res_xls_both.content))
+        ws_both = wb_both.active
+        self.assertIn('Total Terbayar (Lunas):', str(ws_both.cell(row=3, column=1).value))
+        all_vals_both = [
+            str(ws_both.cell(row=r, column=c).value or '')
+            for r in range(1, ws_both.max_row + 1)
+            for c in range(1, ws_both.max_column + 1)
+        ]
+        self.assertTrue(any('TOTAL KESELURUHAN' in v for v in all_vals_both))
+        self.assertEqual(ws_both.max_row, 6)  # 4 header/info + 1 data + 1 summary
+
+        res_pdf_both = self.client.get(url, {
+            'format': 'pdf',
+            'columns': cols_both,
+            'selected_ids': str(self.invoice.id),
+        })
+        self.assertEqual(res_pdf_both.status_code, 200)
+        pdf_txt_both = extract_pdf_text(res_pdf_both.content)
+        self.assertIn('Total Terbayar (Lunas):', pdf_txt_both)
+        self.assertIn('TOTAL KESELURUHAN', pdf_txt_both)
+
+        # 2. Uji 3 kasus uncheck: tanpa subtotal, tanpa paid_status, dan tanpa keduanya
+        unchecked_cases = [
+            ('no_subtotal', 'no,guest_name,total_due,paid_status'),
+            ('no_paid_status', 'no,guest_name,subtotal,total_due'),
+            ('neither', 'no,guest_name,room,night_count'),
+        ]
+        for label, cols_str in unchecked_cases:
+            with self.subTest(case=label):
+                # Excel
+                res_xls = self.client.get(url, {
+                    'format': 'excel',
+                    'columns': cols_str,
+                    'selected_ids': str(self.invoice.id),
+                })
+                self.assertEqual(res_xls.status_code, 200)
+                wb = openpyxl.load_workbook(io.BytesIO(res_xls.content))
+                ws = wb.active
+                row3_val = str(ws.cell(row=3, column=1).value or '')
+                self.assertIn('Total Transaksi: 1 Data', row3_val)
+                self.assertNotIn('Total Terbayar (Lunas)', row3_val)
+                all_vals = [
+                    str(ws.cell(row=r, column=c).value or '')
+                    for r in range(1, ws.max_row + 1)
+                    for c in range(1, ws.max_column + 1)
+                ]
+                self.assertFalse(any('TOTAL KESELURUHAN' in v for v in all_vals))
+                self.assertEqual(ws.max_row, 5)  # 4 header/info + 1 data, tanpa baris summary
+
+                # PDF
+                res_pdf = self.client.get(url, {
+                    'format': 'pdf',
+                    'columns': cols_str,
+                    'selected_ids': str(self.invoice.id),
+                })
+                self.assertEqual(res_pdf.status_code, 200)
+                pdf_txt = extract_pdf_text(res_pdf.content)
+                self.assertIn('Total Transaksi:', pdf_txt)
+                self.assertNotIn('Total Terbayar (Lunas)', pdf_txt)
+                self.assertNotIn('TOTAL KESELURUHAN', pdf_txt)
