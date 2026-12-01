@@ -4,7 +4,8 @@ from django.utils import timezone
 from datetime import timedelta, date
 
 from rooms.models import Building, Room
-from facilitycare.models import FacilityMaintenanceReport
+from facilitycare.models import FacilityMaintenanceReport, FacilityCareActivityItem
+from facilitycare.services import ensure_default_facility_activities
 from facilitycare.pdf_generator import save_facility_care_pdf_file, generate_facility_care_pdf_bytes
 
 User = get_user_model()
@@ -377,3 +378,181 @@ class FacilityMaintenanceTests(TestCase):
         self.assertIn('data-is-early="1"', content)
         self.assertIn(room101.ac_next_formatted, content)
         self.assertIn("handleRoomCheckboxClick(this, 'ac')", content)
+
+
+class FacilityCareActivityManagementTests(TestCase):
+    def setUp(self):
+        from access.models import MenuPermission
+
+        self.admin = User.objects.create_user(
+            username='admin_fc_act',
+            password='password123',
+            full_name='Admin Fasilitas',
+            role='Admin',
+            is_superuser=True,
+        )
+        self.teknisi = User.objects.create_user(
+            username='teknisi_fc_act',
+            password='password123',
+            full_name='Teknisi Fasilitas',
+            role='Teknisi',
+            status='active',
+        )
+        MenuPermission.objects.update_or_create(
+            role='Teknisi', menu_key='facility_care', defaults={'custom_allowed': True}
+        )
+        MenuPermission.objects.update_or_create(
+            role='Teknisi', menu_key='tbl_facility_care', defaults={'custom_allowed': True}
+        )
+        self.building = Building.objects.create(name='Arjuna', room_type='Executive', order=1)
+        self.room1 = Room.objects.create(building=self.building, number='101', key='Arjuna-101')
+
+    def test_admin_can_add_edit_reorder_and_delete_activities(self):
+        import json
+        from django.urls import reverse
+
+        self.client.force_login(self.admin)
+
+        # Buka halaman awal -> 12 kegiatan bawaan (4 per kategori) otomatis terinisialisasi
+        page = self.client.get(reverse('facility_care'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'id="btnAddFcActivity_ac"')
+        self.assertContains(page, 'id="fcActivityModal"')
+        self.assertEqual(FacilityCareActivityItem.objects.filter(category='AC').count(), 4)
+        self.assertEqual(FacilityCareActivityItem.objects.filter(category='Pompa Air').count(), 4)
+        self.assertEqual(FacilityCareActivityItem.objects.filter(category='Listrik').count(), 4)
+
+        # 1. Tambah kegiatan baru pada kategori AC
+        res_add = self.client.post(
+            reverse('facility_care_activity_create'),
+            data=json.dumps({
+                'category': 'AC',
+                'title': 'Pembersihan Pipa Kondensasi',
+                'activity_type': FacilityCareActivityItem.TYPE_CHECKBOX_ONLY,
+                'order': 5,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_add.status_code, 200)
+        add_data = res_add.json()
+        self.assertEqual(add_data['status'], 'success')
+        new_id = add_data['item']['id']
+        self.assertEqual(FacilityCareActivityItem.objects.filter(category='AC').count(), 5)
+
+        # 2. Ubah kegiatan menjadi detail_textarea
+        res_edit = self.client.post(
+            reverse('facility_care_activity_update', kwargs={'pk': new_id}),
+            data=json.dumps({
+                'title': 'Pembersihan & Vakum Pipa Drainase AC',
+                'activity_type': FacilityCareActivityItem.TYPE_DETAIL_TEXTAREA,
+                'placeholder': 'Tuliskan kondisi pipa drainase...',
+                'order': 5,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_edit.status_code, 200)
+        edited = FacilityCareActivityItem.objects.get(pk=new_id)
+        self.assertEqual(edited.title, 'Pembersihan & Vakum Pipa Drainase AC')
+        self.assertEqual(edited.activity_type, FacilityCareActivityItem.TYPE_DETAIL_TEXTAREA)
+
+        # 3. Ubah urutan naik
+        res_reorder = self.client.post(
+            reverse('facility_care_activity_reorder', kwargs={'pk': new_id}),
+            data=json.dumps({'direction': 'up'}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_reorder.status_code, 200)
+        edited.refresh_from_db()
+        self.assertEqual(edited.order, 4)
+
+        # 4. Submit form laporan AC dinamis dengan kegiatan baru dicentang
+        routine_ac = FacilityCareActivityItem.objects.filter(category='AC', legacy_key='routine').first()
+        res_submit = self.client.post(
+            reverse('facility_care'),
+            data={
+                'category': 'AC',
+                'building_id': str(self.building.id),
+                'rooms': ['Arjuna-101'],
+                'check_date': date.today().strftime('%Y-%m-%d'),
+                'fc_activities_submitted': '1',
+                f'act_checked_{routine_ac.id}': '1',
+                f'act_sub_{routine_ac.id}': ['bersihkan_filter_evaporator'],
+                f'act_next_date_{routine_ac.id}': (date.today() + timedelta(days=90)).strftime('%Y-%m-%d'),
+                f'act_checked_{new_id}': '1',
+                f'act_detail_{new_id}': 'Pipa drainase telah divakum lancar',
+                'status': 'Baik',
+            },
+            follow=True,
+        )
+        self.assertEqual(res_submit.status_code, 200)
+
+        rep = FacilityMaintenanceReport.objects.filter(officer=self.admin, category='AC', check_date=date.today()).first()
+        self.assertIsNotNone(rep)
+        self.assertTrue(rep.is_routine_maintenance)
+        self.assertTrue(rep.activities_data.get(str(new_id), {}).get('checked'))
+        self.assertEqual(rep.activities_data.get(str(new_id), {}).get('detail'), 'Pipa drainase telah divakum lancar')
+        pdf_bytes = generate_facility_care_pdf_bytes(rep)
+        self.assertTrue(pdf_bytes.startswith(b'%PDF'))
+
+        # 5. Hapus kegiatan baru dan salah satu kegiatan bawaan -> tidak dibuat ulang otomatis
+        res_del = self.client.post(
+            reverse('facility_care_activity_delete', kwargs={'pk': new_id}),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_del.status_code, 200)
+        self.assertFalse(FacilityCareActivityItem.objects.filter(pk=new_id).exists())
+
+        uninstall_ac = FacilityCareActivityItem.objects.filter(category='AC', legacy_key='uninstall').first()
+        res_del2 = self.client.post(
+            reverse('facility_care_activity_delete', kwargs={'pk': uninstall_ac.id}),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_del2.status_code, 200)
+        ensure_default_facility_activities('AC')
+        self.assertFalse(FacilityCareActivityItem.objects.filter(category='AC', legacy_key='uninstall').exists())
+        self.assertEqual(FacilityCareActivityItem.objects.filter(category='AC').count(), 3)
+
+    def test_non_admin_cannot_manage_facility_activities(self):
+        import json
+        from django.urls import reverse
+
+        ensure_default_facility_activities('AC')
+        target = FacilityCareActivityItem.objects.filter(category='AC').first()
+
+        self.client.force_login(self.teknisi)
+
+        page = self.client.get(reverse('facility_care'))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'id="btnAddFcActivity_ac"')
+        self.assertNotContains(page, 'id="fcActivityModal"')
+
+        res_add = self.client.post(
+            reverse('facility_care_activity_create'),
+            data=json.dumps({'category': 'AC', 'title': 'Tes ilegal', 'activity_type': 'checkbox_only'}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_add.status_code, 403)
+
+        res_edit = self.client.post(
+            reverse('facility_care_activity_update', kwargs={'pk': target.id}),
+            data=json.dumps({'title': 'Ubah ilegal', 'activity_type': target.activity_type}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_edit.status_code, 403)
+
+        res_del = self.client.post(
+            reverse('facility_care_activity_delete', kwargs={'pk': target.id}),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_del.status_code, 403)
+
+        res_reorder = self.client.post(
+            reverse('facility_care_activity_reorder', kwargs={'pk': target.id}),
+            data=json.dumps({'direction': 'down'}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_reorder.status_code, 403)
+

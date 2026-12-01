@@ -1,5 +1,8 @@
 from django.contrib import admin
-from .models import CareTemplate, CareState, CareReport, CarePdf, FacilityMaintenanceReport
+from .models import (
+    CareTemplate, CareState, CareReport, CarePdf,
+    FacilityMaintenanceReport, FacilityCareActivityItem, FacilityCareSetting
+)
 
 
 @admin.register(FacilityMaintenanceReport)
@@ -32,3 +35,16 @@ class CareReportAdmin(admin.ModelAdmin):
 @admin.register(CarePdf)
 class CarePdfAdmin(admin.ModelAdmin):
     list_display = ('month', 'year', 'file', 'generated_at')
+
+
+@admin.register(FacilityCareActivityItem)
+class FacilityCareActivityItemAdmin(admin.ModelAdmin):
+    list_display = ('category', 'order', 'title', 'activity_type', 'default_checked', 'is_active', 'legacy_key')
+    list_filter = ('category', 'activity_type', 'is_active')
+    search_fields = ('title', 'legacy_key')
+    ordering = ('category', 'order', 'id')
+
+
+@admin.register(FacilityCareSetting)
+class FacilityCareSettingAdmin(admin.ModelAdmin):
+    list_display = ('id', 'initialized_categories', 'updated_at')

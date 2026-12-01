@@ -135,6 +135,9 @@ class FacilityMaintenanceReport(models.Model):
     is_install = models.BooleanField(default=False, verbose_name="4. Pemasangan Unit Baru")
     install_detail = models.TextField(blank=True, verbose_name="Rincian Pemasangan Unit Baru")
 
+    # Data Kegiatan Dinamis (keyed by FacilityCareActivityItem.id)
+    activities_data = models.JSONField(default=dict, blank=True, verbose_name="Data Kegiatan Dilakukan (JSON)")
+
     # Kondisi Hasil Akhir & Catatan
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default=STATUS_BAIK, verbose_name="Kondisi Hasil Pemeriksaan")
     notes = models.TextField(blank=True, verbose_name="Catatan Temuan / Rekomendasi")
@@ -177,6 +180,8 @@ class FacilityMaintenanceReport(models.Model):
 
     @property
     def active_activities_count(self):
+        if isinstance(self.activities_data, dict) and self.activities_data:
+            return sum(1 for v in self.activities_data.values() if isinstance(v, dict) and v.get('checked'))
         count = 0
         if self.is_routine_maintenance:
             count += 1
@@ -187,4 +192,71 @@ class FacilityMaintenanceReport(models.Model):
         if self.is_install:
             count += 1
         return count
+
+
+class FacilityCareActivityItem(models.Model):
+    """
+    Master daftar 'Kegiatan yang Dilakukan' per Sub Menu (AC, Pompa Air, Listrik)
+    pada menu Pemeriksaan & Perawatan Fasilitas Asrama.
+    Admin dapat menambahkan, mengubah, menghapus, dan mengatur urutan kegiatan.
+    """
+    TYPE_ROUTINE = 'routine_maintenance'
+    TYPE_DETAIL_TEXTAREA = 'detail_textarea'
+    TYPE_CHECKBOX_ONLY = 'checkbox_only'
+
+    ACTIVITY_TYPE_CHOICES = [
+        (TYPE_ROUTINE, 'Perawatan Rutin (Sub-Checklist & Jadwal Berkala)'),
+        (TYPE_DETAIL_TEXTAREA, 'Ceklist dengan Isian Rincian (Teks)'),
+        (TYPE_CHECKBOX_ONLY, 'Ceklist Sederhana (Ya / Tidak)'),
+    ]
+
+    category = models.CharField(
+        max_length=50,
+        choices=FacilityMaintenanceReport.CATEGORY_CHOICES,
+        db_index=True,
+        verbose_name="Sub Menu / Kategori"
+    )
+    legacy_key = models.CharField(max_length=64, blank=True, default='', db_index=True, verbose_name="Kunci Legacy")
+    title = models.CharField(max_length=255, verbose_name="Judul Kegiatan")
+    badge_text = models.CharField(max_length=100, blank=True, default='', verbose_name="Label Badge")
+    activity_type = models.CharField(
+        max_length=30,
+        choices=ACTIVITY_TYPE_CHOICES,
+        default=TYPE_DETAIL_TEXTAREA,
+        verbose_name="Jenis Kegiatan"
+    )
+    placeholder = models.CharField(max_length=255, blank=True, default='', verbose_name="Placeholder Rincian")
+    sub_checklist_items = models.JSONField(default=list, blank=True, verbose_name="Daftar Sub-Checklist (Rutin)")
+    default_checked = models.BooleanField(default=False, verbose_name="Tercentang Bawaan")
+    order = models.PositiveIntegerField(default=1, verbose_name="Urutan Tampil")
+    is_active = models.BooleanField(default=True, verbose_name="Aktif")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Item Kegiatan Perawatan Fasilitas"
+        verbose_name_plural = "Daftar Kegiatan Perawatan Fasilitas"
+        ordering = ['category', 'order', 'id']
+
+    def __str__(self):
+        return f"[{self.category}] {self.order}. {self.title}"
+
+
+class FacilityCareSetting(models.Model):
+    """
+    Pengaturan Global Pemeriksaan & Perawatan Fasilitas Asrama.
+    Menyimpan penanda inisialisasi item kegiatan bawaan per kategori.
+    """
+    initialized_categories = models.JSONField(default=dict, blank=True, verbose_name="Kategori Terinisialisasi")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Pengaturan Perawatan Fasilitas"
+        verbose_name_plural = "Pengaturan Perawatan Fasilitas"
+
+    @classmethod
+    def get_setting(cls):
+        obj, _ = cls.objects.get_or_create(id=1)
+        return obj
+
 

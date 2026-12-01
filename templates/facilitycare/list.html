@@ -273,150 +273,7 @@
                     </div>
 
                     <!-- 2. Menentukan Kegiatan yang Dilakukan -->
-                    <div class="space-y-4 pt-4 border-t border-slate-100">
-                        <h4 class="font-bold text-slate-900 text-xs flex items-center gap-1.5 pb-2 border-b border-slate-100">
-                            <i class="fa-solid fa-list-check text-blue-600"></i>
-                            <span>2. Menentukan Kegiatan yang Dilakukan</span>
-                        </h4>
-
-                        <!-- Card Kegiatan 1: Perawatan Rutin AC -->
-                        <div class="p-4 rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50/60 to-white space-y-3">
-                            <div class="flex items-start justify-between">
-                                <label class="flex items-center space-x-2.5 cursor-pointer">
-                                    <input type="checkbox" name="is_routine_maintenance" id="ac_is_routine" value="1"
-                                        {% if today_ac %}{% if today_ac.is_routine_maintenance %}checked{% endif %}{% else %}checked{% endif %}
-                                        onchange="toggleRoutineBox('ac')"
-                                        class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
-                                    <span class="font-extrabold text-slate-900 text-xs">
-                                        1. Perawatan Rutin AC (Maintenance Berkala)
-                                    </span>
-                                </label>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">
-                                    Otomatis Jadwal Berkala
-                                </span>
-                            </div>
-
-                            <div id="ac_routine_sub_box" class="space-y-3 pl-6 {% if today_ac and not today_ac.is_routine_maintenance %}hidden{% endif %}">
-                                <p class="text-[11px] text-slate-600 font-semibold">Tindakan perawatan rutin yang dilakukan:</p>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="bersihkan_filter_evaporator"
-                                            {% if today_ac %}{% if 'bersihkan_filter_evaporator' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-blue-600 rounded">
-                                        <span class="text-slate-800 font-medium">Bersihkan filter &amp; evaporator</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="cek_freon"
-                                            {% if today_ac %}{% if 'cek_freon' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-blue-600 rounded">
-                                        <span class="text-slate-800 font-medium">Cek freon / tekanan refrigeran</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="saluran_drain"
-                                            {% if today_ac %}{% if 'saluran_drain' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-blue-600 rounded">
-                                        <span class="text-slate-800 font-medium">Saluran drain / pembuangan air</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="kelistrikan"
-                                            {% if today_ac %}{% if 'kelistrikan' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-blue-600 rounded">
-                                        <span class="text-slate-800 font-medium">Kelistrikan &amp; koneksi kabel</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="kebisingan"
-                                            {% if today_ac %}{% if 'kebisingan' in today_ac.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-blue-600 rounded">
-                                        <span class="text-slate-800 font-medium">Tingkat kebisingan &amp; getaran</span>
-                                    </label>
-                                </div>
-
-                                <!-- Tanggal Perawatan Berikutnya (Langsung Dijadwalkan) -->
-                                <div class="mt-3 p-3.5 rounded-xl bg-blue-100/70 border border-blue-300 space-y-2">
-                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                                        <label class="font-extrabold text-blue-900 text-xs flex items-center gap-1.5">
-                                            <i class="fa-solid fa-calendar-day text-blue-700"></i>
-                                            <span>Tanggal Perawatan Rutin Berikutnya (Jadwal Otomatis):</span>
-                                        </label>
-                                        <div class="flex items-center space-x-1.5">
-                                            <button type="button" onclick="setNextDatePreset('ac_next_date', 30)"
-                                                class="px-2 py-0.5 rounded bg-white hover:bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-300 transition">
-                                                +1 Bulan
-                                            </button>
-                                            <button type="button" onclick="setNextDatePreset('ac_next_date', 90)"
-                                                class="px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-bold hover:bg-blue-800 transition">
-                                                +3 Bulan (Standar AC)
-                                            </button>
-                                            <button type="button" onclick="setNextDatePreset('ac_next_date', 180)"
-                                                class="px-2 py-0.5 rounded bg-white hover:bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-300 transition">
-                                                +6 Bulan
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-3">
-                                        <input type="date" name="next_maintenance_date" id="ac_next_date"
-                                            value="{% if today_ac and today_ac.next_maintenance_date %}{{ today_ac.next_maintenance_date|date:'Y-m-d' }}{% else %}{{ default_ac_next_date }}{% endif %}"
-                                            class="px-3 py-2 bg-white border border-blue-400 rounded-lg text-slate-900 font-bold text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                                        <span class="text-[11px] text-blue-900">
-                                            <i class="fa-solid fa-circle-info mr-1 text-blue-600"></i>
-                                            Jadwal ini otomatis tercatat di sistem &amp; tertera pada PDF laporan.
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card Kegiatan 2: Perbaikan / Sparepart / Freon -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                            <label class="flex items-center space-x-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_repair_replace" id="ac_is_repair" value="1"
-                                    {% if today_ac and today_ac.is_repair_replace %}checked{% endif %}
-                                    onchange="toggleDetailInput('ac_repair_box', this.checked)"
-                                    class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
-                                <span class="font-extrabold text-slate-900 text-xs">
-                                    2. Perbaikan / Penggantian Sparepart / Pengisian Freon
-                                </span>
-                            </label>
-                            <div id="ac_repair_box" class="{% if not today_ac or not today_ac.is_repair_replace %}hidden{% endif %} pl-6 space-y-1">
-                                <textarea name="repair_detail" rows="2" placeholder="Tuliskan rincian suku cadang yang diganti (misal: ganti kapasitor 35uF), penambahan freon R32 (psi), atau perbaikan modul..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">{% if today_ac %}{{ today_ac.repair_detail }}{% endif %}</textarea>
-                            </div>
-                        </div>
-
-                        <!-- Card Kegiatan 3: Melepas Unit Lama -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                            <label class="flex items-center space-x-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_uninstall" id="ac_is_uninstall" value="1"
-                                    {% if today_ac and today_ac.is_uninstall %}checked{% endif %}
-                                    onchange="toggleDetailInput('ac_uninstall_box', this.checked)"
-                                    class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
-                                <span class="font-extrabold text-slate-900 text-xs">
-                                    3. Melepas Unit Lama (Bongkar Unit Rusak / Afkir)
-                                </span>
-                            </label>
-                            <div id="ac_uninstall_box" class="{% if not today_ac or not today_ac.is_uninstall %}hidden{% endif %} pl-6 space-y-1">
-                                <textarea name="uninstall_detail" rows="2" placeholder="Tuliskan alasan pelepasan, merk, tipe unit lama yang dibongkar, dan kondisi unit saat ini..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">{% if today_ac %}{{ today_ac.uninstall_detail }}{% endif %}</textarea>
-                            </div>
-                        </div>
-
-                        <!-- Card Kegiatan 4: Pemasangan Unit Baru -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                            <label class="flex items-center space-x-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_install" id="ac_is_install" value="1"
-                                    {% if today_ac and today_ac.is_install %}checked{% endif %}
-                                    onchange="toggleDetailInput('ac_install_box', this.checked)"
-                                    class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer">
-                                <span class="font-extrabold text-slate-900 text-xs">
-                                    4. Pemasangan Unit Baru
-                                </span>
-                            </label>
-                            <div id="ac_install_box" class="{% if not today_ac or not today_ac.is_install %}hidden{% endif %} pl-6 space-y-1">
-                                <textarea name="install_detail" rows="2" placeholder="Tuliskan merk, kapasitas PK (misal: 1 PK Inverter), nomor seri, serta hasil pengetesan awal unit baru..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">{% if today_ac %}{{ today_ac.install_detail }}{% endif %}</textarea>
-                            </div>
-                        </div>
-                    </div>
+                    {% include 'facilitycare/inc_activities_section.html' with activities=ac_activities category_name="AC" cat_slug="ac" accent="blue" routine_border="border-sky-200" routine_bg="from-sky-50/60 to-white" badge_bg="bg-sky-100 text-sky-800" sched_bg="bg-blue-100/70 border-blue-300" sched_text="text-blue-900" preset_btn="bg-blue-700 hover:bg-blue-800 text-white" %}
 
                     <!-- 3. Hasil & Kondisi Akhir -->
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
@@ -547,150 +404,7 @@
                     </div>
 
                     <!-- 2. Menentukan Kegiatan yang Dilakukan -->
-                    <div class="space-y-4 pt-4 border-t border-slate-100">
-                        <h4 class="font-bold text-slate-900 text-xs flex items-center gap-1.5 pb-2 border-b border-slate-100">
-                            <i class="fa-solid fa-list-check text-cyan-600"></i>
-                            <span>2. Menentukan Kegiatan yang Dilakukan</span>
-                        </h4>
-
-                        <!-- Kegiatan 1: Perawatan Rutin Pompa Air -->
-                        <div class="p-4 rounded-xl border border-cyan-200 bg-gradient-to-br from-cyan-50/60 to-white space-y-3">
-                            <div class="flex items-start justify-between">
-                                <label class="flex items-center space-x-2.5 cursor-pointer">
-                                    <input type="checkbox" name="is_routine_maintenance" id="pompa_is_routine" value="1"
-                                        {% if today_pompa %}{% if today_pompa.is_routine_maintenance %}checked{% endif %}{% else %}checked{% endif %}
-                                        onchange="toggleRoutineBox('pompa')"
-                                        class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
-                                    <span class="font-extrabold text-slate-900 text-xs">
-                                        1. Perawatan Rutin Pompa Air (Maintenance Berkala)
-                                    </span>
-                                </label>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-100 text-cyan-800">
-                                    Otomatis Jadwal Berkala
-                                </span>
-                            </div>
-
-                            <div id="pompa_routine_sub_box" class="space-y-3 pl-6 {% if today_pompa and not today_pompa.is_routine_maintenance %}hidden{% endif %}">
-                                <p class="text-[11px] text-slate-600 font-semibold">Tindakan perawatan rutin yang dilakukan:</p>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="strainer_filter"
-                                            {% if today_pompa %}{% if 'strainer_filter' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
-                                        <span class="text-slate-800 font-medium">Pembersihan strainer/filter saringan &amp; impeller</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="tekanan_air"
-                                            {% if today_pompa %}{% if 'tekanan_air' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
-                                        <span class="text-slate-800 font-medium">Cek tekanan air &amp; pressure switch</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="saluran_valve"
-                                            {% if today_pompa %}{% if 'saluran_valve' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
-                                        <span class="text-slate-800 font-medium">Pemeriksaan pemipaan &amp; cek kebocoran</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="kelistrikan_panel"
-                                            {% if today_pompa %}{% if 'kelistrikan_panel' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
-                                        <span class="text-slate-800 font-medium">Kelistrikan, panel kontrol &amp; otomatis</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-cyan-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="bearing_pelumasan"
-                                            {% if today_pompa %}{% if 'bearing_pelumasan' in today_pompa.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-cyan-600 rounded">
-                                        <span class="text-slate-800 font-medium">Pengecekan bearing, getaran &amp; pelumasan</span>
-                                    </label>
-                                </div>
-
-                                <!-- Tanggal Perawatan Rutin Berikutnya -->
-                                <div class="mt-3 p-3.5 rounded-xl bg-cyan-100/70 border border-cyan-300 space-y-2">
-                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                                        <label class="font-extrabold text-cyan-900 text-xs flex items-center gap-1.5">
-                                            <i class="fa-solid fa-calendar-day text-cyan-700"></i>
-                                            <span>Tanggal Perawatan Rutin Berikutnya (Jadwal Otomatis):</span>
-                                        </label>
-                                        <div class="flex items-center space-x-1.5">
-                                            <button type="button" onclick="setNextDatePreset('pompa_next_date', 30)"
-                                                class="px-2 py-0.5 rounded bg-cyan-700 text-white text-[10px] font-bold hover:bg-cyan-800 transition">
-                                                +1 Bulan (Standar Pompa)
-                                            </button>
-                                            <button type="button" onclick="setNextDatePreset('pompa_next_date', 90)"
-                                                class="px-2 py-0.5 rounded bg-white hover:bg-cyan-50 text-cyan-700 text-[10px] font-bold border border-cyan-300 transition">
-                                                +3 Bulan
-                                            </button>
-                                            <button type="button" onclick="setNextDatePreset('pompa_next_date', 180)"
-                                                class="px-2 py-0.5 rounded bg-white hover:bg-cyan-50 text-cyan-700 text-[10px] font-bold border border-cyan-300 transition">
-                                                +6 Bulan
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-3">
-                                        <input type="date" name="next_maintenance_date" id="pompa_next_date"
-                                            value="{% if today_pompa and today_pompa.next_maintenance_date %}{{ today_pompa.next_maintenance_date|date:'Y-m-d' }}{% else %}{{ default_pompa_next_date }}{% endif %}"
-                                            class="px-3 py-2 bg-white border border-cyan-400 rounded-lg text-slate-900 font-bold text-xs focus:ring-2 focus:ring-cyan-500 focus:outline-none">
-                                        <span class="text-[11px] text-cyan-900">
-                                            <i class="fa-solid fa-circle-info mr-1 text-cyan-600"></i>
-                                            Jadwal berkala otomatis tercatat pada sistem dan terbit pada dokumen PDF.
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Kegiatan 2: Perbaikan / Sparepart -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                            <label class="flex items-center space-x-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_repair_replace" id="pompa_is_repair" value="1"
-                                    {% if today_pompa and today_pompa.is_repair_replace %}checked{% endif %}
-                                    onchange="toggleDetailInput('pompa_repair_box', this.checked)"
-                                    class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
-                                <span class="font-extrabold text-slate-900 text-xs">
-                                    2. Perbaikan / Penggantian Sparepart Pompa Air
-                                </span>
-                            </label>
-                            <div id="pompa_repair_box" class="{% if not today_pompa or not today_pompa.is_repair_replace %}hidden{% endif %} pl-6 space-y-1">
-                                <textarea name="repair_detail" rows="2" placeholder="Tuliskan sparepart yang diganti (misal: seal mekanik, pressure switch, kapasitor pompa, bearing baru), atau perbaikan kelistrikan..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">{% if today_pompa %}{{ today_pompa.repair_detail }}{% endif %}</textarea>
-                            </div>
-                        </div>
-
-                        <!-- Kegiatan 3: Melepas Unit Lama -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                            <label class="flex items-center space-x-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_uninstall" id="pompa_is_uninstall" value="1"
-                                    {% if today_pompa and today_pompa.is_uninstall %}checked{% endif %}
-                                    onchange="toggleDetailInput('pompa_uninstall_box', this.checked)"
-                                    class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
-                                <span class="font-extrabold text-slate-900 text-xs">
-                                    3. Melepas Unit Pompa Lama (Bongkar Unit Rusak)
-                                </span>
-                            </label>
-                            <div id="pompa_uninstall_box" class="{% if not today_pompa or not today_pompa.is_uninstall %}hidden{% endif %} pl-6 space-y-1">
-                                <textarea name="uninstall_detail" rows="2" placeholder="Tuliskan merk, daya watt/HP unit lama yang dibongkar, serta penyebab pembongkaran..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">{% if today_pompa %}{{ today_pompa.uninstall_detail }}{% endif %}</textarea>
-                            </div>
-                        </div>
-
-                        <!-- Kegiatan 4: Pemasangan Unit Baru -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                            <label class="flex items-center space-x-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_install" id="pompa_is_install" value="1"
-                                    {% if today_pompa and today_pompa.is_install %}checked{% endif %}
-                                    onchange="toggleDetailInput('pompa_install_box', this.checked)"
-                                    class="w-4 h-4 text-cyan-600 rounded border-slate-300 focus:ring-cyan-500 cursor-pointer">
-                                <span class="font-extrabold text-slate-900 text-xs">
-                                    4. Pemasangan Unit Pompa Baru
-                                </span>
-                            </label>
-                            <div id="pompa_install_box" class="{% if not today_pompa or not today_pompa.is_install %}hidden{% endif %} pl-6 space-y-1">
-                                <textarea name="install_detail" rows="2" placeholder="Tuliskan merk pompa baru, tipe, daya, debit aliran air, serta hasil uji coba semburan air..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">{% if today_pompa %}{{ today_pompa.install_detail }}{% endif %}</textarea>
-                            </div>
-                        </div>
-                    </div>
+                    {% include 'facilitycare/inc_activities_section.html' with activities=pompa_activities category_name="Pompa Air" cat_slug="pompa" accent="cyan" routine_border="border-cyan-200" routine_bg="from-cyan-50/60 to-white" badge_bg="bg-cyan-100 text-cyan-800" sched_bg="bg-cyan-100/70 border-cyan-300" sched_text="text-cyan-900" preset_btn="bg-cyan-700 hover:bg-cyan-800 text-white" %}
 
                     <!-- 3. Hasil & Kondisi Akhir -->
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
@@ -888,150 +602,7 @@
                     </div>
 
                     <!-- 2. Menentukan Kegiatan yang Dilakukan -->
-                    <div class="space-y-4 pt-4 border-t border-slate-100">
-                        <h4 class="font-bold text-slate-900 text-xs flex items-center gap-1.5 pb-2 border-b border-slate-100">
-                            <i class="fa-solid fa-list-check text-amber-600"></i>
-                            <span>2. Menentukan Kegiatan yang Dilakukan</span>
-                        </h4>
-
-                        <!-- Kegiatan 1: Perawatan Rutin Listrik -->
-                        <div class="p-4 rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50/60 to-white space-y-3">
-                            <div class="flex items-start justify-between">
-                                <label class="flex items-center space-x-2.5 cursor-pointer">
-                                    <input type="checkbox" name="is_routine_maintenance" id="listrik_is_routine" value="1"
-                                        {% if today_listrik %}{% if today_listrik.is_routine_maintenance %}checked{% endif %}{% else %}checked{% endif %}
-                                        onchange="toggleRoutineBox('listrik')"
-                                        class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
-                                    <span class="font-extrabold text-slate-900 text-xs">
-                                        1. Perawatan Rutin Kelistrikan (Maintenance Berkala)
-                                    </span>
-                                </label>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
-                                    Otomatis Jadwal Berkala
-                                </span>
-                            </div>
-
-                            <div id="listrik_routine_sub_box" class="space-y-3 pl-6 {% if today_listrik and not today_listrik.is_routine_maintenance %}hidden{% endif %}">
-                                <p class="text-[11px] text-slate-600 font-semibold">Tindakan perawatan rutin kelistrikan:</p>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="panel_mcb"
-                                            {% if today_listrik %}{% if 'panel_mcb' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-amber-600 rounded">
-                                        <span class="text-slate-800 font-medium">Cek panel MCB &amp; baut terminal kabel</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="tegangan_beban"
-                                            {% if today_listrik %}{% if 'tegangan_beban' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-amber-600 rounded">
-                                        <span class="text-slate-800 font-medium">Cek tegangan (Volt) &amp; beban fase</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="grounding"
-                                            {% if today_listrik %}{% if 'grounding' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-amber-600 rounded">
-                                        <span class="text-slate-800 font-medium">Cek grounding &amp; sistem pentanahan</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="lampu_saklar_stopkontak"
-                                            {% if today_listrik %}{% if 'lampu_saklar_stopkontak' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-amber-600 rounded">
-                                        <span class="text-slate-800 font-medium">Cek lampu, saklar &amp; stop kontak</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2 p-2 rounded-lg bg-white border border-slate-200 hover:border-amber-300 cursor-pointer transition">
-                                        <input type="checkbox" name="routine_checklist" value="pembersihan_panel"
-                                            {% if today_listrik %}{% if 'pembersihan_panel' in today_listrik.routine_checklist %}checked{% endif %}{% else %}checked{% endif %}
-                                            class="w-3.5 h-3.5 text-amber-600 rounded">
-                                        <span class="text-slate-800 font-medium">Pembersihan debu &amp; box panel</span>
-                                    </label>
-                                </div>
-
-                                <!-- Tanggal Perawatan Rutin Berikutnya -->
-                                <div class="mt-3 p-3.5 rounded-xl bg-amber-100/70 border border-amber-300 space-y-2">
-                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                                        <label class="font-extrabold text-amber-900 text-xs flex items-center gap-1.5">
-                                            <i class="fa-solid fa-calendar-day text-amber-700"></i>
-                                            <span>Tanggal Perawatan Rutin Berikutnya (Jadwal Otomatis):</span>
-                                        </label>
-                                        <div class="flex items-center space-x-1.5">
-                                            <button type="button" onclick="setNextDatePreset('listrik_next_date', 30)"
-                                                class="px-2 py-0.5 rounded bg-white hover:bg-amber-50 text-amber-800 text-[10px] font-bold border border-amber-300 transition">
-                                                +1 Bulan
-                                            </button>
-                                            <button type="button" onclick="setNextDatePreset('listrik_next_date', 90)"
-                                                class="px-2 py-0.5 rounded bg-amber-700 text-white text-[10px] font-bold hover:bg-amber-800 transition">
-                                                +3 Bulan (Standar)
-                                            </button>
-                                            <button type="button" onclick="setNextDatePreset('listrik_next_date', 180)"
-                                                class="px-2 py-0.5 rounded bg-white hover:bg-amber-50 text-amber-800 text-[10px] font-bold border border-amber-300 transition">
-                                                +6 Bulan
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-3">
-                                        <input type="date" name="next_maintenance_date" id="listrik_next_date"
-                                            value="{% if today_listrik and today_listrik.next_maintenance_date %}{{ today_listrik.next_maintenance_date|date:'Y-m-d' }}{% else %}{{ default_listrik_next_date }}{% endif %}"
-                                            class="px-3 py-2 bg-white border border-amber-400 rounded-lg text-slate-900 font-bold text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                                        <span class="text-[11px] text-amber-900">
-                                            <i class="fa-solid fa-circle-info mr-1 text-amber-600"></i>
-                                            Jadwal pemeriksaan berkala otomatis tersimpan ke arsip dan dokumen PDF.
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Kegiatan 2: Perbaikan / Sparepart -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                            <label class="flex items-center space-x-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_repair_replace" id="listrik_is_repair" value="1"
-                                    {% if today_listrik and today_listrik.is_repair_replace %}checked{% endif %}
-                                    onchange="toggleDetailInput('listrik_repair_box', this.checked)"
-                                    class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
-                                <span class="font-extrabold text-slate-900 text-xs">
-                                    2. Perbaikan / Penggantian Sparepart Kelistrikan
-                                </span>
-                            </label>
-                            <div id="listrik_repair_box" class="{% if not today_listrik or not today_listrik.is_repair_replace %}hidden{% endif %} pl-6 space-y-1">
-                                <textarea name="repair_detail" rows="2" placeholder="Tuliskan komponen yang diganti (misal: ganti MCB Schneider 16A, ganti saklar ganda, perbaikan kabel korsleting, ganti fitting & lampu LED)..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">{% if today_listrik %}{{ today_listrik.repair_detail }}{% endif %}</textarea>
-                            </div>
-                        </div>
-
-                        <!-- Kegiatan 3: Melepas Unit / Komponen Lama -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                            <label class="flex items-center space-x-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_uninstall" id="listrik_is_uninstall" value="1"
-                                    {% if today_listrik and today_listrik.is_uninstall %}checked{% endif %}
-                                    onchange="toggleDetailInput('listrik_uninstall_box', this.checked)"
-                                    class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
-                                <span class="font-extrabold text-slate-900 text-xs">
-                                    3. Melepas Unit / Komponen Lama (Bongkar Komponen Rusak)
-                                </span>
-                            </label>
-                            <div id="listrik_uninstall_box" class="{% if not today_listrik or not today_listrik.is_uninstall %}hidden{% endif %} pl-6 space-y-1">
-                                <textarea name="uninstall_detail" rows="2" placeholder="Tuliskan komponen instalasi yang dilepas/dibongkar dari panel atau kamar asrama..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">{% if today_listrik %}{{ today_listrik.uninstall_detail }}{% endif %}</textarea>
-                            </div>
-                        </div>
-
-                        <!-- Kegiatan 4: Pemasangan Unit / Komponen Baru -->
-                        <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                            <label class="flex items-center space-x-2.5 cursor-pointer">
-                                <input type="checkbox" name="is_install" id="listrik_is_install" value="1"
-                                    {% if today_listrik and today_listrik.is_install %}checked{% endif %}
-                                    onchange="toggleDetailInput('listrik_install_box', this.checked)"
-                                    class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
-                                <span class="font-extrabold text-slate-900 text-xs">
-                                    4. Pemasangan Unit / Komponen Baru
-                                </span>
-                            </label>
-                            <div id="listrik_install_box" class="{% if not today_listrik or not today_listrik.is_install %}hidden{% endif %} pl-6 space-y-1">
-                                <textarea name="install_detail" rows="2" placeholder="Tuliskan rincian jalur baru, merk MCB/saklar baru, tipe lampu, dan hasil uji beban..."
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">{% if today_listrik %}{{ today_listrik.install_detail }}{% endif %}</textarea>
-                            </div>
-                        </div>
-                    </div>
+                    {% include 'facilitycare/inc_activities_section.html' with activities=listrik_activities category_name="Listrik" cat_slug="listrik" accent="amber" routine_border="border-amber-200" routine_bg="from-amber-50/60 to-white" badge_bg="bg-amber-100 text-amber-800" sched_bg="bg-amber-100/70 border-amber-300" sched_text="text-amber-900" preset_btn="bg-amber-700 hover:bg-amber-800 text-white" %}
 
                     <!-- 3. Hasil & Kondisi Akhir -->
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
@@ -1235,26 +806,13 @@
                                 {% endif %}
                             </td>
                             <td class="py-3 px-4 space-y-1">
-                                {% if rep.is_routine_maintenance %}
-                                <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                    <i class="fa-solid fa-check mr-0.5"></i> Perawatan Rutin
+                                {% for b in rep.activity_badges %}
+                                <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold {% if b.legacy_key == 'routine' or b.activity_type == 'routine_maintenance' %}bg-blue-50 text-blue-700 border border-blue-200{% elif b.legacy_key == 'repair' %}bg-orange-50 text-orange-700 border border-orange-200{% elif b.legacy_key == 'uninstall' %}bg-slate-100 text-slate-700 border border-slate-200{% elif b.legacy_key == 'install' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-indigo-50 text-indigo-700 border border-indigo-200{% endif %}">
+                                    <i class="fa-solid fa-check mr-0.5"></i> {{ b.title|truncatechars:36 }}
                                 </span>
-                                {% endif %}
-                                {% if rep.is_repair_replace %}
-                                <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
-                                    <i class="fa-solid fa-wrench mr-0.5"></i> Perbaikan/Sparepart
-                                </span>
-                                {% endif %}
-                                {% if rep.is_uninstall %}
-                                <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                    <i class="fa-solid fa-arrow-down mr-0.5"></i> Lepas Unit
-                                </span>
-                                {% endif %}
-                                {% if rep.is_install %}
-                                <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    <i class="fa-solid fa-plus mr-0.5"></i> Pasang Baru
-                                </span>
-                                {% endif %}
+                                {% empty %}
+                                <span class="text-slate-400 text-[10px]">-</span>
+                                {% endfor %}
                             </td>
                             <td class="py-3 px-4 text-center">
                                 {% if rep.next_maintenance_date %}
@@ -1305,6 +863,106 @@
     </div>
 
 </div>
+
+<!-- ========================================================================= -->
+<!-- MODAL TAMBAH / UBAH KEGIATAN YANG DILAKUKAN (KHUSUS ADMIN)                -->
+<!-- ========================================================================= -->
+{% if is_admin %}
+<div id="fcActivityModal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="p-5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+            <div class="flex items-center space-x-2.5">
+                <span class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm">
+                    <i class="fa-solid fa-list-check"></i>
+                </span>
+                <div>
+                    <h4 id="fcModalTitle" class="font-extrabold text-sm text-slate-900">Tambah Kegiatan yang Dilakukan</h4>
+                    <p class="text-[11px] text-slate-500">Sub Menu: <strong id="fcModalCategoryLabel">AC</strong></p>
+                </div>
+            </div>
+            <button type="button" onclick="closeFcActivityModal()" class="text-slate-400 hover:text-slate-600">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <form id="fcActivityForm" onsubmit="submitFcActivityForm(event)" class="p-5 space-y-4 text-xs">
+            <input type="hidden" id="fcActId" value="">
+            <input type="hidden" id="fcActCategory" value="AC">
+
+            <div>
+                <label for="fcActTitle" class="block font-bold text-slate-700 mb-1">
+                    Judul Kegiatan <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" id="fcActTitle" required maxlength="255"
+                    placeholder="Contoh: Pembersihan Saluran Kondensasi &amp; Pengecekan Thermostat"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label for="fcActType" class="block font-bold text-slate-700 mb-1">Jenis Kegiatan</label>
+                    <select id="fcActType" onchange="onFcActTypeChange()"
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800 bg-white">
+                        {% for val, label in activity_type_choices %}
+                        <option value="{{ val }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="fcActOrder" class="block font-bold text-slate-700 mb-1">Urutan Tampil</label>
+                    <input type="number" id="fcActOrder" min="1" value="1"
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label for="fcActBadge" class="block font-bold text-slate-700 mb-1">Label Badge (Opsional)</label>
+                    <input type="text" id="fcActBadge" maxlength="100"
+                        placeholder="Contoh: Otomatis Jadwal Berkala"
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+                </div>
+                <div class="flex items-end pb-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer text-slate-700 font-semibold">
+                        <input type="checkbox" id="fcActDefaultChecked" class="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500">
+                        <span>Tercentang otomatis di form baru</span>
+                    </label>
+                </div>
+            </div>
+
+            <div id="fcActPlaceholderBox">
+                <label for="fcActPlaceholder" class="block font-bold text-slate-700 mb-1">Placeholder / Petunjuk Isian</label>
+                <input type="text" id="fcActPlaceholder" maxlength="255"
+                    placeholder="Contoh: Tuliskan rincian komponen atau tindakan yang dilakukan..."
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800">
+            </div>
+
+            <div id="fcActSubChecklistBox" class="hidden">
+                <label for="fcActSubLines" class="block font-bold text-slate-700 mb-1">
+                    Daftar Sub-Checklist Perawatan Rutin <span class="text-slate-400 font-normal">(1 item per baris)</span>
+                </label>
+                <textarea id="fcActSubLines" rows="4"
+                    placeholder="Bersihkan filter &amp; evaporator&#10;Cek freon / tekanan refrigeran&#10;Saluran drain / pembuangan air"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-800"></textarea>
+            </div>
+
+            <div id="fcActErrorBox" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium"></div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeFcActivityModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">
+                    Batal
+                </button>
+                <button type="submit" id="btnSubmitFcActivity"
+                    class="px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold shadow-sm transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span id="btnSubmitFcActivityText">Simpan Kegiatan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 
 <!-- ========================================================================= -->
 <!-- MODAL KANVAS TANDA TANGAN DIGITAL                                          -->
@@ -1689,5 +1347,193 @@
         updateSelectedRoomCount('ac');
         updateSelectedRoomCount('listrik');
     });
+
+    // =========================================================================
+    // KONTROL ADMIN: KELOLA KEGIATAN YANG DILAKUKAN
+    // =========================================================================
+    function getFcCsrfToken() {
+        const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        return input ? input.value : '';
+    }
+
+    function onFcActTypeChange() {
+        const typeEl = document.getElementById('fcActType');
+        const subBox = document.getElementById('fcActSubChecklistBox');
+        const phBox = document.getElementById('fcActPlaceholderBox');
+        if (!typeEl) return;
+        if (typeEl.value === 'routine_maintenance') {
+            if (subBox) subBox.classList.remove('hidden');
+            if (phBox) phBox.classList.add('hidden');
+        } else if (typeEl.value === 'detail_textarea') {
+            if (subBox) subBox.classList.add('hidden');
+            if (phBox) phBox.classList.remove('hidden');
+        } else {
+            if (subBox) subBox.classList.add('hidden');
+            if (phBox) phBox.classList.add('hidden');
+        }
+    }
+
+    function openFcActivityModal(categoryName, btnEl = null) {
+        const modal = document.getElementById('fcActivityModal');
+        if (!modal) return;
+
+        const idInput = document.getElementById('fcActId');
+        const catInput = document.getElementById('fcActCategory');
+        const catLabel = document.getElementById('fcModalCategoryLabel');
+        const titleInput = document.getElementById('fcActTitle');
+        const typeInput = document.getElementById('fcActType');
+        const orderInput = document.getElementById('fcActOrder');
+        const badgeInput = document.getElementById('fcActBadge');
+        const defChkInput = document.getElementById('fcActDefaultChecked');
+        const phInput = document.getElementById('fcActPlaceholder');
+        const subLinesInput = document.getElementById('fcActSubLines');
+        const modalTitle = document.getElementById('fcModalTitle');
+        const submitText = document.getElementById('btnSubmitFcActivityText');
+        const errBox = document.getElementById('fcActErrorBox');
+        if (errBox) errBox.classList.add('hidden');
+
+        catInput.value = categoryName || 'AC';
+        if (catLabel) catLabel.innerText = catInput.value;
+
+        if (btnEl && btnEl.dataset && btnEl.dataset.id) {
+            idInput.value = btnEl.dataset.id;
+            titleInput.value = btnEl.dataset.title || '';
+            typeInput.value = btnEl.dataset.activityType || 'detail_textarea';
+            orderInput.value = btnEl.dataset.order || '1';
+            badgeInput.value = btnEl.dataset.badgeText || '';
+            defChkInput.checked = btnEl.dataset.defaultChecked === '1';
+            phInput.value = btnEl.dataset.placeholder || '';
+            subLinesInput.value = btnEl.dataset.subLines || '';
+            modalTitle.innerText = 'Ubah Kegiatan yang Dilakukan';
+            submitText.innerText = 'Simpan Perubahan';
+        } else {
+            idInput.value = '';
+            titleInput.value = '';
+            typeInput.value = 'detail_textarea';
+            const existingCount = document.querySelectorAll(`[data-fc-category="${catInput.value}"]`).length;
+            orderInput.value = String(existingCount + 1);
+            badgeInput.value = '';
+            defChkInput.checked = false;
+            phInput.value = '';
+            subLinesInput.value = '';
+            modalTitle.innerText = 'Tambah Kegiatan yang Dilakukan';
+            submitText.innerText = 'Tambah Kegiatan';
+        }
+
+        onFcActTypeChange();
+        modal.classList.remove('hidden');
+        setTimeout(() => titleInput.focus(), 50);
+    }
+
+    function closeFcActivityModal() {
+        const modal = document.getElementById('fcActivityModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    async function submitFcActivityForm(e) {
+        e.preventDefault();
+        const actId = document.getElementById('fcActId')?.value;
+        const category = document.getElementById('fcActCategory')?.value || 'AC';
+        const errBox = document.getElementById('fcActErrorBox');
+        const btn = document.getElementById('btnSubmitFcActivity');
+
+        const payload = {
+            category: category,
+            title: document.getElementById('fcActTitle')?.value || '',
+            activity_type: document.getElementById('fcActType')?.value || 'detail_textarea',
+            order: parseInt(document.getElementById('fcActOrder')?.value || '1', 10) || 1,
+            badge_text: document.getElementById('fcActBadge')?.value || '',
+            default_checked: Boolean(document.getElementById('fcActDefaultChecked')?.checked),
+            placeholder: document.getElementById('fcActPlaceholder')?.value || '',
+            sub_checklist_lines: document.getElementById('fcActSubLines')?.value || '',
+        };
+
+        const url = actId
+            ? `/pemeliharaan/perawatan-fasilitas/kegiatan/${actId}/ubah/`
+            : `/pemeliharaan/perawatan-fasilitas/kegiatan/tambah/`;
+
+        if (btn) btn.disabled = true;
+        if (errBox) errBox.classList.add('hidden');
+
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRFToken': getFcCsrfToken(),
+                },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.status === 'success') {
+                window.location.reload();
+            } else {
+                if (errBox) {
+                    errBox.innerText = data.message || 'Gagal menyimpan item kegiatan.';
+                    errBox.classList.remove('hidden');
+                } else {
+                    alert(data.message || 'Gagal menyimpan item kegiatan.');
+                }
+            }
+        } catch (err) {
+            console.error(err);
+            if (errBox) {
+                errBox.innerText = 'Terjadi kesalahan koneksi ke server.';
+                errBox.classList.remove('hidden');
+            }
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function deleteFcActivity(actId, title, catSlug) {
+        if (!confirm(`Hapus kegiatan "${title}" dari daftar Kegiatan yang Dilakukan?`)) {
+            return;
+        }
+        try {
+            const res = await fetch(`/pemeliharaan/perawatan-fasilitas/kegiatan/${actId}/hapus/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRFToken': getFcCsrfToken(),
+                },
+                body: JSON.stringify({}),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.status === 'success') {
+                window.location.reload();
+            } else {
+                alert(data.message || 'Gagal menghapus kegiatan.');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Terjadi kesalahan koneksi saat menghapus kegiatan.');
+        }
+    }
+
+    async function reorderFcActivity(actId, direction) {
+        try {
+            const res = await fetch(`/pemeliharaan/perawatan-fasilitas/kegiatan/${actId}/urutan/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRFToken': getFcCsrfToken(),
+                },
+                body: JSON.stringify({ direction: direction }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.status === 'success') {
+                window.location.reload();
+            } else {
+                alert(data.message || 'Gagal mengubah urutan kegiatan.');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Terjadi kesalahan koneksi saat mengubah urutan kegiatan.');
+        }
+    }
 </script>
 {% endblock %}

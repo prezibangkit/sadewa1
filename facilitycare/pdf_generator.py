@@ -1,7 +1,8 @@
 import base64
 import io
 import os
-from datetime import datetime
+from datetime import datetime, date
+from xml.sax.saxutils import escape as xml_escape
 from django.utils import timezone
 from django.conf import settings
 from django.core.files.base import ContentFile
@@ -24,6 +25,11 @@ def format_date_id(d):
     """Format tanggal ke bahasa Indonesia (contoh: 12 November 2026)."""
     if not d:
         return "-"
+    if isinstance(d, str):
+        try:
+            d = datetime.strptime(d.strip(), '%Y-%m-%d').date()
+        except ValueError:
+            return d
     if isinstance(d, datetime):
         d = d.date()
     try:
@@ -256,11 +262,14 @@ def generate_facility_care_pdf_bytes(report):
         story.append(schedule_table)
         story.append(Spacer(1, 6))
 
-    # 4. Bagian I: Kegiatan & Tindakan Pemeriksaan / Perawatan
+    # 4. Bagian I: Kegiatan & Tindakan Pemeriksaan / Perawatan (Dinamis sesuai konfigurasi Admin)
     story.append(Paragraph("I. KEGIATAN &amp; TINDAKAN YANG DILAKUKAN", style_section))
 
-    # Format Rincian Kegiatan 1 (Perawatan Rutin)
-    routine_checklist_labels = {
+    from .models import FacilityCareActivityItem
+    from .services import get_report_activity_rows
+
+    # Kamus label fallback untuk kunci bawaan lama
+    default_sub_labels = {
         'bersihkan_filter_evaporator': 'Bersihkan filter dan evaporator',
         'cek_freon': 'Cek freon & tekanan pendingin',
         'saluran_drain': 'Saluran drain / pembuangan air',
@@ -278,47 +287,6 @@ def generate_facility_care_pdf_bytes(report):
         'pembersihan_panel': 'Pembersihan box panel listrik dari debu & kotoran',
     }
 
-    if report.is_routine_maintenance:
-        status_keg_1 = "<font color='#059669'><b>[Terlaksana]</b></font>"
-        checklist_items = report.routine_checklist or []
-        if checklist_items:
-            items_text = "<br/>".join([
-                f"&bull; <b>[&#10003;]</b> {routine_checklist_labels.get(item, item)}"
-                for item in checklist_items
-            ])
-        else:
-            items_text = "<i>Pemeriksaan rutin seluruh komponen standar telah diselesaikan.</i>"
-
-        if report.next_maintenance_date:
-            items_text += f"<br/><font color='#1E3A8A'><b>Jadwal Perawatan Berikutnya:</b> {format_date_id(report.next_maintenance_date)}</font>"
-    else:
-        status_keg_1 = "<font color='#64748B'><i>[Tidak Dilakukan]</i></font>"
-        items_text = "<font color='#94A3B8'>Tidak ada jadwal perawatan rutin pada sesi ini.</font>"
-
-    # Format Rincian Kegiatan 2
-    if report.is_repair_replace:
-        status_keg_2 = "<font color='#059669'><b>[Terlaksana]</b></font>"
-        detail_keg_2 = report.repair_detail or "Telah dilakukan perbaikan teknis / penggantian komponen."
-    else:
-        status_keg_2 = "<font color='#64748B'><i>[-]</i></font>"
-        detail_keg_2 = "<font color='#94A3B8'>Tidak ada perbaikan / penggantian sparepart / pengisian freon.</font>"
-
-    # Format Rincian Kegiatan 3
-    if report.is_uninstall:
-        status_keg_3 = "<font color='#059669'><b>[Terlaksana]</b></font>"
-        detail_keg_3 = report.uninstall_detail or "Telah dilakukan pelepasan unit lama dari lokasi."
-    else:
-        status_keg_3 = "<font color='#64748B'><i>[-]</i></font>"
-        detail_keg_3 = "<font color='#94A3B8'>Tidak ada pelepasan unit lama.</font>"
-
-    # Format Rincian Kegiatan 4
-    if report.is_install:
-        status_keg_4 = "<font color='#059669'><b>[Terlaksana]</b></font>"
-        detail_keg_4 = report.install_detail or "Telah dilakukan instalasi dan pengujian unit baru."
-    else:
-        status_keg_4 = "<font color='#64748B'><i>[-]</i></font>"
-        detail_keg_4 = "<font color='#94A3B8'>Tidak ada pemasangan unit baru.</font>"
-
     act_table_data = [
         [
             Paragraph("No", style_cell_header),
@@ -326,31 +294,62 @@ def generate_facility_care_pdf_bytes(report):
             Paragraph("Status", style_cell_header),
             Paragraph("Rincian Pelaksanaan &amp; Spesifikasi", style_cell_header),
         ],
-        [
-            Paragraph("1", style_cell_center),
-            Paragraph(f"<b>Perawatan Rutin {report.category}</b>", style_cell_bold),
-            Paragraph(status_keg_1, style_cell_center),
-            Paragraph(items_text, style_cell),
-        ],
-        [
-            Paragraph("2", style_cell_center),
-            Paragraph("<b>Perbaikan / Sparepart / Freon</b>", style_cell_bold),
-            Paragraph(status_keg_2, style_cell_center),
-            Paragraph(detail_keg_2, style_cell),
-        ],
-        [
-            Paragraph("3", style_cell_center),
-            Paragraph("<b>Melepas Unit Lama</b>", style_cell_bold),
-            Paragraph(status_keg_3, style_cell_center),
-            Paragraph(detail_keg_3, style_cell),
-        ],
-        [
-            Paragraph("4", style_cell_center),
-            Paragraph("<b>Pemasangan Unit Baru</b>", style_cell_bold),
-            Paragraph(status_keg_4, style_cell_center),
-            Paragraph(detail_keg_4, style_cell),
-        ],
     ]
+
+    activity_rows = get_report_activity_rows(report)
+    if activity_rows:
+        for row in activity_rows:
+            idx = row['index']
+            item = row['item']
+            checked = row['checked']
+            detail = row['detail']
+            sub_list = row['sub_checklist']
+            label_map = {**default_sub_labels, **row['sub_label_map']}
+            next_date = row['next_date']
+
+            if item.activity_type == FacilityCareActivityItem.TYPE_ROUTINE:
+                if checked:
+                    status_html = "<font color='#059669'><b>[Terlaksana]</b></font>"
+                    if sub_list:
+                        detail_html = "<br/>".join([
+                            f"&bull; <b>[&#10003;]</b> {xml_escape(str(label_map.get(sk, sk)))}"
+                            for sk in sub_list
+                        ])
+                    else:
+                        detail_html = "<i>Pemeriksaan rutin seluruh komponen standar telah diselesaikan.</i>"
+                    if next_date:
+                        detail_html += f"<br/><font color='#1E3A8A'><b>Jadwal Perawatan Berikutnya:</b> {xml_escape(format_date_id(next_date))}</font>"
+                else:
+                    status_html = "<font color='#64748B'><i>[Tidak Dilakukan]</i></font>"
+                    detail_html = "<font color='#94A3B8'>Tidak ada jadwal perawatan rutin pada sesi ini.</font>"
+            elif item.activity_type == FacilityCareActivityItem.TYPE_CHECKBOX_ONLY:
+                if checked:
+                    status_html = "<font color='#059669'><b>[Terlaksana]</b></font>"
+                    detail_html = xml_escape(detail).replace('\n', '<br/>') if detail else "Telah dilaksanakan dan diverifikasi."
+                else:
+                    status_html = "<font color='#64748B'><i>[-]</i></font>"
+                    detail_html = "<font color='#94A3B8'>Tidak dilaksanakan pada sesi ini.</font>"
+            else:
+                if checked:
+                    status_html = "<font color='#059669'><b>[Terlaksana]</b></font>"
+                    detail_html = xml_escape(detail).replace('\n', '<br/>') if detail else "Telah dilaksanakan sesuai prosedur teknis."
+                else:
+                    status_html = "<font color='#64748B'><i>[-]</i></font>"
+                    detail_html = f"<font color='#94A3B8'>Tidak ada {xml_escape(item.title.lower())}.</font>"
+
+            act_table_data.append([
+                Paragraph(str(idx), style_cell_center),
+                Paragraph(f"<b>{xml_escape(item.title)}</b>", style_cell_bold),
+                Paragraph(status_html, style_cell_center),
+                Paragraph(detail_html, style_cell),
+            ])
+    else:
+        act_table_data.append([
+            Paragraph("-", style_cell_center),
+            Paragraph("<i>Belum ada daftar kegiatan yang dikonfigurasi.</i>", style_cell),
+            Paragraph("-", style_cell_center),
+            Paragraph("-", style_cell),
+        ])
 
     act_table = Table(act_table_data, colWidths=[24, 150, 75, 296])
     act_table.setStyle(TableStyle([
