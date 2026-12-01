@@ -375,7 +375,10 @@ def display_fullscreen_view(request):
     slide_ctx = build_display_slide_context(None, today=today)
     initial_versions, initial_server_date, _ = get_live_versions_snapshot()
     from analytics.models import AnalyticsSetting
-    target_occupancy = AnalyticsSetting.get_settings().target_occupancy
+    analytics_setting = AnalyticsSetting.get_settings()
+    target_occupancy = analytics_setting.target_occupancy
+    display_cards = analytics_setting.get_display_cards_map()
+    display_charts = analytics_setting.get_display_charts_map()
 
     # Evaluasi hak akses diagram untuk scope/user saat ini
     from access.permissions import can_view, get_role_view_permission, build_permission_cache, get_request_permission_cache
@@ -418,6 +421,8 @@ def display_fullscreen_view(request):
         'initial_server_date': initial_server_date,
         'can_manage_display': can_manage,
         'target_occupancy': target_occupancy,
+        'display_cards': display_cards,
+        'display_charts': display_charts,
         'disp_can_occupancy': disp_can_occupancy,
         'disp_can_maintenance': disp_can_maintenance,
         'disp_can_revenue': disp_can_revenue,

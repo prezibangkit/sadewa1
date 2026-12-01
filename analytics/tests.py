@@ -182,3 +182,326 @@ class AnalyticsDiagramAndTargetTest(TestCase):
         self.assertNotContains(page_view, 'id="chartKerusakanGedung"')
         self.assertNotContains(page_view, 'id="chartTrenPendapatan"')
         self.assertNotContains(page_view, 'id="chartPresensi14"')
+
+
+class AnalyticsOccupancyFilterAndExportTest(TestCase):
+    def setUp(self):
+        import datetime
+        from rooms.models import Building, Room, Bed
+        from bookings.models import Reservation, BookingRequest
+
+        self.admin = User.objects.create_user(
+            username='admin_occ_filter',
+            password='password123',
+            role=User.ADMIN,
+            status=User.STATUS_ACTIVE,
+            is_superuser=True,
+        )
+        self.no_occ_user = User.objects.create_user(
+            username='no_occ_user',
+            password='password123',
+            role='CustomNoOcc',
+            status=User.STATUS_ACTIVE,
+        )
+        MenuPermission.objects.update_or_create(
+            role='CustomNoOcc', menu_key='menubar_kamar', defaults={'custom_allowed': False}
+        )
+        MenuPermission.objects.update_or_create(
+            role='CustomNoOcc', menu_key='dashboard', defaults={'custom_allowed': False}
+        )
+
+        # Gedung Executive (Arjuna) - 1 kamar, 2 bed
+        self.bldg_exec = Building.objects.create(
+            name='Arjuna', room_type=Building.TYPE_EXECUTIVE, is_asrama=True, visible=True, order=1
+        )
+        self.room_exec = Room.objects.create(
+            building=self.bldg_exec, number='101', key='Arjuna-101', bed_count=2
+        )
+        self.bed_exec_a = Bed.objects.create(room=self.room_exec, code='A')
+        self.bed_exec_b = Bed.objects.create(room=self.room_exec, code='B')
+
+        # Gedung Standard (Nakula) - 1 kamar, 2 bed
+        self.bldg_std = Building.objects.create(
+            name='Nakula', room_type=Building.TYPE_STANDARD, is_asrama=True, visible=True, order=2
+        )
+        self.room_std = Room.objects.create(
+            building=self.bldg_std, number='201', key='Nakula-201', bed_count=2
+        )
+        self.bed_std_a = Bed.objects.create(room=self.room_std, code='A')
+        self.bed_std_b = Bed.objects.create(room=self.room_std, code='B')
+
+        # Gedung tersembunyi (tidak boleh terhitung)
+        self.bldg_hidden = Building.objects.create(
+            name='SadewaHidden', room_type=Building.TYPE_STANDARD, is_asrama=True, visible=False, order=3
+        )
+        self.room_hidden = Room.objects.create(
+            building=self.bldg_hidden, number='301', key='SadewaHidden-301', bed_count=1
+        )
+        self.bed_hidden = Bed.objects.create(room=self.room_hidden, code='A')
+
+        # Reservasi pada periode 2026-11-01 s.d. 2026-11-04 (4 hari: 1, 2, 3, 4 Nov)
+        # 1. Arjuna-101 Bed A: 1 Nov - 5 Nov (4 malam penuh) -> Selesai
+        Reservation.objects.create(
+            guest_name='Budi Santoso',
+            institution='BP3 Curug',
+            training_name='Diklat ATC',
+            room=self.room_exec,
+            bed=self.bed_exec_a,
+            check_in=datetime.date(2026, 11, 1),
+            check_out=datetime.date(2026, 11, 5),
+            status='Selesai',
+        )
+        # 2. Nakula-201 Bed A: 2 Nov - 4 Nov (2 malam: 2 & 3 Nov) -> Sudah Dikonfirmasi
+        Reservation.objects.create(
+            guest_name='Ani Wijaya',
+            institution='AirNav Indonesia',
+            training_name='Diklat Navigasi',
+            room=self.room_std,
+            bed=self.bed_std_a,
+            check_in=datetime.date(2026, 11, 2),
+            check_out=datetime.date(2026, 11, 4),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        # 3. Reservasi Batal (harus diabaikan)
+        Reservation.objects.create(
+            guest_name='Tamu Batal',
+            room=self.room_exec,
+            bed=self.bed_exec_b,
+            check_in=datetime.date(2026, 11, 1),
+            check_out=datetime.date(2026, 11, 5),
+            status=BookingRequest.STATUS_BATAL,
+        )
+        # 4. Reservasi di gedung hidden (harus diabaikan)
+        Reservation.objects.create(
+            guest_name='Tamu Hidden',
+            room=self.room_hidden,
+            bed=self.bed_hidden,
+            check_in=datetime.date(2026, 11, 1),
+            check_out=datetime.date(2026, 11, 5),
+            status='Selesai',
+        )
+
+    def test_summary_api_period_occupancy_calculation_and_filters(self):
+        self.client.force_login(self.admin)
+        url = reverse('api_analytics_summary')
+
+        # Periode 2026-11-01 s.d. 2026-11-04 (4 hari, total 4 bed -> kapasitas 16 bed-malam)
+        # Terisi: Budi (4 bed-malam) + Ani (2 bed-malam) = 6 bed-malam -> 6/16 = 37.5%
+        res = self.client.get(url, {'start_date': '2026-11-01', 'end_date': '2026-11-04'})
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+
+        self.assertEqual(data['cards']['occupancy_pct'], 37.5)
+        occ = data['occupancy_analytics']
+        self.assertTrue(occ['is_filtered'])
+        self.assertEqual(occ['mode'], 'period')
+        self.assertEqual(occ['num_days'], 4)
+        self.assertEqual(occ['summary']['capacity_bed_nights'], 16)
+        self.assertEqual(occ['summary']['occupied_bed_nights'], 6)
+        self.assertEqual(occ['summary']['total_stays'], 2)
+        self.assertEqual(len(occ['daily_trend']), 4)
+
+        # Hari 1 (1 Nov): 1/4 = 25.0%; Hari 2 (2 Nov): 2/4 = 50.0%
+        self.assertEqual(occ['daily_trend'][0]['occupancy_pct'], 25.0)
+        self.assertEqual(occ['daily_trend'][1]['occupancy_pct'], 50.0)
+        self.assertEqual(occ['daily_trend'][2]['occupancy_pct'], 50.0)
+        self.assertEqual(occ['daily_trend'][3]['occupancy_pct'], 25.0)
+
+        # Cek per gedung: Arjuna 4/8 = 50.0%, Nakula 2/8 = 25.0%
+        bldg_map = {b['building']: b for b in data['building_occupancy']}
+        self.assertNotIn('SadewaHidden', bldg_map)
+        self.assertEqual(bldg_map['Arjuna']['occupancy_pct'], 50.0)
+        self.assertEqual(bldg_map['Nakula']['occupancy_pct'], 25.0)
+
+        # Filter gedung khusus Arjuna
+        res_b = self.client.get(url, {
+            'start_date': '2026-11-01',
+            'end_date': '2026-11-04',
+            'building_id': self.bldg_exec.id,
+        })
+        self.assertEqual(res_b.status_code, 200)
+        data_b = res_b.json()
+        self.assertEqual(data_b['cards']['occupancy_pct'], 50.0)
+        self.assertEqual(len(data_b['building_occupancy']), 1)
+        self.assertEqual(data_b['building_occupancy'][0]['building'], 'Arjuna')
+
+        # Validasi tanggal mulai > tanggal selesai -> 400
+        res_bad = self.client.get(url, {'start_date': '2026-11-10', 'end_date': '2026-11-01'})
+        self.assertEqual(res_bad.status_code, 400)
+        self.assertIn('error', res_bad.json())
+
+    def test_export_occupancy_excel_and_pdf_with_filters(self):
+        import io
+        import openpyxl
+
+        self.client.force_login(self.admin)
+
+        # 1. Export Excel dengan filter periode
+        excel_url = reverse('analytics_export_occupancy_excel')
+        res_xlsx = self.client.get(excel_url, {
+            'start_date': '2026-11-01',
+            'end_date': '2026-11-04',
+        })
+        self.assertEqual(res_xlsx.status_code, 200)
+        self.assertIn('spreadsheetml.sheet', res_xlsx['Content-Type'])
+        self.assertIn('2026-11-01_sd_2026-11-04.xlsx', res_xlsx['Content-Disposition'])
+
+        wb = openpyxl.load_workbook(io.BytesIO(res_xlsx.content))
+        self.assertEqual(wb.sheetnames, ['Ringkasan Okupansi', 'Okupansi Harian', 'Detail Penghuni'])
+
+        # Verifikasi konten Detail Penghuni memuat Budi Santoso & Ani Wijaya, bukan Tamu Batal
+        ws_det = wb['Detail Penghuni']
+        det_values = [
+            str(cell.value or '')
+            for row in ws_det.iter_rows(values_only=False)
+            for cell in row
+        ]
+        joined_det = ' | '.join(det_values)
+        self.assertIn('Budi Santoso', joined_det)
+        self.assertIn('Ani Wijaya', joined_det)
+        self.assertNotIn('Tamu Batal', joined_det)
+        self.assertNotIn('Tamu Hidden', joined_det)
+
+        # 2. Export PDF dengan filter periode + gedung
+        pdf_url = reverse('analytics_export_occupancy_pdf')
+        res_pdf = self.client.get(pdf_url, {
+            'start_date': '2026-11-01',
+            'end_date': '2026-11-04',
+            'building_id': self.bldg_exec.id,
+        })
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertIn('2026-11-01_sd_2026-11-04_Arjuna.pdf', res_pdf['Content-Disposition'])
+        self.assertTrue(res_pdf.content.startswith(b'%PDF'))
+        self.assertGreater(len(res_pdf.content), 1500)
+
+        # 3. Export PDF pada periode kosong (tanpa data hunian) tetap berhasil
+        res_pdf_empty = self.client.get(pdf_url, {
+            'start_date': '2025-01-01',
+            'end_date': '2025-01-03',
+        })
+        self.assertEqual(res_pdf_empty.status_code, 200)
+        self.assertTrue(res_pdf_empty.content.startswith(b'%PDF'))
+
+    def test_export_endpoints_rbac_and_page_controls(self):
+        # Pengguna tanpa login diarahkan ke halaman login
+        res_anon = self.client.get(reverse('analytics_export_occupancy_excel'))
+        self.assertEqual(res_anon.status_code, 302)
+
+        # Pengguna tanpa izin okupansi ditolak (403)
+        self.client.force_login(self.no_occ_user)
+        res_forbid_xlsx = self.client.get(reverse('analytics_export_occupancy_excel'))
+        self.assertEqual(res_forbid_xlsx.status_code, 403)
+        res_forbid_pdf = self.client.get(reverse('analytics_export_occupancy_pdf'))
+        self.assertEqual(res_forbid_pdf.status_code, 403)
+
+        # Halaman diagram memuat filter periode dan tombol export Excel/PDF
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse('analytics_diagram'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'id="occupancyFilterForm"')
+        self.assertContains(page, 'id="filter_occ_start_date"')
+        self.assertContains(page, 'id="filter_occ_end_date"')
+        self.assertContains(page, 'id="btnExportOccExcel"')
+        self.assertContains(page, 'id="btnExportOccPdf"')
+        self.assertContains(page, 'id="chartTrenOkupansiHarian"')
+
+
+class AnalyticsDisplayVisibilityConfigTest(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_disp_vis',
+            password='password123',
+            role=User.ADMIN,
+            status=User.STATUS_ACTIVE,
+            is_superuser=True,
+        )
+        self.viewer = User.objects.create_user(
+            username='viewer_disp_vis',
+            password='password123',
+            role=User.VIEWER,
+            status=User.STATUS_ACTIVE,
+        )
+
+    def test_admin_can_configure_individual_display_cards_and_charts(self):
+        self.client.force_login(self.admin)
+        settings_url = reverse('api_analytics_settings')
+        summary_url = reverse('api_analytics_summary')
+
+        v_before = ChangeStamp.objects.filter(component='analytics').values_list('version', flat=True).first() or 0
+
+        payload = {
+            'display_cards': {
+                'okupansi_bed': True,
+                'kamar_tersedia': False,
+                'kamar_terisi': True,
+                'kamar_hold': False,
+                'kamar_rusak': False,
+                'perbaikan_tuntas': True,
+                'invoice_lunas': False,
+            },
+            'display_charts': {
+                'okupansi_gedung': True,
+                'status_kamar': False,
+                'tren_okupansi_harian': True,
+                'tipe_kamar': False,
+                'kerusakan_gedung': False,
+                'tren_kerusakan': True,
+                'tren_pendapatan': False,
+                'presensi_14_hari': False,
+            },
+        }
+        res = self.client.put(settings_url, data=payload, content_type='application/json')
+        self.assertEqual(res.status_code, 200)
+        res_data = res.json()
+        self.assertTrue(res_data['success'])
+        self.assertFalse(res_data['display_cards']['kamar_tersedia'])
+        self.assertTrue(res_data['display_cards']['okupansi_bed'])
+        self.assertFalse(res_data['display_charts']['status_kamar'])
+        self.assertTrue(res_data['display_charts']['tren_okupansi_harian'])
+
+        # Pastikan ChangeStamp analytics naik untuk memicu sinkronisasi live Display
+        v_after = ChangeStamp.objects.filter(component='analytics').values_list('version', flat=True).first() or 0
+        self.assertGreater(v_after, v_before)
+
+        # Pastikan /api/analytics/summary/ mengembalikan display_visibility yang sesuai
+        res_sum = self.client.get(summary_url)
+        self.assertEqual(res_sum.status_code, 200)
+        vis = res_sum.json().get('display_visibility', {})
+        self.assertFalse(vis['cards']['kamar_tersedia'])
+        self.assertTrue(vis['cards']['okupansi_bed'])
+        self.assertFalse(vis['charts']['status_kamar'])
+        self.assertFalse(vis['charts']['presensi_14_hari'])
+        self.assertTrue(vis['charts']['okupansi_gedung'])
+
+        # Pastikan /display/ merender kelas hidden untuk kartu/diagram yang dimatikan
+        res_disp = self.client.get(reverse('display_fullscreen'))
+        self.assertEqual(res_disp.status_code, 200)
+        html = res_disp.content.decode('utf-8')
+        self.assertIn('data-disp-card="kamar_tersedia" class="hidden ', html)
+        self.assertIn('data-disp-card="okupansi_bed" class="bg-slate-900', html)
+        self.assertIn('data-disp-chart="status_kamar" class="hidden ', html)
+        self.assertIn('data-disp-chart="okupansi_gedung" class="bg-slate-900', html)
+        self.assertIn('data-disp-chart="presensi_14_hari" class="hidden ', html)
+
+    def test_diagram_page_renders_display_visibility_toggles_and_rbac(self):
+        # Admin melihat tombol simpan dan seluruh toggle kartu & diagram
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse('analytics_diagram'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'id="displayVisibilityPanel"')
+        self.assertContains(page, 'id="btnSaveDisplayVisibility"')
+        self.assertContains(page, 'data-display-card-key="okupansi_bed"')
+        self.assertContains(page, 'data-display-chart-key="okupansi_gedung"')
+        self.assertContains(page, 'data-display-chart-key="tren_okupansi_harian"')
+
+        # Viewer tidak boleh menyimpan perubahan tampilan display (403)
+        self.client.force_login(self.viewer)
+        res_forbid = self.client.put(
+            reverse('api_analytics_settings'),
+            data={'display_cards': {'okupansi_bed': False}},
+            content_type='application/json',
+        )
+        self.assertEqual(res_forbid.status_code, 403)
+
+

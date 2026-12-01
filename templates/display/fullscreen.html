@@ -259,11 +259,11 @@
                 </div>
             </div>
 
-            <!-- Kartu Persentase Capaian KPI Menurut Role (Sesuai Menu Bar) -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 mb-5">
+            <!-- Kartu Persentase Capaian KPI Menurut Role (Sesuai Menu Bar & Pengaturan Display) -->
+            <div id="dispAnalyticsCardsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 mb-5">
                 {% if disp_can_occupancy %}
                 <!-- Okupansi vs Target -->
-                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
+                <div data-disp-card="okupansi_bed" class="{% if not display_cards.okupansi_bed %}hidden {% endif %}bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
                     <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Okupansi Bed</p>
                     <div class="flex items-baseline space-x-1 mt-1">
                         <h3 id="disp-diag-okupansi" class="text-2xl font-black text-blue-400 tracking-tight">0%</h3>
@@ -275,21 +275,21 @@
                 </div>
 
                 <!-- Kamar Tersedia -->
-                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
+                <div data-disp-card="kamar_tersedia" class="{% if not display_cards.kamar_tersedia %}hidden {% endif %}bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
                     <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Kamar Tersedia</p>
                     <h3 id="disp-diag-tersedia" class="text-2xl font-black text-emerald-400 mt-1 tracking-tight">0%</h3>
                     <p id="disp-diag-tersedia-count" class="text-[11px] text-slate-400 font-medium mt-1">0 kamar</p>
                 </div>
 
                 <!-- Kamar Terisi -->
-                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
+                <div data-disp-card="kamar_terisi" class="{% if not display_cards.kamar_terisi %}hidden {% endif %}bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
                     <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Kamar Terisi</p>
                     <h3 id="disp-diag-terisi" class="text-2xl font-black text-sky-400 mt-1 tracking-tight">0%</h3>
                     <p id="disp-diag-terisi-count" class="text-[11px] text-slate-400 font-medium mt-1">0 kamar</p>
                 </div>
 
                 <!-- Kamar Hold -->
-                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
+                <div data-disp-card="kamar_hold" class="{% if not display_cards.kamar_hold %}hidden {% endif %}bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
                     <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Kamar Hold</p>
                     <h3 id="disp-diag-hold" class="text-2xl font-black text-amber-400 mt-1 tracking-tight">0%</h3>
                     <p id="disp-diag-hold-count" class="text-[11px] text-slate-400 font-medium mt-1">0 kamar</p>
@@ -298,26 +298,35 @@
 
                 {% if disp_can_maintenance %}
                 <!-- Kamar Rusak -->
-                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
+                <div data-disp-card="kamar_rusak" class="{% if not display_cards.kamar_rusak %}hidden {% endif %}bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
                     <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Kamar Rusak</p>
                     <h3 id="disp-diag-rusak" class="text-2xl font-black text-rose-500 mt-1 tracking-tight">0%</h3>
                     <p id="disp-diag-rusak-count" class="text-[11px] text-slate-400 font-medium mt-1">0 kamar</p>
                 </div>
 
                 <!-- Perbaikan Tuntas -->
-                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
+                <div data-disp-card="perbaikan_tuntas" class="{% if not display_cards.perbaikan_tuntas %}hidden {% endif %}bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
                     <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Perbaikan Tuntas</p>
                     <h3 id="disp-diag-perbaikan" class="text-2xl font-black text-teal-400 mt-1 tracking-tight">0%</h3>
                     <p class="text-[11px] text-slate-400 font-medium mt-1">dari total kerusakan</p>
                 </div>
                 {% endif %}
+
+                {% if disp_can_revenue %}
+                <!-- Invoice Lunas -->
+                <div data-disp-card="invoice_lunas" class="{% if not display_cards.invoice_lunas %}hidden {% endif %}bg-slate-900/90 p-4 rounded-2xl border border-slate-800 shadow-xl hover:border-slate-700 transition-all">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Invoice Lunas</p>
+                    <h3 id="disp-diag-invoice" class="text-2xl font-black text-indigo-400 mt-1 tracking-tight">0%</h3>
+                    <p id="disp-diag-revenue-desc" class="text-[11px] text-slate-400 font-medium mt-1">Kolektibilitas sewa</p>
+                </div>
+                {% endif %}
             </div>
 
-            <!-- Grid Diagram Sesuai Izin Role Masing-Masing -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <!-- Grid Diagram Sesuai Izin Role Masing-Masing & Pengaturan Display -->
+            <div id="dispAnalyticsChartsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {% if disp_can_occupancy %}
                 <!-- 1. Capaian Okupansi Tiap Gedung vs Target -->
-                <div class="bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all lg:col-span-2">
+                <div data-disp-chart="okupansi_gedung" class="{% if not display_charts.okupansi_gedung %}hidden {% endif %}bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all lg:col-span-2">
                     <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
                         <h4 class="text-sm font-bold text-slate-200 flex items-center gap-2">
                             <i class="fa-solid fa-chart-column text-blue-400"></i>
@@ -331,7 +340,7 @@
                 </div>
 
                 <!-- 2. Proporsi Status Kamar Asrama -->
-                <div class="bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all">
+                <div data-disp-chart="status_kamar" class="{% if not display_charts.status_kamar %}hidden {% endif %}bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all">
                     <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
                         <h4 class="text-sm font-bold text-slate-200 flex items-center gap-2">
                             <i class="fa-solid fa-chart-pie text-emerald-400"></i>
@@ -344,8 +353,22 @@
                     </div>
                 </div>
 
+                <!-- 2b. Tren Okupansi Harian (14 Hari Terakhir) vs Target -->
+                <div data-disp-chart="tren_okupansi_harian" class="{% if not display_charts.tren_okupansi_harian %}hidden {% endif %}bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all lg:col-span-2">
+                    <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
+                        <h4 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-area text-indigo-400"></i>
+                            <span id="dispChartTrenOkupansiTitle">Tren Okupansi Harian (%) vs Target ({{ target_occupancy|default:100 }}%)</span>
+                        </h4>
+                        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-900/50 text-indigo-300 border border-indigo-700/40">14 Hari Terakhir</span>
+                    </div>
+                    <div class="h-64 w-full">
+                        <canvas id="dispChartTrenOkupansi"></canvas>
+                    </div>
+                </div>
+
                 <!-- 3. Proporsi Tipe Kamar Asrama -->
-                <div class="bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all">
+                <div data-disp-chart="tipe_kamar" class="{% if not display_charts.tipe_kamar %}hidden {% endif %}bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all">
                     <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
                         <h4 class="text-sm font-bold text-slate-200 flex items-center gap-2">
                             <i class="fa-solid fa-chart-pie text-purple-400"></i>
@@ -361,7 +384,7 @@
 
                 {% if disp_can_maintenance %}
                 <!-- 4. Kerusakan per Gedung -->
-                <div class="bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all">
+                <div data-disp-chart="kerusakan_gedung" class="{% if not display_charts.kerusakan_gedung %}hidden {% endif %}bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all">
                     <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
                         <h4 class="text-sm font-bold text-slate-200 flex items-center gap-2">
                             <i class="fa-solid fa-triangle-exclamation text-amber-400"></i>
@@ -375,7 +398,7 @@
                 </div>
 
                 <!-- 5. Tren Laporan Kerusakan vs Penyelesaian Selesai -->
-                <div class="bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all">
+                <div data-disp-chart="tren_kerusakan" class="{% if not display_charts.tren_kerusakan %}hidden {% endif %}bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all">
                     <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
                         <h4 class="text-sm font-bold text-slate-200 flex items-center gap-2">
                             <i class="fa-solid fa-arrow-trend-up text-rose-400"></i>
@@ -389,9 +412,25 @@
                 </div>
                 {% endif %}
 
+                {% if disp_can_revenue %}
+                <!-- 5b. Tren Pendapatan Sewa -->
+                <div data-disp-chart="tren_pendapatan" class="{% if not display_charts.tren_pendapatan %}hidden {% endif %}bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all lg:col-span-2">
+                    <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
+                        <h4 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                            <i class="fa-solid fa-money-bill-trend-up text-emerald-400"></i>
+                            <span id="dispLabelTrendRevenue">Tren Pendapatan Sewa (Lunas vs Belum)</span>
+                        </h4>
+                        <span class="text-[11px] font-semibold text-emerald-300">Keuangan</span>
+                    </div>
+                    <div class="h-64 w-full">
+                        <canvas id="dispChartTrenPendapatan"></canvas>
+                    </div>
+                </div>
+                {% endif %}
+
                 {% if disp_can_attendance %}
                 <!-- 6. Presensi Petugas 14 Hari Terakhir -->
-                <div class="bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all lg:col-span-3">
+                <div data-disp-chart="presensi_14_hari" class="{% if not display_charts.presensi_14_hari %}hidden {% endif %}bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-xl flex flex-col justify-between hover:border-slate-700 transition-all lg:col-span-3">
                     <div class="flex items-center justify-between mb-3 border-b border-slate-800/80 pb-2.5">
                         <h4 class="text-sm font-bold text-slate-200 flex items-center gap-2">
                             <i class="fa-solid fa-user-clock text-cyan-400"></i>
@@ -405,13 +444,20 @@
                 </div>
                 {% endif %}
 
-                {% if not disp_can_occupancy and not disp_can_maintenance and not disp_can_attendance %}
+                {% if not disp_can_occupancy and not disp_can_maintenance and not disp_can_revenue and not disp_can_attendance %}
                 <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 col-span-full">
                     <i class="fa-solid fa-shield-halved text-3xl mb-3 text-amber-500"></i>
                     <p class="font-bold text-slate-200">Diagram Dibatasi untuk Peran Ini</p>
                     <p class="text-xs text-slate-400 mt-1">Layar Display tidak diizinkan memuat grafik operasional untuk peran ini.</p>
                 </div>
                 {% endif %}
+            </div>
+
+            <!-- Pesan jika seluruh kartu & diagram disembunyikan oleh pengaturan -->
+            <div id="dispAnalyticsEmptyNotice" class="hidden bg-slate-900/80 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 mt-4">
+                <i class="fa-solid fa-eye-slash text-3xl mb-3 text-slate-500"></i>
+                <p class="font-bold text-slate-200">Tidak Ada Kartu atau Diagram yang Ditampilkan</p>
+                <p class="text-xs text-slate-400 mt-1">Aktifkan minimal satu kartu KPI atau diagram pada menu <strong>Diagram Analytics Operasional Asrama</strong>.</p>
             </div>
         </div>
 
@@ -1116,13 +1162,67 @@ function updateEffectiveDuration() {
             }
         }
 
-        // Fetch Analytics Data (Sesuai Menu Bar Diagram Keseluruhan)
+        // Fetch Analytics Data (Sesuai Menu Bar Diagram Keseluruhan & Pengaturan Tampilan Display)
         let chartStatus = null;
         let chartOkupansi = null;
+        let chartTrenOkupansi = null;
         let chartTipeKamar = null;
         let chartKerusakan = null;
         let chartTrenKerusakan = null;
+        let chartTrenPendapatan = null;
         let chartPresensi = null;
+
+        function applyDisplayAnalyticsVisibility(visibility) {
+            const cardsCfg = (visibility && visibility.cards) ? visibility.cards : {};
+            const chartsCfg = (visibility && visibility.charts) ? visibility.charts : {};
+
+            let visibleCards = 0;
+            const cardEls = document.querySelectorAll('#slide-analytics [data-disp-card]');
+            cardEls.forEach(el => {
+                const key = el.getAttribute('data-disp-card');
+                const isShown = cardsCfg[key] !== false;
+                el.classList.toggle('hidden', !isShown);
+                if (isShown) visibleCards++;
+            });
+
+            const cardsGrid = document.getElementById('dispAnalyticsCardsGrid');
+            if (cardsGrid) {
+                cardsGrid.classList.toggle('hidden', visibleCards === 0);
+                if (visibleCards > 0) {
+                    const lgColsClass = visibleCards <= 1 ? 'lg:grid-cols-1'
+                        : (visibleCards === 2 ? 'lg:grid-cols-2'
+                        : (visibleCards === 3 ? 'lg:grid-cols-3'
+                        : (visibleCards === 4 ? 'lg:grid-cols-4'
+                        : (visibleCards === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-6'))));
+                    cardsGrid.className = `grid grid-cols-2 sm:grid-cols-3 ${lgColsClass} gap-3 sm:gap-4 mb-5`;
+                }
+            }
+
+            let visibleCharts = 0;
+            const chartEls = document.querySelectorAll('#slide-analytics [data-disp-chart]');
+            chartEls.forEach(el => {
+                const key = el.getAttribute('data-disp-chart');
+                const isShown = chartsCfg[key] !== false;
+                el.classList.toggle('hidden', !isShown);
+                if (isShown) visibleCharts++;
+            });
+
+            const chartsGrid = document.getElementById('dispAnalyticsChartsGrid');
+            if (chartsGrid && chartEls.length > 0) {
+                chartsGrid.classList.toggle('hidden', visibleCharts === 0);
+            }
+
+            const emptyNotice = document.getElementById('dispAnalyticsEmptyNotice');
+            if (emptyNotice) {
+                const hasAnyElement = (cardEls.length > 0 || chartEls.length > 0);
+                emptyNotice.classList.toggle('hidden', !(hasAnyElement && visibleCards === 0 && visibleCharts === 0));
+            }
+        }
+
+        function isDisplayChartVisible(visibility, key) {
+            const chartsCfg = (visibility && visibility.charts) ? visibility.charts : {};
+            return chartsCfg[key] !== false;
+        }
 
         async function loadAnalyticsData() {
             try {
@@ -1131,6 +1231,9 @@ function updateEffectiveDuration() {
                 const res = await fetch(apiUrl, { cache: 'no-store' });
                 if (!res.ok) return false;
                 const data = await res.json();
+
+                const visibility = data.display_visibility || { cards: {}, charts: {} };
+                applyDisplayAnalyticsVisibility(visibility);
 
                 // 1. Update Kartu Capaian KPI Sesuai Menu Bar
                 if (data.cards) {
@@ -1180,13 +1283,26 @@ function updateEffectiveDuration() {
 
                     const perbEl = document.getElementById('disp-diag-perbaikan');
                     if (perbEl) perbEl.innerText = (c.repair_completed_pct || 0) + '%';
+
+                    const invEl = document.getElementById('disp-diag-invoice');
+                    if (invEl && c.invoice_paid_pct !== null && c.invoice_paid_pct !== undefined) {
+                        invEl.innerText = c.invoice_paid_pct + '%';
+                    }
+                    const revDescEl = document.getElementById('disp-diag-revenue-desc');
+                    if (revDescEl && data.revenue_allowed && c.revenue_this_month !== null && c.revenue_this_month !== undefined) {
+                        revDescEl.innerText = `Rp ${Number(c.revenue_this_month).toLocaleString('id-ID')}`;
+                    }
                 }
 
-                // 2. Selaraskan Judul & Garis Target Okupansi (Menghilangkan ketidakselarasan 80% vs 100%)
+                // 2. Selaraskan Judul & Garis Target Okupansi
                 const targetOcc = data.target_occupancy || (data.cards && data.cards.target_occupancy) || 100;
                 const occTitleEl = document.getElementById('dispChartOkupansiTitle');
                 if (occTitleEl) {
                     occTitleEl.innerText = `Capaian Okupansi Tiap Gedung (%) vs Target (${targetOcc}%)`;
+                }
+                const trenOccTitleEl = document.getElementById('dispChartTrenOkupansiTitle');
+                if (trenOccTitleEl) {
+                    trenOccTitleEl.innerText = `Tren Okupansi Harian (%) vs Target (${targetOcc}%)`;
                 }
 
                 // Chart.js Default Dark Theme Typography
@@ -1194,9 +1310,9 @@ function updateEffectiveDuration() {
                 Chart.defaults.borderColor = 'rgba(51, 65, 85, 0.4)';
 
                 // Chart 1: Capaian Okupansi Tiap Gedung vs Target Garis Dinamis
-                if (chartOkupansi) chartOkupansi.destroy();
+                if (chartOkupansi) { chartOkupansi.destroy(); chartOkupansi = null; }
                 const ctxO = document.getElementById('dispChartOkupansi')?.getContext('2d');
-                if (ctxO && data.building_occupancy) {
+                if (ctxO && isDisplayChartVisible(visibility, 'okupansi_gedung') && data.building_occupancy) {
                     chartOkupansi = new Chart(ctxO, {
                         data: {
                             labels: data.building_occupancy.map(b => b.building),
@@ -1232,9 +1348,9 @@ function updateEffectiveDuration() {
                 }
 
                 // Chart 2: Proporsi Status Kamar (Doughnut)
-                if (chartStatus) chartStatus.destroy();
+                if (chartStatus) { chartStatus.destroy(); chartStatus = null; }
                 const ctxS = document.getElementById('dispChartStatus')?.getContext('2d');
-                if (ctxS && data.proportions && data.proportions.room_status) {
+                if (ctxS && isDisplayChartVisible(visibility, 'status_kamar') && data.proportions && data.proportions.room_status) {
                     chartStatus = new Chart(ctxS, {
                         type: 'doughnut',
                         data: {
@@ -1253,10 +1369,52 @@ function updateEffectiveDuration() {
                     });
                 }
 
+                // Chart 2b: Tren Okupansi Harian (14 Hari Terakhir) vs Target
+                if (chartTrenOkupansi) { chartTrenOkupansi.destroy(); chartTrenOkupansi = null; }
+                const ctxTO = document.getElementById('dispChartTrenOkupansi')?.getContext('2d');
+                const dailyOccTrend = data.occupancy_analytics && data.occupancy_analytics.daily_trend ? data.occupancy_analytics.daily_trend : null;
+                if (ctxTO && isDisplayChartVisible(visibility, 'tren_okupansi_harian') && dailyOccTrend) {
+                    chartTrenOkupansi = new Chart(ctxTO, {
+                        type: 'line',
+                        data: {
+                            labels: dailyOccTrend.map(d => d.short_label || d.date_display),
+                            datasets: [
+                                {
+                                    label: 'Okupansi Bed (%)',
+                                    data: dailyOccTrend.map(d => d.occupancy_pct),
+                                    borderColor: '#60a5fa',
+                                    backgroundColor: 'rgba(96, 165, 250, 0.15)',
+                                    borderWidth: 2.5,
+                                    fill: true,
+                                    tension: 0.25,
+                                    pointRadius: 3.5,
+                                    pointBackgroundColor: dailyOccTrend.map(d => d.occupancy_pct >= targetOcc ? '#10b981' : '#60a5fa')
+                                },
+                                {
+                                    label: `Target (${targetOcc}%)`,
+                                    data: dailyOccTrend.map(() => targetOcc),
+                                    borderColor: '#ef4444',
+                                    borderWidth: 2,
+                                    borderDash: [6, 4],
+                                    pointRadius: 0,
+                                    fill: false
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                y: { beginAtZero: true, max: 100 }
+                            }
+                        }
+                    });
+                }
+
                 // Chart 3: Proporsi Tipe Kamar (Executive vs Standard)
-                if (chartTipeKamar) chartTipeKamar.destroy();
+                if (chartTipeKamar) { chartTipeKamar.destroy(); chartTipeKamar = null; }
                 const ctxT = document.getElementById('dispChartTipeKamar')?.getContext('2d');
-                if (ctxT && data.proportions && data.proportions.room_types) {
+                if (ctxT && isDisplayChartVisible(visibility, 'tipe_kamar') && data.proportions && data.proportions.room_types) {
                     chartTipeKamar = new Chart(ctxT, {
                         type: 'pie',
                         data: {
@@ -1274,9 +1432,9 @@ function updateEffectiveDuration() {
                 }
 
                 // Chart 4: Kerusakan per Gedung (Bar Horizontal)
-                if (chartKerusakan) chartKerusakan.destroy();
+                if (chartKerusakan) { chartKerusakan.destroy(); chartKerusakan = null; }
                 const ctxK = document.getElementById('dispChartKerusakan')?.getContext('2d');
-                if (ctxK && data.proportions && data.proportions.damages_per_building) {
+                if (ctxK && isDisplayChartVisible(visibility, 'kerusakan_gedung') && data.proportions && data.proportions.damages_per_building) {
                     chartKerusakan = new Chart(ctxK, {
                         type: 'bar',
                         data: {
@@ -1293,9 +1451,9 @@ function updateEffectiveDuration() {
                 }
 
                 // Chart 5: Tren Laporan vs Perbaikan Selesai
-                if (chartTrenKerusakan) chartTrenKerusakan.destroy();
+                if (chartTrenKerusakan) { chartTrenKerusakan.destroy(); chartTrenKerusakan = null; }
                 const ctxTK = document.getElementById('dispChartTrenKerusakan')?.getContext('2d');
-                if (ctxTK && data.trends && data.trends.damages) {
+                if (ctxTK && isDisplayChartVisible(visibility, 'tren_kerusakan') && data.trends && data.trends.damages) {
                     const labelTrendEl = document.getElementById('dispLabelTrendDamages');
                     if (labelTrendEl) labelTrendEl.innerText = `Tren ${data.trends.trend_range || 12} Bulan Terakhir`;
 
@@ -1326,10 +1484,53 @@ function updateEffectiveDuration() {
                     });
                 }
 
+                // Chart 5b: Tren Pendapatan Sewa (khusus izin keuangan)
+                if (chartTrenPendapatan) { chartTrenPendapatan.destroy(); chartTrenPendapatan = null; }
+                const ctxRev = document.getElementById('dispChartTrenPendapatan')?.getContext('2d');
+                if (ctxRev && isDisplayChartVisible(visibility, 'tren_pendapatan') && data.revenue_allowed && data.trends && data.trends.revenue) {
+                    const labelRevEl = document.getElementById('dispLabelTrendRevenue');
+                    if (labelRevEl) labelRevEl.innerText = `Tren Pendapatan (${data.trends.trend_range || 6} Bulan Terakhir)`;
+                    const revDatasets = [
+                        {
+                            type: 'bar',
+                            label: 'Terbayar (Rp)',
+                            data: data.trends.revenue.map(r => r.paid),
+                            backgroundColor: '#10b981',
+                            borderRadius: 4
+                        },
+                        {
+                            type: 'bar',
+                            label: 'Belum Lunas (Rp)',
+                            data: data.trends.revenue.map(r => r.unpaid),
+                            backgroundColor: '#f43f5e',
+                            borderRadius: 4
+                        }
+                    ];
+                    if (data.target_revenue && data.target_revenue > 0) {
+                        revDatasets.push({
+                            type: 'line',
+                            label: `Target Bulanan (Rp ${Number(data.target_revenue).toLocaleString('id-ID')})`,
+                            data: data.trends.revenue.map(() => data.target_revenue),
+                            borderColor: '#a855f7',
+                            borderWidth: 2,
+                            borderDash: [6, 4],
+                            pointRadius: 2,
+                            fill: false
+                        });
+                    }
+                    chartTrenPendapatan = new Chart(ctxRev, {
+                        data: {
+                            labels: data.trends.revenue.map(r => r.month),
+                            datasets: revDatasets
+                        },
+                        options: { responsive: true, maintainAspectRatio: false }
+                    });
+                }
+
                 // Chart 6: Presensi Petugas 14 Hari Terakhir
-                if (chartPresensi) chartPresensi.destroy();
+                if (chartPresensi) { chartPresensi.destroy(); chartPresensi = null; }
                 const ctxP = document.getElementById('dispChartPresensi')?.getContext('2d');
-                if (ctxP && data.trends && data.trends.attendance_14_days) {
+                if (ctxP && isDisplayChartVisible(visibility, 'presensi_14_hari') && data.trends && data.trends.attendance_14_days) {
                     chartPresensi = new Chart(ctxP, {
                         type: 'bar',
                         data: {
