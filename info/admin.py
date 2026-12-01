@@ -1,7 +1,8 @@
 from django.contrib import admin
 from .models import (
     Facility, Documentation, Document, InventoryItem, RoomItemType, OvertimeReport, NeedReport,
-    HouseholdItem, HouseholdStockIn, HouseholdStockOut, ItemLoan
+    HouseholdItem, HouseholdStockIn, HouseholdStockOut, ItemLoan, ItemHandover,
+    NotaDinasSetting, NotaDinas
 )
 
 
@@ -76,3 +77,15 @@ class ItemLoanAdmin(admin.ModelAdmin):
     list_display = ('item_name', 'quantity', 'serial_number', 'borrower_name', 'nik', 'work_unit', 'borrow_date', 'return_date', 'status')
     list_filter = ('status', 'borrow_date', 'return_date')
     search_fields = ('item_name', 'serial_number', 'borrower_name', 'nik', 'work_unit', 'phone_wa')
+
+
+@admin.register(NotaDinasSetting)
+class NotaDinasSettingAdmin(admin.ModelAdmin):
+    list_display = ('id', 'number_pattern', 'default_head_name', 'updated_at')
+
+
+@admin.register(NotaDinas)
+class NotaDinasAdmin(admin.ModelAdmin):
+    list_display = ('nomor_surat', 'letter_date', 'perihal', 'kepada', 'source_module', 'created_by', 'updated_at')
+    list_filter = ('source_module', 'letter_date')
+    search_fields = ('nomor_surat', 'perihal', 'kepada', 'dari', 'opening_text')

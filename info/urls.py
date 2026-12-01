@@ -1,10 +1,20 @@
 from django.urls import path
 from . import views
+from . import nodin_views
 
 urlpatterns = [
     path('informasi/fasilitas/', views.facilities_view, name='facilities'),
     path('informasi/dokumentasi/', views.documentation_view, name='documentation'),
     path('informasi/dokumen/', views.documents_view, name='documents'),
+    path('informasi/dokumen/nodin/', nodin_views.nodin_list_view, name='nodin_list'),
+    path('informasi/dokumen/nodin/simpan/', nodin_views.nodin_save_view, name='nodin_save'),
+    path('informasi/dokumen/nodin/export-draft/', nodin_views.nodin_export_draft_view, name='nodin_export_draft'),
+    path('informasi/dokumen/nodin/pengaturan/', nodin_views.nodin_settings_save_view, name='nodin_settings_save'),
+    path('informasi/dokumen/nodin/<int:pk>/pdf/', nodin_views.nodin_pdf_view, name='nodin_pdf'),
+    path('informasi/dokumen/nodin/<int:pk>/docx/', nodin_views.nodin_docx_view, name='nodin_docx'),
+    path('informasi/dokumen/nodin/<int:pk>/hapus/', nodin_views.nodin_delete_view, name='nodin_delete'),
+    path('informasi/dokumen/nodin/api/next-number/', nodin_views.nodin_api_next_number, name='nodin_api_next_number'),
+    path('informasi/dokumen/nodin/api/source-data/', nodin_views.nodin_api_source_data, name='nodin_api_source_data'),
     path('informasi/inventaris/', views.inventory_rooms_view, name='inventory'),
     path('informasi/inventaris/ruangan/', views.inventory_rooms_view, name='inventory_rooms'),
     path('informasi/inventaris/ruangan/<int:pk>/hapus/', views.inventory_room_delete_view, name='inventory_room_delete'),

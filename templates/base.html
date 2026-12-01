@@ -342,9 +342,13 @@
                     </a>
                     {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.documents %}
-                    <a href="{% url 'documents' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">
+                    <a href="{% url 'documents' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if request.resolver_match.url_name == 'documents' %}bg-slate-800 text-white font-medium{% endif %}">
                         <i class="fa-solid fa-folder-open w-5 text-amber-400"></i>
                         <span>Dokumen &amp; SOP</span>
+                    </a>
+                    <a href="{% url 'nodin_list' %}" class="flex items-center pl-7 pr-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white text-xs transition {% if '/informasi/dokumen/nodin' in request.path %}bg-slate-800 text-white font-medium{% endif %}">
+                        <i class="fa-solid fa-file-signature w-4 text-amber-300 text-[11px]"></i>
+                        <span>Nota Dinas (NODIN)</span>
                     </a>
                     {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.inventory or user_perms.inventory_rooms or user_perms.inventory_household %}

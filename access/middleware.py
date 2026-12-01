@@ -153,7 +153,12 @@ class RoleAccessControlMiddleware:
         if request.method in ('PUT', 'PATCH'):
             return 'edit'
 
-        if request.path.startswith('/informasi/inventaris/rumah-tangga/keluar/') or request.path.startswith('/kehadiran/rekap/export/') or request.path.startswith('/kehadiran/jadwal-piket/export/'):
+        if (
+            request.path.startswith('/informasi/inventaris/rumah-tangga/keluar/')
+            or request.path.startswith('/kehadiran/rekap/export/')
+            or request.path.startswith('/kehadiran/jadwal-piket/export/')
+            or request.path.startswith('/informasi/dokumen/nodin/export-draft/')
+        ):
             return 'view'
 
         act_param = str(

@@ -1,0 +1,1466 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Nota Dinas (NODIN) - SADEWA{% endblock %}
+{% block header_title %}Nota Dinas (NODIN) Unit Asrama BP3 Curug{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- ========================================================================= -->
+    <!-- HEADER BANNER MENU NODIN                                                  -->
+    <!-- ========================================================================= -->
+    <div class="bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+        <div class="absolute -right-8 -bottom-8 w-44 h-44 rounded-full bg-white/10 pointer-events-none blur-xl"></div>
+        <div class="absolute right-32 -top-8 w-36 h-36 rounded-full bg-amber-400/15 pointer-events-none blur-lg"></div>
+
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+                <div class="flex flex-wrap items-center gap-2 mb-2">
+                    <a href="{% url 'documents' %}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-semibold transition">
+                        <i class="fa-solid fa-arrow-left text-[10px]"></i>
+                        <span>Arsip Dokumen, SK &amp; SOP</span>
+                    </a>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30 text-xs font-bold">
+                        <i class="fa-solid fa-file-signature"></i>
+                        <span>Menu NODIN</span>
+                    </span>
+                </div>
+                <h1 class="text-xl md:text-2xl font-black tracking-tight">Pembuatan &amp; Arsip Nota Dinas (NODIN)</h1>
+                <p class="text-xs md:text-sm text-blue-100 max-w-2xl mt-1">
+                    Buat Nota Dinas otomatis sesuai template resmi Unit Asrama, ambil data langsung dari menu operasional mana saja, ubah TTD Kepala Unit &amp; setiap kata sebelum export ke <strong>PDF</strong> atau <strong>DOCX (Word)</strong>.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openNodinSourceModal()"
+                    class="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-900 rounded-xl text-xs font-extrabold shadow-md transition flex items-center gap-2 cursor-pointer active:scale-95">
+                    <i class="fa-solid fa-database"></i>
+                    <span>Tarik Data dari Menu</span>
+                </button>
+                <a href="{% url 'nodin_list' %}"
+                    class="px-3.5 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-bold border border-white/20 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-file-circle-plus"></i>
+                    <span>Draft Baru</span>
+                </a>
+                {% if can_manage_nodin %}
+                <button type="button" onclick="openNodinSettingsModal()"
+                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold border border-white/20 transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-gear"></i>
+                    <span>Pola Nomor &amp; Default</span>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Messages -->
+    {% if messages %}
+    <div class="space-y-2">
+        {% for message in messages %}
+        <div class="p-4 rounded-xl text-xs font-medium flex items-center justify-between shadow-xs
+            {% if message.tags == 'success' %}bg-emerald-50 text-emerald-800 border border-emerald-200
+            {% elif message.tags == 'error' %}bg-rose-50 text-rose-800 border border-rose-200
+            {% else %}bg-blue-50 text-blue-800 border border-blue-200{% endif %}">
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid {% if message.tags == 'success' %}fa-circle-check text-emerald-600{% elif message.tags == 'error' %}fa-triangle-exclamation text-rose-600{% else %}fa-circle-info text-blue-600{% endif %} text-sm"></i>
+                <span>{{ message }}</span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- ========================================================================= -->
+    <!-- EDITOR SURAT NOTA DINAS (EVERY WORD & SENTENCE EDITABLE BEFORE EXPORT)    -->
+    <!-- ========================================================================= -->
+    <form method="POST" action="{% url 'nodin_save' %}" enctype="multipart/form-data" id="nodinEditorForm" class="space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="nodin_id" id="nodinIdField" value="{{ draft.id }}">
+        <input type="hidden" name="source_module" id="nodinSourceModuleField" value="{{ draft.source_module }}">
+        <input type="hidden" name="table_headers_json" id="nodinTableHeadersJson" value="">
+        <input type="hidden" name="table_rows_json" id="nodinTableRowsJson" value="">
+        <input type="hidden" name="head_unit_signature" id="nodinHeadSigData" value="{{ draft.head_unit_signature }}">
+        <input type="hidden" name="custom_kop_logo" id="nodinCustomKopData" value="{{ draft.custom_kop_logo }}">
+        <input type="hidden" name="clear_custom_kop_logo" id="nodinClearCustomKop" value="0">
+        <input type="hidden" name="kop_logo_width" id="nodinKopWidthField" value="{{ draft.kop_logo_width|default:380 }}">
+        <input type="hidden" name="kop_logo_offset_x" id="nodinKopOffsetXField" value="{{ draft.kop_logo_offset_x|default:0 }}">
+        <input type="hidden" name="kop_logo_offset_y" id="nodinKopOffsetYField" value="{{ draft.kop_logo_offset_y|default:0 }}">
+        <input type="hidden" name="sig_width" id="nodinSigWidthField" value="{{ draft.sig_width|default:165 }}">
+        <input type="hidden" name="sig_offset_x" id="nodinSigOffsetXField" value="{{ draft.sig_offset_x|default:0 }}">
+        <input type="hidden" name="sig_offset_y" id="nodinSigOffsetYField" value="{{ draft.sig_offset_y|default:0 }}">
+        <input type="hidden" name="export_format" id="nodinExportFormatField" value="pdf">
+        <input type="hidden" name="download" id="nodinDownloadFlag" value="1">
+
+        <!-- Toolbar Kontrol Atas Editor -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-8 h-8 rounded-xl {% if editing_nodin %}bg-amber-100 text-amber-700{% else %}bg-blue-100 text-blue-700{% endif %} flex items-center justify-center text-sm font-bold">
+                            <i class="fa-solid {% if editing_nodin %}fa-pen-to-square{% else %}fa-file-pen{% endif %}"></i>
+                        </span>
+                        <div>
+                            <h2 class="text-sm font-extrabold text-slate-800">
+                                {% if editing_nodin %}
+                                    Mengedit Arsip NODIN: {{ editing_nodin.nomor_surat }}
+                                {% else %}
+                                    Editor Nota Dinas Baru
+                                {% endif %}
+                            </h2>
+                            <p class="text-[11px] text-slate-500">
+                                Klik langsung pada teks di kertas surat di bawah untuk mengedit setiap kata/kalimat sebelum ekspor.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 pl-0 xl:pl-3 xl:border-l border-slate-200">
+                        <label class="text-[11px] font-bold text-slate-600">Tgl Surat:</label>
+                        <input type="date" name="letter_date" id="nodinLetterDate" value="{{ draft.letter_date }}"
+                            onchange="onLetterDateChanged()"
+                            class="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <button type="button" onclick="fetchNextAutoNumber(true)"
+                            class="px-2.5 py-1.5 text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg transition inline-flex items-center gap-1 cursor-pointer"
+                            title="Sesuaikan nomor surat otomatis mengikuti pola & urutan terakhir">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>Nomor Otomatis</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi Simpan & Export PDF / DOCX -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="openNodinSourceModal()"
+                        class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-download"></i>
+                        <span>Ambil Data Menu</span>
+                    </button>
+
+                    {% if can_manage_nodin %}
+                    <button type="button" onclick="submitSaveNodin()"
+                        class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>{% if editing_nodin %}Simpan Perubahan{% else %}Simpan ke Arsip{% endif %}</span>
+                    </button>
+                    {% endif %}
+
+                    <button type="button" onclick="exportCurrentNodin('pdf', false)"
+                        class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95">
+                        <i class="fa-solid fa-file-pdf"></i>
+                        <span>Export PDF</span>
+                    </button>
+
+                    <button type="button" onclick="exportCurrentNodin('docx', true)"
+                        class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95">
+                        <i class="fa-solid fa-file-word"></i>
+                        <span>Export DOCX</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Baris Info Pola Nomor & Opsi Cepat -->
+            <div class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-600">
+                <div class="flex flex-wrap items-center gap-4">
+                    <span>
+                        <i class="fa-solid fa-hashtag text-indigo-500 mr-1"></i>
+                        Pola aktif: <code id="activePatternLabel" class="px-1.5 py-0.5 rounded bg-slate-100 text-indigo-700 font-bold">{{ active_pattern }}</code>
+                    </span>
+                    {% if can_manage_nodin %}
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                        <input type="checkbox" name="sync_pattern" value="1" class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <span>Jadikan format nomor di surat ini sebagai pola otomatis berikutnya</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                        <input type="checkbox" name="save_before_export" id="saveBeforeExportCheck" value="1" class="rounded text-emerald-600 focus:ring-emerald-500">
+                        <span>Otomatis simpan ke arsip saat klik Export</span>
+                    </label>
+                    {% endif %}
+                </div>
+                <span id="nodinSourceBadge" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                    Sumber data: {{ draft.source_module|default:"manual" }}
+                </span>
+            </div>
+        </div>
+
+        <!-- ===================================================================== -->
+        <!-- KANVAS KERTAS A4 INTERAKTIF (LIVE EDITABLE TEMPLATE NOTA DINAS)       -->
+        <!-- ===================================================================== -->
+        <div class="bg-slate-200/70 rounded-2xl p-3 sm:p-6 md:p-8 border border-slate-300/80 overflow-x-auto">
+            <div class="mx-auto bg-white shadow-xl border border-slate-200 rounded-lg max-w-[820px] min-w-[640px] px-8 sm:px-14 py-8 sm:py-11 text-slate-900 space-y-5"
+                 style="font-family: 'Calibri', 'Segoe UI', Arial, sans-serif;">
+
+                <!-- 1. KOP LOGO UNIT ASRAMA (DRAG & DROP + RESIZE) -->
+                <div class="relative text-center">
+                    <div id="kopLogoWrapper" class="{% if not draft.show_kop_logo %}hidden{% endif %} flex justify-center items-center min-h-[70px] overflow-visible">
+                        <div id="kopLogoDraggable"
+                             class="group/drag relative inline-block select-none touch-none cursor-grab active:cursor-grabbing z-20 rounded-lg border-2 border-dashed border-transparent hover:border-blue-500 transition-colors"
+                             title="Seret untuk menggeser logo, tarik sudut untuk mengubah ukuran (klik ganda untuk reset)">
+                            <span class="pointer-events-none opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-full bg-blue-600 text-white text-[9px] font-sans font-bold shadow">
+                                <i class="fa-solid fa-up-down-left-right mr-1"></i>Geser / Tarik Sudut
+                            </span>
+                            <img id="kopLogoPreview"
+                                 src="{% if draft.custom_kop_logo %}{{ draft.custom_kop_logo }}{% elif setting.default_kop_logo %}{{ setting.default_kop_logo }}{% else %}{% static 'image/logo_unit_asrama.png' %}{% endif %}"
+                                 alt="Logo Unit Asrama BP3 Curug"
+                                 draggable="false"
+                                 class="w-full h-auto block pointer-events-none select-none">
+                            <!-- 4 Corner Resize Handles -->
+                            <span data-resize="nw" class="opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -top-1.5 -left-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-blue-600 shadow cursor-nwse-resize"></span>
+                            <span data-resize="ne" class="opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-blue-600 shadow cursor-nesw-resize"></span>
+                            <span data-resize="sw" class="opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-blue-600 shadow cursor-nesw-resize"></span>
+                            <span data-resize="se" class="opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-blue-600 shadow cursor-nwse-resize"></span>
+                        </div>
+                    </div>
+
+                    <!-- Kontrol mini kop logo (tidak ikut tercetak di PDF/DOCX) -->
+                    <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-[10px] font-sans">
+                        <label class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 cursor-pointer">
+                            <input type="hidden" name="show_kop_logo_present" value="1">
+                            <input type="checkbox" name="show_kop_logo" id="showKopLogoCheck" value="1"
+                                {% if draft.show_kop_logo %}checked{% endif %}
+                                onchange="toggleKopLogoPreview()">
+                            <span>Tampilkan Logo Kop</span>
+                        </label>
+                        <label class="px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold cursor-pointer">
+                            <i class="fa-solid fa-image mr-1"></i>Ganti Logo Kop
+                            <input type="file" name="custom_kop_logo_file" id="customKopFileInput" accept="image/*" class="hidden" onchange="handleKopLogoUpload(event)">
+                        </label>
+                        <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                            <span class="font-semibold">Ukuran:</span>
+                            <input type="range" id="kopWidthSlider" min="80" max="680" step="2" value="{{ draft.kop_logo_width|default:380 }}"
+                                oninput="setKopGeometry({w: parseInt(this.value, 10)})"
+                                class="w-20 accent-blue-600 cursor-pointer">
+                            <span id="kopGeoInfo" class="font-mono text-[9px] text-slate-500">{{ draft.kop_logo_width|default:380 }}px</span>
+                        </div>
+                        <button type="button" onclick="resetKopGeometry()"
+                            class="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold cursor-pointer"
+                            title="Kembalikan posisi tengah & ukuran default logo">
+                            <i class="fa-solid fa-arrows-to-dot mr-0.5"></i>Reset Posisi
+                        </button>
+                        <button type="button" onclick="resetKopLogoToDefault()"
+                            class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold cursor-pointer">
+                            Reset Gambar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. JUDUL & NOMOR SURAT -->
+                <div class="text-center space-y-1 pt-1">
+                    <input type="text" name="letter_title" id="nodinTitleInput"
+                        value="{{ draft.letter_title }}"
+                        class="w-full text-center text-lg sm:text-xl font-extrabold tracking-widest text-slate-900 underline decoration-2 underline-offset-4 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded-lg px-2 py-1 focus:outline-none transition">
+
+                    <div class="flex items-center justify-center gap-1.5 text-sm">
+                        <input type="text" name="nomor_label" value="{{ draft.nomor_label }}"
+                            class="w-20 text-right font-medium text-slate-800 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-1 py-0.5 focus:outline-none">
+                        <span class="font-semibold">:</span>
+                        <input type="text" name="nomor_surat" id="nodinNomorInput" required
+                            value="{{ draft.nomor_surat }}"
+                            placeholder="ND.001/UA/XII/2026"
+                            class="w-64 text-left font-bold text-slate-900 bg-amber-50/60 border border-amber-300/80 hover:border-blue-400 focus:border-blue-500 focus:bg-white rounded-md px-2 py-0.5 focus:outline-none transition">
+                    </div>
+                </div>
+
+                <!-- 3. BLOK METADATA (KEPADA YTH. / DARI / PERIHAL) -->
+                <div class="pt-2 pb-3 border-b-2 border-slate-800 space-y-1.5 text-sm">
+                    <div class="grid grid-cols-12 items-start gap-1">
+                        <div class="col-span-3">
+                            <input type="text" name="kepada_label" value="{{ draft.kepada_label }}"
+                                class="w-full font-medium text-slate-800 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-1.5 py-0.5 focus:outline-none">
+                        </div>
+                        <div class="col-span-1 text-center font-semibold pt-0.5">:</div>
+                        <div class="col-span-8">
+                            <input type="text" name="kepada" id="nodinKepadaInput" value="{{ draft.kepada }}"
+                                class="w-full font-medium text-slate-900 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-1.5 py-0.5 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 items-start gap-1">
+                        <div class="col-span-3">
+                            <input type="text" name="dari_label" value="{{ draft.dari_label }}"
+                                class="w-full font-medium text-slate-800 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-1.5 py-0.5 focus:outline-none">
+                        </div>
+                        <div class="col-span-1 text-center font-semibold pt-0.5">:</div>
+                        <div class="col-span-8">
+                            <input type="text" name="dari" id="nodinDariInput" value="{{ draft.dari }}"
+                                class="w-full font-medium text-slate-900 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-1.5 py-0.5 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 items-start gap-1">
+                        <div class="col-span-3">
+                            <input type="text" name="perihal_label" value="{{ draft.perihal_label }}"
+                                class="w-full font-medium text-slate-800 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-1.5 py-0.5 focus:outline-none">
+                        </div>
+                        <div class="col-span-1 text-center font-semibold pt-0.5">:</div>
+                        <div class="col-span-8">
+                            <input type="text" name="perihal" id="nodinPerihalInput" value="{{ draft.perihal }}"
+                                class="w-full font-bold text-slate-900 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-1.5 py-0.5 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. KALIMAT PEMBUKA (DAPAT DIEDIT BEBAS) -->
+                <div>
+                    <textarea name="opening_text" id="nodinOpeningInput" rows="2"
+                        placeholder="Tulis kalimat pembuka Nota Dinas..."
+                        class="w-full text-sm leading-relaxed text-slate-900 text-justify bg-transparent border border-dashed border-slate-200 hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/20 rounded-lg px-2.5 py-2 focus:outline-none transition resize-y">{{ draft.opening_text }}</textarea>
+                </div>
+
+                <!-- 5. TABEL DATA NOTA DINAS (HEADER & SETIAP SEL DAPAT DIEDIT) -->
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2 font-sans">
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                            <i class="fa-solid fa-table mr-1 text-blue-600"></i> Tabel Rincian Surat (Edit Langsung)
+                        </span>
+                        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <button type="button" onclick="openNodinSourceModal()"
+                                class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold transition cursor-pointer inline-flex items-center gap-1">
+                                <i class="fa-solid fa-database text-[10px]"></i> Ambil Data Menu
+                            </button>
+                            <button type="button" onclick="addNodinRow()"
+                                class="px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold transition cursor-pointer inline-flex items-center gap-1">
+                                <i class="fa-solid fa-plus text-[10px]"></i> Baris
+                            </button>
+                            <button type="button" onclick="addNodinColumn()"
+                                class="px-2.5 py-1 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-bold transition cursor-pointer inline-flex items-center gap-1">
+                                <i class="fa-solid fa-table-columns text-[10px]"></i> Kolom
+                            </button>
+                            <button type="button" onclick="renumberNodinRows()"
+                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition cursor-pointer inline-flex items-center gap-1"
+                                title="Urutkan ulang kolom NO menjadi 1, 2, 3, ...">
+                                <i class="fa-solid fa-list-ol text-[10px]"></i> Urutkan NO
+                            </button>
+                            <button type="button" onclick="clearNodinTableRows()"
+                                class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold transition cursor-pointer"
+                                title="Kosongkan semua baris data">
+                                <i class="fa-solid fa-eraser text-[10px]"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full border-collapse border border-slate-700 text-sm" id="nodinEditableTable">
+                            <thead id="nodinTableHead"></thead>
+                            <tbody id="nodinTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 6. KALIMAT PENUTUP (DAPAT DIEDIT BEBAS) -->
+                <div>
+                    <textarea name="closing_text" id="nodinClosingInput" rows="2"
+                        placeholder="Tulis kalimat penutup Nota Dinas..."
+                        class="w-full text-sm leading-relaxed text-slate-900 bg-transparent border border-dashed border-slate-200 hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/20 rounded-lg px-2.5 py-2 focus:outline-none transition resize-y">{{ draft.closing_text }}</textarea>
+                </div>
+
+                <!-- 7. BLOK TANDA TANGAN KEPALA UNIT (RATA KANAN - DAPAT DIUBAH) -->
+                <div class="pt-2 flex justify-end">
+                    <div class="w-72 text-center space-y-1.5">
+                        <input type="text" name="head_unit_title" id="nodinHeadTitleInput"
+                            value="{{ draft.head_unit_title }}"
+                            class="w-full text-center text-sm font-medium text-slate-900 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-2 py-0.5 focus:outline-none">
+
+                        <!-- Pratinjau Tanda Tangan Kepala Unit (DRAG & DROP + RESIZE) -->
+                        <div class="min-h-[90px] flex items-center justify-center relative overflow-visible rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-2 py-1">
+                            <div id="nodinSigDraggable"
+                                 class="{% if draft.head_signature_type == 'none' %}hidden{% endif %} group/drag relative inline-block select-none touch-none cursor-grab active:cursor-grabbing z-30 rounded-lg border-2 border-dashed border-transparent hover:border-indigo-500 transition-colors"
+                                 title="Seret untuk menggeser TTD, tarik sudut untuk mengubah ukuran (klik ganda untuk reset)">
+                                <span class="pointer-events-none opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[9px] font-sans font-bold shadow">
+                                    <i class="fa-solid fa-up-down-left-right mr-1"></i>Geser / Resize TTD
+                                </span>
+                                <img id="nodinSigPreviewImg"
+                                     src="{% if draft.head_signature_type == 'none' %}{% elif draft.head_unit_signature %}{{ draft.head_unit_signature }}{% elif setting.default_head_signature %}{{ setting.default_head_signature }}{% else %}{% static 'image/ttd_kepala_asrama_transparent.png' %}{% endif %}"
+                                     alt="TTD Kepala Unit"
+                                     draggable="false"
+                                     class="w-full h-auto block pointer-events-none select-none">
+                                <!-- 4 Corner Resize Handles -->
+                                <span data-resize="nw" class="opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -top-1.5 -left-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-indigo-600 shadow cursor-nwse-resize"></span>
+                                <span data-resize="ne" class="opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-indigo-600 shadow cursor-nesw-resize"></span>
+                                <span data-resize="sw" class="opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-indigo-600 shadow cursor-nesw-resize"></span>
+                                <span data-resize="se" class="opacity-0 group-hover/drag:opacity-100 transition-opacity absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-white border-2 border-indigo-600 shadow cursor-nwse-resize"></span>
+                            </div>
+                            <span id="nodinSigEmptyHint"
+                                  class="{% if draft.head_signature_type != 'none' %}hidden{% endif %} text-[11px] italic text-slate-400 font-sans">
+                                (Ruang tanda tangan basah / kosong)
+                            </span>
+                        </div>
+
+                        <!-- Pilihan Ubah TTD Kepala Unit -->
+                        <div class="p-2 rounded-xl bg-slate-50 border border-slate-200 text-left space-y-1.5 font-sans">
+                            <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+                                <span>Ubah TTD Kepala Unit</span>
+                                <i class="fa-solid fa-signature text-indigo-500"></i>
+                            </div>
+                            <select name="head_signature_type" id="nodinSigTypeSelect" onchange="onSignatureTypeChange()"
+                                class="w-full px-2 py-1 text-[11px] font-semibold bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="official" {% if draft.head_signature_type == 'official' %}selected{% endif %}>TTD Resmi Tersimpan</option>
+                                <option value="direct" {% if draft.head_signature_type == 'direct' %}selected{% endif %}>Gambar TTD Langsung (Canvas)</option>
+                                <option value="upload" {% if draft.head_signature_type == 'upload' %}selected{% endif %}>Unggah Gambar TTD (PNG/JPG)</option>
+                                <option value="none" {% if draft.head_signature_type == 'none' %}selected{% endif %}>Tanpa TTD (Tanda Tangan Basah)</option>
+                            </select>
+
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button type="button" onclick="openNodinSigPadModal()"
+                                    class="flex-1 px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold transition cursor-pointer text-center">
+                                    <i class="fa-solid fa-pen-nib mr-1"></i>Tulis TTD
+                                </button>
+                                <label class="flex-1 px-2 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[10px] font-bold transition cursor-pointer text-center">
+                                    <i class="fa-solid fa-upload mr-1"></i>Unggah
+                                    <input type="file" name="head_signature_file" id="nodinSigFileInput" accept="image/*" class="hidden" onchange="handleNodinSigUpload(event)">
+                                </label>
+                            </div>
+
+                            <!-- Kontrol Ukuran & Reset Posisi TTD -->
+                            <div class="pt-1 border-t border-slate-200/80 flex items-center justify-between gap-1.5 text-[10px]">
+                                <input type="range" id="sigWidthSlider" min="50" max="420" step="2" value="{{ draft.sig_width|default:165 }}"
+                                    oninput="setSigGeometry({w: parseInt(this.value, 10)})"
+                                    class="flex-1 accent-indigo-600 cursor-pointer" title="Ubah ukuran TTD">
+                                <span id="sigGeoInfo" class="font-mono text-[9px] text-slate-500 whitespace-nowrap">{{ draft.sig_width|default:165 }}px</span>
+                                <button type="button" onclick="resetSigGeometry()"
+                                    class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-[9px] cursor-pointer"
+                                    title="Kembalikan posisi & ukuran TTD default">
+                                    Reset
+                                </button>
+                            </div>
+                        </div>
+
+                        <input type="text" name="head_unit_name" id="nodinHeadNameInput"
+                            value="{{ draft.head_unit_name }}"
+                            class="w-full text-center text-sm font-extrabold underline text-slate-900 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-2 py-0.5 focus:outline-none">
+
+                        <input type="text" name="head_unit_nip" id="nodinHeadNipInput"
+                            value="{{ draft.head_unit_nip }}"
+                            class="w-full text-center text-xs font-medium text-slate-800 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-2 py-0.5 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- 8. TEMBUSAN (KIRI BAWAH - DAPAT DIEDIT MULTI-BARIS) -->
+                <div class="pt-4 space-y-1">
+                    <input type="text" name="tembusan_label" value="{{ draft.tembusan_label }}"
+                        class="w-40 text-xs font-bold text-slate-900 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-1.5 py-0.5 focus:outline-none">
+                    <textarea name="tembusan" id="nodinTembusanInput" rows="2"
+                        placeholder="Yth. Pejabat Pembuat Komitmen BP3 Curug"
+                        class="w-full text-xs leading-relaxed text-slate-800 bg-transparent border border-dashed border-slate-200 hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/20 rounded-lg px-2 py-1.5 focus:outline-none resize-y">{{ draft.tembusan }}</textarea>
+                </div>
+
+            </div>
+        </div>
+    </form>
+
+    <!-- ========================================================================= -->
+    <!-- DAFTAR ARSIP NOTA DINAS (NODIN) TERSIMPAN                                 -->
+    <!-- ========================================================================= -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+                <div class="flex items-center gap-2">
+                    <h3 class="text-base font-extrabold text-slate-800">Arsip Nota Dinas (NODIN)</h3>
+                    <span id="nodinCountBadge" class="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">
+                        {{ nodin_records|length }} Surat
+                    </span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">Riwayat Nota Dinas yang pernah dibuat — dapat dibuka ulang untuk diedit, diduplikasi, atau diunduh dalam format PDF &amp; DOCX.</p>
+            </div>
+
+            <div class="relative w-full sm:w-72">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input type="text" id="nodinArchiveSearch" onkeyup="filterNodinArchive()"
+                    placeholder="Cari nomor, perihal, atau tujuan..."
+                    class="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">Nomor Surat</th>
+                        <th class="py-3 px-4">Tanggal</th>
+                        <th class="py-3 px-4">Perihal &amp; Kepada Yth.</th>
+                        <th class="py-3 px-4">Sumber Data</th>
+                        <th class="py-3 px-4 text-center">Unduh / Export</th>
+                        <th class="py-3 px-4 text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100" id="nodinArchiveTableBody">
+                    {% for item in nodin_records %}
+                    <tr class="nodin-archive-row hover:bg-slate-50 transition"
+                        data-search="{{ item.nomor_surat|lower }} {{ item.perihal|lower }} {{ item.kepada|lower }} {{ item.source_module|lower }}">
+                        <td class="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
+                            {{ item.nomor_surat }}
+                        </td>
+                        <td class="py-3 px-4 whitespace-nowrap text-slate-600">
+                            {{ item.letter_date|date:'d/m/Y' }}
+                        </td>
+                        <td class="py-3 px-4">
+                            <div class="font-bold text-slate-800">{{ item.perihal|default:"-" }}</div>
+                            <div class="text-[11px] text-slate-500">Kepada: {{ item.kepada|default:"-" }}</div>
+                        </td>
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold text-[10px]">
+                                {{ item.source_module|default:"manual" }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <a href="{% url 'nodin_pdf' item.id %}" target="_blank"
+                                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] inline-flex items-center gap-1 transition">
+                                    <i class="fa-solid fa-file-pdf"></i> PDF
+                                </a>
+                                <a href="{% url 'nodin_docx' item.id %}"
+                                    class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] inline-flex items-center gap-1 transition">
+                                    <i class="fa-solid fa-file-word"></i> DOCX
+                                </a>
+                            </div>
+                        </td>
+                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1">
+                                <a href="{% url 'nodin_list' %}?edit={{ item.id }}"
+                                    class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition"
+                                    title="Buka & Edit di Editor">
+                                    <i class="fa-solid fa-pen"></i>
+                                </a>
+                                <a href="{% url 'nodin_list' %}?duplicate={{ item.id }}"
+                                    class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition"
+                                    title="Duplikat dengan Nomor Otomatis Baru">
+                                    <i class="fa-solid fa-copy"></i>
+                                </a>
+                                {% if can_manage_nodin %}
+                                <form method="POST" action="{% url 'nodin_delete' item.id %}" class="inline"
+                                      onsubmit="return confirm('Hapus Nota Dinas {{ item.nomor_surat }} dari arsip?')">
+                                    {% csrf_token %}
+                                    <button type="submit"
+                                        class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition cursor-pointer"
+                                        title="Hapus Arsip NODIN">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="py-8 text-center text-slate-400">
+                            Belum ada arsip Nota Dinas tersimpan. Gunakan editor di atas untuk membuat dan menyimpan Nota Dinas pertama Anda.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL 1: TARIK DATA OTOMATIS DARI MENU OPERASIONAL SADEWA                 -->
+    <!-- ========================================================================= -->
+    <div id="nodinSourceModal" class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-base">
+                        <i class="fa-solid fa-database"></i>
+                    </span>
+                    <div>
+                        <h4 class="font-extrabold text-sm text-slate-800">Tarik Data ke Nota Dinas dari Menu Operasional</h4>
+                        <p class="text-[11px] text-slate-500">Pilih menu sumber (Laporan Kebutuhan, Kerusakan, Inventaris, dll.), centang baris yang diinginkan, lalu masukkan ke draft NODIN.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeNodinSourceModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+                <!-- Pilihan Sumber Menu & Filter -->
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div class="md:col-span-5 space-y-1">
+                        <label class="text-[11px] font-bold text-slate-700 uppercase">Pilih Menu Sumber Data</label>
+                        <select id="sourceMenuSelect" onchange="onSourceMenuSelectChanged()"
+                            class="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            {% for src in data_sources %}
+                            <option value="{{ src.key }}">[{{ src.group }}] {{ src.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="md:col-span-3 space-y-1">
+                        <label class="text-[11px] font-bold text-slate-700 uppercase">Filter Status / Kategori</label>
+                        <select id="sourceStatusSelect" onchange="loadSourceDataItems()"
+                            class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <option value="">Semua</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-4 space-y-1">
+                        <label class="text-[11px] font-bold text-slate-700 uppercase">Cari Data</label>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="sourceSearchInput" placeholder="Kata kunci..."
+                                onkeydown="if(event.key==='Enter'){event.preventDefault();loadSourceDataItems();}"
+                                class="flex-1 px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <button type="button" onclick="loadSourceDataItems()"
+                                class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="md:col-span-5 space-y-1">
+                        <label class="text-[11px] font-bold text-slate-700 uppercase">Dari Tanggal (Opsional)</label>
+                        <input type="date" id="sourceDateFrom" onchange="loadSourceDataItems()"
+                            class="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                    <div class="md:col-span-5 space-y-1">
+                        <label class="text-[11px] font-bold text-slate-700 uppercase">Sampai Tanggal (Opsional)</label>
+                        <input type="date" id="sourceDateTo" onchange="loadSourceDataItems()"
+                            class="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                    <div class="md:col-span-2 flex items-end">
+                        <button type="button" onclick="clearSourceDateFilters()"
+                            class="w-full px-2.5 py-1.5 text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 rounded-xl transition cursor-pointer">
+                            Reset Tgl
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Kontrol Centang & Opsi Impor -->
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-3">
+                        <label class="inline-flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="sourceSelectAllCheck" onchange="toggleSelectAllSourceItems(this.checked)" class="rounded text-blue-600">
+                            <span>Pilih Semua</span>
+                        </label>
+                        <span id="sourceItemCountInfo" class="text-[11px] text-slate-500">Memuat data...</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 text-[11px]">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" id="sourceUpdateTextCheck" checked class="rounded text-amber-600">
+                            <span>Isi otomatis Perihal &amp; Pembuka</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="sourceImportMode" value="replace" checked class="text-blue-600">
+                            <span>Ganti tabel</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="sourceImportMode" value="append" class="text-blue-600">
+                            <span>Tambah ke baris</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Daftar Item Hasil Query -->
+                <div id="sourceItemsContainer" class="border border-slate-200 rounded-2xl divide-y divide-slate-100 max-h-72 overflow-y-auto bg-white">
+                    <div class="p-6 text-center text-xs text-slate-400">Memuat data dari menu terpilih...</div>
+                </div>
+            </div>
+
+            <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeNodinSourceModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold cursor-pointer">
+                    Batal
+                </button>
+                <button type="button" onclick="applySelectedSourceData()"
+                    class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-md cursor-pointer inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Masukkan ke Draft NODIN</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL 2: CANVAS GAMBAR TANDA TANGAN KEPALA UNIT LANGSUNG                  -->
+    <!-- ========================================================================= -->
+    <div id="nodinSigPadModal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <h4 class="font-bold text-sm text-slate-800">Gambar Tanda Tangan Kepala Unit</h4>
+                <button type="button" onclick="closeNodinSigPadModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 space-y-3">
+                <p class="text-[11px] text-slate-500">Goreskan tanda tangan di kotak putih berikut menggunakan mouse atau jari.</p>
+                <div class="border-2 border-dashed border-slate-300 rounded-2xl bg-white overflow-hidden">
+                    <canvas id="nodinSigCanvas" width="400" height="190" class="w-full h-44 touch-none cursor-crosshair"></canvas>
+                </div>
+                <div class="flex items-center justify-between">
+                    <button type="button" onclick="clearNodinSigCanvas()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">
+                        <i class="fa-solid fa-eraser mr-1"></i>Bersihkan
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeNodinSigPadModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold cursor-pointer">Batal</button>
+                        <button type="button" onclick="saveNodinSigCanvas()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+                            Gunakan TTD Ini
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL 3: PENGATURAN POLA NOMOR, LOGO KOP & DEFAULT TTD KEPALA UNIT        -->
+    <!-- ========================================================================= -->
+    {% if can_manage_nodin %}
+    <div id="nodinSettingsModal" class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div>
+                    <h4 class="font-extrabold text-sm text-slate-800">Pengaturan Pola Nomor &amp; Default NODIN</h4>
+                    <p class="text-[11px] text-slate-500">Atur pola penomoran otomatis, kop logo, penandatangan, serta tembusan bawaan.</p>
+                </div>
+                <button type="button" onclick="closeNodinSettingsModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form method="POST" action="{% url 'nodin_settings_save' %}" enctype="multipart/form-data" class="p-5 space-y-4 overflow-y-auto text-xs">
+                {% csrf_token %}
+                <div class="space-y-1">
+                    <label class="font-bold text-slate-700 block uppercase text-[11px]">Pola Penomoran Otomatis</label>
+                    <input type="text" name="number_pattern" id="settingPatternInput" value="{{ setting.number_pattern }}" required
+                        class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono font-bold text-indigo-800">
+                    <p class="text-[10px] text-slate-500">
+                        Token tersedia: <code>{seq:03d}</code> (001, 002), <code>{seq}</code> (1, 2), <code>{roman_month}</code> (I-XII), <code>{month:02d}</code> (01-12), <code>{year}</code> (2026).
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="space-y-1">
+                        <label class="font-bold text-slate-700 block uppercase text-[11px]">Kepada Yth. (Default)</label>
+                        <input type="text" name="default_kepada" value="{{ setting.default_kepada }}"
+                            class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="font-bold text-slate-700 block uppercase text-[11px]">Dari (Default)</label>
+                        <input type="text" name="default_dari" value="{{ setting.default_dari }}"
+                            class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="space-y-1">
+                        <label class="font-bold text-slate-700 block uppercase text-[11px]">Jabatan Kepala Unit</label>
+                        <input type="text" name="default_head_title" value="{{ setting.default_head_title }}"
+                            class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="font-bold text-slate-700 block uppercase text-[11px]">Nama Kepala Unit</label>
+                        <input type="text" name="default_head_name" value="{{ setting.default_head_name }}"
+                            class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="font-bold text-slate-700 block uppercase text-[11px]">NIP Kepala Unit</label>
+                        <input type="text" name="default_head_nip" value="{{ setting.default_head_nip }}"
+                            class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="space-y-1">
+                        <label class="font-bold text-slate-700 block uppercase text-[11px]">Ganti TTD Default (PNG/JPG)</label>
+                        <input type="file" name="default_head_signature_file" accept="image/*" class="w-full text-[11px]">
+                        <label class="inline-flex items-center gap-1 text-[10px] text-slate-500 mt-1">
+                            <input type="checkbox" name="reset_default_signature" value="1"> Reset ke TTD bawaan sistem
+                        </label>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="font-bold text-slate-700 block uppercase text-[11px]">Ganti Logo Kop Default (PNG/JPG)</label>
+                        <input type="file" name="default_kop_logo_file" accept="image/*" class="w-full text-[11px]">
+                        <label class="inline-flex items-center gap-1 text-[10px] text-slate-500 mt-1">
+                            <input type="checkbox" name="reset_default_kop_logo" value="1"> Reset ke Logo Unit Asrama bawaan
+                        </label>
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="font-bold text-slate-700 block uppercase text-[11px]">Tembusan Default</label>
+                    <textarea name="default_tembusan" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl">{{ setting.default_tembusan }}</textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeNodinSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold cursor-pointer">Batal</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md cursor-pointer">Simpan Pengaturan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<script>
+    const NODIN_SAVE_URL = "{% url 'nodin_save' %}";
+    const NODIN_EXPORT_DRAFT_URL = "{% url 'nodin_export_draft' %}";
+    const NODIN_API_NEXT_NUMBER_URL = "{% url 'nodin_api_next_number' %}";
+    const NODIN_API_SOURCE_DATA_URL = "{% url 'nodin_api_source_data' %}";
+    const DEFAULT_KOP_LOGO_URL = "{% if setting.default_kop_logo %}{{ setting.default_kop_logo }}{% else %}{% static 'image/logo_unit_asrama.png' %}{% endif %}";
+    const DEFAULT_OFFICIAL_SIG_URL = "{% if setting.default_head_signature %}{{ setting.default_head_signature }}{% else %}{% static 'image/ttd_kepala_asrama_transparent.png' %}{% endif %}";
+    const NODIN_DATA_SOURCES = {{ data_sources_json|safe }};
+
+    let nodinHeaders = {{ draft_headers_json|safe }};
+    let nodinRows = {{ draft_rows_json|safe }};
+    let currentSourcePayload = null;
+    const isEditingExisting = Boolean("{{ editing_nodin.id|default:'' }}");
+
+    // =========================================================================
+    // 1. RENDER & EDIT TABEL NOTA DINAS (SETIAP HEADER & SEL BISA DIEDIT)
+    // =========================================================================
+    function escapeAttr(val) {
+        return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function renderNodinTable() {
+        const thead = document.getElementById('nodinTableHead');
+        const tbody = document.getElementById('nodinTableBody');
+        if (!thead || !tbody) return;
+
+        if (!Array.isArray(nodinHeaders) || nodinHeaders.length === 0) {
+            nodinHeaders = ['NO', 'NAMA BARANG', 'JUMLAH', 'SATUAN'];
+        }
+
+        // Render Header Row
+        let headHtml = '<tr class="bg-slate-100">';
+        nodinHeaders.forEach((h, cIdx) => {
+            const hl = (h || '').trim().toLowerCase();
+            const isNarrow = (cIdx === 0 && (hl === 'no' || hl === 'no.' || hl === '#'));
+            const isCompact = ['jumlah', 'qty', 'jml', 'satuan', 'unit'].includes(hl);
+            const widthClass = isNarrow ? 'w-14' : (isCompact ? 'w-28' : '');
+            headHtml += `
+                <th class="border border-slate-700 p-1 align-middle ${widthClass}">
+                    <div class="flex items-center gap-0.5">
+                        <input type="text" value="${escapeAttr(h)}"
+                            oninput="nodinHeaders[${cIdx}] = this.value"
+                            class="w-full text-center font-extrabold text-xs uppercase text-slate-900 bg-transparent focus:bg-white rounded px-1 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        ${nodinHeaders.length > 1 ? `
+                        <button type="button" onclick="removeNodinColumn(${cIdx})"
+                            class="text-slate-400 hover:text-rose-600 text-[10px] px-0.5 cursor-pointer" title="Hapus kolom">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>` : ''}
+                    </div>
+                </th>`;
+        });
+        headHtml += '<th class="border border-slate-700 p-1 w-14 text-center text-[10px] font-sans text-slate-500 bg-slate-50">Aksi</th></tr>';
+        thead.innerHTML = headHtml;
+
+        // Render Body Rows
+        if (!Array.isArray(nodinRows) || nodinRows.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="${nodinHeaders.length + 1}" class="border border-slate-700 py-5 text-center text-xs text-slate-400 italic font-sans">
+                        Tabel masih kosong. Klik "+ Baris" atau "Ambil Data Menu" untuk mengisi tabel.
+                    </td>
+                </tr>`;
+            syncTableJsonFields();
+            return;
+        }
+
+        let bodyHtml = '';
+        nodinRows.forEach((row, rIdx) => {
+            while (row.length < nodinHeaders.length) row.push('');
+            bodyHtml += '<tr>';
+            nodinHeaders.forEach((h, cIdx) => {
+                const hl = (h || '').trim().toLowerCase();
+                const isCentered = (cIdx === 0 && (hl === 'no' || hl === 'no.' || hl === '#')) || ['jumlah', 'qty', 'jml', 'satuan', 'unit', 'tanggal'].includes(hl);
+                bodyHtml += `
+                    <td class="border border-slate-700 p-1 align-middle">
+                        <input type="text" value="${escapeAttr(row[cIdx] ?? '')}"
+                            oninput="nodinRows[${rIdx}][${cIdx}] = this.value"
+                            class="w-full text-xs sm:text-sm ${isCentered ? 'text-center' : 'text-left'} text-slate-900 bg-transparent focus:bg-blue-50/40 rounded px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    </td>`;
+            });
+            bodyHtml += `
+                <td class="border border-slate-700 p-1 text-center whitespace-nowrap bg-slate-50/60 font-sans">
+                    <button type="button" onclick="moveNodinRow(${rIdx}, -1)" class="text-slate-400 hover:text-slate-800 px-0.5 text-[10px] cursor-pointer" title="Naik"><i class="fa-solid fa-arrow-up"></i></button>
+                    <button type="button" onclick="moveNodinRow(${rIdx}, 1)" class="text-slate-400 hover:text-slate-800 px-0.5 text-[10px] cursor-pointer" title="Turun"><i class="fa-solid fa-arrow-down"></i></button>
+                    <button type="button" onclick="removeNodinRow(${rIdx})" class="text-rose-400 hover:text-rose-700 px-0.5 text-[10px] cursor-pointer" title="Hapus baris"><i class="fa-solid fa-trash"></i></button>
+                </td>
+            </tr>`;
+        });
+        tbody.innerHTML = bodyHtml;
+        syncTableJsonFields();
+    }
+
+    function syncTableJsonFields() {
+        document.getElementById('nodinTableHeadersJson').value = JSON.stringify(nodinHeaders);
+        document.getElementById('nodinTableRowsJson').value = JSON.stringify(nodinRows);
+    }
+
+    function addNodinRow() {
+        const nextIdx = nodinRows.length + 1;
+        const newRow = nodinHeaders.map((h, idx) => {
+            const hl = (h || '').trim().toLowerCase();
+            if (idx === 0 && (hl === 'no' || hl === 'no.' || hl === '#')) return String(nextIdx);
+            return '';
+        });
+        nodinRows.push(newRow);
+        renderNodinTable();
+    }
+
+    function removeNodinRow(rIdx) {
+        nodinRows.splice(rIdx, 1);
+        renumberNodinRows(false);
+        renderNodinTable();
+    }
+
+    function moveNodinRow(rIdx, delta) {
+        const target = rIdx + delta;
+        if (target < 0 || target >= nodinRows.length) return;
+        const tmp = nodinRows[rIdx];
+        nodinRows[rIdx] = nodinRows[target];
+        nodinRows[target] = tmp;
+        renderNodinTable();
+    }
+
+    function addNodinColumn() {
+        const colName = prompt('Nama kolom baru (misal: KETERANGAN / SATUAN):', 'KETERANGAN');
+        if (colName === null) return;
+        nodinHeaders.push((colName || 'KOLOM BARU').trim().toUpperCase());
+        nodinRows.forEach(r => r.push(''));
+        renderNodinTable();
+    }
+
+    function removeNodinColumn(cIdx) {
+        if (nodinHeaders.length <= 1) return;
+        if (!confirm(`Hapus kolom "${nodinHeaders[cIdx]}"?`)) return;
+        nodinHeaders.splice(cIdx, 1);
+        nodinRows.forEach(r => r.splice(cIdx, 1));
+        renderNodinTable();
+    }
+
+    function renumberNodinRows(shouldRender = true) {
+        if (!nodinHeaders.length) return;
+        const firstH = (nodinHeaders[0] || '').trim().toLowerCase();
+        if (firstH === 'no' || firstH === 'no.' || firstH === '#') {
+            nodinRows.forEach((r, idx) => { r[0] = String(idx + 1); });
+        }
+        if (shouldRender) renderNodinTable();
+    }
+
+    function clearNodinTableRows() {
+        if (!confirm('Kosongkan seluruh baris data pada tabel?')) return;
+        nodinRows = [];
+        renderNodinTable();
+    }
+
+    // =========================================================================
+    // 2. PENOMORAN OTOMATIS SESUAI POLA & TANGGAL SURAT
+    // =========================================================================
+    function onLetterDateChanged() {
+        if (!isEditingExisting) {
+            fetchNextAutoNumber(false);
+        }
+    }
+
+    async function fetchNextAutoNumber(forceUpdate = true) {
+        const dateVal = document.getElementById('nodinLetterDate')?.value || '';
+        try {
+            const resp = await fetch(`${NODIN_API_NEXT_NUMBER_URL}?date=${encodeURIComponent(dateVal)}`);
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (data.nomor_surat && forceUpdate) {
+                document.getElementById('nodinNomorInput').value = data.nomor_surat;
+            } else if (data.nomor_surat && !isEditingExisting) {
+                document.getElementById('nodinNomorInput').value = data.nomor_surat;
+            }
+            if (data.pattern) {
+                const patEl = document.getElementById('activePatternLabel');
+                if (patEl) patEl.textContent = data.pattern;
+            }
+        } catch (err) {
+            console.error('Gagal mengambil nomor otomatis NODIN:', err);
+        }
+    }
+
+    // =========================================================================
+    // 3. SIMPAN & EXPORT LANGSUNG KE PDF / DOCX
+    // =========================================================================
+    function submitSaveNodin() {
+        syncTableJsonFields();
+        const form = document.getElementById('nodinEditorForm');
+        form.action = NODIN_SAVE_URL;
+        form.target = '_self';
+        form.submit();
+    }
+
+    function exportCurrentNodin(format, isDownload) {
+        syncTableJsonFields();
+        const form = document.getElementById('nodinEditorForm');
+        document.getElementById('nodinExportFormatField').value = format;
+        document.getElementById('nodinDownloadFlag').value = isDownload ? '1' : '0';
+        form.action = NODIN_EXPORT_DRAFT_URL;
+        form.target = (format === 'pdf' && !isDownload) ? '_blank' : '_self';
+        form.submit();
+        setTimeout(() => {
+            form.action = NODIN_SAVE_URL;
+            form.target = '_self';
+        }, 300);
+    }
+
+    // =========================================================================
+    // 4. TARIK DATA OTOMATIS DARI MENU OPERASIONAL SADEWA
+    // =========================================================================
+    function openNodinSourceModal() {
+        document.getElementById('nodinSourceModal').classList.remove('hidden');
+        onSourceMenuSelectChanged();
+    }
+
+    function closeNodinSourceModal() {
+        document.getElementById('nodinSourceModal').classList.add('hidden');
+    }
+
+    function onSourceMenuSelectChanged() {
+        const key = document.getElementById('sourceMenuSelect').value;
+        const srcMeta = NODIN_DATA_SOURCES.find(s => s.key === key);
+        const statusSel = document.getElementById('sourceStatusSelect');
+        statusSel.innerHTML = '';
+        if (srcMeta && Array.isArray(srcMeta.filters)) {
+            srcMeta.filters.forEach(f => {
+                const opt = document.createElement('option');
+                opt.value = f.value;
+                opt.textContent = f.label;
+                statusSel.appendChild(opt);
+            });
+        }
+        loadSourceDataItems();
+    }
+
+    function clearSourceDateFilters() {
+        const df = document.getElementById('sourceDateFrom');
+        const dt = document.getElementById('sourceDateTo');
+        if (df) df.value = '';
+        if (dt) dt.value = '';
+        loadSourceDataItems();
+    }
+
+    async function loadSourceDataItems() {
+        const key = document.getElementById('sourceMenuSelect').value;
+        const statusVal = document.getElementById('sourceStatusSelect').value;
+        const searchVal = document.getElementById('sourceSearchInput').value.trim();
+        const dateFrom = document.getElementById('sourceDateFrom')?.value || '';
+        const dateTo = document.getElementById('sourceDateTo')?.value || '';
+        const container = document.getElementById('sourceItemsContainer');
+        const infoEl = document.getElementById('sourceItemCountInfo');
+
+        container.innerHTML = '<div class="p-6 text-center text-xs text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Memuat data...</div>';
+        try {
+            const url = `${NODIN_API_SOURCE_DATA_URL}?source=${encodeURIComponent(key)}&status=${encodeURIComponent(statusVal)}&search=${encodeURIComponent(searchVal)}&date_from=${encodeURIComponent(dateFrom)}&date_to=${encodeURIComponent(dateTo)}`;
+            const resp = await fetch(url);
+            const data = await resp.json();
+            currentSourcePayload = data;
+
+            if (!data.items || data.items.length === 0) {
+                container.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">Tidak ditemukan data pada menu &amp; filter yang dipilih.</div>';
+                infoEl.textContent = '0 item ditemukan';
+                document.getElementById('sourceSelectAllCheck').checked = false;
+                return;
+            }
+
+            infoEl.textContent = `${data.items.length} item tersedia`;
+            document.getElementById('sourceSelectAllCheck').checked = true;
+
+            container.innerHTML = data.items.map((it, idx) => `
+                <label class="flex items-start gap-3 p-3 hover:bg-amber-50/50 cursor-pointer transition">
+                    <input type="checkbox" class="source-item-cb mt-0.5 rounded text-amber-600" value="${idx}" checked>
+                    <div class="flex-1 min-w-0">
+                        <div class="font-bold text-xs text-slate-800">${escapeAttr(it.label)}</div>
+                        <div class="text-[11px] text-slate-500 truncate">${escapeAttr(it.sublabel)}</div>
+                    </div>
+                </label>
+            `).join('');
+        } catch (err) {
+            container.innerHTML = '<div class="p-6 text-center text-xs text-rose-500">Gagal memuat data sumber.</div>';
+        }
+    }
+
+    function toggleSelectAllSourceItems(checked) {
+        document.querySelectorAll('.source-item-cb').forEach(cb => { cb.checked = checked; });
+    }
+
+    function applySelectedSourceData() {
+        if (!currentSourcePayload || !Array.isArray(currentSourcePayload.items)) return;
+        const selectedIndexes = Array.from(document.querySelectorAll('.source-item-cb:checked')).map(cb => parseInt(cb.value, 10));
+        if (selectedIndexes.length === 0) {
+            alert('Silakan centang minimal 1 data untuk dimasukkan ke Nota Dinas.');
+            return;
+        }
+
+        const mode = document.querySelector('input[name="sourceImportMode"]:checked')?.value || 'replace';
+        const updateText = document.getElementById('sourceUpdateTextCheck').checked;
+        const selectedRows = selectedIndexes.map(idx => [...currentSourcePayload.items[idx].cells]);
+
+        if (mode === 'replace') {
+            nodinHeaders = [...currentSourcePayload.headers];
+            nodinRows = selectedRows;
+        } else {
+            if (!nodinHeaders || nodinHeaders.length === 0) {
+                nodinHeaders = [...currentSourcePayload.headers];
+            }
+            selectedRows.forEach(r => {
+                const padded = r.slice(0, nodinHeaders.length);
+                while (padded.length < nodinHeaders.length) padded.push('');
+                nodinRows.push(padded);
+            });
+        }
+
+        renumberNodinRows(false);
+        renderNodinTable();
+
+        if (updateText) {
+            if (currentSourcePayload.default_perihal) {
+                document.getElementById('nodinPerihalInput').value = currentSourcePayload.default_perihal;
+            }
+            if (currentSourcePayload.default_opening) {
+                document.getElementById('nodinOpeningInput').value = currentSourcePayload.default_opening;
+            }
+        }
+
+        document.getElementById('nodinSourceModuleField').value = currentSourcePayload.source;
+        const badge = document.getElementById('nodinSourceBadge');
+        if (badge) badge.textContent = `Sumber data: ${currentSourcePayload.label}`;
+
+        closeNodinSourceModal();
+    }
+
+    // =========================================================================
+    // 5. KONTROL LOGO KOP & TANDA TANGAN KEPALA UNIT (CANVAS + UPLOAD)
+    // =========================================================================
+    function toggleKopLogoPreview() {
+        const checked = document.getElementById('showKopLogoCheck').checked;
+        document.getElementById('kopLogoWrapper').classList.toggle('hidden', !checked);
+    }
+
+    function handleKopLogoUpload(event) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('kopLogoPreview').src = e.target.result;
+            document.getElementById('nodinCustomKopData').value = e.target.result;
+            document.getElementById('nodinClearCustomKop').value = '0';
+            document.getElementById('showKopLogoCheck').checked = true;
+            toggleKopLogoPreview();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function resetKopLogoToDefault() {
+        document.getElementById('kopLogoPreview').src = DEFAULT_KOP_LOGO_URL;
+        document.getElementById('nodinCustomKopData').value = '';
+        document.getElementById('nodinClearCustomKop').value = '1';
+        const fileInput = document.getElementById('customKopFileInput');
+        if (fileInput) fileInput.value = '';
+    }
+
+    function onSignatureTypeChange() {
+        const sigType = document.getElementById('nodinSigTypeSelect').value;
+        const dragWrap = document.getElementById('nodinSigDraggable');
+        const previewImg = document.getElementById('nodinSigPreviewImg');
+        const emptyHint = document.getElementById('nodinSigEmptyHint');
+        const sigData = document.getElementById('nodinHeadSigData').value;
+
+        if (sigType === 'none') {
+            if (dragWrap) dragWrap.classList.add('hidden');
+            emptyHint.classList.remove('hidden');
+        } else if (sigType === 'official') {
+            previewImg.src = DEFAULT_OFFICIAL_SIG_URL;
+            if (dragWrap) dragWrap.classList.remove('hidden');
+            emptyHint.classList.add('hidden');
+        } else {
+            if (sigData) {
+                previewImg.src = sigData;
+                if (dragWrap) dragWrap.classList.remove('hidden');
+                emptyHint.classList.add('hidden');
+            } else if (sigType === 'direct') {
+                openNodinSigPadModal();
+            }
+        }
+    }
+
+    function handleNodinSigUpload(event) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('nodinHeadSigData').value = e.target.result;
+            document.getElementById('nodinSigTypeSelect').value = 'upload';
+            const dragWrap = document.getElementById('nodinSigDraggable');
+            const previewImg = document.getElementById('nodinSigPreviewImg');
+            previewImg.src = e.target.result;
+            if (dragWrap) dragWrap.classList.remove('hidden');
+            document.getElementById('nodinSigEmptyHint').classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // Canvas Signature Pad
+    let sigDrawing = false;
+    let sigCtx = null;
+
+    function initNodinSigCanvas() {
+        const canvas = document.getElementById('nodinSigCanvas');
+        if (!canvas || sigCtx) return;
+        sigCtx = canvas.getContext('2d');
+        sigCtx.lineWidth = 2.6;
+        sigCtx.lineCap = 'round';
+        sigCtx.lineJoin = 'round';
+        sigCtx.strokeStyle = '#0f172a';
+
+        const getPos = (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: (clientX - rect.left) * (canvas.width / rect.width),
+                y: (clientY - rect.top) * (canvas.height / rect.height),
+            };
+        };
+
+        const start = (e) => {
+            e.preventDefault();
+            sigDrawing = true;
+            const p = getPos(e);
+            sigCtx.beginPath();
+            sigCtx.moveTo(p.x, p.y);
+        };
+        const move = (e) => {
+            if (!sigDrawing) return;
+            e.preventDefault();
+            const p = getPos(e);
+            sigCtx.lineTo(p.x, p.y);
+            sigCtx.stroke();
+        };
+        const end = () => { sigDrawing = false; };
+
+        canvas.addEventListener('mousedown', start);
+        canvas.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', end);
+        canvas.addEventListener('touchstart', start, { passive: false });
+        canvas.addEventListener('touchmove', move, { passive: false });
+        window.addEventListener('touchend', end);
+    }
+
+    function openNodinSigPadModal() {
+        document.getElementById('nodinSigPadModal').classList.remove('hidden');
+        initNodinSigCanvas();
+    }
+
+    function closeNodinSigPadModal() {
+        document.getElementById('nodinSigPadModal').classList.add('hidden');
+    }
+
+    function clearNodinSigCanvas() {
+        const canvas = document.getElementById('nodinSigCanvas');
+        if (canvas && sigCtx) {
+            sigCtx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+    }
+
+    function saveNodinSigCanvas() {
+        const canvas = document.getElementById('nodinSigCanvas');
+        if (!canvas) return;
+        const dataUrl = canvas.toDataURL('image/png');
+        document.getElementById('nodinHeadSigData').value = dataUrl;
+        document.getElementById('nodinSigTypeSelect').value = 'direct';
+        const dragWrap = document.getElementById('nodinSigDraggable');
+        const previewImg = document.getElementById('nodinSigPreviewImg');
+        previewImg.src = dataUrl;
+        if (dragWrap) dragWrap.classList.remove('hidden');
+        document.getElementById('nodinSigEmptyHint').classList.add('hidden');
+        closeNodinSigPadModal();
+    }
+
+    // =========================================================================
+    // 6. DRAG & DROP + RESIZE INTERAKTIF UNTUK LOGO KOP & TTD KEPALA UNIT
+    // =========================================================================
+    const kopGeo = {
+        w: parseInt("{{ draft.kop_logo_width|default:380 }}", 10) || 380,
+        x: parseInt("{{ draft.kop_logo_offset_x|default:0 }}", 10) || 0,
+        y: parseInt("{{ draft.kop_logo_offset_y|default:0 }}", 10) || 0,
+    };
+
+    const sigGeo = {
+        w: parseInt("{{ draft.sig_width|default:165 }}", 10) || 165,
+        x: parseInt("{{ draft.sig_offset_x|default:0 }}", 10) || 0,
+        y: parseInt("{{ draft.sig_offset_y|default:0 }}", 10) || 0,
+    };
+
+    function clampNum(v, minV, maxV) {
+        return Math.max(minV, Math.min(maxV, Math.round(v)));
+    }
+
+    function applyKopGeometry() {
+        kopGeo.w = clampNum(kopGeo.w, 60, 680);
+        kopGeo.x = clampNum(kopGeo.x, -350, 350);
+        kopGeo.y = clampNum(kopGeo.y, -150, 350);
+
+        const el = document.getElementById('kopLogoDraggable');
+        if (el) {
+            el.style.width = `${kopGeo.w}px`;
+            el.style.transform = `translate(${kopGeo.x}px, ${kopGeo.y}px)`;
+        }
+        const wf = document.getElementById('nodinKopWidthField');
+        const xf = document.getElementById('nodinKopOffsetXField');
+        const yf = document.getElementById('nodinKopOffsetYField');
+        if (wf) wf.value = kopGeo.w;
+        if (xf) xf.value = kopGeo.x;
+        if (yf) yf.value = kopGeo.y;
+
+        const slider = document.getElementById('kopWidthSlider');
+        if (slider) slider.value = kopGeo.w;
+        const info = document.getElementById('kopGeoInfo');
+        if (info) info.textContent = `${kopGeo.w}px (${kopGeo.x},${kopGeo.y})`;
+    }
+
+    function setKopGeometry(patch) {
+        if (patch.w !== undefined && !isNaN(patch.w)) kopGeo.w = patch.w;
+        if (patch.x !== undefined && !isNaN(patch.x)) kopGeo.x = patch.x;
+        if (patch.y !== undefined && !isNaN(patch.y)) kopGeo.y = patch.y;
+        applyKopGeometry();
+    }
+
+    function resetKopGeometry() {
+        kopGeo.w = 380;
+        kopGeo.x = 0;
+        kopGeo.y = 0;
+        applyKopGeometry();
+    }
+
+    function applySigGeometry() {
+        sigGeo.w = clampNum(sigGeo.w, 50, 420);
+        sigGeo.x = clampNum(sigGeo.x, -450, 260);
+        sigGeo.y = clampNum(sigGeo.y, -220, 220);
+
+        const el = document.getElementById('nodinSigDraggable');
+        if (el) {
+            el.style.width = `${sigGeo.w}px`;
+            el.style.transform = `translate(${sigGeo.x}px, ${sigGeo.y}px)`;
+        }
+        const wf = document.getElementById('nodinSigWidthField');
+        const xf = document.getElementById('nodinSigOffsetXField');
+        const yf = document.getElementById('nodinSigOffsetYField');
+        if (wf) wf.value = sigGeo.w;
+        if (xf) xf.value = sigGeo.x;
+        if (yf) yf.value = sigGeo.y;
+
+        const slider = document.getElementById('sigWidthSlider');
+        if (slider) slider.value = sigGeo.w;
+        const info = document.getElementById('sigGeoInfo');
+        if (info) info.textContent = `${sigGeo.w}px`;
+    }
+
+    function setSigGeometry(patch) {
+        if (patch.w !== undefined && !isNaN(patch.w)) sigGeo.w = patch.w;
+        if (patch.x !== undefined && !isNaN(patch.x)) sigGeo.x = patch.x;
+        if (patch.y !== undefined && !isNaN(patch.y)) sigGeo.y = patch.y;
+        applySigGeometry();
+    }
+
+    function resetSigGeometry() {
+        sigGeo.w = 165;
+        sigGeo.x = 0;
+        sigGeo.y = 0;
+        applySigGeometry();
+    }
+
+    function bindDragAndResize(elementId, stateObj, applyFn, resetFn, activeBorderClass) {
+        const el = document.getElementById(elementId);
+        if (!el) return;
+
+        let mode = null; // 'drag' | 'nw' | 'ne' | 'sw' | 'se'
+        let startPointerX = 0;
+        let startPointerY = 0;
+        let startW = 0;
+        let startX = 0;
+        let startY = 0;
+
+        el.addEventListener('dblclick', (e) => {
+            e.preventDefault();
+            resetFn();
+        });
+
+        el.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            e.preventDefault();
+            const handle = e.target.closest('[data-resize]');
+            mode = handle ? handle.getAttribute('data-resize') : 'drag';
+            startPointerX = e.clientX;
+            startPointerY = e.clientY;
+            startW = stateObj.w;
+            startX = stateObj.x;
+            startY = stateObj.y;
+            el.classList.add(activeBorderClass);
+            try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        el.addEventListener('pointermove', (e) => {
+            if (!mode) return;
+            e.preventDefault();
+            const dx = e.clientX - startPointerX;
+            const dy = e.clientY - startPointerY;
+
+            if (mode === 'drag') {
+                stateObj.x = startX + dx;
+                stateObj.y = startY + dy;
+            } else {
+                // Resize proporsional dari sudut yang ditarik
+                const signX = (mode === 'se' || mode === 'ne') ? 1 : -1;
+                const signY = (mode === 'se' || mode === 'sw') ? 1 : -1;
+                const delta = (Math.abs(dx) >= Math.abs(dy)) ? (dx * signX) : (dy * signY);
+                stateObj.w = startW + (delta * 1.6);
+            }
+            applyFn();
+        });
+
+        const endInteract = (e) => {
+            if (!mode) return;
+            mode = null;
+            el.classList.remove(activeBorderClass);
+            try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+        };
+
+        el.addEventListener('pointerup', endInteract);
+        el.addEventListener('pointercancel', endInteract);
+    }
+
+    // Modal Pengaturan Pola Nomor & Default
+    function openNodinSettingsModal() {
+        const modal = document.getElementById('nodinSettingsModal');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeNodinSettingsModal() {
+        const modal = document.getElementById('nodinSettingsModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // Live Search Arsip NODIN
+    function filterNodinArchive() {
+        const q = (document.getElementById('nodinArchiveSearch')?.value || '').toLowerCase().trim();
+        const rows = document.querySelectorAll('.nodin-archive-row');
+        let visible = 0;
+        rows.forEach(r => {
+            const txt = r.getAttribute('data-search') || '';
+            const match = !q || txt.includes(q);
+            r.classList.toggle('hidden', !match);
+            if (match) visible++;
+        });
+        const badge = document.getElementById('nodinCountBadge');
+        if (badge) badge.textContent = `${visible} Surat`;
+    }
+
+    // Init
+    document.addEventListener('DOMContentLoaded', () => {
+        renderNodinTable();
+        applyKopGeometry();
+        applySigGeometry();
+        bindDragAndResize('kopLogoDraggable', kopGeo, applyKopGeometry, resetKopGeometry, 'border-blue-600');
+        bindDragAndResize('nodinSigDraggable', sigGeo, applySigGeometry, resetSigGeometry, 'border-indigo-600');
+    });
+</script>
+{% endblock %}

@@ -793,3 +793,167 @@ class ItemHandover(models.Model):
             'notes': '',
         }]
 
+
+class NotaDinasSetting(models.Model):
+    """
+    Pengaturan bawaan Nota Dinas (NODIN) Unit Asrama:
+    - Pola penomoran otomatis (mis. ND.{seq:03d}/UA/{roman_month}/{year})
+    - Nilai default Kepada, Dari, Tembusan, serta Jabatan/Nama/NIP & TTD Kepala Unit
+    - Logo Kop kustom opsional (fallback ke static/image/logo_unit_asrama.png)
+    """
+    number_pattern = models.CharField(
+        max_length=150,
+        default='ND.{seq:03d}/UA/{roman_month}/{year}',
+        verbose_name="Pola Nomor NODIN"
+    )
+    default_kop_logo = models.TextField(blank=True, default='', verbose_name="Logo Kop Bawaan (Base64)")
+    default_kepada = models.CharField(
+        max_length=255,
+        default='Kepala Seksi Sarana dan Prasarana BP3 Curug',
+        verbose_name="Kepada Yth. (Default)"
+    )
+    default_dari = models.CharField(
+        max_length=255,
+        default='Kepala Unit Asrama, Kelas, & Tata Boga',
+        verbose_name="Dari (Default)"
+    )
+    default_head_title = models.CharField(
+        max_length=150,
+        default='Kanit Asrama',
+        verbose_name="Jabatan Kepala Unit (Default)"
+    )
+    default_head_name = models.CharField(
+        max_length=150,
+        default='ADE SUGANDI, S.Ap',
+        verbose_name="Nama Kepala Unit (Default)"
+    )
+    default_head_nip = models.CharField(
+        max_length=100,
+        default='NIP. 197112021991031001',
+        verbose_name="NIP Kepala Unit (Default)"
+    )
+    default_head_signature_type = models.CharField(
+        max_length=20,
+        default='official',
+        choices=[
+            ('official', 'TTD Resmi Tersimpan'),
+            ('direct', 'Tanda Tangan Langsung'),
+            ('upload', 'Unggah Gambar TTD'),
+            ('none', 'Tanpa Tanda Tangan'),
+        ],
+        verbose_name="Jenis TTD Default"
+    )
+    default_head_signature = models.TextField(blank=True, default='', verbose_name="TTD Kepala Unit Default (Base64)")
+    default_tembusan = models.TextField(
+        blank=True,
+        default='Yth. Pejabat Pembuat Komitmen BP3 Curug',
+        verbose_name="Tembusan (Default)"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Pengaturan Nota Dinas (NODIN)"
+        verbose_name_plural = "Pengaturan Nota Dinas (NODIN)"
+
+    def __str__(self):
+        return f"Pengaturan NODIN ({self.number_pattern})"
+
+    @classmethod
+    def get_settings(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class NotaDinas(models.Model):
+    """
+    Surat Nota Dinas (NODIN) Unit Asrama BP3 Curug:
+    - Nomor otomatis menyesuaikan pola (ND.001/UA/XII/2026, dst.) dan dapat diedit
+    - Dapat mengambil data tabel secara otomatis dari berbagai menu operasional
+    - Setiap kata, kalimat, header tabel, sel tabel, tembusan, dan TTD Kepala Unit dapat diedit
+    - Mendukung output PDF & DOCX (Word)
+    """
+    SIGNATURE_TYPE_CHOICES = [
+        ('official', 'TTD Resmi Tersimpan'),
+        ('direct', 'Gambar TTD Langsung'),
+        ('upload', 'Unggah Gambar TTD'),
+        ('none', 'Tanpa Tanda Tangan'),
+    ]
+
+    nomor_surat = models.CharField(max_length=150, unique=True, verbose_name="Nomor Surat")
+    sequence_number = models.PositiveIntegerField(default=1, verbose_name="Nomor Urut")
+    letter_date = models.DateField(default=timezone.localdate, verbose_name="Tanggal Surat")
+
+    # Header & Metadata Surat (Semua dapat diedit)
+    letter_title = models.CharField(max_length=150, default='N  O  T  A    –    D  I  N  A  S', verbose_name="Judul Surat")
+    nomor_label = models.CharField(max_length=50, default='Nomor', verbose_name="Label Nomor")
+    kepada_label = models.CharField(max_length=80, default='Kepada Yth.', verbose_name="Label Kepada")
+    kepada = models.CharField(max_length=255, default='Kepala Seksi Sarana dan Prasarana BP3 Curug', verbose_name="Kepada Yth.")
+    dari_label = models.CharField(max_length=80, default='Dari', verbose_name="Label Dari")
+    dari = models.CharField(max_length=255, default='Kepala Unit Asrama, Kelas, & Tata Boga', verbose_name="Dari")
+    perihal_label = models.CharField(max_length=80, default='Perihal', verbose_name="Label Perihal")
+    perihal = models.CharField(max_length=255, default='Laporan Kebutuhan', verbose_name="Perihal")
+
+    # Isi Surat (Semua dapat diedit)
+    opening_text = models.TextField(
+        blank=True,
+        default='Dalam rangka mendukung lancarnya pelaksanaan diklat, adapun kebutuhan Asrama yang harus segera dipenuhi sebagai berikut:',
+        verbose_name="Kalimat Pembuka"
+    )
+    table_headers = models.JSONField(default=list, blank=True, verbose_name="Header Kolom Tabel")
+    table_rows = models.JSONField(default=list, blank=True, verbose_name="Baris Data Tabel")
+    closing_text = models.TextField(
+        blank=True,
+        default='Terimakasih atas bantuan dan dukungannya.',
+        verbose_name="Kalimat Penutup"
+    )
+
+    # Sumber Data & Kop
+    source_module = models.CharField(max_length=60, blank=True, default='manual', verbose_name="Sumber Menu Data")
+    show_kop_logo = models.BooleanField(default=True, verbose_name="Tampilkan Logo Kop Unit Asrama")
+    custom_kop_logo = models.TextField(blank=True, default='', verbose_name="Logo Kop Kustom (Base64)")
+    kop_logo_width = models.PositiveIntegerField(default=380, verbose_name="Lebar Logo Kop (px)")
+    kop_logo_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal Logo Kop (px)")
+    kop_logo_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal Logo Kop (px)")
+
+    # TTD Kepala Unit (Dapat diubah lengkap)
+    head_unit_title = models.CharField(max_length=150, default='Kanit asrama', verbose_name="Jabatan Penandatangan")
+    head_unit_name = models.CharField(max_length=150, default='ADE SUGANDI, S.Ap', verbose_name="Nama Kepala Unit")
+    head_unit_nip = models.CharField(max_length=100, default='NIP. 197112021991031001', verbose_name="NIP Kepala Unit")
+    head_signature_type = models.CharField(
+        max_length=20,
+        default='official',
+        choices=SIGNATURE_TYPE_CHOICES,
+        verbose_name="Jenis TTD Kepala Unit"
+    )
+    head_unit_signature = models.TextField(blank=True, default='', verbose_name="Gambar TTD Kepala Unit (Base64)")
+    sig_width = models.PositiveIntegerField(default=165, verbose_name="Lebar TTD Kepala Unit (px)")
+    sig_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal TTD (px)")
+    sig_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal TTD (px)")
+
+    # Tembusan (Dapat diedit)
+    tembusan_label = models.CharField(max_length=80, default='Tembusan  :', verbose_name="Label Tembusan")
+    tembusan = models.TextField(
+        blank=True,
+        default='Yth. Pejabat Pembuat Komitmen BP3 Curug',
+        verbose_name="Daftar Tembusan"
+    )
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_nota_dinas',
+        verbose_name="Dibuat Oleh"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Nota Dinas (NODIN)"
+        verbose_name_plural = "Daftar Nota Dinas (NODIN)"
+        ordering = ['-letter_date', '-sequence_number', '-id']
+
+    def __str__(self):
+        return f"{self.nomor_surat} - {self.perihal}"
+

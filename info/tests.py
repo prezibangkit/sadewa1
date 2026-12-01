@@ -2229,5 +2229,437 @@ class ItemHandoverTests(TestCase):
         self.assertEqual(excel_resp['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
+class NotaDinasWorkflowTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_nodin',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Admin Asrama BP3 Curug',
+        )
+        self.viewer = User.objects.create_user(
+            username='viewer_nodin',
+            password='password123',
+            role='Viewer',
+            status='active',
+            full_name='Tamu Diklat',
+        )
+        self.client = Client()
+
+    def test_documents_page_has_nodin_menu_and_nodin_page_loads(self):
+        """Halaman Arsip Dokumen memuat tautan Menu NODIN dan halaman NODIN memuat template default."""
+        self.client.login(username='admin_nodin', password='password123')
+
+        doc_resp = self.client.get(reverse('documents'))
+        self.assertEqual(doc_resp.status_code, 200)
+        self.assertContains(doc_resp, reverse('nodin_list'))
+        self.assertContains(doc_resp, 'Menu NODIN')
+
+        nodin_resp = self.client.get(reverse('nodin_list'))
+        self.assertEqual(nodin_resp.status_code, 200)
+        self.assertContains(nodin_resp, 'ADE SUGANDI, S.Ap')
+        self.assertContains(nodin_resp, 'NIP. 197112021991031001')
+        self.assertContains(nodin_resp, 'Kepala Seksi Sarana dan Prasarana BP3 Curug')
+
+    def test_auto_numbering_follows_and_adapts_existing_pattern(self):
+        """Nomor NODIN otomatis menyesuaikan pola yang ada dan berlanjut sesuai urutan terakhir."""
+        from datetime import date
+        from .models import NotaDinas, NotaDinasSetting
+        from .nodin_service import generate_next_nodin_number
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        # 1. Nomor pertama untuk Desember 2026 -> ND.001/UA/XII/2026
+        num1, seq1, pat1 = generate_next_nodin_number(letter_date=date(2026, 12, 2))
+        self.assertEqual(num1, 'ND.001/UA/XII/2026')
+        self.assertEqual(seq1, 1)
+
+        # 2. Simpan surat bernomor ND.005/UA/XII/2026 -> nomor berikutnya otomatis ND.006/UA/XII/2026
+        NotaDinas.objects.create(
+            nomor_surat='ND.005/UA/XII/2026',
+            sequence_number=5,
+            letter_date=date(2026, 12, 2),
+            perihal='Laporan Kebutuhan',
+            created_by=self.admin,
+        )
+        res_api = self.client.get(reverse('nodin_api_next_number'), {'date': '2026-12-15'})
+        self.assertEqual(res_api.status_code, 200)
+        payload = res_api.json()
+        self.assertEqual(payload['nomor_surat'], 'ND.006/UA/XII/2026')
+        self.assertEqual(payload['sequence_number'], 6)
+
+        # 3. Jika pola diubah di pengaturan, nomor otomatis mengikuti pola baru
+        setting = NotaDinasSetting.get_settings()
+        setting.number_pattern = '{seq:03d}/ND-BP3C/{roman_month}/{year}'
+        setting.save()
+        num3, seq3, _ = generate_next_nodin_number(letter_date=date(2026, 12, 20))
+        self.assertEqual(num3, '006/ND-BP3C/XII/2026')
+        self.assertEqual(seq3, 6)
+
+    def test_multi_menu_source_data_importer_api(self):
+        """Data NODIN dapat diambil dari berbagai menu seperti Laporan Kebutuhan, Kerusakan, dan Inventaris."""
+        from maintenance.models import DamageReport
+        from rooms.models import Building, Room
+        from .models import NeedReport, InventoryItem
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        NeedReport.objects.create(
+            officer=self.admin,
+            item_name='Daia Laundry 1kg',
+            quantity=5,
+            reason='Kebutuhan laundry asrama',
+            urgency='Penting',
+        )
+        bldg = Building.objects.create(name='Gedung Sadewa')
+        room = Room.objects.create(building=bldg, number='101')
+        DamageReport.objects.create(
+            room=room,
+            reporter=self.admin,
+            reporter_name='Admin Asrama',
+            description='AC kamar bocor air',
+            progress=DamageReport.PROGRESS_MENUNGGU,
+        )
+        InventoryItem.objects.create(
+            item_name='Kasur Single Bed',
+            room=room,
+            quantity=2,
+            condition_percentage=65,
+        )
+
+        # 1. Laporan Kebutuhan
+        r_need = self.client.get(reverse('nodin_api_source_data'), {'source': 'need_report'})
+        self.assertEqual(r_need.status_code, 200)
+        d_need = r_need.json()
+        self.assertEqual(d_need['headers'], ['NO', 'NAMA BARANG', 'JUMLAH', 'SATUAN'])
+        self.assertTrue(any('Daia Laundry 1kg' in row for row in [it['cells'] for it in d_need['items']]))
+
+        # 2. Laporan Kerusakan
+        r_dmg = self.client.get(reverse('nodin_api_source_data'), {'source': 'damage_report'})
+        self.assertEqual(r_dmg.status_code, 200)
+        d_dmg = r_dmg.json()
+        self.assertTrue(any('AC kamar bocor air' in row for row in [it['cells'] for it in d_dmg['items']]))
+
+        # 3. Inventaris Ruangan
+        r_inv = self.client.get(reverse('nodin_api_source_data'), {'source': 'inventory_rooms'})
+        self.assertEqual(r_inv.status_code, 200)
+        d_inv = r_inv.json()
+        self.assertTrue(any('Kasur Single Bed' in row for row in [it['cells'] for it in d_inv['items']]))
+
+    def test_save_edit_every_word_custom_signature_and_export_pdf_docx(self):
+        """Setiap kalimat, tabel, dan TTD Kepala Unit dapat diedit dan diekspor ke PDF serta DOCX."""
+        import base64
+        import io
+        import json
+        from docx import Document as DocxDocument
+        from PIL import Image as PILImage
+        from .models import NotaDinas
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        # Buat gambar TTD kustom PNG base64
+        sig_img = PILImage.new('RGBA', (180, 70), (255, 255, 255, 0))
+        sig_buf = io.BytesIO()
+        sig_img.save(sig_buf, format='PNG')
+        custom_sig_b64 = 'data:image/png;base64,' + base64.b64encode(sig_buf.getvalue()).decode('ascii')
+
+        headers = ['NO', 'NAMA BARANG', 'JUMLAH', 'SATUAN']
+        rows = [
+            ['1', 'Daia Loundry', '5', 'Pcs'],
+            ['2', 'Soklin lantai', '5', 'Pcs'],
+            ['3', 'Kamper Kamar Mandi & Toilet', '5', 'Pcs'],
+        ]
+
+        post_data = {
+            'letter_date': '2026-12-02',
+            'letter_title': 'N  O  T  A    –    D  I  N  A  S',
+            'nomor_label': 'Nomor',
+            'nomor_surat': 'ND.001/UA/XII/2026',
+            'kepada_label': 'Kepada Yth.',
+            'kepada': 'Kepala Seksi Sarana dan Prasarana BP3 Curug',
+            'dari_label': 'Dari',
+            'dari': 'Kepala Unit Asrama, Kelas, & Tata Boga',
+            'perihal_label': 'Perihal',
+            'perihal': 'Laporan Kebutuhan Kebersihan Diklat Desember',
+            'opening_text': 'Dalam rangka mendukung kelancaran diklat batch akhir tahun, mohon dukungan pengadaan barang berikut:',
+            'table_headers_json': json.dumps(headers),
+            'table_rows_json': json.dumps(rows),
+            'closing_text': 'Demikian disampaikan, terimakasih atas bantuan dan dukungannya.',
+            'source_module': 'need_report',
+            'show_kop_logo_present': '1',
+            'show_kop_logo': '1',
+            'head_unit_title': 'Plt. Kepala Unit Asrama',
+            'head_unit_name': 'ADE SUGANDI, S.Ap',
+            'head_unit_nip': 'NIP. 197112021991031001',
+            'head_signature_type': 'direct',
+            'head_unit_signature': custom_sig_b64,
+            'tembusan_label': 'Tembusan :',
+            'tembusan': 'Yth. Pejabat Pembuat Komitmen BP3 Curug\nYth. Arsip Unit Asrama',
+        }
+
+        # 1. Simpan ke arsip
+        save_res = self.client.post(reverse('nodin_save'), post_data, follow=True)
+        self.assertEqual(save_res.status_code, 200)
+        nodin = NotaDinas.objects.filter(nomor_surat='ND.001/UA/XII/2026').first()
+        self.assertIsNotNone(nodin)
+        self.assertEqual(nodin.head_unit_title, 'Plt. Kepala Unit Asrama')
+        self.assertEqual(nodin.head_signature_type, 'direct')
+        self.assertEqual(len(nodin.table_rows), 3)
+
+        # 2. Export PDF dari arsip tersimpan
+        pdf_res = self.client.get(reverse('nodin_pdf', args=[nodin.id]))
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf_res.content.startswith(b'%PDF'))
+
+        # 3. Export DOCX dari arsip tersimpan dan verifikasi isi teks + tabel dapat dibaca python-docx
+        docx_res = self.client.get(reverse('nodin_docx', args=[nodin.id]))
+        self.assertEqual(docx_res.status_code, 200)
+        self.assertIn('wordprocessingml.document', docx_res['Content-Type'])
+        parsed_doc = DocxDocument(io.BytesIO(docx_res.content))
+        all_paragraphs = '\n'.join(p.text for p in parsed_doc.paragraphs)
+        all_table_text = '\n'.join(
+            cell.text for tbl in parsed_doc.tables for row in tbl.rows for cell in row.cells
+        )
+        full_text = all_paragraphs + '\n' + all_table_text
+        self.assertIn('ND.001/UA/XII/2026', full_text)
+        self.assertIn('Laporan Kebutuhan Kebersihan Diklat Desember', full_text)
+        self.assertIn('Daia Loundry', full_text)
+        self.assertIn('Kamper Kamar Mandi & Toilet', full_text)
+        self.assertIn('Plt. Kepala Unit Asrama', full_text)
+        self.assertIn('ADE SUGANDI, S.Ap', full_text)
+        self.assertIn('Yth. Pejabat Pembuat Komitmen BP3 Curug', full_text)
+
+        # 4. Export draft langsung sebelum simpan dengan kalimat yang baru diedit
+        edited_draft = dict(post_data)
+        edited_draft['export_format'] = 'docx'
+        edited_draft['opening_text'] = 'Kalimat pembuka kustom yang diubah tepat sebelum export.'
+        draft_docx_res = self.client.post(reverse('nodin_export_draft'), edited_draft)
+        self.assertEqual(draft_docx_res.status_code, 200)
+        draft_doc = DocxDocument(io.BytesIO(draft_docx_res.content))
+        self.assertIn(
+            'Kalimat pembuka kustom yang diubah tepat sebelum export.',
+            '\n'.join(p.text for p in draft_doc.paragraphs),
+        )
+
+        # 5. Viewer tanpa izin kelola ditolak saat menyimpan / menghapus / ubah pengaturan NODIN
+        from access.models import MenuPermission, ActionPermission
+        self.client.logout()
+        self.client.login(username='viewer_nodin', password='password123')
+        before_count = NotaDinas.objects.count()
+        blocked_res = self.client.post(reverse('nodin_save'), post_data)
+        self.assertIn(blocked_res.status_code, (302, 403))
+        self.assertEqual(NotaDinas.objects.count(), before_count)
+
+        # Jika Viewer diberi izin view-only menu documents tanpa aksi add/edit, endpoint tulis ditolak & data aman
+        MenuPermission.objects.update_or_create(
+            role='Viewer',
+            menu_key='documents',
+            defaults={'level': 1, 'custom_allowed': True},
+        )
+        MenuPermission.objects.update_or_create(
+            role='Viewer',
+            menu_key='tbl_documents',
+            defaults={'level': 1, 'custom_allowed': True},
+        )
+        for act in ('add', 'edit', 'delete'):
+            ActionPermission.objects.update_or_create(
+                role='Viewer',
+                menu_key='documents',
+                action=act,
+                defaults={'allowed': False},
+            )
+            ActionPermission.objects.update_or_create(
+                role='Viewer',
+                menu_key='tbl_documents',
+                action=act,
+                defaults={'allowed': False},
+            )
+        ajax_hdr = {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}
+        self.assertEqual(self.client.post(reverse('nodin_save'), post_data, **ajax_hdr).status_code, 403)
+        self.assertEqual(self.client.post(reverse('nodin_delete', args=[nodin.id]), {}, **ajax_hdr).status_code, 403)
+        self.assertEqual(self.client.post(reverse('nodin_settings_save'), {'number_pattern': 'HACK'}, **ajax_hdr).status_code, 403)
+        self.assertTrue(NotaDinas.objects.filter(id=nodin.id).exists())
+        self.assertEqual(NotaDinas.objects.count(), before_count)
+
+    def test_logo_and_signature_drag_position_and_resize_persisted_in_pdf_and_docx(self):
+        """Posisi drag-and-drop dan ukuran Logo Kop serta TTD Kepala Unit tersimpan dan tercermin pada PDF & DOCX."""
+        import io
+        import json
+        from docx import Document as DocxDocument
+        from .models import NotaDinas
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        # 1. Pastikan kontrol drag-and-drop & resize tampil pada halaman editor NODIN
+        get_res = self.client.get(reverse('nodin_list'))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'id="kopLogoDraggable"')
+        self.assertContains(get_res, 'id="nodinSigDraggable"')
+        self.assertContains(get_res, 'data-resize="se"')
+        self.assertContains(get_res, 'name="kop_logo_width"')
+        self.assertContains(get_res, 'name="sig_offset_x"')
+
+        # 2. Simpan surat dengan posisi & ukuran logo + TTD kustom hasil drag-and-drop & resize
+        post_data = {
+            'letter_date': '2026-12-02',
+            'letter_title': 'N  O  T  A    –    D  I  N  A  S',
+            'nomor_label': 'Nomor',
+            'nomor_surat': 'ND.009/UA/XII/2026',
+            'kepada_label': 'Kepada Yth.',
+            'kepada': 'Kepala Seksi Sarana dan Prasarana BP3 Curug',
+            'dari_label': 'Dari',
+            'dari': 'Kepala Unit Asrama, Kelas, & Tata Boga',
+            'perihal_label': 'Perihal',
+            'perihal': 'Uji Posisi & Ukuran Logo Serta TTD',
+            'opening_text': 'Pengujian posisi drag and drop serta ukuran logo dan tanda tangan.',
+            'table_headers_json': json.dumps(['NO', 'NAMA BARANG', 'JUMLAH', 'SATUAN']),
+            'table_rows_json': json.dumps([['1', 'Daia Loundry', '5', 'Pcs']]),
+            'closing_text': 'Terimakasih atas bantuan dan dukungannya.',
+            'show_kop_logo_present': '1',
+            'show_kop_logo': '1',
+            'kop_logo_width': '460',
+            'kop_logo_offset_x': '-45',
+            'kop_logo_offset_y': '18',
+            'head_unit_title': 'Kanit asrama',
+            'head_unit_name': 'ADE SUGANDI, S.Ap',
+            'head_unit_nip': 'NIP. 197112021991031001',
+            'head_signature_type': 'official',
+            'sig_width': '220',
+            'sig_offset_x': '-30',
+            'sig_offset_y': '14',
+            'tembusan_label': 'Tembusan :',
+            'tembusan': 'Yth. Pejabat Pembuat Komitmen BP3 Curug',
+        }
+        save_res = self.client.post(reverse('nodin_save'), post_data, follow=True)
+        self.assertEqual(save_res.status_code, 200)
+
+        nodin = NotaDinas.objects.get(nomor_surat='ND.009/UA/XII/2026')
+        self.assertEqual(nodin.kop_logo_width, 460)
+        self.assertEqual(nodin.kop_logo_offset_x, -45)
+        self.assertEqual(nodin.kop_logo_offset_y, 18)
+        self.assertEqual(nodin.sig_width, 220)
+        self.assertEqual(nodin.sig_offset_x, -30)
+        self.assertEqual(nodin.sig_offset_y, 14)
+
+        # 3. Verifikasi ekspor PDF sukses dengan PositionedImageFlowable
+        pdf_res = self.client.get(reverse('nodin_pdf', args=[nodin.id]))
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertTrue(pdf_res.content.startswith(b'%PDF'))
+
+        # 4. Verifikasi ekspor DOCX memuat floating wp:anchor (posisi X/Y) dan ukuran baru yang valid dibuka python-docx
+        docx_res = self.client.get(reverse('nodin_docx', args=[nodin.id]))
+        self.assertEqual(docx_res.status_code, 200)
+        parsed_doc = DocxDocument(io.BytesIO(docx_res.content))
+        xml_str = parsed_doc.element.xml
+        self.assertGreaterEqual(xml_str.count('wp:anchor'), 2)
+        self.assertIn('wp:posOffset', xml_str)
+
+    def test_attendance_duty_schedule_and_recap_source_importers(self):
+        """Modal Tarik Data NODIN dapat menarik data Presensi: Jadwal Piket dan Rekap Kehadiran (harian & ringkasan)."""
+        from datetime import date, datetime
+        from django.utils import timezone
+        from attendance.models import (
+            AttendanceSession,
+            DutyScheduleEntry,
+            DutySchedulePersonnel,
+            DutySchedulePlan,
+        )
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        petugas = User.objects.create_user(
+            username='petugas_jaga_1',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Budi Petugas Asrama',
+        )
+
+        # Buat Jadwal Piket
+        plan = DutySchedulePlan.objects.create(year=2026, month=12, title='Jadwal Piket Desember 2026')
+        pers = DutySchedulePersonnel.objects.create(plan=plan, officer=petugas, display_name='Budi Asrama', order=1)
+        DutyScheduleEntry.objects.create(
+            plan=plan,
+            personnel=pers,
+            officer=petugas,
+            work_date=date(2026, 12, 2),
+            shift_code='P',
+        )
+        DutyScheduleEntry.objects.create(
+            plan=plan,
+            personnel=pers,
+            officer=petugas,
+            work_date=date(2026, 12, 3),
+            shift_code='L',
+        )
+
+        # Buat Rekap Kehadiran (1 lengkap, 1 belum pulang)
+        tz = timezone.get_current_timezone()
+        AttendanceSession.objects.create(
+            officer=petugas,
+            shift=AttendanceSession.SHIFT_PAGI,
+            work_date=date(2026, 12, 2),
+            departure_at=timezone.make_aware(datetime(2026, 12, 2, 7, 5), tz),
+            return_at=timezone.make_aware(datetime(2026, 12, 2, 15, 2), tz),
+        )
+        AttendanceSession.objects.create(
+            officer=petugas,
+            shift=AttendanceSession.SHIFT_SIANG,
+            work_date=date(2026, 12, 4),
+            departure_at=timezone.make_aware(datetime(2026, 12, 4, 15, 0), tz),
+            return_at=None,
+        )
+
+        # 1. Pastikan pilihan Presensi: Jadwal Piket & Rekap Kehadiran tampil di halaman NODIN
+        page_res = self.client.get(reverse('nodin_list'))
+        self.assertEqual(page_res.status_code, 200)
+        self.assertContains(page_res, '[Presensi] Jadwal Piket')
+        self.assertContains(page_res, '[Presensi] Rekap Kehadiran')
+        self.assertContains(page_res, 'id="sourceDateFrom"')
+
+        # 2. Tarik data Jadwal Piket (duty_only -> hanya Shift P, mengecualikan L)
+        r_duty = self.client.get(reverse('nodin_api_source_data'), {
+            'source': 'duty_schedule',
+            'status': 'duty_only',
+            'date_from': '2026-12-01',
+            'date_to': '2026-12-31',
+        })
+        self.assertEqual(r_duty.status_code, 200)
+        d_duty = r_duty.json()
+        self.assertEqual(d_duty['headers'], ['NO', 'TANGGAL', 'NAMA PETUGAS', 'SHIFT PIKET', 'JAM TUGAS'])
+        self.assertEqual(d_duty['total'], 1)
+        self.assertIn('Budi Asrama', d_duty['items'][0]['cells'])
+        self.assertIn('Shift Pagi (P)', d_duty['items'][0]['cells'])
+
+        # 3. Tarik data Rekap Kehadiran (rincian harian)
+        r_att = self.client.get(reverse('nodin_api_source_data'), {
+            'source': 'attendance_recap',
+            'date_from': '2026-12-01',
+            'date_to': '2026-12-31',
+        })
+        self.assertEqual(r_att.status_code, 200)
+        d_att = r_att.json()
+        self.assertEqual(d_att['total'], 2)
+        self.assertTrue(any('Budi Petugas Asrama' in it['cells'] for it in d_att['items']))
+
+        # 4. Tarik data Rekap Kehadiran (mode Ringkasan Total per Petugas)
+        r_sum = self.client.get(reverse('nodin_api_source_data'), {
+            'source': 'attendance_recap',
+            'status': 'summary_per_officer',
+            'date_from': '2026-12-01',
+            'date_to': '2026-12-31',
+        })
+        self.assertEqual(r_sum.status_code, 200)
+        d_sum = r_sum.json()
+        self.assertEqual(d_sum['headers'], ['NO', 'NAMA PETUGAS', 'TOTAL HADIR', 'LENGKAP', 'BELUM PULANG', 'RINCIAN SHIFT'])
+        self.assertEqual(d_sum['total'], 1)
+        self.assertEqual(d_sum['items'][0]['cells'][1:5], ['Budi Petugas Asrama', '2', '1', '1'])
+
+
+
+
+
 
 
