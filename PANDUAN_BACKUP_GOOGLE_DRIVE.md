@@ -1,70 +1,106 @@
-# Panduan Backup Otomatis Database & Media (PDF, Foto/Gambar) SADEWA ke Google Drive
+# Panduan Backup & Recall Otomatis SADEWA <-> Google Drive (Mode Privat & Terenkripsi)
 
-Folder Google Drive Target:  
-👉 [https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G?usp=sharing](https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G?usp=sharing)  
-**Folder ID**: `17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G`
+> [!IMPORTANT]
+> **Standar Keamanan Wajib**:
+> 1. Folder Google Drive backup **WAJIB berstatus Privat / Restricted** (jangan pernah dibagikan publik *"Anyone with the link"*).
+> 2. **Jangan pernah menuliskan Folder ID, URL Webhook, Secret Token, atau Encryption Key di kode sumber maupun Git.** Simpan seluruhnya hanya di file `.env` lokal (yang sudah masuk `.gitignore`).
+> 3. Aktifkan **Enkripsi AES-256-GCM** dengan mengisi `BACKUP_ENCRYPTION_KEY` di `.env` agar setiap file backup database & media yang diunggah berformat `.zip.enc` dan tidak dapat dibaca tanpa kunci enkripsi.
 
 ---
 
-## 📦 Apa Saja yang Dibackup, Jadwal, & Rotasi Overwrite 7 Hari
+## 📦 Apa Saja yang Dibackup & Dienkripsi
 
-Sistem backup mencadangkan **Database + seluruh file PDF dan Foto/Gambar** di folder `media/` secara otomatis **2 kali sehari: pukul 12:00 dan 00:00 (24:00)**, dengan **rotasi overwrite otomatis setelah 1 minggu (7 hari)**:
-1. **Database — 14 Slot Mingguan Tetap (`sadewa_backup_01_Senin_0000.zip` s.d. `sadewa_backup_07_Minggu_1200.zip`)**:
-   - Berisi dump lengkap MariaDB (`sadewa_db_*.sql`), SQLite jika ada, `metadata.json`, dan `media_manifest.json`.
-   - Setelah 1 minggu berjalan, backup pada hari & jam yang sama (misal Senin 12:00) **otomatis menimpa (overwrite)** file minggu sebelumnya. Penyimpanan database di lokal & Drive selalu hemat (maks. 14 file / 7 hari).
-2. **Media — PDF & Foto/Gambar (`sadewa_media_base_*.zip` & `sadewa_media_delta_*.zip`)**:
+1. **Database (`sadewa_backup_*.zip.enc`)**:
+   - Berisi dump lengkap MariaDB (`sadewa_db_*.sql`), SQLite jika digunakan, `metadata.json`, dan `media_manifest.json`.
+   - Password MariaDB dilewatkan lewat environment variable `MYSQL_PWD` (tidak pernah muncul di argumen CLI proses).
+2. **Media — PDF & Foto/Gambar (`sadewa_media_*.zip.enc`)**:
    - Mencakup seluruh PDF (Lapor PA, Invoice, QC Makanan, Perawatan Fasilitas, Lembar Kerja, Dokumen) dan seluruh foto/gambar (Profil, Presensi, Booking, Kerusakan/Perbaikan, Menu & Pembayaran Kantin, Fasilitas, Dokumentasi, QRIS, Tanda Tangan).
-   - **Aman untuk batas ukuran Google Apps Script**: otomatis dipecah menjadi arsip ZIP mandiri maksimal `12 MB` per bagian (`BACKUP_MEDIA_CHUNK_MB=12` di `.env`).
-   - **Inkremental & Kompaksi Mingguan**: setiap pukul 12:00 & 00:00 (24:00), hanya file PDF/foto yang baru atau berubah yang diunggah sebagai `sadewa_media_delta_*.zip`. Setelah 7 hari (jika ada delta baru), sistem otomatis mengompaksi ulang baseline `sadewa_media_base_*.zip` (overwrite) dan membersihkan file delta lama sehingga tidak ada PDF/foto yang hilang namun Drive tetap hemat ruang.
-
-### Opsi CLI Tambahan:
-- Backup standar (Database + Media baru/berubah): `python backup_database.py`
-- Paksa backup penuh ulang seluruh Media: `python backup_database.py --full-media`
-- Backup lokal saja tanpa upload: `python backup_database.py --no-upload`
-- Restore Database & Media dari folder hasil unduhan Drive:
-  - Preview: `python restore_backup.py --source "D:\folder_restore"`
-  - Eksekusi restore lengkap: `python restore_backup.py --source "D:\folder_restore" --restore-db --restore-media --apply`
+   - Dipecah otomatis per ~12 MB (`BACKUP_MEDIA_CHUNK_MB=12`) secara incremental (full awal + delta).
+3. **Enkripsi AES-256-GCM (`BACKUP_ENCRYPTION_KEY`)**:
+   - Menggunakan PBKDF2-HMAC-SHA256 (390.000 iterasi) + salt acak 16-byte + nonce acak 12-byte per file.
+   - **Simpan salinan `BACKUP_ENCRYPTION_KEY` di tempat aman (password manager / catatan offline terpisah)** karena arsip `.zip.enc` tidak dapat didekripsi jika kunci ini hilang.
 
 ---
 
-## ❓ Mengapa Folder Drive Awalnya Masih Kosong?
+## 🔐 PILIHAN AUTENTIKASI FOLDER GOOGLE DRIVE PRIVAT
 
-Proses pencadangan di komputer lokal **telah berhasil 100%** (file `.zip` sudah tersimpan rapi di folder `D:\AntiGrafity\1 Sadewa\backups\`). 
-
-Namun, file tersebut **belum masuk ke folder Google Drive** karena Google memiliki sistem keamanan yang ketat: **Google Drive melarang aplikasi/komputer luar mengunggah file tanpa otorisasi resmi pemilik akun**.
-
-Untuk menghubungkan komputer Anda ke folder Drive tersebut, kami telah menyiapkan **3 metode pilihan**, dari yang **paling mudah (hanya 2 menit)** sampai yang menggunakan Google Cloud Console.
+Karena folder Google Drive sudah diubah menjadi **Privat (Restricted)**, akses publik (`embeddedfolderview` / direct download) dinonaktifkan secara default (`GDRIVE_ALLOW_PUBLIC_FALLBACK=False`). Pilih salah satu metode autentikasi privat berikut:
 
 ---
 
-## 🌟 METODE 1: Google Apps Script Webhook (PALING MUDAH - 2 MENIT, TANPA GOOGLE CLOUD CONSOLE)
+### 🌟 METODE 1 (Direkomendasikan — Resmi & Tanpa Batas Ukuran): Service Account Google Cloud
 
-Metode ini adalah cara paling instan dan praktis karena Anda tidak perlu mendaftar Google Cloud Console atau kartu kredit apapun.
+1. Buka [Google Cloud Console](https://console.cloud.google.com/) dan aktifkan **Google Drive API**.
+2. Buat **Service Account** baru > masuk ke tab **Keys** > **Add Key** > **Create new key (JSON)**.
+3. Simpan file JSON tersebut di root folder SADEWA sebagai:
+   `service_account.json` *(sudah masuk `.gitignore`, tidak ikut Git)*.
+4. Buka folder Google Drive backup Anda yang **Privat**, klik **Bagikan (Share)**, lalu tambahkan **email Service Account** tersebut sebagai **Editor** (tetap biarkan akses umum **Dibatasi / Restricted**).
+5. Pastikan di file `.env` terisi:
+   ```env
+   GDRIVE_BACKUP_FOLDER_ID=<ISI_FOLDER_ID_PRIVAT_ANDA>
+   GDRIVE_ALLOW_PUBLIC_FALLBACK=False
+   BACKUP_ENCRYPTION_KEY=<KUNCI_ACAK_KUAT_ANDA>
+   ```
+6. Selesai! Backup dan Recall (termasuk Recall Rekap Presensi) langsung berjalan lewat Google Drive API v3 resmi.
 
-### Langkah-langkah:
-1. Buka Google Drive di browser Anda (pastikan login dengan akun pemilik folder).
-2. Buka folder target: [Folder Backup SADEWA](https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G?usp=sharing).
-3. Klik tombol **+ Baru (+ New)** di pojok kiri atas > pilih **Lainnya (More)** > pilih **Google Apps Script**.  
-   *(Jika tidak ada, buka https://script.google.com langsung).*
-4. Hapus semua teks yang ada di editor Apps Script, lalu salin dan tempel kode berikut:
+---
+
+### 🛡️ METODE 2 (Cepat — 2 Menit): Google Apps Script Webhook v3 + Shared Secret Token
+
+Cocok jika Anda sudah memakai Apps Script dan belum ingin membuat Google Cloud Console. Versi **v3** mendukung **Backup (`upload`), Daftar File (`list`), Unduh Recall (`download`), dan Pembersihan (`cleanup`) pada Folder Privat**, dilindungi **Shared Secret Token (`GDRIVE_WEBHOOK_SECRET`)**.
+
+#### Langkah Pemasangan:
+1. Buka proyek Google Apps Script Anda di [https://script.google.com](https://script.google.com) (login dengan akun pemilik folder Drive privat).
+2. Di menu kiri klik **Setelan Proyek (Project Settings)** > bagian **Properti Skrip (Script Properties)** > klik **Tambahkan properti skrip (Add script property)**:
+   - Properti 1: `WEBHOOK_SECRET` = *(salin persis nilai `GDRIVE_WEBHOOK_SECRET` dari file `.env` Anda)*
+   - Properti 2: `TARGET_FOLDER_ID` = *(salin nilai `GDRIVE_BACKUP_FOLDER_ID` dari file `.env` Anda)*
+3. Kembali ke **Editor**, ganti seluruh kode dengan **Apps Script v3** berikut:
 
 ```javascript
+function _getConfig() {
+  var props = PropertiesService.getScriptProperties();
+  return {
+    secret: props.getProperty("WEBHOOK_SECRET") || "",
+    defaultFolderId: props.getProperty("TARGET_FOLDER_ID") || ""
+  };
+}
+
+function _constantTimeEqual(a, b) {
+  a = String(a || "");
+  b = String(b || "");
+  if (a.length !== b.length || a.length === 0) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function _jsonResponse(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function _isFileInFolder(file, folderId) {
+  var parents = file.getParents();
+  while (parents.hasNext()) {
+    if (parents.next().getId() === folderId) return true;
+  }
+  return false;
+}
+
 function _deleteOrTrashFile(file) {
   try {
-    // Jika layanan lanjutan Drive API diaktifkan, hapus permanen (langsung bebaskan kuota)
     if (typeof Drive !== "undefined" && Drive.Files && Drive.Files.remove) {
       Drive.Files.remove(file.getId());
       return;
     }
   } catch (e) {}
-  // Fallback standar DriveApp: pindahkan ke Sampah (auto-hapus oleh Google setelah 30 hari)
   file.setTrashed(true);
 }
 
 function _cleanupOldFiles(folder, prefix, retentionDays, deleteFilenames) {
   var deletedCount = 0;
-
-  // 1. Hapus daftar nama file spesifik (misal arsip delta lama setelah kompaksi 7 hari)
   if (deleteFilenames && deleteFilenames.length > 0) {
     for (var i = 0; i < deleteFilenames.length; i++) {
       var iter = folder.getFilesByName(deleteFilenames[i]);
@@ -74,47 +110,93 @@ function _cleanupOldFiles(folder, prefix, retentionDays, deleteFilenames) {
       }
     }
   }
-
-  // 2. Hapus file backup dengan prefix tertentu yang lebih tua dari retentionDays (7 hari)
   if (prefix && retentionDays && retentionDays > 0) {
     var cutoffMs = new Date().getTime() - (retentionDays * 24 * 60 * 60 * 1000);
     var allFiles = folder.getFiles();
     while (allFiles.hasNext()) {
       var f = allFiles.next();
-      var name = f.getName();
-      if (name.indexOf(prefix) === 0 && f.getLastUpdated().getTime() < cutoffMs) {
+      if (f.getName().indexOf(prefix) === 0 && f.getLastUpdated().getTime() < cutoffMs) {
         _deleteOrTrashFile(f);
         deletedCount++;
       }
     }
   }
-
   return deletedCount;
 }
 
 function doPost(e) {
   try {
-    var data = JSON.parse(e.postData.contents);
-    var targetFolderId = data.folder_id || "17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G";
-    var folder = DriveApp.getFolderById(targetFolderId);
+    var cfg = _getConfig();
+    if (!cfg.secret) {
+      return _jsonResponse({ status: "error", message: "WEBHOOK_SECRET belum diatur di Script Properties." });
+    }
 
-    // Mode pembersihan file lama (dipanggil otomatis saat kompaksi 7 hari)
-    if (data.action === "cleanup") {
+    var data = JSON.parse(e.postData.contents || "{}");
+    if (!_constantTimeEqual(data.webhook_secret, cfg.secret)) {
+      return _jsonResponse({ status: "error", message: "Unauthorized: webhook_secret tidak valid." });
+    }
+
+    var targetFolderId = cfg.defaultFolderId || data.folder_id;
+    if (!targetFolderId) {
+      return _jsonResponse({ status: "error", message: "TARGET_FOLDER_ID belum dikonfigurasi." });
+    }
+    var folder = DriveApp.getFolderById(targetFolderId);
+    var action = String(data.action || "upload").toLowerCase();
+
+    // 1. LIST file di folder privat
+    if (action === "list") {
+      var filesOut = [];
+      var iter = folder.getFiles();
+      while (iter.hasNext()) {
+        var f = iter.next();
+        if (f.isTrashed()) continue;
+        filesOut.push({
+          id: f.getId(),
+          name: f.getName(),
+          size: f.getSize(),
+          modifiedTime: f.getLastUpdated().toISOString(),
+          url: f.getUrl()
+        });
+      }
+      filesOut.sort(function(a, b) {
+        return a.modifiedTime < b.modifiedTime ? 1 : -1;
+      });
+      return _jsonResponse({ status: "success", action: "list", files: filesOut });
+    }
+
+    // 2. DOWNLOAD satu file dari folder privat (hanya file yang berada di dalam targetFolderId)
+    if (action === "download") {
+      var fileId = String(data.file_id || "").trim();
+      if (!fileId) {
+        return _jsonResponse({ status: "error", message: "file_id wajib diisi." });
+      }
+      var targetFile = DriveApp.getFileById(fileId);
+      if (targetFile.isTrashed() || !_isFileInFolder(targetFile, targetFolderId)) {
+        return _jsonResponse({ status: "error", message: "Akses ditolak: file tidak berada di folder backup target." });
+      }
+      var bytes = targetFile.getBlob().getBytes();
+      return _jsonResponse({
+        status: "success",
+        action: "download",
+        file_id: targetFile.getId(),
+        file_name: targetFile.getName(),
+        size: bytes.length,
+        content_base64: Utilities.base64Encode(bytes)
+      });
+    }
+
+    // 3. CLEANUP file lama
+    if (action === "cleanup") {
       var deleted = _cleanupOldFiles(
         folder,
         data.cleanup_prefix || "",
         Number(data.retention_days || 0),
         data.delete_filenames || []
       );
-      return ContentService.createTextOutput(JSON.stringify({
-        status: "success",
-        action: "cleanup",
-        deleted_count: deleted,
-        overwrite_supported: true
-      })).setMimeType(ContentService.MimeType.JSON);
+      return _jsonResponse({ status: "success", action: "cleanup", deleted_count: deleted });
     }
 
-    // Mode upload + overwrite otomatis jika nama file sama sudah ada
+    // 4. UPLOAD (+ overwrite opsional jika nama sama)
     var replacedCount = 0;
     if (data.overwrite !== false && data.filename) {
       var existing = folder.getFilesByName(data.filename);
@@ -123,85 +205,56 @@ function doPost(e) {
         replacedCount++;
       }
     }
-
     var decoded = Utilities.base64Decode(data.content_base64);
-    var blob = Utilities.newBlob(decoded, data.mime_type || "application/zip", data.filename);
-    var file = folder.createFile(blob);
+    var blob = Utilities.newBlob(decoded, data.mime_type || "application/octet-stream", data.filename);
+    var created = folder.createFile(blob);
 
-    // Bersihkan backup lama (> 7 hari) jika diminta
     var cleanedOld = 0;
     if (data.retention_days && Number(data.retention_days) > 0 && data.cleanup_prefix) {
       cleanedOld = _cleanupOldFiles(folder, data.cleanup_prefix, Number(data.retention_days), []);
     }
 
-    return ContentService.createTextOutput(JSON.stringify({
+    return _jsonResponse({
       status: "success",
-      file_id: file.getId(),
-      file_name: file.getName(),
-      file_url: file.getUrl(),
+      action: "upload",
+      file_id: created.getId(),
+      file_name: created.getName(),
+      file_url: created.getUrl(),
       replaced_count: replacedCount,
-      cleaned_old_count: cleanedOld,
-      overwrite_supported: true
-    })).setMimeType(ContentService.MimeType.JSON);
+      cleaned_old_count: cleanedOld
+    });
   } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({
-      status: "error",
-      message: err.toString()
-    })).setMimeType(ContentService.MimeType.JSON);
+    return _jsonResponse({ status: "error", message: err.toString() });
   }
 }
 
 function doGet(e) {
-  return ContentService.createTextOutput("Endpoint Backup SADEWA v2 Aktif! (Mendukung Overwrite & Rotasi 7 Hari)");
+  return ContentService.createTextOutput("Endpoint Backup SADEWA v3 Aktif (Privat + Secret Token).");
 }
 ```
 
-> **Jika Anda sudah pernah memasang Apps Script versi lama**: cukup buka proyek Apps Script Anda di https://script.google.com, ganti seluruh kode dengan versi v2 di atas, lalu klik **Terapkan (Deploy) > Kelola deployment (Manage deployments) > ikon pensil (Edit) > Versi: Versi baru (New version) > Terapkan (Deploy)**. URL Webhook tidak berubah dan fitur overwrite 7 hari di Google Drive langsung aktif!
-
-5. Di pojok kanan atas, klik tombol biru **Terapkan (Deploy)** > pilih **Deployment baru (New deployment)**.
-6. Klik ikon gerigi (Settings) di sebelah kiri > pilih jenis **Aplikasi web (Web app)**:
-   - **Deskripsi**: `Backup SADEWA`
-   - **Jalankan sebagai (Execute as)**: `Saya (emailanda@gmail.com)`
-   - **Siapa yang memiliki akses (Who has access)**: `Siapa saja (Anyone)` *(Sangat penting agar komputer bisa mengirim file)*
-7. Klik **Terapkan (Deploy)**. Jika diminta izin akses Google (Authorize Access), klik izinkan.
-8. Salin **URL Aplikasi Web** yang muncul (bentuknya mirip: `https://script.google.com/macros/s/AKfycb.../exec`).
-9. Masukkan URL tersebut ke file `.env` di folder SADEWA:
+4. Klik **Terapkan (Deploy)** > **Kelola deployment (Manage deployments)** > ikon pensil (**Edit**) > pilih **Versi baru (New version)** > **Terapkan (Deploy)**.
+5. Pastikan di file `.env` lokal Anda terisi:
    ```env
-   GDRIVE_WEBHOOK_URL=https://script.google.com/macros/s/AKfycb.../exec
+   GDRIVE_BACKUP_FOLDER_ID=<ISI_FOLDER_ID_PRIVAT_ANDA>
+   GDRIVE_WEBHOOK_URL=<URL_WEB_APP_APPS_SCRIPT_ANDA>
+   GDRIVE_WEBHOOK_SECRET=<SECRET_TOKEN_YANG_SAMA_DENGAN_SCRIPT_PROPERTIES>
+   GDRIVE_ALLOW_PUBLIC_FALLBACK=False
+   BACKUP_ENCRYPTION_KEY=<KUNCI_ENKRIPSI_AES256_ANDA>
    ```
-   *(Atau cukup kirimkan URL tersebut di chat, kami yang akan pasangkan ke sistem).*
-10. Dobel klik **`Jalankan_Backup.bat`**. File backup database akan langsung terkirim dan muncul di folder Google Drive Anda!
 
 ---
 
-## 💻 METODE 2: Google Drive for Desktop (Sinkronisasi Windows Langsung)
+### 💻 METODE 3: OAuth2 (`credentials.json`) atau Google Drive for Desktop
 
-Jika Anda sudah menginstal aplikasi resmi **Google Drive for Desktop** di Windows:
-1. Pastikan folder `17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G` tersinkron di komputer Anda (misal berada di `G:\My Drive\Backup_Sadewa`).
-2. Masukkan path folder tersebut ke file `.env`:
-   ```env
-   GDRIVE_LOCAL_SYNC_PATH=G:\My Drive\Backup_Sadewa
-   ```
-3. Sistem akan otomatis menyalin backup ke folder itu setiap hari, dan aplikasi Google Drive Windows yang mengunggahnya ke cloud.
+- **OAuth2**: Unduh `credentials.json` (Desktop App OAuth Client) dari Google Cloud Console, letakkan di folder SADEWA, lalu jalankan `Hubungkan_Google_Drive.bat` (atau `python backup_database.py --oauth-login`). Token tersimpan otomatis di `token.json` (diabaikan oleh `.gitignore`).
+- **Google Drive for Desktop**: Sinkronkan folder privat Anda di Windows, lalu isi `GDRIVE_LOCAL_SYNC_PATH=G:\My Drive\NamaFolderBackup` di `.env`.
 
 ---
 
-## 🏢 METODE 3: Service Account (Google Cloud Console Resmi)
-
-Jika Anda ingin menggunakan jalur API resmi perusahaan:
-1. Buka [Google Cloud Console](https://console.cloud.google.com/).
-2. Aktifkan **Google Drive API**.
-3. Buat **Service Account**, buat kunci baru format **JSON**.
-4. Simpan file kunci tersebut sebagai:
-   `D:\AntiGrafity\1 Sadewa\service_account.json`
-5. Buka [Folder Drive Anda](https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G?usp=sharing), klik **Bagikan (Share)**, lalu undang email Service Account tersebut sebagai **Editor**.
-6. Dobel klik `Jalankan_Backup.bat`.
-
----
-
-## ⏰ Mengaktifkan Jadwal Otomatis Harian (12:00 & 24:00)
-
-Sistem sudah otomatis menjadwalkan backup di dalam aplikasi saat server SADEWA aktif setiap pukul **12:00** dan **00:00 (24:00)**. Agar backup tetap berjalan meskipun server SADEWA sedang mati:
-1. Dobel klik file **`Pasang_Jadwal_Backup.bat`**.
-2. Tekan Enter untuk menggunakan jadwal default (**`12:00`** dan **`00:00` / `24:00`** setiap hari).
-3. Komputer akan otomatis mencadangkan database + PDF/foto dan mengunggahnya ke Google Drive setiap pukul 12:00 dan 24:00, dengan overwrite otomatis setiap 1 minggu (7 hari).
+## ⚙️ Opsi CLI Backup & Recall
+- Backup lengkap terenkripsi: `python backup_database.py`
+- Daftar isi folder Drive privat: `python backup_database.py --list`
+- Recall lengkap (DB + Media, otomatis dekripsi `.zip.enc`): `python backup_database.py --restore --force`
+- Otorisasi OAuth2 satu kali: `python backup_database.py --oauth-login`
+- Restore offline dari folder lokal (mendukung `.zip` & `.zip.enc`): `python restore_backup.py --source "D:\folder_restore" --restore-db --restore-media --apply`

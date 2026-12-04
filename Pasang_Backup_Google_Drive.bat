@@ -24,9 +24,8 @@ echo    SADEWA - RECALL / PASANG DATA LENGKAP DARI GOOGLE DRIVE OTOMATIS
 echo    (Database MariaDB/SQLite + Seluruh PDF + Seluruh Foto/Gambar)
 echo =========================================================================
 echo.
-echo  Mengunduh dan memasang data backup terbaru dari Google Drive:
-echo  https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G
-echo  Folder ID: 17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G
+echo  Mengunduh, mendekripsi (jika terenkripsi), dan memasang data backup terbaru
+echo  dari folder Google Drive Privat (GDRIVE_BACKUP_FOLDER_ID di file .env).
 echo.
 echo  Catatan: Safety backup database lokal akan dibuat otomatis sebelum
 echo           pemulihan dimulai, dan file media yang sudah identik dilewati.

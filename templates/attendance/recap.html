@@ -110,12 +110,20 @@
                 <p class="text-xs text-slate-500">Mencakup jam masuk/pulang, foto kamera langsung, titik area lokasi GPS, dan durasi kerja</p>
             </div>
 
-            <!-- Tombol Aksi: Hapus Terpilih (Admin) & Export Dokumen -->
+            <!-- Tombol Aksi: Recall Drive, Hapus Terpilih (Admin) & Export Dokumen -->
             <div class="flex flex-wrap items-center gap-2">
                 <a href="{% url 'today_officers' %}" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition">
                     <i class="fa-solid fa-id-badge text-blue-600"></i>
                     <span>Petugas Hari Ini</span>
                 </a>
+                {% if can_recall_drive or request.user.is_admin %}
+                <button type="button" id="btnOpenAttendanceDriveRecall" onclick="openAttendanceDriveRecallModal()"
+                    class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                    title="Recall / pulihkan data rekap presensi & foto kehadiran dari backup Database Google Drive">
+                    <i class="fa-brands fa-google-drive"></i>
+                    <span>Recall dari Drive</span>
+                </button>
+                {% endif %}
                 {% if can_delete or request.user.is_admin %}
                 <button type="button" id="btnDeleteSelectedAttendance" onclick="openAttendanceDeleteModal()"
                     class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
@@ -627,6 +635,227 @@
                 <i class="fa-solid fa-trash-can"></i>
                 <span id="btnConfirmDeleteAttendanceText">Ya, Hapus Sekarang</span>
             </button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL RECALL REKAP PRESENSI DARI DATABASE GOOGLE DRIVE -->
+<div id="attendanceDriveRecallModal" class="hidden fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+    <div class="relative bg-white rounded-2xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fadeIn">
+        <!-- Header Modal -->
+        <div class="p-4 border-b border-slate-200 bg-gradient-to-r from-slate-900 via-blue-950 to-sky-950 text-white flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-sky-500/25 border border-sky-400/40 text-sky-300 flex items-center justify-center text-lg flex-shrink-0">
+                    <i class="fa-brands fa-google-drive"></i>
+                </div>
+                <div class="min-w-0">
+                    <h4 class="text-sm sm:text-base font-extrabold tracking-tight truncate">Recall Rekap Presensi dari Database Google Drive</h4>
+                    <p class="text-[11px] text-sky-200/90 truncate">
+                        Tarik &amp; pulihkan riwayat kehadiran serta foto presensi dari arsip backup Drive tanpa menimpa tabel operasional lain.
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0">
+                <a href="{{ gdrive_folder_url }}" target="_blank"
+                    class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-sky-100 text-[11px] font-semibold transition">
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                    <span>Buka Drive</span>
+                </a>
+                <button type="button" onclick="closeAttendanceDriveRecallModal()"
+                    class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer" title="Tutup">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Body Scrollable -->
+        <div class="p-4 overflow-y-auto flex-1 space-y-4 text-xs">
+            <!-- Langkah 1: Pilih Titik Backup & Filter -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+                <div class="flex flex-col md:flex-row md:items-end gap-2.5">
+                    <div class="flex-1 min-w-0">
+                        <label class="block font-bold text-slate-700 mb-1">
+                            <i class="fa-solid fa-database text-sky-600 mr-1"></i>
+                            Pilih Arsip Backup Database di Google Drive
+                        </label>
+                        <select id="driveRecallBackupSelect" onchange="loadAttendanceDrivePreview()"
+                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                            <option value="">Memuat daftar arsip backup dari Google Drive...</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <button type="button" onclick="loadAttendanceDriveCatalog(true)"
+                            class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold transition flex items-center gap-1.5 cursor-pointer"
+                            title="Muat ulang katalog Google Drive">
+                            <i class="fa-solid fa-arrows-rotate"></i>
+                            <span>Muat Ulang</span>
+                        </button>
+                        <button type="button" onclick="loadAttendanceDrivePreview()"
+                            class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <span>Pratinjau Data</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Filter Opsional Pratinjau -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-200/80">
+                    <div>
+                        <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Dari Tanggal (Opsional)</label>
+                        <input type="date" id="driveRecallStartDate" onchange="loadAttendanceDrivePreview()"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Sampai Tanggal (Opsional)</label>
+                        <input type="date" id="driveRecallEndDate" onchange="loadAttendanceDrivePreview()"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Shift</label>
+                        <select id="driveRecallShift" onchange="loadAttendanceDrivePreview()"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                            <option value="">Semua Shift</option>
+                            <option value="Pagi">Pagi</option>
+                            <option value="Siang">Siang</option>
+                            <option value="Malam">Malam</option>
+                            <option value="Full time 1">Full time 1</option>
+                            <option value="Full time 2">Full time 2</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Cari Petugas</label>
+                        <input type="text" id="driveRecallOfficer" placeholder="Nama / username..."
+                            onkeydown="if(event.key==='Enter'){event.preventDefault();loadAttendanceDrivePreview();}"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Status / Alert Banner -->
+            <div id="driveRecallStatusBanner" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold"></div>
+
+            <!-- Ringkasan Perbandingan Backup Drive vs Lokal -->
+            <div id="driveRecallSummaryBar" class="hidden grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <span class="text-[10px] text-slate-500 block">Total di Backup</span>
+                    <strong id="drStatTotal" class="text-base font-black text-slate-800">0</strong>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5">
+                    <span class="text-[10px] text-emerald-700 block">Baru (Belum di Lokal)</span>
+                    <strong id="drStatNew" class="text-base font-black text-emerald-700">0</strong>
+                </div>
+                <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                    <span class="text-[10px] text-amber-700 block">Perlu Dilengkapi / Beda</span>
+                    <strong id="drStatUpdate" class="text-base font-black text-amber-700">0</strong>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <span class="text-[10px] text-slate-500 block">Sudah Sama</span>
+                    <strong id="drStatSame" class="text-base font-black text-slate-600">0</strong>
+                </div>
+                <div class="bg-sky-50 border border-sky-200 rounded-xl p-2.5">
+                    <span class="text-[10px] text-sky-700 block">Foto Perlu Diunduh</span>
+                    <strong id="drStatPhotos" class="text-base font-black text-sky-700">0</strong>
+                </div>
+            </div>
+
+            <!-- Toolbar Filter Status & Quick Select -->
+            <div id="driveRecallListToolbar" class="hidden flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onclick="setDriveRecallStatusFilter('all')" id="drFilterAll"
+                        class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-semibold text-[11px] cursor-pointer">
+                        Semua
+                    </button>
+                    <button type="button" onclick="setDriveRecallStatusFilter('diff')" id="drFilterDiff"
+                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer">
+                        Baru &amp; Berbeda
+                    </button>
+                    <button type="button" onclick="setDriveRecallStatusFilter('new')" id="drFilterNew"
+                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer">
+                        Baru Saja
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onclick="selectDriveRecallRows('diff')"
+                        class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-[11px] cursor-pointer">
+                        Pilih Baru &amp; Berbeda
+                    </button>
+                    <button type="button" onclick="selectDriveRecallRows('all')"
+                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer">
+                        Pilih Semua
+                    </button>
+                    <button type="button" onclick="selectDriveRecallRows('none')"
+                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer">
+                        Batal Pilih
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabel Pratinjau Data Presensi dari Backup Drive -->
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+                <div class="overflow-x-auto max-h-72 overflow-y-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-900 text-white text-[10px] uppercase sticky top-0 z-10">
+                            <tr>
+                                <th class="py-2 px-2.5 w-8 text-center">
+                                    <input type="checkbox" id="chkAllDriveRecallRows" onchange="toggleAllVisibleDriveRecallRows(this)">
+                                </th>
+                                <th class="py-2 px-2.5">Status</th>
+                                <th class="py-2 px-2.5">Petugas</th>
+                                <th class="py-2 px-2.5">Tanggal / Shift</th>
+                                <th class="py-2 px-2.5">Masuk &amp; Pulang (WIB)</th>
+                                <th class="py-2 px-2.5">Foto</th>
+                                <th class="py-2 px-2.5">Catatan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="driveRecallTableBody" class="divide-y divide-slate-100 bg-white">
+                            <tr>
+                                <td colspan="7" class="py-8 text-center text-slate-400">
+                                    <i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyiapkan pratinjau data dari Google Drive...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Opsi Mode Recall -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Mode Recall Data Presensi</label>
+                    <select id="driveRecallMode" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold text-xs">
+                        <option value="merge" selected>Gabungkan (Aman) — Tambah data baru &amp; lengkapi kolom kosong</option>
+                        <option value="overwrite">Timpa Data Cocok — Perbarui sesuai backup Drive (tanpa hapus data lain)</option>
+                    </select>
+                </div>
+                <div class="flex items-center">
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" id="chkDriveRecallPhotos" checked class="mt-0.5 rounded border-slate-300 text-sky-600">
+                        <span>
+                            <strong class="text-slate-800 block">Pulihkan Foto Presensi (Masuk &amp; Pulang)</strong>
+                            <span class="text-[10px] text-slate-500">Otomatis menarik file foto yang belum ada di lokal dari arsip media Google Drive.</span>
+                        </span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer Modal -->
+        <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs text-slate-600">
+                <span id="driveRecallSelectedSummary" class="font-bold text-sky-700">0 baris terpilih</span>
+                <span id="driveRecallBackupMetaLabel" class="text-[11px] text-slate-400 ml-2"></span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="closeAttendanceDriveRecallModal()"
+                    class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer">
+                    Tutup
+                </button>
+                <button type="button" id="btnExecuteAttendanceDriveRecall" onclick="executeAttendanceDriveRecall()"
+                    class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-extrabold transition flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-cloud-arrow-down"></i>
+                    <span id="btnExecuteAttendanceDriveRecallText">Recall Rekap Presensi Terpilih</span>
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -1185,6 +1414,391 @@
             return expSigCanvas.toDataURL('image/png');
         }
         return '';
+    }
+
+    // ==========================================
+    // RECALL REKAP PRESENSI DARI DATABASE GOOGLE DRIVE
+    // ==========================================
+    const DRIVE_RECALL_CATALOG_URL = "{% url 'attendance_recap_drive_catalog' %}";
+    const DRIVE_RECALL_PREVIEW_URL = "{% url 'attendance_recap_drive_preview' %}";
+    const DRIVE_RECALL_EXECUTE_URL = "{% url 'attendance_recap_drive_execute' %}";
+
+    let driveRecallRecords = [];
+    let driveRecallSelectedKeys = new Set();
+    let driveRecallStatusFilter = 'all';
+    let driveRecallCatalogLoaded = false;
+
+    function escapeHtmlDrive(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function setDriveRecallBanner(type, text) {
+        const el = document.getElementById('driveRecallStatusBanner');
+        if (!el) return;
+        if (!text) {
+            el.classList.add('hidden');
+            el.textContent = '';
+            return;
+        }
+        el.classList.remove('hidden', 'bg-rose-50', 'text-rose-700', 'border-rose-200', 'bg-emerald-50', 'text-emerald-700', 'border-emerald-200', 'bg-sky-50', 'text-sky-700', 'border-sky-200');
+        el.classList.add('border');
+        if (type === 'error') {
+            el.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
+        } else if (type === 'success') {
+            el.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+        } else {
+            el.classList.add('bg-sky-50', 'text-sky-700', 'border-sky-200');
+        }
+        el.textContent = text;
+    }
+
+    function openAttendanceDriveRecallModal() {
+        const modal = document.getElementById('attendanceDriveRecallModal');
+        if (modal) modal.classList.remove('hidden');
+        setDriveRecallBanner('', '');
+        if (!driveRecallCatalogLoaded) {
+            loadAttendanceDriveCatalog(true);
+        } else {
+            loadAttendanceDrivePreview();
+        }
+    }
+
+    function closeAttendanceDriveRecallModal() {
+        const modal = document.getElementById('attendanceDriveRecallModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    async function loadAttendanceDriveCatalog(forceReload = false) {
+        const selectEl = document.getElementById('driveRecallBackupSelect');
+        const tbody = document.getElementById('driveRecallTableBody');
+        if (selectEl) {
+            selectEl.innerHTML = '<option value="">Memindai arsip backup di Google Drive...</option>';
+        }
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memindai daftar backup database di Google Drive...</td></tr>';
+        }
+        setDriveRecallBanner('', '');
+
+        try {
+            const res = await fetch(`${DRIVE_RECALL_CATALOG_URL}?deep=1`);
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Gagal memuat daftar backup dari Google Drive.');
+            }
+            const backups = data.db_backups || [];
+            driveRecallCatalogLoaded = true;
+
+            if (!backups.length) {
+                if (selectEl) selectEl.innerHTML = '<option value="">Belum ada arsip backup di Google Drive</option>';
+                if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ditemukan file sadewa_backup_*.zip di folder Google Drive.</td></tr>';
+                return;
+            }
+
+            if (selectEl) {
+                selectEl.innerHTML = '';
+                backups.forEach(b => {
+                    const ts = b.timestamp ? b.timestamp.slice(0, 19).replace('T', ' ') : (b.modified_label || '-');
+                    const hostTag = b.hostname ? ` • ${b.hostname}${b.is_local_host ? ' (PC ini)' : ''}` : '';
+                    const opt = document.createElement('option');
+                    opt.value = b.id;
+                    opt.textContent = `${b.name} (${ts}${hostTag})`;
+                    selectEl.appendChild(opt);
+                });
+                // Pilih otomatis backup terbaru dari server/PC lain jika tersedia, agar tidak menarik backup basi dari PC lokal sendiri
+                const firstRemote = backups.find(b => b.hostname && !b.is_local_host);
+                if (firstRemote) {
+                    selectEl.value = firstRemote.id;
+                }
+            }
+
+            await loadAttendanceDrivePreview();
+        } catch (err) {
+            setDriveRecallBanner('error', err.message || 'Gagal menghubungi Google Drive.');
+            if (tbody) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-rose-600 font-semibold">${escapeHtmlDrive(err.message)}</td></tr>`;
+            }
+        }
+    }
+
+    async function loadAttendanceDrivePreview() {
+        const fileId = document.getElementById('driveRecallBackupSelect')?.value || '';
+        const startDate = document.getElementById('driveRecallStartDate')?.value || '';
+        const endDate = document.getElementById('driveRecallEndDate')?.value || '';
+        const shift = document.getElementById('driveRecallShift')?.value || '';
+        const officer = document.getElementById('driveRecallOfficer')?.value || '';
+        const tbody = document.getElementById('driveRecallTableBody');
+
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Membaca data rekap presensi dari backup Google Drive...</td></tr>';
+        }
+        setDriveRecallBanner('', '');
+
+        try {
+            const params = new URLSearchParams();
+            if (fileId) params.set('file_id', fileId);
+            if (startDate) params.set('start_date', startDate);
+            if (endDate) params.set('end_date', endDate);
+            if (shift) params.set('shift', shift);
+            if (officer) params.set('officer', officer);
+
+            const res = await fetch(`${DRIVE_RECALL_PREVIEW_URL}?${params.toString()}`);
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Gagal membaca data presensi dari backup Drive.');
+            }
+
+            driveRecallRecords = data.records || [];
+            driveRecallSelectedKeys = new Set();
+            // Default: otomatis pilih semua baris BARU & PERLU DILENGKAPI/BERBEDA
+            driveRecallRecords.forEach(r => {
+                if (r.sync_status === 'new' || r.sync_status === 'update') {
+                    driveRecallSelectedKeys.add(r.record_key);
+                }
+            });
+
+            const s = data.summary || {};
+            document.getElementById('drStatTotal').textContent = s.filtered_total ?? driveRecallRecords.length;
+            document.getElementById('drStatNew').textContent = s.new_count ?? 0;
+            document.getElementById('drStatUpdate').textContent = s.update_count ?? 0;
+            document.getElementById('drStatSame').textContent = s.same_count ?? 0;
+            document.getElementById('drStatPhotos').textContent = s.missing_photos_count ?? 0;
+
+            document.getElementById('driveRecallSummaryBar')?.classList.remove('hidden');
+            document.getElementById('driveRecallListToolbar')?.classList.remove('hidden');
+
+            const bi = data.backup_info || {};
+            const metaLabel = document.getElementById('driveRecallBackupMetaLabel');
+            if (metaLabel) {
+                const ts = bi.timestamp ? bi.timestamp.slice(0, 19).replace('T', ' ') : '-';
+                const host = bi.hostname ? ` • ${bi.hostname}` : '';
+                metaLabel.textContent = `Sumber: ${bi.name || '-'} (${ts}${host})`;
+            }
+
+            renderDriveRecallTable();
+        } catch (err) {
+            setDriveRecallBanner('error', err.message || 'Gagal memuat pratinjau data Drive.');
+            if (tbody) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-rose-600 font-semibold">${escapeHtmlDrive(err.message)}</td></tr>`;
+            }
+        }
+    }
+
+    function setDriveRecallStatusFilter(filterType) {
+        driveRecallStatusFilter = filterType;
+        ['drFilterAll', 'drFilterDiff', 'drFilterNew'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            btn.className = 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer';
+        });
+        const activeId = filterType === 'diff' ? 'drFilterDiff' : (filterType === 'new' ? 'drFilterNew' : 'drFilterAll');
+        const activeBtn = document.getElementById(activeId);
+        if (activeBtn) {
+            activeBtn.className = 'px-2.5 py-1 rounded-lg bg-slate-800 text-white font-semibold text-[11px] cursor-pointer';
+        }
+        renderDriveRecallTable();
+    }
+
+    function getVisibleDriveRecallRecords() {
+        return driveRecallRecords.filter(r => {
+            if (driveRecallStatusFilter === 'new') return r.sync_status === 'new';
+            if (driveRecallStatusFilter === 'diff') return r.sync_status === 'new' || r.sync_status === 'update';
+            return true;
+        });
+    }
+
+    function renderDriveRecallTable() {
+        const tbody = document.getElementById('driveRecallTableBody');
+        if (!tbody) return;
+        const rows = getVisibleDriveRecallRecords();
+
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">Tidak ada baris rekap presensi yang sesuai filter pada arsip backup ini.</td></tr>';
+            updateDriveRecallSelectionUI();
+            return;
+        }
+
+        tbody.innerHTML = rows.map(r => {
+            const disabled = r.sync_status === 'missing_officer';
+            const checked = !disabled && driveRecallSelectedKeys.has(r.record_key);
+
+            let badgeHtml = '';
+            if (r.sync_status === 'new') {
+                badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">BARU</span>';
+            } else if (r.sync_status === 'update') {
+                badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">PERBARUI</span>';
+            } else if (r.sync_status === 'missing_officer') {
+                badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700" title="Akun petugas belum ada di database lokal">AKUN TDK ADA</span>';
+            } else {
+                badgeHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">SAMA</span>';
+            }
+
+            const photoCount = (r.has_departure_photo ? 1 : 0) + (r.has_return_photo ? 1 : 0);
+            let photoBadge = '<span class="text-slate-400 text-[10px]">-</span>';
+            if (photoCount > 0) {
+                if (r.photos_to_download > 0) {
+                    photoBadge = `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-semibold"><i class="fa-solid fa-cloud-arrow-down text-[9px]"></i> Unduh ${r.photos_to_download}</span>`;
+                } else {
+                    photoBadge = `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold"><i class="fa-solid fa-check text-[9px]"></i> ${photoCount} Lokal OK</span>`;
+                }
+            }
+
+            const depTxt = r.departure_time ? `<span class="text-emerald-700 font-bold">${escapeHtmlDrive(r.departure_time)}</span>` : '<span class="text-slate-400">-</span>';
+            const retTxt = r.return_time ? `<span class="text-rose-700 font-bold">${escapeHtmlDrive(r.return_time)}</span>` : '<span class="text-amber-600 italic">Belum pulang</span>';
+            const enrichHint = (r.sync_status === 'update' && !r.local_return_time && r.return_time)
+                ? '<span class="block text-[9px] text-amber-700 font-semibold">+ Lengkapi jam pulang</span>'
+                : '';
+
+            return `
+                <tr class="hover:bg-slate-50 ${disabled ? 'opacity-60' : ''}">
+                    <td class="py-2 px-2.5 text-center">
+                        <input type="checkbox" class="drive-recall-chk rounded text-sky-600 cursor-pointer"
+                            value="${escapeHtmlDrive(r.record_key)}"
+                            ${checked ? 'checked' : ''}
+                            ${disabled ? 'disabled' : ''}
+                            onchange="toggleSingleDriveRecallRow(this)">
+                    </td>
+                    <td class="py-2 px-2.5 whitespace-nowrap">${badgeHtml}</td>
+                    <td class="py-2 px-2.5">
+                        <span class="font-bold text-slate-800 block">${escapeHtmlDrive(r.officer_full_name)}</span>
+                        <span class="text-[10px] text-slate-400">@${escapeHtmlDrive(r.officer_username)}</span>
+                    </td>
+                    <td class="py-2 px-2.5 whitespace-nowrap">
+                        <span class="font-semibold text-slate-700 block">${escapeHtmlDrive(r.work_date)}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtmlDrive(r.shift)}</span>
+                    </td>
+                    <td class="py-2 px-2.5 whitespace-nowrap text-[11px]">
+                        <div>Masuk: ${depTxt}</div>
+                        <div>Pulang: ${retTxt}</div>
+                        ${enrichHint}
+                    </td>
+                    <td class="py-2 px-2.5 whitespace-nowrap">${photoBadge}</td>
+                    <td class="py-2 px-2.5 text-[11px] text-slate-500 max-w-[160px] truncate" title="${escapeHtmlDrive(r.notes)}">
+                        ${escapeHtmlDrive(r.notes || '-')}
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        updateDriveRecallSelectionUI();
+    }
+
+    function toggleSingleDriveRecallRow(chk) {
+        if (chk.checked) {
+            driveRecallSelectedKeys.add(chk.value);
+        } else {
+            driveRecallSelectedKeys.delete(chk.value);
+        }
+        updateDriveRecallSelectionUI();
+    }
+
+    function toggleAllVisibleDriveRecallRows(masterChk) {
+        const visible = getVisibleDriveRecallRecords().filter(r => r.sync_status !== 'missing_officer');
+        visible.forEach(r => {
+            if (masterChk.checked) {
+                driveRecallSelectedKeys.add(r.record_key);
+            } else {
+                driveRecallSelectedKeys.delete(r.record_key);
+            }
+        });
+        renderDriveRecallTable();
+    }
+
+    function selectDriveRecallRows(mode) {
+        driveRecallSelectedKeys.clear();
+        if (mode === 'all') {
+            driveRecallRecords.forEach(r => {
+                if (r.sync_status !== 'missing_officer') driveRecallSelectedKeys.add(r.record_key);
+            });
+        } else if (mode === 'diff') {
+            driveRecallRecords.forEach(r => {
+                if (r.sync_status === 'new' || r.sync_status === 'update') driveRecallSelectedKeys.add(r.record_key);
+            });
+        }
+        renderDriveRecallTable();
+    }
+
+    function updateDriveRecallSelectionUI() {
+        const count = driveRecallSelectedKeys.size;
+        const summaryEl = document.getElementById('driveRecallSelectedSummary');
+        const btn = document.getElementById('btnExecuteAttendanceDriveRecall');
+        const btnTxt = document.getElementById('btnExecuteAttendanceDriveRecallText');
+        if (summaryEl) summaryEl.textContent = `${count} baris terpilih untuk di-recall`;
+        if (btn) btn.disabled = count === 0;
+        if (btnTxt) btnTxt.textContent = count > 0 ? `Recall Rekap Presensi (${count})` : 'Recall Rekap Presensi Terpilih';
+
+        const masterChk = document.getElementById('chkAllDriveRecallRows');
+        const visibleEligible = getVisibleDriveRecallRecords().filter(r => r.sync_status !== 'missing_officer');
+        const visibleSelected = visibleEligible.filter(r => driveRecallSelectedKeys.has(r.record_key)).length;
+        if (masterChk) {
+            masterChk.checked = visibleEligible.length > 0 && visibleSelected === visibleEligible.length;
+            masterChk.indeterminate = visibleSelected > 0 && visibleSelected < visibleEligible.length;
+        }
+    }
+
+    async function executeAttendanceDriveRecall() {
+        const keys = Array.from(driveRecallSelectedKeys);
+        if (!keys.length) {
+            alert('Silakan pilih minimal satu baris rekap presensi yang ingin di-recall.');
+            return;
+        }
+
+        const fileId = document.getElementById('driveRecallBackupSelect')?.value || '';
+        const mode = document.getElementById('driveRecallMode')?.value || 'merge';
+        const includePhotos = document.getElementById('chkDriveRecallPhotos')?.checked ?? true;
+        const startDate = document.getElementById('driveRecallStartDate')?.value || '';
+        const endDate = document.getElementById('driveRecallEndDate')?.value || '';
+        const shift = document.getElementById('driveRecallShift')?.value || '';
+        const officer = document.getElementById('driveRecallOfficer')?.value || '';
+
+        const modeLabel = mode === 'overwrite' ? 'Timpa Data Cocok' : 'Gabungkan (Aman)';
+        if (!confirm(`Jalankan Recall ${keys.length} data Rekap Presensi dari Database Google Drive?\n\nMode: ${modeLabel}\nPulihkan Foto Presensi: ${includePhotos ? 'YA' : 'Tidak'}`)) {
+            return;
+        }
+
+        const btn = document.getElementById('btnExecuteAttendanceDriveRecall');
+        const btnTxt = document.getElementById('btnExecuteAttendanceDriveRecallText');
+        if (btn) btn.disabled = true;
+        if (btnTxt) btnTxt.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Memulihkan dari Drive...';
+        setDriveRecallBanner('info', 'Sedang memulihkan data Rekap Presensi dan foto kehadiran dari Google Drive...');
+
+        try {
+            const csrfToken = getCookie('csrftoken') || '{{ csrf_token }}';
+            const res = await fetch(DRIVE_RECALL_EXECUTE_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    file_id: fileId,
+                    mode: mode,
+                    selected_keys: keys,
+                    start_date: startDate,
+                    end_date: endDate,
+                    shift: shift,
+                    officer: officer,
+                    include_photos: includePhotos,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Gagal menjalankan Recall Rekap Presensi.');
+            }
+            setDriveRecallBanner('success', data.message || 'Recall Rekap Presensi selesai!');
+            setTimeout(() => {
+                window.location.reload();
+            }, 900);
+        } catch (err) {
+            setDriveRecallBanner('error', err.message || 'Terjadi kesalahan saat Recall dari Google Drive.');
+            if (btn) btn.disabled = false;
+            updateDriveRecallSelectionUI();
+        }
     }
 
     // Inisialisasi saat load

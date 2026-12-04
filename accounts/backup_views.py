@@ -66,9 +66,13 @@ def backup_gdrive_view(request):
                 'size_mb': round(p.stat().st_size / (1024 * 1024), 2),
             })
 
+    security_status = backup_database.get_gdrive_security_status()
+    folder_id = backup_database.GDRIVE_FOLDER_ID
+    folder_url = f'https://drive.google.com/drive/folders/{folder_id}' if folder_id else ''
+
     return render(request, 'accounts/backup_gdrive.html', {
-        'gdrive_folder_id': backup_database.GDRIVE_FOLDER_ID,
-        'gdrive_folder_url': f'https://drive.google.com/drive/folders/{backup_database.GDRIVE_FOLDER_ID}',
+        'gdrive_folder_id': folder_id,
+        'gdrive_folder_url': folder_url,
         'db_name': backup_database.DB_NAME,
         'use_sqlite': backup_database.USE_SQLITE,
         'local_media': local_media,
@@ -77,6 +81,7 @@ def backup_gdrive_view(request):
         'job_status': job_status,
         'is_job_running': _is_job_running(),
         'safety_files': safety_files,
+        'security_status': security_status,
     })
 
 
@@ -129,8 +134,8 @@ def backup_gdrive_run_api(request):
         payload = request.POST
 
     mode = str(payload.get('mode') or '').strip().lower()
-    if mode not in ('backup', 'restore'):
-        return JsonResponse({'error': 'Mode tidak valid. Gunakan "backup" atau "restore".'}, status=400)
+    if mode not in ('backup', 'restore', 'restore_attendance'):
+        return JsonResponse({'error': 'Mode tidak valid. Gunakan "backup", "restore", atau "restore_attendance".'}, status=400)
 
     with _JOB_THREAD_LOCK:
         if _is_job_running():
@@ -159,6 +164,61 @@ def backup_gdrive_run_api(request):
             _ACTIVE_JOB_THREAD = threading.Thread(target=_run_backup_job, name='SadewaWebBackupJob', daemon=True)
             _ACTIVE_JOB_THREAD.start()
             return JsonResponse({'success': True, 'message': 'Proses Backup Lengkap dimulai di latar belakang.'})
+
+        elif mode == 'restore_attendance':
+            from attendance.drive_recall import recall_attendance_from_drive
+
+            file_id = (payload.get('file_id') or '').strip() or None
+            recall_mode = (payload.get('recall_mode') or 'merge').strip().lower()
+            include_photos = str(payload.get('include_photos', '1')).lower() not in ('0', 'false', 'no')
+
+            def _run_attendance_recall_job():
+                try:
+                    def _cb(pct, step, msg):
+                        backup_database.update_job_status(
+                            progress=pct,
+                            step=step,
+                            message=msg,
+                            append_log=msg,
+                        )
+
+                    res = recall_attendance_from_drive(
+                        file_id=file_id,
+                        mode=recall_mode,
+                        include_photos=include_photos,
+                        progress_callback=_cb,
+                    )
+                    backup_database.update_job_status(
+                        status='success',
+                        progress=100,
+                        step='Selesai',
+                        message=res.get('message', 'Recall Rekap Presensi selesai.'),
+                        details=res,
+                    )
+                except Exception as exc:
+                    backup_database.update_job_status(
+                        status='error',
+                        progress=100,
+                        step='Error',
+                        message=str(exc),
+                        append_log=f'[ERROR] {exc}',
+                    )
+
+            backup_database.update_job_status(
+                job_type='restore_attendance',
+                status='running',
+                progress=5,
+                step='Menyiapkan Recall Presensi',
+                message='Menjalankan proses Recall Rekap Presensi dari Database Google Drive...',
+                append_log='Permintaan Recall Rekap Presensi dimulai dari panel Backup & Recall Drive.',
+            )
+            _ACTIVE_JOB_THREAD = threading.Thread(
+                target=_run_attendance_recall_job,
+                name='SadewaWebAttendanceRecallJob',
+                daemon=True,
+            )
+            _ACTIVE_JOB_THREAD.start()
+            return JsonResponse({'success': True, 'message': 'Proses Recall Rekap Presensi dari Google Drive dimulai.'})
 
         else:
             file_id = (payload.get('file_id') or '').strip() or None

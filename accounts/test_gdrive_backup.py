@@ -286,3 +286,169 @@ class GDriveBackupAndRecallTests(TestCase):
         self.assertIn("local_media", data)
         self.assertIn("pdf_count", data["local_media"])
         self.assertIn("image_count", data["local_media"])
+
+    def test_aes256_gcm_encryption_decryption_and_tamper_detection(self):
+        """Memastikan arsip .zip.enc terenkripsi AES-256-GCM, gagal jika kunci salah atau file diubah."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            plain_zip = tmp_path / "sadewa_backup_20261204_230000.zip"
+            _make_zip(plain_zip, {
+                "sadewa_db_20261204_230000.sql": "SELECT 42;",
+                "metadata.json": json.dumps({"timestamp": "2026-12-04T23:00:00", "hostname": "SRV-PRIVAT"}),
+            })
+
+            secret = "kunci-super-rahasia-sadewa-2026-aes256"
+            enc_path = backup_database.encrypt_file_aes_gcm(plain_zip, secret_key=secret)
+            self.assertTrue(enc_path.name.endswith(".zip.enc"))
+            self.assertTrue(backup_database.is_encrypted_archive(enc_path))
+            # Pastikan tidak berupa ZIP plaintext lagi
+            self.assertFalse(zipfile.is_zipfile(enc_path))
+
+            # Dekripsi dengan kunci benar sukses
+            with patch.object(backup_database, "BACKUP_ENCRYPTION_KEY", secret):
+                zinfo = backup_database._extract_backup_zip_info(enc_path)
+                self.assertTrue(zinfo["valid_zip"])
+                self.assertTrue(zinfo["encrypted"])
+                self.assertEqual(zinfo["hostname"], "SRV-PRIVAT")
+                self.assertEqual(zinfo["sql_files"], ["sadewa_db_20261204_230000.sql"])
+
+            # Dekripsi dengan kunci salah ditolak
+            with patch.object(backup_database, "BACKUP_ENCRYPTION_KEY", "kunci-salah"):
+                zinfo_bad = backup_database._extract_backup_zip_info(enc_path)
+                self.assertFalse(zinfo_bad["valid_zip"])
+                self.assertIn("Gagal mendekripsi", zinfo_bad["decrypt_error"])
+
+            # File yang diubah 1 byte (tampered) gagal autentikasi GCM
+            tampered_bytes = bytearray(enc_path.read_bytes())
+            tampered_bytes[-1] ^= 0xFF
+            enc_path.write_bytes(bytes(tampered_bytes))
+            with patch.object(backup_database, "BACKUP_ENCRYPTION_KEY", secret):
+                with self.assertRaises(ValueError):
+                    with backup_database.open_archive_as_zipfile(enc_path):
+                        pass
+
+    def test_private_webhook_v3_auth_and_encrypted_restore_flow(self):
+        """
+        Memastikan:
+        1. Webhook v3 selalu mengirim `webhook_secret` pada upload/list/download.
+        2. Jalur publik embeddedfolderview TIDAK dipanggil saat GDRIVE_ALLOW_PUBLIC_FALLBACK=False.
+        3. restore_from_gdrive() dapat memulihkan arsip DB & media terenkripsi (.zip.enc) secara transparan.
+        """
+        secret_key = "kunci-enkripsi-uji-coba-sadewa"
+        webhook_secret = "tok_rahasia_webhook_v3"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            target_media = tmp_path / "restored_media"
+            cache_dir = tmp_path / "cache"
+            cache_dir.mkdir()
+
+            # Buat media chunk terenkripsi (.zip.enc)
+            raw_media = tmp_path / "m_raw.zip"
+            img_bytes = b"\xff\xd8\xff\xe0encrypted_attendance_photo"
+            _make_zip(raw_media, {
+                "media/attendance/departure/enc_foto.jpg": img_bytes,
+                "media_chunk_info.json": '{"mode":"incremental"}',
+            })
+            enc_media = backup_database.encrypt_file_aes_gcm(raw_media, secret_key=secret_key)
+
+            # Buat DB backup terenkripsi (.zip.enc)
+            raw_db = tmp_path / "db_raw.zip"
+            manifest = {
+                "generated_at": "2026-12-04T23:05:00",
+                "folder_id": "PRIVATE_FOLDER_XYZ",
+                "summary": {"total_files": 1, "pdf_count": 0, "image_count": 1, "total_size_mb": 0.01},
+                "archives": [{
+                    "filename": "sadewa_media_delta_20261204_230500.zip.enc",
+                    "mode": "incremental",
+                    "gdrive_file_id": "ID_ENC_MEDIA",
+                    "uploaded_at": "2026-12-04T23:05:00",
+                }],
+                "files": {
+                    "attendance/departure/enc_foto.jpg": {
+                        "size": len(img_bytes),
+                        "sha256": hashlib.sha256(img_bytes).hexdigest(),
+                        "archive_name": "sadewa_media_delta_20261204_230500.zip.enc",
+                        "gdrive_file_id": "ID_ENC_MEDIA",
+                    }
+                },
+            }
+            _make_zip(raw_db, {
+                "sadewa_db_20261204_230500.sql": "-- Encrypted DB SQL\nSELECT 99;\n",
+                "metadata.json": json.dumps({"timestamp": "2026-12-04T23:05:00", "hostname": "PRIV-SERVER"}),
+                "media_manifest.json": json.dumps(manifest),
+            })
+            enc_db = backup_database.encrypt_file_aes_gcm(raw_db, secret_key=secret_key)
+
+            import base64
+            captured_payloads = []
+
+            class FakeResp:
+                def __init__(self, data, status_code=200):
+                    self._data = data
+                    self.status_code = status_code
+
+                def json(self):
+                    return self._data
+
+            def fake_post(url, json=None, **kwargs):
+                captured_payloads.append(json)
+                if json.get("webhook_secret") != webhook_secret:
+                    return FakeResp({"status": "error", "message": "Unauthorized"})
+                act = json.get("action")
+                if act == "list":
+                    return FakeResp({
+                        "status": "success",
+                        "files": [
+                            {"id": "ID_ENC_DB", "name": "sadewa_backup_20261204_230500.zip.enc", "modifiedTime": "2026-12-04T23:05:00Z", "size": enc_db.stat().st_size},
+                            {"id": "ID_ENC_MEDIA", "name": "sadewa_media_delta_20261204_230500.zip.enc", "modifiedTime": "2026-12-04T23:05:00Z", "size": enc_media.stat().st_size},
+                        ],
+                    })
+                if act == "download":
+                    fid = json.get("file_id")
+                    src = enc_db if fid == "ID_ENC_DB" else enc_media
+                    return FakeResp({
+                        "status": "success",
+                        "file_id": fid,
+                        "content_base64": base64.b64encode(src.read_bytes()).decode("utf-8"),
+                    })
+                return FakeResp({"status": "error", "message": "unknown"})
+
+            imported = []
+            with (
+                patch.object(backup_database, "GDRIVE_FOLDER_ID", "PRIVATE_FOLDER_XYZ"),
+                patch.object(backup_database, "GDRIVE_WEBHOOK_URL", "https://example.invalid/webhook"),
+                patch.object(backup_database, "GDRIVE_WEBHOOK_SECRET", webhook_secret),
+                patch.object(backup_database, "GDRIVE_ALLOW_PUBLIC_FALLBACK", False),
+                patch.object(backup_database, "BACKUP_ENCRYPTION_KEY", secret_key),
+                patch.object(backup_database, "GDRIVE_LOCAL_SYNC_PATH", ""),
+                patch.object(backup_database, "RECALL_CACHE_DIR", cache_dir),
+                patch.object(backup_database, "RESTORE_STATE_FILE", tmp_path / "last_restore.json"),
+                patch.object(backup_database, "MEDIA_SYNC_STATE_FILE", tmp_path / "media_sync.json"),
+                patch.object(backup_database, "JOB_STATUS_FILE", tmp_path / "job_status.json"),
+                patch.object(backup_database, "USE_SQLITE", False),
+                patch.object(backup_database, "get_gdrive_service", return_value=None),
+                patch.object(backup_database, "import_mariadb_sql", side_effect=lambda p: (imported.append(Path(p).read_text()), True)[1]),
+                patch.object(backup_database, "run_django_migrations", return_value=True),
+                patch("requests.post", side_effect=fake_post),
+                patch("requests.get", side_effect=AssertionError("Public GET tidak boleh dipanggil saat folder privat!")),
+            ):
+                res = backup_database.restore_from_gdrive(
+                    include_db=True,
+                    include_media=True,
+                    create_safety_backup=False,
+                    run_migrations=True,
+                    target_media_dir=target_media,
+                )
+
+            self.assertTrue(res["success"])
+            self.assertTrue(res["db_restored"])
+            self.assertEqual(len(imported), 1)
+            self.assertIn("SELECT 99;", imported[0])
+            self.assertTrue((target_media / "attendance/departure/enc_foto.jpg").exists())
+            self.assertEqual((target_media / "attendance/departure/enc_foto.jpg").read_bytes(), img_bytes)
+            # Pastikan setiap panggilan webhook membawa webhook_secret yang benar
+            self.assertTrue(len(captured_payloads) >= 2)
+            for pl in captured_payloads:
+                self.assertEqual(pl.get("webhook_secret"), webhook_secret)
+

@@ -25,8 +25,8 @@ echo    (Database MariaDB/SQLite + Seluruh PDF + Seluruh Foto/Gambar)
 echo =========================================================================
 echo.
 echo  Menjalankan proses ekspor database, sinkronisasi PDF & foto/gambar,
-echo  serta pengunggahan ke Google Drive:
-echo  https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G
+echo  enkripsi AES-256-GCM (jika aktif), serta upload ke folder Google Drive Privat
+echo  sesuai konfigurasi GDRIVE_BACKUP_FOLDER_ID pada file .env.
 echo.
 echo =========================================================================
 echo.

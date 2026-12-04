@@ -10,29 +10,28 @@ echo.
 echo  Kredensial resmi Google Drive telah disiapkan secara otomatis!
 echo.
 echo  Langkah yang akan terjadi:
-echo  1. Browser Anda akan terbuka otomatis menampilkan login Google.
-echo  2. Pilih akun Google Anda (kumpulngebul25@gmail.com).
-echo  3. Klik "Lanjutkan" dan berikan centang/izin akses Google Drive.
+echo  1. Pastikan file credentials.json dari Google Cloud Console ada di folder SADEWA.
+echo  2. Browser Anda akan terbuka otomatis menampilkan login akun Google pemilik folder.
+echo  3. Klik "Lanjutkan" dan berikan izin akses Google Drive.
 echo  4. Setelah muncul tulisan "The authentication flow has completed",
 echo     tutup browser dan kembali ke jendela ini.
 echo.
-echo  File backup database akan langsung otomatis terunggah ke:
-echo  https://drive.google.com/drive/folders/17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G
+echo  Target folder privat diambil otomatis dari GDRIVE_BACKUP_FOLDER_ID di file .env.
 echo.
 echo =========================================================================
 echo.
 pause
 
-set "PYTHON_EXE=..\sadewa1\venv\Scripts\python.exe"
+set "PYTHON_EXE=venv\Scripts\python.exe"
 if not exist "%PYTHON_EXE%" (
-    if exist "venv\Scripts\python.exe" (
-        set "PYTHON_EXE=venv\Scripts\python.exe"
+    if exist "..\sadewa1\venv\Scripts\python.exe" (
+        set "PYTHON_EXE=..\sadewa1\venv\Scripts\python.exe"
     ) else (
         set "PYTHON_EXE=python.exe"
     )
 )
 
-"%PYTHON_EXE%" backup_database.py
+"%PYTHON_EXE%" backup_database.py --oauth-login
 
 echo.
 echo =========================================================================

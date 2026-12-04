@@ -1,36 +1,39 @@
 """
-Script Otomatis Backup & Recall (Restore) Lengkap SADEWA <-> Google Drive
+Script Otomatis Backup & Recall (Restore) Lengkap SADEWA <-> Google Drive (Mode Privat & Terenkripsi)
 Mendukung Database (MariaDB/MySQL & SQLite) + Seluruh Media (PDF, Foto/Gambar, Dokumen):
 
 1. BACKUP OTOMATIS (Default / tanpa argumen):
-   - Ekspor MariaDB / MySQL dump (sadewa_db) + salinan SQLite (jika digunakan)
+   - Ekspor MariaDB / MySQL dump (menggunakan MYSQL_PWD, tanpa password di argumen CLI) + SQLite
    - Pemindaian & kompresi folder media/ (PDF, foto/gambar, dokumen) dalam potongan (chunk ~12 MB)
-     secara incremental (full awal + delta perubahan berikutnya) agar aman terhadap batas payload Webhook
+     secara incremental (full awal + delta perubahan berikutnya)
    - Penyertaan media_manifest.json & metadata.json di dalam arsip sadewa_backup_*.zip
-   - Upload otomatis ke Google Drive (Folder ID: 17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G) via:
-     Webhook Apps Script -> gdrive CLI -> Google Drive Desktop -> Google Drive API resmi
+   - Enkripsi otomatis AES-256-GCM (.zip.enc) saat BACKUP_ENCRYPTION_KEY dikonfigurasi di .env
+   - Upload terautentikasi ke folder Google Drive PRIVAT (GDRIVE_BACKUP_FOLDER_ID di .env) via:
+     Google Drive API (Service Account / OAuth2) -> Apps Script Webhook + Secret Token -> Drive Desktop -> gdrive CLI
    - Retensi otomatis lokal & Google Drive + notifikasi WhatsApp (Fonnte)
 
 2. RECALL / RESTORE OTOMATIS (--restore / --recall):
-   - Memindai folder Google Drive otomatis (API resmi, Drive Desktop, atau akses langsung folder Drive)
-   - Mengunduh arsip backup database terbaru (atau file tertentu via --file-id / --backup-name)
+   - Memindai folder Google Drive PRIVAT secara terautentikasi (Drive API, Webhook + Secret, atau Drive Desktop)
+   - Mengunduh & mendekripsi otomatis arsip backup (.zip.enc / .zip) menggunakan BACKUP_ENCRYPTION_KEY
    - Membuat safety backup database lokal sebelum menimpa database
    - Memulihkan database MariaDB (sadewa_db) / SQLite + menjalankan migrasi Django otomatis
    - Mengunduh & mengekstrak seluruh file media (PDF, Foto/Gambar, Dokumen) dari seluruh chunk full + delta
-     berdasarkan media_manifest.json maupun pemindaian langsung arsip media di Google Drive
    - Optimasi hash SHA-256: melewati file media yang sudah identik di lokal sehingga proses recall sangat cepat
 """
 
 import argparse
 import base64
+import contextlib
 import datetime
 import glob
 import hashlib
 import html as html_module
+import io
 import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -76,22 +79,16 @@ def load_env():
 
 ENV = load_env()
 
-# Konfigurasi Database
+# Konfigurasi Database (tanpa hardcoded password di kode sumber)
 DB_NAME = ENV.get("DB_NAME", os.getenv("DB_NAME", "sadewa_db"))
 DB_USER = ENV.get("DB_USER", os.getenv("DB_USER", "root"))
-DB_PASSWORD = ENV.get("DB_PASSWORD", os.getenv("DB_PASSWORD", "maria"))
+DB_PASSWORD = ENV.get("DB_PASSWORD", os.getenv("DB_PASSWORD", ""))
 DB_HOST = ENV.get("DB_HOST", os.getenv("DB_HOST", "127.0.0.1"))
 DB_PORT = ENV.get("DB_PORT", os.getenv("DB_PORT", "3306"))
 USE_SQLITE = ENV.get("USE_SQLITE", os.getenv("USE_SQLITE", "False")).lower() in ("true", "1", "yes")
 
-# Konfigurasi Google Drive
-DEFAULT_GDRIVE_FOLDER_ID = "17tD3vY1L99ZXO4fGEGti_LcNDgK_3Z9G"
-DEFAULT_GDRIVE_WEBHOOK_URL = (
-    "https://script.google.com/macros/s/"
-    "AKfycbyilzrqC8H6mC2leKdGb6igsL22SOCUNZWM1xrHv5d3m_8iZ1AkZ-ih54PWj_6J7acR/exec"
-)
-
-GDRIVE_FOLDER_ID = ENV.get("GDRIVE_BACKUP_FOLDER_ID") or DEFAULT_GDRIVE_FOLDER_ID
+# Konfigurasi Google Drive (WAJIB dari .env / environment variable — tanpa hardcoded di kode)
+GDRIVE_FOLDER_ID = (ENV.get("GDRIVE_BACKUP_FOLDER_ID") or os.getenv("GDRIVE_BACKUP_FOLDER_ID", "")).strip()
 CREDENTIALS_FILE = BASE_DIR / ENV.get("GDRIVE_CREDENTIALS_FILE", "credentials.json")
 SERVICE_ACCOUNT_FILE = BASE_DIR / ENV.get("GDRIVE_SERVICE_ACCOUNT_FILE", "service_account.json")
 TOKEN_FILE = BASE_DIR / "token.json"
@@ -101,8 +98,19 @@ MEDIA_SYNC_STATE_FILE = BACKUP_DIR / "media_sync_state.json"
 JOB_STATUS_FILE = BACKUP_DIR / "gdrive_job_status.json"
 LOCK_FILE = BACKUP_DIR / "backup.lock"
 
-GDRIVE_WEBHOOK_URL = ENV.get("GDRIVE_WEBHOOK_URL") or DEFAULT_GDRIVE_WEBHOOK_URL
-GDRIVE_LOCAL_SYNC_PATH = ENV.get("GDRIVE_LOCAL_SYNC_PATH", "")
+GDRIVE_WEBHOOK_URL = (ENV.get("GDRIVE_WEBHOOK_URL") or os.getenv("GDRIVE_WEBHOOK_URL", "")).strip()
+GDRIVE_WEBHOOK_SECRET = (ENV.get("GDRIVE_WEBHOOK_SECRET") or os.getenv("GDRIVE_WEBHOOK_SECRET", "")).strip()
+GDRIVE_LOCAL_SYNC_PATH = (ENV.get("GDRIVE_LOCAL_SYNC_PATH") or os.getenv("GDRIVE_LOCAL_SYNC_PATH", "")).strip()
+GDRIVE_ALLOW_PUBLIC_FALLBACK = (
+    ENV.get("GDRIVE_ALLOW_PUBLIC_FALLBACK") or os.getenv("GDRIVE_ALLOW_PUBLIC_FALLBACK", "False")
+).lower() in ("true", "1", "yes")
+
+# Enkripsi Arsip Backup AES-256-GCM (sangat disarankan aktif di produksi)
+BACKUP_ENCRYPTION_KEY = (ENV.get("BACKUP_ENCRYPTION_KEY") or os.getenv("BACKUP_ENCRYPTION_KEY", "")).strip()
+ENC_MAGIC = b"SADEWAENC1"
+ENC_SALT_LEN = 16
+ENC_NONCE_LEN = 12
+ENC_PBKDF2_ITERS = 390000
 
 # Retensi, Chunk Media & Interval
 LOCAL_RETENTION_DAYS = int(ENV.get("BACKUP_RETENTION_DAYS", "7") or "7")
@@ -123,6 +131,182 @@ IMAGE_EXTENSIONS = {
     ".jfif", ".svg", ".heic", ".heif", ".tif", ".tiff", ".ico",
 }
 IGNORED_MEDIA_NAMES = {".gitkeep", ".ds_store", "thumbs.db", "desktop.ini"}
+
+
+# =============================================================================
+# ENKRIPSI AES-256-GCM & STATUS KEAMANAN BACKUP
+# =============================================================================
+
+def is_encryption_enabled():
+    return bool(BACKUP_ENCRYPTION_KEY)
+
+
+def is_encrypted_archive(file_path):
+    """Mengecek apakah file diawali magic header terenkripsi SADEWA (AES-256-GCM)."""
+    p = Path(file_path)
+    if not p.exists() or p.stat().st_size < len(ENC_MAGIC) + ENC_SALT_LEN + ENC_NONCE_LEN + 16:
+        return False
+    try:
+        with open(p, "rb") as f:
+            return f.read(len(ENC_MAGIC)) == ENC_MAGIC
+    except Exception:
+        return False
+
+
+def _derive_aes_key(secret_key, salt):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+    key_bytes = secret_key.encode("utf-8") if isinstance(secret_key, str) else bytes(secret_key)
+    kdf = PBKDF2HMAC(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=salt,
+        iterations=ENC_PBKDF2_ITERS,
+    )
+    return kdf.derive(key_bytes)
+
+
+def encrypt_bytes_aes_gcm(plaintext_bytes, secret_key=None):
+    """Mengenkripsi byte arsip ZIP dengan AES-256-GCM (salt & nonce acak per file)."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    key_str = (secret_key if secret_key is not None else BACKUP_ENCRYPTION_KEY).strip()
+    if not key_str:
+        raise ValueError("BACKUP_ENCRYPTION_KEY belum dikonfigurasi di .env.")
+    salt = secrets.token_bytes(ENC_SALT_LEN)
+    nonce = secrets.token_bytes(ENC_NONCE_LEN)
+    aes_key = _derive_aes_key(key_str, salt)
+    ciphertext = AESGCM(aes_key).encrypt(nonce, plaintext_bytes, ENC_MAGIC)
+    return ENC_MAGIC + salt + nonce + ciphertext
+
+
+def decrypt_bytes_aes_gcm(encrypted_bytes, secret_key=None):
+    """Mendekripsi byte arsip SADEWAENC1 (AES-256-GCM) dan memverifikasi integritasnya."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    key_str = (secret_key if secret_key is not None else BACKUP_ENCRYPTION_KEY).strip()
+    if not key_str:
+        raise ValueError(
+            "Arsip backup ini terenkripsi (AES-256-GCM), tetapi BACKUP_ENCRYPTION_KEY belum diatur di .env."
+        )
+    header_len = len(ENC_MAGIC) + ENC_SALT_LEN + ENC_NONCE_LEN
+    if len(encrypted_bytes) < header_len + 16 or not encrypted_bytes.startswith(ENC_MAGIC):
+        raise ValueError("Format arsip terenkripsi tidak valid atau rusak.")
+    salt = encrypted_bytes[len(ENC_MAGIC):len(ENC_MAGIC) + ENC_SALT_LEN]
+    nonce = encrypted_bytes[len(ENC_MAGIC) + ENC_SALT_LEN:header_len]
+    ciphertext = encrypted_bytes[header_len:]
+    aes_key = _derive_aes_key(key_str, salt)
+    try:
+        return AESGCM(aes_key).decrypt(nonce, ciphertext, ENC_MAGIC)
+    except Exception as exc:
+        raise ValueError(
+            "Gagal mendekripsi arsip backup: BACKUP_ENCRYPTION_KEY salah atau file terkorupsi."
+        ) from exc
+
+
+def encrypt_file_aes_gcm(src_path, dst_path=None, secret_key=None):
+    """Mengenkripsi file ZIP ke file `.zip.enc` menggunakan AES-256-GCM."""
+    src = Path(src_path)
+    dst = Path(dst_path) if dst_path else src.with_name(src.name + ".enc")
+    plaintext = src.read_bytes()
+    encrypted = encrypt_bytes_aes_gcm(plaintext, secret_key=secret_key)
+    dst.write_bytes(encrypted)
+    return dst
+
+
+@contextlib.contextmanager
+def open_archive_as_zipfile(archive_path, secret_key=None):
+    """
+    Context manager yang membuka arsip backup baik format `.zip` biasa maupun `.zip.enc`
+    (AES-256-GCM terenkripsi) secara transparan tanpa menulis plaintext ZIP ke disk.
+    """
+    p = Path(archive_path)
+    if is_encrypted_archive(p):
+        decrypted = decrypt_bytes_aes_gcm(p.read_bytes(), secret_key=secret_key)
+        bio = io.BytesIO(decrypted)
+        with zipfile.ZipFile(bio, "r") as zf:
+            yield zf
+    else:
+        with zipfile.ZipFile(p, "r") as zf:
+            yield zf
+
+
+def is_valid_backup_archive(archive_path, secret_key=None):
+    """Memeriksa apakah file berupa arsip ZIP biasa atau arsip `.zip.enc` valid."""
+    p = Path(archive_path)
+    if not p.exists() or p.stat().st_size == 0:
+        return False
+    if is_encrypted_archive(p):
+        try:
+            with open_archive_as_zipfile(p, secret_key=secret_key) as zf:
+                return bool(zf.namelist())
+        except Exception:
+            return False
+    return zipfile.is_zipfile(p)
+
+
+def get_gdrive_security_status():
+    """Mengembalikan ringkasan status keamanan & autentikasi Backup Google Drive."""
+    has_sa = SERVICE_ACCOUNT_FILE.exists()
+    has_token = TOKEN_FILE.exists()
+    has_creds = CREDENTIALS_FILE.exists()
+    has_webhook = bool(GDRIVE_WEBHOOK_URL)
+    has_webhook_secret = bool(GDRIVE_WEBHOOK_SECRET)
+    has_local_sync = bool(GDRIVE_LOCAL_SYNC_PATH and Path(GDRIVE_LOCAL_SYNC_PATH).exists())
+    enc_enabled = bool(BACKUP_ENCRYPTION_KEY)
+
+    if has_sa:
+        auth_mode = "Google Drive API (Service Account — Privat)"
+    elif has_token:
+        auth_mode = "Google Drive API (OAuth2 — Privat)"
+    elif has_webhook and has_webhook_secret:
+        auth_mode = "Apps Script Webhook + Secret Token (Privat)"
+    elif has_local_sync:
+        auth_mode = "Google Drive Desktop Sync (Privat)"
+    elif has_webhook:
+        auth_mode = "Apps Script Webhook (Belum Ada Secret Token)"
+    else:
+        auth_mode = "Belum Terkonfigurasi"
+
+    warnings = []
+    if not GDRIVE_FOLDER_ID:
+        warnings.append("GDRIVE_BACKUP_FOLDER_ID belum diisi di file .env.")
+    if not has_sa and not has_token and not (has_webhook and has_webhook_secret) and not has_local_sync:
+        warnings.append(
+            "Belum ada jalur autentikasi privat aktif (Service Account / OAuth2 / Webhook + GDRIVE_WEBHOOK_SECRET)."
+        )
+    if has_webhook and not has_webhook_secret:
+        warnings.append("GDRIVE_WEBHOOK_SECRET belum diatur di .env — Webhook perlu dilindungi shared secret token.")
+    if not enc_enabled:
+        warnings.append("BACKUP_ENCRYPTION_KEY belum diatur di .env — arsip backup belum terenkripsi AES-256-GCM.")
+    if GDRIVE_ALLOW_PUBLIC_FALLBACK:
+        warnings.append("GDRIVE_ALLOW_PUBLIC_FALLBACK aktif — nonaktifkan (False) agar hanya akses privat yang diizinkan.")
+
+    return {
+        "folder_configured": bool(GDRIVE_FOLDER_ID),
+        "has_service_account": has_sa,
+        "has_oauth_token": has_token,
+        "has_oauth_credentials": has_creds,
+        "has_webhook": has_webhook,
+        "has_webhook_secret": has_webhook_secret,
+        "has_local_sync": has_local_sync,
+        "encryption_enabled": enc_enabled,
+        "public_fallback_allowed": GDRIVE_ALLOW_PUBLIC_FALLBACK,
+        "auth_mode": auth_mode,
+        "is_private_ready": bool(
+            GDRIVE_FOLDER_ID and (has_sa or has_token or (has_webhook and has_webhook_secret) or has_local_sync)
+        ),
+        "warnings": warnings,
+    }
+
+
+def _mysql_subprocess_env():
+    """Menyertakan MYSQL_PWD di environment subprocess agar password DB tidak tampil di argumen CLI."""
+    sub_env = os.environ.copy()
+    if DB_PASSWORD:
+        sub_env["MYSQL_PWD"] = DB_PASSWORD
+    return sub_env
 
 
 # =============================================================================
@@ -287,14 +471,13 @@ def find_python_executable():
 # =============================================================================
 
 def export_mariadb(dump_exe, output_sql_path):
-    """Menjalankan mysqldump untuk mengekspor database sadewa_db."""
+    """Menjalankan mysqldump untuk mengekspor database sadewa_db (tanpa password di argumen CLI)."""
     logger.info(f"Mengekspor database MariaDB '{DB_NAME}' menggunakan: {dump_exe}...")
     cmd = [
         dump_exe,
         f"-h{DB_HOST}",
         f"-P{DB_PORT}",
         f"-u{DB_USER}",
-        f"-p{DB_PASSWORD}",
         "--single-transaction",
         "--quick",
         "--routines",
@@ -305,7 +488,7 @@ def export_mariadb(dump_exe, output_sql_path):
     ]
     try:
         with open(output_sql_path, "wb") as f_out:
-            subprocess.run(cmd, stdout=f_out, stderr=subprocess.PIPE, check=True)
+            subprocess.run(cmd, stdout=f_out, stderr=subprocess.PIPE, env=_mysql_subprocess_env(), check=True)
         size_mb = os.path.getsize(output_sql_path) / (1024 * 1024)
         logger.info(f"Ekspor MariaDB sukses: {output_sql_path.name} ({size_mb:.2f} MB)")
         return True
@@ -321,8 +504,8 @@ def export_mariadb(dump_exe, output_sql_path):
 def import_mariadb_sql(sql_path):
     """
     Mengimpor file SQL hasil backup ke database MariaDB/MySQL target (`DB_NAME`).
-    Menggunakan `mysql.exe` (prioritas utama karena mendukung seluruh sintaks dump MariaDB,
-    trigger, routines, dan file besar), dengan fallback ke PyMySQL jika `mysql.exe` tidak ada.
+    Menggunakan `mysql.exe` dengan MYSQL_PWD (tanpa password di argumen CLI),
+    dengan fallback ke PyMySQL jika `mysql.exe` tidak ada.
     """
     sql_path = Path(sql_path)
     if not sql_path.exists() or sql_path.stat().st_size == 0:
@@ -332,6 +515,7 @@ def import_mariadb_sql(sql_path):
     mysql_exe = find_mysql_client()
     if mysql_exe:
         logger.info(f"Mengimpor SQL '{sql_path.name}' ke MariaDB '{DB_NAME}' menggunakan: {mysql_exe}...")
+        sub_env = _mysql_subprocess_env()
         # Pastikan database target ada terlebih dahulu
         try:
             create_cmd = [
@@ -339,11 +523,10 @@ def import_mariadb_sql(sql_path):
                 f"-h{DB_HOST}",
                 f"-P{DB_PORT}",
                 f"-u{DB_USER}",
-                f"-p{DB_PASSWORD}",
                 "-e",
                 f"CREATE DATABASE IF NOT EXISTS `{DB_NAME}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
             ]
-            subprocess.run(create_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+            subprocess.run(create_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=sub_env, check=False)
         except Exception:
             pass
 
@@ -352,13 +535,12 @@ def import_mariadb_sql(sql_path):
             f"-h{DB_HOST}",
             f"-P{DB_PORT}",
             f"-u{DB_USER}",
-            f"-p{DB_PASSWORD}",
             "--default-character-set=utf8mb4",
             DB_NAME,
         ]
         try:
             with open(sql_path, "rb") as f_in:
-                res = subprocess.run(cmd, stdin=f_in, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                res = subprocess.run(cmd, stdin=f_in, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=sub_env)
             if res.returncode == 0:
                 logger.info(f"[SUKSES] Database MariaDB '{DB_NAME}' berhasil dipulihkan dari {sql_path.name}!")
                 return True
@@ -530,13 +712,17 @@ def get_gdrive_service(allow_interactive_oauth=False):
 
 
 def upload_to_gdrive(service, zip_path):
-    """Mengunggah file zip ke folder Google Drive via API resmi."""
+    """Mengunggah file backup (.zip / .zip.enc) ke folder Google Drive via API resmi."""
     from googleapiclient.http import MediaFileUpload
 
+    if not GDRIVE_FOLDER_ID:
+        logger.error("GDRIVE_BACKUP_FOLDER_ID belum diatur di file .env.")
+        return None
     file_name = zip_path.name
-    logger.info(f"Mengunggah {file_name} ke Google Drive (Folder ID: {GDRIVE_FOLDER_ID})...")
+    mime = "application/octet-stream" if file_name.lower().endswith(".enc") else "application/zip"
+    logger.info(f"Mengunggah {file_name} ke Google Drive (API Resmi, Folder Privat)...")
     file_metadata = {"name": file_name, "parents": [GDRIVE_FOLDER_ID]}
-    media = MediaFileUpload(str(zip_path), mimetype="application/zip", resumable=True)
+    media = MediaFileUpload(str(zip_path), mimetype=mime, resumable=True)
     try:
         request = service.files().create(body=file_metadata, media_body=media, fields="id, name, webViewLink")
         response = None
@@ -552,19 +738,34 @@ def upload_to_gdrive(service, zip_path):
 
 
 def upload_via_apps_script_webhook(webhook_url, zip_path):
-    """Mengunggah file backup/media ke Google Drive melalui Google Apps Script Webhook."""
+    """
+    Mengunggah file backup/media ke folder Google Drive privat melalui Google Apps Script Webhook
+    dengan verifikasi shared secret token (`GDRIVE_WEBHOOK_SECRET`).
+    """
     import requests
 
+    if not GDRIVE_FOLDER_ID:
+        logger.error("GDRIVE_BACKUP_FOLDER_ID belum diatur di file .env.")
+        return None
+    if not GDRIVE_WEBHOOK_SECRET:
+        logger.warning(
+            "[PERINGATAN KEAMANAN] GDRIVE_WEBHOOK_SECRET belum diatur di .env. "
+            "Segera pasang shared secret token di .env dan Apps Script agar Webhook terlindungi!"
+        )
+
     size_mb = zip_path.stat().st_size / (1024 * 1024)
+    mime = "application/octet-stream" if zip_path.name.lower().endswith(".enc") else "application/zip"
     logger.info(f"Mengunggah {zip_path.name} ({size_mb:.2f} MB) via Google Apps Script Webhook...")
     try:
         with open(zip_path, "rb") as f:
             b64_content = base64.b64encode(f.read()).decode("utf-8")
 
         payload = {
+            "action": "upload",
+            "webhook_secret": GDRIVE_WEBHOOK_SECRET,
             "filename": zip_path.name,
             "folder_id": GDRIVE_FOLDER_ID,
-            "mime_type": "application/zip",
+            "mime_type": mime,
             "content_base64": b64_content,
         }
         response = requests.post(
@@ -587,16 +788,106 @@ def upload_via_apps_script_webhook(webhook_url, zip_path):
                 logger.error(f"Gagal upload via Webhook: {res_data.get('message', res_data)}")
                 return None
             except Exception:
-                logger.info(f"[SUKSES] Upload {zip_path.name} via Webhook diterima (HTTP 200).")
-                return {
-                    "id": "webhook_uploaded",
-                    "webViewLink": f"https://drive.google.com/drive/folders/{GDRIVE_FOLDER_ID}",
-                }
+                logger.error("Webhook Apps Script mengembalikan respons non-JSON (pastikan deployment Apps Script v3 aktif).")
+                return None
         logger.error(f"Webhook Google Apps Script mengembalikan status HTTP {response.status_code}")
         return None
     except Exception as e:
         logger.error(f"Error saat mengunggah via Webhook: {e}")
         return None
+
+
+def list_via_apps_script_webhook(webhook_url, folder_id=None):
+    """
+    Memindai isi folder Google Drive PRIVAT melalui Apps Script Webhook v3
+    menggunakan autentikasi `GDRIVE_WEBHOOK_SECRET`.
+    """
+    import requests
+
+    fid = folder_id or GDRIVE_FOLDER_ID
+    if not webhook_url or not fid:
+        return []
+
+    payload = {
+        "action": "list",
+        "webhook_secret": GDRIVE_WEBHOOK_SECRET,
+        "folder_id": fid,
+    }
+    try:
+        response = requests.post(
+            webhook_url,
+            json=payload,
+            headers={"Content-Type": "application/json"},
+            timeout=45,
+            allow_redirects=True,
+        )
+        if response.status_code != 200:
+            logger.warning(f"Webhook list mengembalikan HTTP {response.status_code}")
+            return []
+        res_data = response.json()
+        if res_data.get("status") != "success":
+            logger.warning(f"Webhook list ditolak/gagal: {res_data.get('message', res_data)}")
+            return []
+        items = []
+        for f in res_data.get("files", []):
+            mod_iso = f.get("modifiedTime") or f.get("modified_time") or ""
+            items.append({
+                "id": f["id"],
+                "name": f["name"],
+                "modified_time": mod_iso,
+                "modified_label": mod_iso[:19].replace("T", " ") if mod_iso else "",
+                "size_bytes": int(f.get("size") or 0),
+                "source": "gdrive_webhook_private",
+                "url": f.get("url") or f"https://drive.google.com/file/d/{f['id']}/view",
+            })
+        return items
+    except Exception as e:
+        logger.warning(f"Gagal listing folder via Apps Script Webhook: {e}")
+        return []
+
+
+def download_via_apps_script_webhook(webhook_url, file_id, dest_path, folder_id=None):
+    """
+    Mengunduh satu file dari folder Google Drive PRIVAT melalui Apps Script Webhook v3
+    menggunakan autentikasi `GDRIVE_WEBHOOK_SECRET` (file diverifikasi berada di folder target).
+    """
+    import requests
+
+    fid = folder_id or GDRIVE_FOLDER_ID
+    if not webhook_url or not fid or not file_id:
+        return False
+
+    payload = {
+        "action": "download",
+        "webhook_secret": GDRIVE_WEBHOOK_SECRET,
+        "folder_id": fid,
+        "file_id": file_id,
+    }
+    try:
+        response = requests.post(
+            webhook_url,
+            json=payload,
+            headers={"Content-Type": "application/json"},
+            timeout=240,
+            allow_redirects=True,
+        )
+        if response.status_code != 200:
+            logger.warning(f"Webhook download mengembalikan HTTP {response.status_code} untuk {file_id}")
+            return False
+        res_data = response.json()
+        if res_data.get("status") != "success" or not res_data.get("content_base64"):
+            logger.warning(f"Webhook download gagal untuk {file_id}: {res_data.get('message', 'tanpa konten')}")
+            return False
+        raw_bytes = base64.b64decode(res_data["content_base64"])
+        dest_path = Path(dest_path)
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_file = dest_path.with_suffix(dest_path.suffix + ".part")
+        tmp_file.write_bytes(raw_bytes)
+        tmp_file.replace(dest_path)
+        return dest_path.exists() and dest_path.stat().st_size > 0
+    except Exception as e:
+        logger.warning(f"Gagal mengunduh {file_id} via Apps Script Webhook: {e}")
+        return False
 
 
 def upload_via_gdrive_cli(zip_path):
@@ -639,7 +930,20 @@ def upload_via_local_sync(local_sync_path, zip_path):
 
 
 def upload_archive_any_channel(zip_path, service=None):
-    """Mengunggah satu file ZIP ke Google Drive melalui jalur terbaik yang tersedia."""
+    """
+    Mengunggah satu file arsip backup (.zip / .zip.enc) ke folder Google Drive PRIVAT
+    dengan prioritas jalur terautentikasi:
+    1. Google Drive API resmi (Service Account / OAuth2)
+    2. Google Apps Script Webhook + Secret Token
+    3. Google Drive for Desktop Local Sync
+    4. gdrive CLI
+    """
+    svc = service or get_gdrive_service(allow_interactive_oauth=False)
+    if svc:
+        resp = upload_to_gdrive(svc, zip_path)
+        if resp:
+            return resp
+
     if GDRIVE_WEBHOOK_URL:
         resp = upload_via_apps_script_webhook(GDRIVE_WEBHOOK_URL, zip_path)
         if resp:
@@ -647,12 +951,6 @@ def upload_archive_any_channel(zip_path, service=None):
 
     if GDRIVE_LOCAL_SYNC_PATH and Path(GDRIVE_LOCAL_SYNC_PATH).exists():
         resp = upload_via_local_sync(GDRIVE_LOCAL_SYNC_PATH, zip_path)
-        if resp:
-            return resp
-
-    svc = service or get_gdrive_service(allow_interactive_oauth=False)
-    if svc:
-        resp = upload_to_gdrive(svc, zip_path)
         if resp:
             return resp
 
@@ -814,18 +1112,27 @@ def backup_media_to_gdrive(timestamp_str, force_full=False, service=None):
             "other_count": c_oth,
         }
 
+        upload_target_path = chunk_path
+        upload_archive_name = chunk_name
+        encrypted_chunk_path = None
         try:
             with zipfile.ZipFile(chunk_path, "w", zipfile.ZIP_DEFLATED) as zf:
                 for it in chunk_items:
                     zf.write(it["abs_path"], f"media/{it['rel_path']}")
                 zf.writestr("media_chunk_info.json", json.dumps(chunk_info, indent=2))
 
-            resp = upload_archive_any_channel(chunk_path, service=service)
+            if is_encryption_enabled():
+                encrypted_chunk_path = encrypt_file_aes_gcm(chunk_path)
+                upload_target_path = encrypted_chunk_path
+                upload_archive_name = encrypted_chunk_path.name
+
+            resp = upload_archive_any_channel(upload_target_path, service=service)
             if resp and resp.get("id"):
                 gid = resp["id"]
                 gurl = resp.get("webViewLink", f"https://drive.google.com/file/d/{gid}/view?usp=drivesdk")
                 arch_meta = {
-                    "filename": chunk_name,
+                    "filename": upload_archive_name,
+                    "encrypted": is_encryption_enabled(),
                     "mode": mode_label,
                     "part": idx,
                     "total_parts": len(chunks),
@@ -833,13 +1140,13 @@ def backup_media_to_gdrive(timestamp_str, force_full=False, service=None):
                     "pdf_count": c_pdf,
                     "image_count": c_img,
                     "other_count": c_oth,
-                    "size_bytes": chunk_path.stat().st_size,
+                    "size_bytes": upload_target_path.stat().st_size,
                     "gdrive_file_id": gid,
                     "gdrive_url": gurl,
                     "uploaded_at": datetime.datetime.now().isoformat(),
                 }
                 known_archives.append(arch_meta)
-                uploaded_archives_this_run.append(chunk_name)
+                uploaded_archives_this_run.append(upload_archive_name)
                 uploaded_files_count += len(chunk_items)
 
                 for it in chunk_items:
@@ -848,23 +1155,24 @@ def backup_media_to_gdrive(timestamp_str, force_full=False, service=None):
                         "mtime_ns": it["mtime_ns"],
                         "sha256": it["sha256"],
                         "category": it["category"],
-                        "archive_name": chunk_name,
+                        "archive_name": upload_archive_name,
                         "gdrive_file_id": gid,
                     }
                 pct = 40 + int((idx / max(len(chunks), 1)) * 35)
                 update_job_status(
                     progress=pct,
-                    append_log=f"Media {idx}/{len(chunks)} ({chunk_name}) terunggah ({len(chunk_items)} file: {c_pdf} PDF, {c_img} Foto).",
+                    append_log=f"Media {idx}/{len(chunks)} ({upload_archive_name}) terunggah ({len(chunk_items)} file: {c_pdf} PDF, {c_img} Foto).",
                 )
             else:
                 failed_chunks += 1
-                logger.error(f"Gagal mengunggah paket media {chunk_name} ke Google Drive.")
+                logger.error(f"Gagal mengunggah paket media {upload_archive_name} ke Google Drive.")
         finally:
-            try:
-                if chunk_path.exists():
-                    chunk_path.unlink()
-            except Exception:
-                pass
+            for tmp_p in (chunk_path, encrypted_chunk_path):
+                try:
+                    if tmp_p and tmp_p.exists():
+                        tmp_p.unlink()
+                except Exception:
+                    pass
 
     now_iso = datetime.datetime.now().isoformat()
     if is_full_mode and failed_chunks == 0:
@@ -969,23 +1277,37 @@ def create_backup_archive(media_manifest=None):
             except Exception:
                 pass
 
+    if is_encryption_enabled():
+        enc_path = encrypt_file_aes_gcm(zip_path)
+        try:
+            zip_path.unlink()
+        except Exception:
+            pass
+        enc_size_mb = enc_path.stat().st_size / (1024 * 1024)
+        logger.info(f"Backup archive terenkripsi AES-256-GCM selesai: {enc_path.name} ({enc_size_mb:.2f} MB)")
+        return enc_path
+
+    logger.warning(
+        "[PERINGATAN KEAMANAN] BACKUP_ENCRYPTION_KEY belum diatur di .env — arsip backup dibuat tanpa enkripsi!"
+    )
     zip_size_mb = zip_path.stat().st_size / (1024 * 1024)
     logger.info(f"Backup archive lokal selesai: {zip_filename} ({zip_size_mb:.2f} MB)")
     return zip_path
 
 
 def cleanup_local_backups():
-    """Menghapus file backup lokal yang lebih lama dari LOCAL_RETENTION_DAYS hari."""
+    """Menghapus file backup lokal (.zip / .zip.enc) yang lebih lama dari LOCAL_RETENTION_DAYS hari."""
     cutoff = datetime.datetime.now() - datetime.timedelta(days=LOCAL_RETENTION_DAYS)
     count_deleted = 0
-    for zip_file in BACKUP_DIR.glob("sadewa_backup_*.zip"):
-        file_mtime = datetime.datetime.fromtimestamp(zip_file.stat().st_mtime)
-        if file_mtime < cutoff:
-            try:
-                zip_file.unlink()
-                count_deleted += 1
-            except Exception:
-                pass
+    for pattern in ("sadewa_backup_*.zip", "sadewa_backup_*.zip.enc"):
+        for zip_file in BACKUP_DIR.glob(pattern):
+            file_mtime = datetime.datetime.fromtimestamp(zip_file.stat().st_mtime)
+            if file_mtime < cutoff:
+                try:
+                    zip_file.unlink()
+                    count_deleted += 1
+                except Exception:
+                    pass
     if count_deleted:
         logger.info(f"Menghapus {count_deleted} file backup lokal kadaluarsa.")
 
@@ -1041,15 +1363,19 @@ def parse_embedded_folder_html(html_text):
 
 def list_gdrive_folder_files(folder_id=None, service=None):
     """
-    Mengambil daftar seluruh file di folder Google Drive target melalui jalur terbaik:
-    1. Google Drive API resmi (jika Service Account / OAuth tersedia)
-    2. Google Drive embeddedfolderview (otomatis tanpa perlu kredensial tambahan pada folder shared)
+    Mengambil daftar seluruh file di folder Google Drive target (PRIVAT) melalui jalur terautentikasi:
+    1. Google Drive API resmi (Service Account / OAuth2)
+    2. Google Apps Script Webhook v3 + GDRIVE_WEBHOOK_SECRET (bekerja pada folder privat!)
     3. Google Drive Desktop Local Sync (jika dikonfigurasi)
+    4. Public embeddedfolderview HANYA jika GDRIVE_ALLOW_PUBLIC_FALLBACK=True (nonaktif secara default)
     """
     fid = folder_id or GDRIVE_FOLDER_ID
+    if not fid:
+        logger.error("GDRIVE_BACKUP_FOLDER_ID belum dikonfigurasi di file .env.")
+        return []
     files = []
 
-    # Jalur 1: Drive API resmi
+    # Jalur 1: Drive API resmi (Service Account / OAuth2)
     svc = service or get_gdrive_service(allow_interactive_oauth=False)
     if svc:
         try:
@@ -1078,29 +1404,19 @@ def list_gdrive_folder_files(folder_id=None, service=None):
             if files:
                 return files
         except Exception as e:
-            logger.warning(f"Gagal listing via Drive API, beralih ke pemindaian langsung folder: {e}")
+            logger.warning(f"Gagal listing via Drive API, mencoba jalur terautentikasi berikutnya: {e}")
 
-    # Jalur 2: Akses langsung Google Drive embeddedfolderview
-    try:
-        import requests
-
-        url = f"https://drive.google.com/embeddedfolderview?id={fid}#list"
-        res = requests.get(
-            url,
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SADEWA-Recall/2.0"},
-            timeout=30,
-        )
-        if res.status_code == 200:
-            files = parse_embedded_folder_html(res.text)
-            if files:
-                return files
-    except Exception as e:
-        logger.warning(f"Gagal memindai folder Google Drive langsung: {e}")
+    # Jalur 2: Authenticated Apps Script Webhook v3 (bekerja pada folder Privat!)
+    if GDRIVE_WEBHOOK_URL:
+        files = list_via_apps_script_webhook(GDRIVE_WEBHOOK_URL, folder_id=fid)
+        if files:
+            return files
 
     # Jalur 3: Google Drive Desktop Local Sync
     if GDRIVE_LOCAL_SYNC_PATH and Path(GDRIVE_LOCAL_SYNC_PATH).exists():
         sync_dir = Path(GDRIVE_LOCAL_SYNC_PATH)
-        for p in sorted(sync_dir.glob("sadewa_*.zip"), key=lambda x: x.stat().st_mtime, reverse=True):
+        candidates = list(sync_dir.glob("sadewa_*.zip")) + list(sync_dir.glob("sadewa_*.zip.enc"))
+        for p in sorted(candidates, key=lambda x: x.stat().st_mtime, reverse=True):
             dt_str = datetime.datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
             files.append({
                 "id": f"local::{p.name}",
@@ -1111,15 +1427,37 @@ def list_gdrive_folder_files(folder_id=None, service=None):
                 "local_path": str(p),
                 "url": "",
             })
+        if files:
+            return files
+
+    # Jalur 4 (NONAKTIF secara default): Public embeddedfolderview hanya jika diizinkan eksplisit
+    if GDRIVE_ALLOW_PUBLIC_FALLBACK:
+        try:
+            import requests
+
+            url = f"https://drive.google.com/embeddedfolderview?id={fid}#list"
+            res = requests.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SADEWA-Recall/2.0"},
+                timeout=30,
+            )
+            if res.status_code == 200:
+                files = parse_embedded_folder_html(res.text)
+                if files:
+                    return files
+        except Exception as e:
+            logger.warning(f"Gagal memindai folder Google Drive publik: {e}")
 
     return files
 
 
 def download_gdrive_file(file_id, dest_path, service=None, local_sync_name=None, retries=3):
     """
-    Mengunduh satu file dari Google Drive ke `dest_path` secara andal.
-    Mendukung: Drive API, Local Sync, dan direct HTTPS (`drive.usercontent.google.com` + `drive.google.com/uc`)
-    termasuk penanganan otomatis halaman konfirmasi virus-scan Google Drive untuk file berukuran besar.
+    Mengunduh satu file dari folder Google Drive PRIVAT ke `dest_path` secara aman & terautentikasi:
+    1. Google Drive Desktop Local Sync (jika tersedia)
+    2. Google Drive API resmi (Service Account / OAuth2)
+    3. Google Apps Script Webhook v3 + GDRIVE_WEBHOOK_SECRET (bekerja pada folder privat!)
+    4. Direct HTTPS publik HANYA jika GDRIVE_ALLOW_PUBLIC_FALLBACK=True (nonaktif secara default)
     """
     dest_path = Path(dest_path)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1139,7 +1477,7 @@ def download_gdrive_file(file_id, dest_path, service=None, local_sync_name=None,
             shutil.copy2(candidate, dest_path)
             return True
 
-    # Jalur 1: Drive API resmi
+    # Jalur 1: Drive API resmi (Service Account / OAuth2)
     svc = service or get_gdrive_service(allow_interactive_oauth=False)
     if svc:
         try:
@@ -1154,9 +1492,24 @@ def download_gdrive_file(file_id, dest_path, service=None, local_sync_name=None,
             if dest_path.exists() and dest_path.stat().st_size > 0:
                 return True
         except Exception as e:
-            logger.warning(f"Unduh via Drive API gagal untuk {file_id}, beralih ke unduh langsung HTTPS: {e}")
+            logger.warning(f"Unduh via Drive API gagal untuk {file_id}, mencoba jalur berikutnya: {e}")
 
-    # Jalur 2: Direct HTTPS download (bekerja otomatis tanpa kredensial untuk folder shared)
+    # Jalur 2: Authenticated Apps Script Webhook v3 (bekerja pada folder Privat!)
+    if GDRIVE_WEBHOOK_URL:
+        for attempt in range(1, min(retries, 2) + 1):
+            if download_via_apps_script_webhook(GDRIVE_WEBHOOK_URL, file_id, dest_path):
+                return True
+            if attempt < min(retries, 2):
+                time.sleep(2)
+
+    if not GDRIVE_ALLOW_PUBLIC_FALLBACK:
+        logger.error(
+            f"Gagal mengunduh file {file_id} dari folder Google Drive Privat. "
+            "Pastikan Service Account/OAuth2 terpasang atau Apps Script v3 + GDRIVE_WEBHOOK_SECRET telah diterapkan."
+        )
+        return False
+
+    # Jalur 3 (NONAKTIF secara default): Direct HTTPS publik hanya jika diizinkan eksplisit
     import requests
 
     session = requests.Session()
@@ -1221,9 +1574,11 @@ def download_gdrive_file(file_id, dest_path, service=None, local_sync_name=None,
 
 
 def _extract_backup_zip_info(zip_path):
-    """Membaca metadata.json, daftar file SQL, dan media_manifest.json dari satu arsip backup ZIP."""
+    """Membaca metadata.json, daftar file SQL, dan media_manifest.json dari arsip `.zip` maupun `.zip.enc`."""
     info = {
         "valid_zip": False,
+        "encrypted": is_encrypted_archive(zip_path),
+        "decrypt_error": "",
         "timestamp": "",
         "hostname": "",
         "sql_files": [],
@@ -1235,7 +1590,7 @@ def _extract_backup_zip_info(zip_path):
         "metadata": {},
     }
     try:
-        with zipfile.ZipFile(zip_path, "r") as zf:
+        with open_archive_as_zipfile(zip_path) as zf:
             names = zf.namelist()
             info["valid_zip"] = True
             info["sql_files"] = [n for n in names if n.lower().endswith(".sql")]
@@ -1262,6 +1617,8 @@ def _extract_backup_zip_info(zip_path):
                         info["media_summary"] = manifest["summary"]
                 except Exception:
                     pass
+    except ValueError as ve:
+        info["decrypt_error"] = str(ve)
     except Exception:
         pass
     return info
@@ -1290,20 +1647,21 @@ def inspect_gdrive_catalog(include_deep_metadata=True, max_inspect=8):
     for f in all_files:
         name = f["name"]
         low = name.lower()
-        if not low.endswith(".zip"):
+        if not (low.endswith(".zip") or low.endswith(".zip.enc")):
             continue
+        item_base = dict(f)
+        item_base["is_encrypted"] = low.endswith(".zip.enc")
         if low.startswith("sadewa_backup_"):
-            db_backups.append(dict(f))
+            db_backups.append(item_base)
         elif low.startswith("sadewa_media_") and "_full_part" in low:
-            # Parse batch timestamp & nomor part
-            m_part = re.search(r"sadewa_media_(.+?)_full_part(\d+)_of_(\d+)\.zip$", name, re.I)
-            item = dict(f)
-            item["batch"] = m_part.group(1) if m_part else ""
-            item["part"] = int(m_part.group(2)) if m_part else 0
-            item["total_parts"] = int(m_part.group(3)) if m_part else 0
-            media_full.append(item)
+            # Parse batch timestamp & nomor part (.zip atau .zip.enc)
+            m_part = re.search(r"sadewa_media_(.+?)_full_part(\d+)_of_(\d+)\.zip(?:\.enc)?$", name, re.I)
+            item_base["batch"] = m_part.group(1) if m_part else ""
+            item_base["part"] = int(m_part.group(2)) if m_part else 0
+            item_base["total_parts"] = int(m_part.group(3)) if m_part else 0
+            media_full.append(item_base)
         elif low.startswith("sadewa_media_"):
-            media_delta.append(dict(f))
+            media_delta.append(item_base)
 
     # Urutkan kandidat backup DB agar yang terbaru diperiksa lebih dulu
     # Prioritaskan file yang dimodifikasi hari ini (format waktu "9:00 pm" / ISO terbaru) dan nama timestamp terbaru
@@ -1331,6 +1689,8 @@ def inspect_gdrive_catalog(include_deep_metadata=True, max_inspect=8):
                 zinfo = _extract_backup_zip_info(cache_zip)
                 item["timestamp"] = zinfo["timestamp"]
                 item["hostname"] = zinfo["hostname"]
+                item["is_encrypted"] = item.get("is_encrypted") or zinfo.get("encrypted", False)
+                item["decrypt_error"] = zinfo.get("decrypt_error", "")
                 item["has_media_manifest"] = zinfo["has_media_manifest"]
                 item["has_inline_media"] = zinfo["has_inline_media"]
                 item["media_summary"] = zinfo["media_summary"]
@@ -1387,7 +1747,7 @@ def _safe_extract_media_zip(zip_path, target_media_dir, manifest_files=None):
         "errors": 0,
     }
 
-    with zipfile.ZipFile(zip_path, "r") as zf:
+    with open_archive_as_zipfile(zip_path) as zf:
         for member in zf.infolist():
             if member.is_dir():
                 continue
@@ -1590,7 +1950,8 @@ def restore_from_gdrive(
 
     zinfo = _extract_backup_zip_info(db_zip_path)
     if not zinfo["valid_zip"]:
-        msg = f"File yang diunduh ({selected_backup['name']}) bukan arsip ZIP yang valid."
+        err_detail = f" ({zinfo['decrypt_error']})" if zinfo.get("decrypt_error") else ""
+        msg = f"File yang diunduh ({selected_backup['name']}) bukan arsip backup yang valid atau gagal didekripsi{err_detail}."
         logger.error(msg)
         update_job_status(status="error", progress=100, step="Gagal", message=msg, append_log=msg)
         return {"success": False, "error": msg}
@@ -1640,7 +2001,7 @@ def restore_from_gdrive(
 
         with tempfile.TemporaryDirectory(prefix="sadewa_restore_db_") as tmpdir:
             tmp_dir = Path(tmpdir)
-            with zipfile.ZipFile(db_zip_path, "r") as zf:
+            with open_archive_as_zipfile(db_zip_path) as zf:
                 if not USE_SQLITE and zinfo["sql_files"]:
                     sql_member = zinfo["sql_files"][0]
                     zf.extract(sql_member, tmp_dir)
@@ -2109,12 +2470,26 @@ def main(argv=None):
                         help="Lewati backup/restore media (hanya database)")
     parser.add_argument("--full-media", action="store_true",
                         help="Saat backup, paksa unggah ulang seluruh folder media (full chunked)")
+    parser.add_argument("--oauth-login", action="store_true",
+                        help="Lakukan otorisasi interaktif OAuth2 Google Drive (credentials.json -> token.json)")
     parser.add_argument("--no-safety-backup", action="store_true",
                         help="Saat --restore, lewati pembuatan safety backup SQL lokal")
     parser.add_argument("--no-migrate", action="store_true",
                         help="Saat --restore, lewati jalankan manage.py migrate otomatis")
 
     args = parser.parse_args(argv)
+
+    # Mode 0: Otorisasi OAuth2 interaktif satu kali
+    if args.oauth_login:
+        svc = get_gdrive_service(allow_interactive_oauth=True)
+        if svc:
+            print("[SUKSES] Otorisasi Google Drive API (OAuth2) berhasil! Token tersimpan di token.json.")
+            return 0
+        print(
+            "[GAGAL] Tidak dapat melakukan otorisasi OAuth2. Pastikan file credentials.json "
+            "dari Google Cloud Console sudah diletakkan di folder SADEWA."
+        )
+        return 1
 
     # Mode 1: List isi folder Google Drive
     if args.list_drive:

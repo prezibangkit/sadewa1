@@ -40,6 +40,12 @@ from .schedule_services import (
 )
 from .schedule_export import generate_schedule_excel, generate_schedule_pdf
 from .holidays_id import INDONESIAN_MONTHS, get_month_name_id
+from .drive_recall import (
+    list_drive_backup_points,
+    preview_attendance_from_drive,
+    recall_attendance_from_drive,
+)
+import backup_database
 from access.permissions import can_view, can_do
 
 
@@ -395,6 +401,7 @@ def attendance_recap_view(request):
         getattr(request.user, 'is_admin', False) or
         can_do(request.user, 'tbl_attendance_recap', 'delete')
     )
+    can_recall_drive = _can_recall_attendance_drive(request.user)
 
     return render(request, 'attendance/recap.html', {
         'attendances': attendances,
@@ -405,6 +412,8 @@ def attendance_recap_view(request):
         'shift_filter': shift_filter,
         'officer_filter': officer_filter,
         'can_delete': can_delete,
+        'can_recall_drive': can_recall_drive,
+        'gdrive_folder_url': f'https://drive.google.com/drive/folders/{backup_database.GDRIVE_FOLDER_ID}',
     })
 
 
@@ -603,6 +612,126 @@ def attendance_bulk_delete_view(request):
         return JsonResponse({'success': True, 'deleted_count': deleted_count, 'message': msg})
 
     return redirect('attendance_recap')
+
+
+# =============================================================================
+# RECALL REKAP PRESENSI DARI DATABASE GOOGLE DRIVE
+# =============================================================================
+
+def _can_recall_attendance_drive(user):
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    return bool(
+        user.is_superuser
+        or str(getattr(user, 'role', '')).lower() == 'admin'
+        or getattr(user, 'is_admin', False)
+        or can_do(user, 'tbl_attendance_recap', 'add')
+        or can_do(user, 'tbl_attendance_recap', 'edit')
+    )
+
+
+@login_required
+def attendance_drive_catalog_api(request):
+    """Mengambil daftar titik backup Database di Google Drive untuk Recall Rekap Presensi."""
+    if not _can_recall_attendance_drive(request.user):
+        return JsonResponse({'success': False, 'error': 'Anda tidak memiliki izin untuk melakukan Recall dari Google Drive.'}, status=403)
+
+    deep = str(request.GET.get('deep', '1')).lower() not in ('0', 'false', 'no')
+    try:
+        data = list_drive_backup_points(include_deep_metadata=deep, max_inspect=15)
+        return JsonResponse({
+            'success': True,
+            'folder_id': data['folder_id'],
+            'folder_url': data['folder_url'],
+            'local_hostname': data['local_hostname'],
+            'db_backups': data['db_backups'],
+        })
+    except Exception as exc:
+        return JsonResponse({'success': False, 'error': str(exc)}, status=500)
+
+
+@login_required
+def attendance_drive_preview_api(request):
+    """Pratinjau isi tabel Rekap Presensi dari satu arsip backup Database di Google Drive."""
+    if not _can_recall_attendance_drive(request.user):
+        return JsonResponse({'success': False, 'error': 'Anda tidak memiliki izin untuk melihat pratinjau Recall Drive.'}, status=403)
+
+    file_id = (request.GET.get('file_id') or '').strip() or None
+    backup_name = (request.GET.get('backup_name') or '').strip() or None
+    start_date = (request.GET.get('start_date') or '').strip()
+    end_date = (request.GET.get('end_date') or '').strip()
+    shift_filter = (request.GET.get('shift') or '').strip()
+    officer_filter = (request.GET.get('officer') or '').strip()
+
+    try:
+        preview = preview_attendance_from_drive(
+            file_id=file_id,
+            backup_name=backup_name,
+            start_date=start_date,
+            end_date=end_date,
+            shift=shift_filter,
+            officer=officer_filter,
+        )
+        return JsonResponse({
+            'success': True,
+            'backup_info': preview['backup_info'],
+            'summary': preview['summary'],
+            'records': preview['records'],
+        })
+    except Exception as exc:
+        return JsonResponse({'success': False, 'error': str(exc)}, status=500)
+
+
+@login_required
+def attendance_drive_recall_execute_api(request):
+    """
+    Mengeksekusi Recall Rekap Presensi (AttendanceSession + Foto Presensi)
+    dari arsip backup Database & Media Google Drive tanpa menimpa tabel lain.
+    """
+    if not _can_recall_attendance_drive(request.user):
+        return JsonResponse({'success': False, 'error': 'Anda tidak memiliki izin untuk melakukan Recall Rekap Presensi.'}, status=403)
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Metode HTTP harus POST.'}, status=405)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8')) if request.body else request.POST
+    except Exception:
+        payload = request.POST
+
+    file_id = (payload.get('file_id') or '').strip() or None
+    backup_name = (payload.get('backup_name') or '').strip() or None
+    mode = (payload.get('mode') or 'merge').strip().lower()
+    start_date = (payload.get('start_date') or '').strip()
+    end_date = (payload.get('end_date') or '').strip()
+    shift_filter = (payload.get('shift') or '').strip()
+    officer_filter = (payload.get('officer') or '').strip()
+    include_photos = str(payload.get('include_photos', '1')).lower() not in ('0', 'false', 'no')
+
+    raw_keys = payload.get('selected_keys')
+    if isinstance(raw_keys, str):
+        selected_keys = [k.strip() for k in raw_keys.split(',') if k.strip()]
+    elif isinstance(raw_keys, (list, tuple)):
+        selected_keys = [str(k).strip() for k in raw_keys if str(k).strip()]
+    else:
+        selected_keys = None
+
+    try:
+        result = recall_attendance_from_drive(
+            file_id=file_id,
+            backup_name=backup_name,
+            selected_keys=selected_keys,
+            mode=mode,
+            start_date=start_date,
+            end_date=end_date,
+            shift=shift_filter,
+            officer=officer_filter,
+            include_photos=include_photos,
+        )
+        if result.get('success'):
+            messages.success(request, result.get('message', 'Recall Rekap Presensi dari Google Drive berhasil!'))
+        return JsonResponse(result)
+    except Exception as exc:
+        return JsonResponse({'success': False, 'error': str(exc)}, status=500)
 
 
 # =============================================================================

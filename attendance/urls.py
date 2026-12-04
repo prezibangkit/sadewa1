@@ -10,4 +10,7 @@ urlpatterns = [
     path('kehadiran/rekap/', views.attendance_recap_view, name='attendance_recap'),
     path('kehadiran/rekap/export/', views.attendance_export_view, name='attendance_recap_export'),
     path('kehadiran/rekap/delete/', views.attendance_bulk_delete_view, name='attendance_recap_delete'),
+    path('kehadiran/rekap/recall-drive/catalog/', views.attendance_drive_catalog_api, name='attendance_recap_drive_catalog'),
+    path('kehadiran/rekap/recall-drive/preview/', views.attendance_drive_preview_api, name='attendance_recap_drive_preview'),
+    path('kehadiran/rekap/recall-drive/execute/', views.attendance_drive_recall_execute_api, name='attendance_recap_drive_execute'),
 ]

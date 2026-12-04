@@ -69,9 +69,10 @@ def find_mysql():
 
 
 def _read_zip_timestamp(zp, json_member):
-    """Membaca timestamp ISO dari JSON internal ZIP, fallback ke mtime file."""
+    """Membaca timestamp ISO dari JSON internal ZIP (.zip / .zip.enc), fallback ke mtime file."""
+    import backup_database
     try:
-        with zipfile.ZipFile(zp, "r") as zf:
+        with backup_database.open_archive_as_zipfile(zp) as zf:
             if json_member in zf.namelist():
                 data = json.loads(zf.read(json_member).decode("utf-8"))
                 ts = data.get("timestamp")
@@ -118,8 +119,9 @@ def restore_media_archives(media_zips, apply_changes=False):
     print(f"\n=== RESTORE MEDIA ({len(media_zips)} arsip ZIP) ===")
     total_extracted = 0
 
+    import backup_database
     for zp in media_zips:
-        with zipfile.ZipFile(zp, "r") as zf:
+        with backup_database.open_archive_as_zipfile(zp) as zf:
             members = [m for m in zf.namelist() if m.startswith("media/") and not m.endswith("/")]
             print(f"  - {zp.name}: {len(members)} file media")
             if not apply_changes:
@@ -148,8 +150,9 @@ def restore_database_archive(db_zip, apply_changes=False):
         print("[INFO] Tidak ada file sadewa_backup_*.zip ditemukan.")
         return False
 
+    import backup_database
     print(f"\n=== RESTORE DATABASE ({db_zip.name}) ===")
-    with zipfile.ZipFile(db_zip, "r") as zf:
+    with backup_database.open_archive_as_zipfile(db_zip) as zf:
         sql_names = [n for n in zf.namelist() if n.endswith(".sql")]
         if "metadata.json" in zf.namelist():
             meta = json.loads(zf.read("metadata.json").decode("utf-8"))
@@ -183,9 +186,13 @@ def restore_database_archive(db_zip, apply_changes=False):
         env = load_env()
         db_name = env.get("DB_NAME", os.getenv("DB_NAME", "sadewa_db"))
         db_user = env.get("DB_USER", os.getenv("DB_USER", "root"))
-        db_pass = env.get("DB_PASSWORD", os.getenv("DB_PASSWORD", "maria"))
+        db_pass = env.get("DB_PASSWORD", os.getenv("DB_PASSWORD", ""))
         db_host = env.get("DB_HOST", os.getenv("DB_HOST", "127.0.0.1"))
         db_port = env.get("DB_PORT", os.getenv("DB_PORT", "3306"))
+
+        sub_env = os.environ.copy()
+        if db_pass:
+            sub_env["MYSQL_PWD"] = db_pass
 
         with tempfile.TemporaryDirectory() as td:
             sql_path = Path(td) / Path(sql_member).name
@@ -197,13 +204,12 @@ def restore_database_archive(db_zip, apply_changes=False):
                 f"-h{db_host}",
                 f"-P{db_port}",
                 f"-u{db_user}",
-                f"-p{db_pass}",
                 "--default-character-set=utf8mb4",
                 db_name,
             ]
             print(f"  Mengimpor {sql_path.name} ke database '{db_name}'...")
             with open(sql_path, "rb") as f_in:
-                res = subprocess.run(cmd, stdin=f_in, stderr=subprocess.PIPE)
+                res = subprocess.run(cmd, stdin=f_in, stderr=subprocess.PIPE, env=sub_env)
             if res.returncode == 0:
                 print(f"[SUKSES] Database '{db_name}' berhasil dipulihkan dari {db_zip.name}!")
                 return True
@@ -233,8 +239,8 @@ def main():
         print(f"[ERROR] Folder sumber tidak ditemukan: {src_dir}")
         return 1
 
-    db_zips = sort_db_archives(list(src_dir.glob("sadewa_backup_*.zip")))
-    media_zips = list(src_dir.glob("sadewa_media_*.zip"))
+    db_zips = sort_db_archives(list(src_dir.glob("sadewa_backup_*.zip")) + list(src_dir.glob("sadewa_backup_*.zip.enc")))
+    media_zips = list(src_dir.glob("sadewa_media_*.zip")) + list(src_dir.glob("sadewa_media_*.zip.enc"))
 
     selected_db_zip = Path(args.db_zip) if args.db_zip else (db_zips[-1] if db_zips else None)
 

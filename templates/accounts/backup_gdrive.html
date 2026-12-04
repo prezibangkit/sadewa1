@@ -21,11 +21,25 @@
                 <h3 class="text-xl sm:text-2xl font-black tracking-tight">Backup &amp; Recall Otomatis Google Drive</h3>
                 <p class="text-xs text-blue-200/90">
                     Folder Target:
+                    {% if gdrive_folder_id %}
                     <a href="{{ gdrive_folder_url }}" target="_blank" class="underline text-amber-300 hover:text-amber-200 font-mono">
                         {{ gdrive_folder_id }} <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
                     </a>
+                    {% else %}
+                    <span class="text-rose-300 font-bold">Belum diatur di .env (GDRIVE_BACKUP_FOLDER_ID)</span>
+                    {% endif %}
                     &bull; Database: <strong class="text-white">{% if use_sqlite %}SQLite (db.sqlite3){% else %}MariaDB ({{ db_name }}){% endif %}</strong>
                 </p>
+                <div class="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full {% if security_status.is_private_ready %}bg-emerald-500/20 border border-emerald-400/30 text-emerald-200{% else %}bg-amber-500/20 border border-amber-400/40 text-amber-200{% endif %} font-semibold">
+                        <i class="fa-solid fa-shield-halved text-[10px]"></i>
+                        <span>{{ security_status.auth_mode }}</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full {% if security_status.encryption_enabled %}bg-sky-500/20 border border-sky-400/30 text-sky-200{% else %}bg-rose-500/20 border border-rose-400/40 text-rose-200{% endif %} font-semibold">
+                        <i class="fa-solid {% if security_status.encryption_enabled %}fa-lock{% else %}fa-lock-open{% endif %} text-[10px]"></i>
+                        <span>{% if security_status.encryption_enabled %}Enkripsi AES-256-GCM Aktif{% else %}Enkripsi Belum Aktif{% endif %}</span>
+                    </span>
+                </div>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
                 <button type="button" onclick="loadDriveCatalog(true)"
@@ -164,6 +178,17 @@
                         <i class="fa-solid fa-images"></i>
                         <span>Recall PDF &amp; Foto Saja</span>
                     </button>
+                    <button type="button" onclick="startAttendanceOnlyRecall()"
+                        class="px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold transition flex items-center gap-1.5 cursor-pointer"
+                        title="Pulihkan / gabungkan hanya data Rekap Presensi & foto presensi dari backup Drive tanpa menimpa tabel lain">
+                        <i class="fa-solid fa-clipboard-user"></i>
+                        <span>Recall Rekap Presensi Saja</span>
+                    </button>
+                    <a href="{% url 'attendance_recap' %}"
+                        class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
+                        <span>Buka Rekap Presensi</span>
+                    </a>
                 </div>
             </div>
         </div>
@@ -296,9 +321,10 @@ async function loadDriveCatalog(deep = true) {
                 const ms = b.media_summary || {};
                 const tag = b.has_media_manifest ? ` [Lengkap: ${ms.pdf_count || 0} PDF, ${ms.image_count || 0} Foto]` : ' [DB + Media otomatis dari Drive]';
                 const ts = b.timestamp ? b.timestamp.slice(0, 19).replace('T', ' ') : (b.modified_label || '-');
+                const host = b.hostname ? ` • ${b.hostname}` : '';
                 const opt = document.createElement('option');
                 opt.value = b.id;
-                opt.textContent = `${b.name} (${ts})${tag}`;
+                opt.textContent = `${b.name} (${ts}${host})${tag}`;
                 selectEl.appendChild(opt);
             });
         }
@@ -319,10 +345,13 @@ async function loadDriveCatalog(deep = true) {
                 : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[10px]">
                      DB saja (media diambil otomatis dari ${fullCnt}+${deltaCnt} paket Drive)
                    </span>`;
+            const encBadge = b.is_encrypted
+                ? `<span class="inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9px] font-bold"><i class="fa-solid fa-lock"></i> AES-256</span>`
+                : '';
             return `
                 <tr class="hover:bg-slate-50">
                     <td class="py-2.5 px-3 font-mono font-bold text-slate-800">
-                        <a href="${b.url || '#'}" target="_blank" class="hover:text-blue-600 hover:underline">${b.name}</a>
+                        <a href="${b.url || '#'}" target="_blank" class="hover:text-blue-600 hover:underline">${b.name}</a>${encBadge}
                     </td>
                     <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">${ts}${host}</td>
                     <td class="py-2.5 px-3">${badge}</td>
@@ -377,6 +406,21 @@ async function startMediaOnlyRecall() {
         prefer_complete: true,
         create_safety_backup: false,
         run_migrations: false,
+    });
+}
+
+async function startAttendanceOnlyRecall() {
+    const sel = document.getElementById('recallFileSelect');
+    const fileId = sel?.value || '';
+    const label = fileId ? (sel?.options[sel.selectedIndex]?.textContent || fileId) : 'Backup Terbaru di Google Drive';
+    if (!confirm(`Recall & gabungkan data Rekap Presensi (beserta foto kehadiran) dari Google Drive tanpa menimpa tabel lain?\n\nSumber: ${label}`)) {
+        return;
+    }
+    await triggerJob({
+        mode: 'restore_attendance',
+        file_id: fileId,
+        recall_mode: 'merge',
+        include_photos: true,
     });
 }
 
