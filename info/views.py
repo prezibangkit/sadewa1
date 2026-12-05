@@ -2469,14 +2469,8 @@ def inventory_household_view(request):
         or str(getattr(request.user, 'role', '')).lower() == 'admin'
     )
     perm_cache = build_permission_cache()
-    user_role = getattr(request.user, 'role', '')
-    can_delete_history = (
-        is_household_admin
-        or (
-            get_role_action_permission(user_role, 'inventory_household', 'delete', cache=perm_cache)
-            and get_role_action_permission(user_role, 'tbl_inventory_household', 'delete', cache=perm_cache)
-        )
-    )
+    # Diagram Analytics & Riwayat Mutasi & Pengambilan Barang khusus Admin
+    can_delete_history = is_household_admin
 
     if request.method == 'POST' and request.POST.get('action') == 'update_report_setting':
         if not (is_household_admin or _can_manage_household_stock_in(request.user, cache=perm_cache)):
@@ -2872,9 +2866,13 @@ def inventory_household_view(request):
 
         filtered_items.append(entry)
 
-    # Recent Transactions
-    stock_out_list = HouseholdStockOut.objects.select_related('item', 'recorded_by').order_by('-date', '-created_at')[:100]
-    stock_in_list = HouseholdStockIn.objects.select_related('item', 'recorded_by').order_by('-date', '-created_at')[:100]
+    # Recent Transactions (hanya diakses oleh Admin)
+    if is_household_admin:
+        stock_out_list = HouseholdStockOut.objects.select_related('item', 'recorded_by').order_by('-date', '-created_at')[:100]
+        stock_in_list = HouseholdStockIn.objects.select_related('item', 'recorded_by').order_by('-date', '-created_at')[:100]
+    else:
+        stock_out_list = []
+        stock_in_list = []
 
     # Dropdown items for stock out (only items that exist in catalog)
     dropdown_items = sorted(enriched_items, key=lambda x: x['obj'].name)

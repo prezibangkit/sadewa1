@@ -138,8 +138,9 @@
         </div>
     </div>
 
+    {% if is_household_admin %}
     <!-- ===================================================================== -->
-    <!-- DIAGRAM ANALYTICS STOK & SIRKULASI BARANG RUMAH TANGGA                -->
+    <!-- DIAGRAM ANALYTICS STOK & SIRKULASI BARANG RUMAH TANGGA (KHUSUS ADMIN) -->
     <!-- ===================================================================== -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-4 py-3.5 border-b border-slate-100 bg-gradient-to-r from-emerald-50/70 via-white to-teal-50/50 flex flex-wrap items-center justify-between gap-3">
@@ -218,6 +219,7 @@
             </div>
         </div>
     </div>
+    {% endif %}
 
     <!-- Main Stock Table Section -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -575,7 +577,8 @@
         </div>
     </div>
 
-    <!-- Riwayat Transaksi Mutasi Barang (Tab: Riwayat Pengambilan & Riwayat Masuk) -->
+    {% if is_household_admin %}
+    <!-- Riwayat Transaksi Mutasi Barang (Tab: Riwayat Pengambilan & Riwayat Masuk - KHUSUS ADMIN) -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
@@ -798,6 +801,7 @@
             {% endif %}
         </div>
     </div>
+    {% endif %}
 </div>
 
 <!-- ============================================================== -->
@@ -3394,21 +3398,25 @@ document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') {
         closeHouseholdImagePreview();
         closeHouseholdExportModal();
+        {% if is_household_admin %}
         closeBulkDeleteHistoryModal();
+        {% endif %}
         {% if is_household_admin or can_manage_stock_in %}
         closeHouseholdSignatureModal();
         {% endif %}
     }
 });
 
+{% if is_household_admin %}
 // ==============================================================
-// 4. Tab Switcher Riwayat Mutasi (Vanilla JS)
+// 4. Tab Switcher Riwayat Mutasi & Analytics (Khusus Admin)
 // ==============================================================
 function switchHistoryTab(tab) {
     const panelOut = document.getElementById('historyPanelOut');
     const panelIn = document.getElementById('historyPanelIn');
     const btnOut = document.getElementById('historyBtnOut');
     const btnIn = document.getElementById('historyBtnIn');
+    if (!panelOut || !panelIn || !btnOut || !btnIn) return;
 
     if (tab === 'out') {
         panelOut.classList.remove('hidden');
@@ -3604,10 +3612,11 @@ function toggleHouseholdAnalyticsPanel() {
         if (text) text.textContent = 'Tampilkan Diagram';
     }
 }
+{% endif %}
 
 document.addEventListener('DOMContentLoaded', function() {
     // Activate requested history tab (e.g. after bulk delete on Riwayat Barang Masuk)
-    {% if history_tab == 'in' %}
+    {% if is_household_admin and history_tab == 'in' %}
     switchHistoryTab('in');
     {% endif %}
 

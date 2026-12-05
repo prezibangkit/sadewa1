@@ -1050,6 +1050,7 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertEqual(res_update.status_code, 302)
 
         # 2. Login sebagai Petugas -> tombol Tambah Barang Baru & Input Barang Masuk hilang / tidak dimunculkan
+        # serta Diagram Analytics & Riwayat Mutasi & Pengambilan Barang (khusus Admin) juga tidak ditampilkan
         self.client.login(username='petugas_rt', password='password123')
         res_page = self.client.get(reverse('inventory_household'))
         self.assertEqual(res_page.status_code, 200)
@@ -1057,6 +1058,11 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertNotContains(res_page, 'openRestockModal()')
         self.assertNotContains(res_page, 'quickStockIn(')
         self.assertNotContains(res_page, 'id="stockInModal"')
+        self.assertNotContains(res_page, 'id="householdAnalyticsBody"')
+        self.assertNotContains(res_page, 'Diagram Analytics Stok &amp; Sirkulasi Barang Rumah Tangga')
+        self.assertNotContains(res_page, 'Riwayat Mutasi & Pengambilan Barang')
+        self.assertNotContains(res_page, 'id="historyPanelOut"')
+        self.assertNotContains(res_page, 'id="historyPanelIn"')
         # Namun tombol Form Pengambilan Barang tetap muncul
         self.assertContains(res_page, 'openStockOutModal()')
 
@@ -1093,6 +1099,19 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertContains(res_page_allowed, 'openNewItemModal()')
         self.assertContains(res_page_allowed, 'openRestockModal()')
         self.assertContains(res_page_allowed, 'id="stockInModal"')
+        # Meskipun Petugas diberi akses input barang masuk, Diagram Analytics & Riwayat Mutasi tetap khusus Admin
+        self.assertNotContains(res_page_allowed, 'id="householdAnalyticsBody"')
+        self.assertNotContains(res_page_allowed, 'id="historyPanelOut"')
+
+        # 6. Admin melihat Diagram Analytics & Riwayat Mutasi & Pengambilan Barang secara penuh
+        self.client.login(username='admin_test', password='password123')
+        res_admin_page = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_admin_page.status_code, 200)
+        self.assertContains(res_admin_page, 'id="householdAnalyticsBody"')
+        self.assertContains(res_admin_page, 'Diagram Analytics Stok &amp; Sirkulasi Barang Rumah Tangga')
+        self.assertContains(res_admin_page, 'Riwayat Mutasi & Pengambilan Barang')
+        self.assertContains(res_admin_page, 'id="historyPanelOut"')
+        self.assertContains(res_admin_page, 'id="historyPanelIn"')
 
     def test_household_marketplace_photos_and_cart_flows(self):
         """
