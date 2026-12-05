@@ -357,6 +357,7 @@ class HouseholdItem(models.Model):
     unit = models.CharField(max_length=30, choices=UNIT_CHOICES, default='pcs', verbose_name="Satuan (pcs, dus, pack)")
     min_stock = models.PositiveIntegerField(default=5, verbose_name="Batas Minimal Stok (Ambang Menipis)")
     description = models.TextField(blank=True, default='', verbose_name="Keterangan / Spesifikasi")
+    photo = models.ImageField(upload_to='household/', null=True, blank=True, verbose_name="Foto Barang")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -367,6 +368,33 @@ class HouseholdItem(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.unit})"
+
+    def save(self, *args, **kwargs):
+        # Bersihkan foto lama jika ada penggantian atau penghapusan foto
+        if self.pk:
+            try:
+                old_instance = HouseholdItem.objects.filter(pk=self.pk).only('photo').first()
+                if old_instance and old_instance.photo and (not self.photo or old_instance.photo.name != getattr(self.photo, 'name', '')):
+                    old_instance.photo.delete(save=False)
+            except Exception:
+                pass
+
+        # Kompresi otomatis gambar produk baru agar katalog marketplace ringan & cepat
+        if self.photo and not getattr(self.photo, '_committed', True):
+            optimized = optimize_uploaded_image(self.photo, max_px=900, quality=82)
+            if optimized and hasattr(optimized, 'read'):
+                new_filename = getattr(optimized, 'name', 'household_item.jpg')
+                self.photo.save(new_filename, optimized, save=False)
+
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.photo:
+            try:
+                self.photo.delete(save=False)
+            except Exception:
+                pass
+        super().delete(*args, **kwargs)
 
     @property
     def total_in(self):

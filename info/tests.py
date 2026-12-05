@@ -1094,6 +1094,141 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertContains(res_page_allowed, 'openRestockModal()')
         self.assertContains(res_page_allowed, 'id="stockInModal"')
 
+    def test_household_marketplace_photos_and_cart_flows(self):
+        """
+        Uji tampilan Marketplace Barang Rumah Tangga:
+        - Tambah produk baru dengan unggah gambar (per-baris) + auto-kompresi
+        - Render katalog marketplace dengan gambar & kontrol keranjang ambil/masuk
+        - Update foto & detail produk (mode='update_item') dan hapus foto
+        - Checkout multi-item restock (keranjang masuk) dan pengambilan (keranjang ambil)
+        - Proteksi RBAC agar role tanpa akses tidak dapat mengubah produk/foto
+        """
+        import tempfile
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                photo_a = SimpleUploadedFile('sabun_cair.gif', TINY_GIF, content_type='image/gif')
+                photo_b = SimpleUploadedFile('tisu_kotak.gif', TINY_GIF, content_type='image/gif')
+
+                # 1. Tambah 2 produk baru sekaligus dengan gambar per baris
+                res_new = self.client.post(reverse('household_stock_in'), {
+                    'mode': 'new',
+                    'new_row_index[]': ['0', '1'],
+                    'new_name[]': ['Sabun Cuci Tangan Marketplace', 'Tisu Kotak Asrama'],
+                    'new_category[]': ['Kebersihan', 'Amenities'],
+                    'new_unit[]': ['pcs', 'pack'],
+                    'new_min_stock[]': ['5', '10'],
+                    'new_quantity[]': ['12', '20'],
+                    'new_description[]': ['Botol 500ml aroma lemon', 'Isi 250 sheet'],
+                    'new_photo_0': photo_a,
+                    'new_photo_1': photo_b,
+                    'source_origin': 'Pengadaan Marketplace Q1',
+                })
+                self.assertEqual(res_new.status_code, 302)
+
+                item_a = HouseholdItem.objects.get(name='Sabun Cuci Tangan Marketplace')
+                item_b = HouseholdItem.objects.get(name='Tisu Kotak Asrama')
+                self.assertTrue(bool(item_a.photo))
+                self.assertTrue(bool(item_b.photo))
+                self.assertEqual(item_a.current_stock, 12)
+                self.assertEqual(item_b.current_stock, 20)
+
+                # 2. Halaman katalog menampilkan mode marketplace, gambar produk, dan tombol keranjang
+                res_page = self.client.get(reverse('inventory_household'))
+                self.assertEqual(res_page.status_code, 200)
+                self.assertContains(res_page, 'id="householdMarketplaceWrapper"')
+                self.assertContains(res_page, 'id="marketplaceTakeCartModal"')
+                self.assertContains(res_page, 'id="marketplaceRestockCartModal"')
+                self.assertContains(res_page, item_a.photo.url)
+                self.assertContains(res_page, item_b.photo.url)
+                self.assertContains(res_page, 'Keranjang Ambil')
+                self.assertContains(res_page, 'Keranjang Masuk')
+
+                # 3. Checkout Keranjang Barang Masuk (Restock multi-item)
+                res_restock = self.client.post(reverse('household_stock_in'), {
+                    'mode': 'existing',
+                    'restock_item_id[]': [str(item_a.id), str(item_b.id)],
+                    'restock_quantity[]': ['8', '5'],
+                    'source_origin': 'Restock Keranjang',
+                    'notes': 'Batch #2',
+                })
+                self.assertEqual(res_restock.status_code, 302)
+                item_a.refresh_from_db()
+                item_b.refresh_from_db()
+                self.assertEqual(item_a.current_stock, 20)
+                self.assertEqual(item_b.current_stock, 25)
+
+                # 4. Checkout Keranjang Pengambilan Barang (Stock Out multi-item)
+                res_take = self.client.post(reverse('household_stock_out'), {
+                    'allocation': 'Gedung Arjuna Lantai 1',
+                    'recipient_name': 'Siti Housekeeper',
+                    'item_id[]': [str(item_a.id), str(item_b.id)],
+                    'quantity[]': ['4', '6'],
+                    'notes': 'Pengambilan via keranjang marketplace',
+                })
+                self.assertEqual(res_take.status_code, 302)
+                item_a.refresh_from_db()
+                item_b.refresh_from_db()
+                self.assertEqual(item_a.current_stock, 16)
+                self.assertEqual(item_b.current_stock, 19)
+
+                # 5. Update info & ganti foto produk (mode='update_item')
+                photo_new = SimpleUploadedFile('sabun_baru.gif', TINY_GIF, content_type='image/gif')
+                res_upd = self.client.post(reverse('household_stock_in'), {
+                    'mode': 'update_item',
+                    'item_id': str(item_a.id),
+                    'name': 'Sabun Cuci Tangan Premium',
+                    'category': 'Amenities',
+                    'unit': 'dus',
+                    'min_stock': '3',
+                    'description': 'Refill 1 Liter',
+                    'photo': photo_new,
+                })
+                self.assertEqual(res_upd.status_code, 302)
+                item_a.refresh_from_db()
+                self.assertEqual(item_a.name, 'Sabun Cuci Tangan Premium')
+                self.assertEqual(item_a.category, 'Amenities')
+                self.assertEqual(item_a.unit, 'dus')
+                self.assertEqual(item_a.min_stock, 3)
+                self.assertTrue(bool(item_a.photo))
+
+                # 6. Hapus foto produk menggunakan remove_photo=1
+                res_rm = self.client.post(reverse('household_stock_in'), {
+                    'mode': 'update_item',
+                    'item_id': str(item_a.id),
+                    'name': item_a.name,
+                    'category': item_a.category,
+                    'unit': item_a.unit,
+                    'min_stock': str(item_a.min_stock),
+                    'description': item_a.description,
+                    'remove_photo': '1',
+                })
+                self.assertEqual(res_rm.status_code, 302)
+                item_a.refresh_from_db()
+                self.assertFalse(bool(item_a.photo))
+
+                # 7. RBAC: role tanpa akses stock_in tidak boleh mengubah produk/foto
+                petugas = User.objects.create_user(
+                    username='petugas_mp_noaccess',
+                    password='password123',
+                    role='Petugas',
+                    status='active',
+                )
+                self.client.post(reverse('inventory_household'), {
+                    'action': 'update_stock_in_access',
+                    'allowed_roles[]': ['UPU'],
+                })
+                self.client.login(username='petugas_mp_noaccess', password='password123')
+                res_denied = self.client.post(reverse('household_stock_in'), {
+                    'mode': 'update_item',
+                    'item_id': str(item_a.id),
+                    'name': 'Nama Ilegal',
+                })
+                self.assertEqual(res_denied.status_code, 302)
+                item_a.refresh_from_db()
+                self.assertEqual(item_a.name, 'Sabun Cuci Tangan Premium')
+
 
 class FacilityManagementAndDragDropTests(TestCase):
     def setUp(self):

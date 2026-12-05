@@ -105,31 +105,40 @@
         </div>
     </div>
 
-    <!-- Quick Form Pengambilan Barang Banner / Card -->
-    <div class="bg-gradient-to-r from-emerald-900 to-teal-900 text-white rounded-xl shadow-md p-5 border border-emerald-800/80">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <!-- Marketplace Hero Banner & Quick Cart Shortcuts -->
+    <div class="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white rounded-2xl shadow-md p-5 border border-emerald-800/80 relative overflow-hidden">
+        <div class="absolute -right-6 -bottom-8 opacity-10 text-8xl pointer-events-none">
+            <i class="fa-solid fa-store"></i>
+        </div>
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
-                <div class="flex items-center gap-2">
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                        Form Pengambilan Barang Multi-Input
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 inline-flex items-center gap-1">
+                        <i class="fa-solid fa-store text-[9px]"></i> Marketplace Inventaris Asrama
                     </span>
-                    <span class="text-xs text-emerald-200">&bull; Validasi Sesuai Stok Aktual</span>
+                    <span class="text-xs text-emerald-200">&bull; Katalog Bergambar &amp; Keranjang Multi-Item</span>
                 </div>
-                <h3 class="text-base font-bold mt-1 text-white">Catat Pengambilan Perlengkapan & Bahan Habis Pakai Asrama</h3>
+                <h3 class="text-base sm:text-lg font-extrabold mt-1.5 text-white">Katalog Input &amp; Pengambilan Barang Rumah Tangga</h3>
                 <p class="text-xs text-emerald-100/80 mt-0.5">
-                    Bisa mengambil beberapa barang sekaligus dalam satu transaksi formulir (Alokasi & Pengambil).
+                    Pilih barang langsung dari katalog bergambar ke keranjang pengambilan atau keranjang restock masuk, lalu checkout sekaligus dalam satu transaksi.
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 {% if can_manage_stock_in %}
-                <button type="button" onclick="openNewItemModal()" class="px-3.5 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs rounded-lg shadow-sm transition inline-flex items-center gap-2">
-                    <i class="fa-solid fa-plus-circle"></i>
-                    <span>+ Tambah Barang Baru</span>
+                <button type="button" onclick="openNewItemModal()" class="px-3.5 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs rounded-xl shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>+ Tambah Produk Baru</span>
+                </button>
+                <button type="button" onclick="openMarketplaceRestockCartModal()" class="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-cart-flatbed"></i>
+                    <span>Keranjang Masuk</span>
+                    <span id="bannerRestockCartCount" class="px-1.5 py-0.5 rounded-full bg-white text-blue-700 text-[10px] font-extrabold">0</span>
                 </button>
                 {% endif %}
-                <button type="button" data-rbac-ignore="1" onclick="openStockOutModal()" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-lg shadow-sm transition inline-flex items-center gap-2">
-                    <i class="fa-solid fa-pencil"></i>
-                    <span>Buka Form Pengambilan Multi-Input</span>
+                <button type="button" data-rbac-ignore="1" onclick="openMarketplaceTakeCartModal()" class="px-4 py-2.5 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs rounded-xl shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-cart-shopping"></i>
+                    <span>Keranjang Ambil</span>
+                    <span id="bannerTakeCartCount" class="px-1.5 py-0.5 rounded-full bg-slate-950 text-emerald-300 text-[10px] font-extrabold">0</span>
                 </button>
             </div>
         </div>
@@ -237,35 +246,224 @@
                     </a>
                 </div>
 
-                <!-- Search & Category Filter Form -->
-                <form method="get" class="flex flex-wrap items-center gap-2 text-xs">
-                    <input type="hidden" name="status" value="{{ status_filter }}">
-                    <select name="category" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none text-xs">
-                        <option value="">Semua Kategori</option>
-                        {% for cat_val, cat_label in categories %}
-                        <option value="{{ cat_val }}" {% if category_filter == cat_val %}selected{% endif %}>{{ cat_label }}</option>
-                        {% endfor %}
-                    </select>
-                    <div class="relative">
-                        <input type="text" name="q" value="{{ search_query }}" placeholder="Cari nama barang..." class="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none text-xs w-44 sm:w-56">
-                        <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-400">
-                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
-                        </span>
+                <!-- Search, Category Filter & View Mode Toggle -->
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <form method="get" class="flex flex-wrap items-center gap-2 text-xs">
+                        <input type="hidden" name="status" value="{{ status_filter }}">
+                        <select name="category" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none text-xs">
+                            <option value="">Semua Kategori</option>
+                            {% for cat_val, cat_label in categories %}
+                            <option value="{{ cat_val }}" {% if category_filter == cat_val %}selected{% endif %}>{{ cat_label }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="relative">
+                            <input type="text" name="q" value="{{ search_query }}" placeholder="Cari nama barang..." class="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none text-xs w-44 sm:w-52">
+                            <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-400">
+                                <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                            </span>
+                        </div>
+                        <button type="submit" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium transition">
+                            Cari
+                        </button>
+                        {% if search_query or category_filter or status_filter != 'all' %}
+                        <a href="{% url 'inventory_household' %}" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition" title="Reset Filter">
+                            <i class="fa-solid fa-rotate-left"></i>
+                        </a>
+                        {% endif %}
+                    </form>
+                    <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                        <button type="button" id="btnViewMarketplace" onclick="switchHouseholdViewMode('marketplace')"
+                            class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-emerald-700 shadow-xs transition flex items-center gap-1 cursor-pointer">
+                            <i class="fa-solid fa-grip"></i>
+                            <span>Marketplace</span>
+                        </button>
+                        <button type="button" id="btnViewTable" onclick="switchHouseholdViewMode('table')"
+                            class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1 cursor-pointer">
+                            <i class="fa-solid fa-table-list"></i>
+                            <span>Tabel</span>
+                        </button>
                     </div>
-                    <button type="submit" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium transition">
-                        Cari
-                    </button>
-                    {% if search_query or category_filter or status_filter != 'all' %}
-                    <a href="{% url 'inventory_household' %}" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition" title="Reset Filter">
-                        <i class="fa-solid fa-rotate-left"></i>
-                    </a>
-                    {% endif %}
-                </form>
+                </div>
             </div>
         </div>
 
-        <!-- Table -->
-        <div class="overflow-x-auto">
+        <!-- =============================================================== -->
+        <!-- MODE 1: KATALOG MARKETPLACE BARANG RUMAH TANGGA (BERGAMBAR)     -->
+        <!-- =============================================================== -->
+        <div id="householdMarketplaceWrapper" class="p-4 bg-slate-50/50">
+            {% if items %}
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                {% for row in items %}
+                <div class="marketplace-product-card group bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between"
+                     data-item-id="{{ row.obj.id }}"
+                     data-name="{{ row.obj.name }}"
+                     data-category="{{ row.obj.get_category_display|default:row.obj.category }}"
+                     data-unit="{{ row.obj.unit }}"
+                     data-stock="{{ row.current_stock }}"
+                     data-photo="{{ row.photo_url }}">
+
+                    <div>
+                        <!-- Area Gambar Produk -->
+                        <div class="relative h-40 w-full overflow-hidden {% if row.obj.category == 'Kebersihan' %}bg-gradient-to-br from-cyan-50 via-sky-100 to-blue-100{% elif row.obj.category == 'Linen' %}bg-gradient-to-br from-indigo-50 via-purple-100 to-indigo-100{% elif row.obj.category == 'Amenities' %}bg-gradient-to-br from-emerald-50 via-teal-100 to-emerald-100{% elif row.obj.category == 'Dapur' %}bg-gradient-to-br from-amber-50 via-orange-100 to-amber-100{% elif row.obj.category == 'ATK' %}bg-gradient-to-br from-violet-50 via-fuchsia-100 to-purple-100{% else %}bg-gradient-to-br from-slate-100 via-slate-200 to-slate-100{% endif %}">
+                            {% if row.photo_url %}
+                            <img src="{{ row.photo_url }}" alt="{{ row.obj.name }}"
+                                 onclick="openHouseholdImagePreview('{{ row.photo_url }}', '{{ row.obj.name|escapejs }}')"
+                                 class="w-full h-full object-cover group-hover:scale-105 transition duration-300 cursor-zoom-in">
+                            {% else %}
+                            <div class="w-full h-full flex flex-col items-center justify-center gap-1.5 select-none">
+                                <div class="w-14 h-14 rounded-2xl bg-white/80 backdrop-blur-xs shadow-xs flex items-center justify-center text-2xl {% if row.obj.category == 'Kebersihan' %}text-cyan-600{% elif row.obj.category == 'Linen' %}text-indigo-600{% elif row.obj.category == 'Amenities' %}text-emerald-600{% elif row.obj.category == 'Dapur' %}text-orange-600{% elif row.obj.category == 'ATK' %}text-violet-600{% else %}text-slate-500{% endif %}">
+                                    {% if row.obj.category == 'Kebersihan' %}
+                                    <i class="fa-solid fa-spray-can-sparkles"></i>
+                                    {% elif row.obj.category == 'Linen' %}
+                                    <i class="fa-solid fa-bed"></i>
+                                    {% elif row.obj.category == 'Amenities' %}
+                                    <i class="fa-solid fa-pump-soap"></i>
+                                    {% elif row.obj.category == 'Dapur' %}
+                                    <i class="fa-solid fa-utensils"></i>
+                                    {% elif row.obj.category == 'ATK' %}
+                                    <i class="fa-solid fa-pen-ruler"></i>
+                                    {% else %}
+                                    <i class="fa-solid fa-box-open"></i>
+                                    {% endif %}
+                                </div>
+                                <span class="text-[10px] font-semibold text-slate-500/90">Belum ada foto produk</span>
+                            </div>
+                            {% endif %}
+
+                            <!-- Badge Status Stok (Kiri Atas) -->
+                            <div class="absolute top-2 left-2">
+                                {% if row.stock_status == 'Habis' %}
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600/95 text-white shadow-xs inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-circle-xmark text-[9px]"></i> Habis
+                                </span>
+                                {% elif row.stock_status == 'Menipis' %}
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/95 text-white shadow-xs inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-triangle-exclamation text-[9px]"></i> Menipis
+                                </span>
+                                {% else %}
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600/95 text-white shadow-xs inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-circle-check text-[9px]"></i> Tersedia
+                                </span>
+                                {% endif %}
+                            </div>
+
+                            <!-- Tombol Edit Foto & Info Produk (Kanan Atas, khusus pengelola stok masuk) -->
+                            {% if can_manage_stock_in %}
+                            <button type="button"
+                                onclick="openEditHouseholdItemModal('{{ row.obj.id }}', '{{ row.obj.name|escapejs }}', '{{ row.obj.category|escapejs }}', '{{ row.obj.unit|escapejs }}', '{{ row.obj.min_stock }}', '{{ row.obj.description|escapejs }}', '{{ row.photo_url|escapejs }}')"
+                                class="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 hover:bg-indigo-600 text-slate-700 hover:text-white shadow-sm border border-slate-200/80 flex items-center justify-center transition cursor-pointer"
+                                title="Upload / Ubah Foto & Info Barang">
+                                <i class="fa-solid fa-camera text-[11px]"></i>
+                            </button>
+                            {% endif %}
+
+                            <!-- Badge Kategori (Kiri Bawah) -->
+                            <div class="absolute bottom-2 left-2">
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/75 text-white backdrop-blur-xs">
+                                    {{ row.obj.category }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Detail Produk -->
+                        <div class="p-3 space-y-2">
+                            <div>
+                                <h4 class="font-extrabold text-xs sm:text-[13px] text-slate-800 leading-snug line-clamp-2" title="{{ row.obj.name }}">
+                                    {{ row.obj.name }}
+                                </h4>
+                                {% if row.obj.description %}
+                                <p class="text-[10px] text-slate-400 mt-0.5 line-clamp-1" title="{{ row.obj.description }}">{{ row.obj.description }}</p>
+                                {% endif %}
+                            </div>
+
+                            <!-- Informasi Stok Utama -->
+                            <div class="flex items-end justify-between bg-slate-50 rounded-xl px-2.5 py-2 border border-slate-100">
+                                <div>
+                                    <span class="text-[9px] uppercase font-bold text-slate-400 block">Stok Aktual</span>
+                                    <span class="text-base font-black leading-none {% if row.stock_status == 'Habis' %}text-rose-600{% elif row.stock_status == 'Menipis' %}text-amber-600{% else %}text-emerald-700{% endif %}">
+                                        {{ row.current_stock }}
+                                        <span class="text-[10px] font-semibold text-slate-500">{{ row.obj.unit }}</span>
+                                    </span>
+                                </div>
+                                <div class="text-right text-[10px] leading-tight">
+                                    <span class="text-blue-600 font-bold block">+{{ row.total_in }} masuk</span>
+                                    <span class="text-amber-600 font-semibold block">-{{ row.total_out }} keluar</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Aksi Keranjang Marketplace (Ambil & Restock Masuk) -->
+                    <div class="px-3 pb-3 pt-1 space-y-1.5">
+                        {% if row.current_stock > 0 %}
+                        <div class="take-cart-control" data-item-id="{{ row.obj.id }}" data-max="{{ row.current_stock }}">
+                            <button type="button" data-rbac-ignore="1" onclick="adjustTakeCart('{{ row.obj.id }}', 1)"
+                                class="btn-add-take w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-cart-plus"></i>
+                                <span>+ Keranjang Ambil</span>
+                            </button>
+                            <div class="stepper-take hidden flex items-center justify-between gap-1 bg-emerald-50 border border-emerald-300 rounded-xl p-1">
+                                <button type="button" data-rbac-ignore="1" onclick="adjustTakeCart('{{ row.obj.id }}', -1)"
+                                    class="w-7 h-7 rounded-lg bg-white hover:bg-rose-50 text-emerald-700 hover:text-rose-600 border border-emerald-200 font-black flex items-center justify-center cursor-pointer transition">
+                                    <i class="fa-solid fa-minus text-[10px]"></i>
+                                </button>
+                                <div class="text-center flex-1">
+                                    <span class="take-qty-label text-xs font-black text-emerald-800">0</span>
+                                    <span class="text-[10px] text-emerald-700 font-semibold">{{ row.obj.unit }}</span>
+                                </div>
+                                <button type="button" data-rbac-ignore="1" onclick="adjustTakeCart('{{ row.obj.id }}', 1)"
+                                    class="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black flex items-center justify-center cursor-pointer transition">
+                                    <i class="fa-solid fa-plus text-[10px]"></i>
+                                </button>
+                            </div>
+                        </div>
+                        {% else %}
+                        <button type="button" disabled
+                            class="w-full py-2 px-3 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-[11px] font-bold cursor-not-allowed flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-ban"></i>
+                            <span>Stok Habis</span>
+                        </button>
+                        {% endif %}
+
+                        {% if can_manage_stock_in %}
+                        <div class="restock-cart-control" data-item-id="{{ row.obj.id }}">
+                            <button type="button" onclick="adjustRestockCart('{{ row.obj.id }}', 1)"
+                                class="btn-add-restock w-full py-1.5 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-box-archive text-[10px]"></i>
+                                <span>+ Keranjang Masuk</span>
+                            </button>
+                            <div class="stepper-restock hidden flex items-center justify-between gap-1 bg-blue-50 border border-blue-300 rounded-xl p-1">
+                                <button type="button" onclick="adjustRestockCart('{{ row.obj.id }}', -1)"
+                                    class="w-7 h-7 rounded-lg bg-white hover:bg-rose-50 text-blue-700 hover:text-rose-600 border border-blue-200 font-black flex items-center justify-center cursor-pointer transition">
+                                    <i class="fa-solid fa-minus text-[10px]"></i>
+                                </button>
+                                <div class="text-center flex-1">
+                                    <span class="restock-qty-label text-xs font-black text-blue-800">+0</span>
+                                    <span class="text-[10px] text-blue-700 font-semibold">{{ row.obj.unit }}</span>
+                                </div>
+                                <button type="button" onclick="adjustRestockCart('{{ row.obj.id }}', 1)"
+                                    class="w-7 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-black flex items-center justify-center cursor-pointer transition">
+                                    <i class="fa-solid fa-plus text-[10px]"></i>
+                                </button>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="py-12 text-center text-slate-400">
+                <i class="fa-solid fa-store-slash text-4xl mb-2 text-slate-300 block"></i>
+                <p class="text-xs font-semibold">Tidak ada barang rumah tangga yang sesuai kriteria pencarian/filter.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- MODE 2: TABEL DETAIL STOK BARANG RUMAH TANGGA                   -->
+        <!-- =============================================================== -->
+        <div id="householdTableWrapper" class="overflow-x-auto hidden">
             <table class="w-full text-left text-xs text-slate-600">
                 <thead class="bg-slate-100 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
@@ -286,10 +484,23 @@
                     <tr class="hover:bg-slate-50 transition household-table-row {% if row.stock_status == 'Habis' %}bg-rose-50/20{% elif row.stock_status == 'Menipis' %}bg-amber-50/20{% endif %}" data-name="{{ row.obj.name }}" data-category="{{ row.obj.category }}" data-in="{{ row.total_in }}" data-out="{{ row.total_out }}" data-stock="{{ row.current_stock }}" data-status="{{ row.stock_status }}">
                         <td class="py-3 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
                         <td class="py-3 px-4">
-                            <span class="font-bold text-slate-800 text-xs block">{{ row.obj.name }}</span>
-                            {% if row.obj.description %}
-                            <span class="text-[10px] text-slate-400 block mt-0.5">{{ row.obj.description|truncatechars:45 }}</span>
-                            {% endif %}
+                            <div class="flex items-center gap-2.5">
+                                {% if row.photo_url %}
+                                <img src="{{ row.photo_url }}" alt="{{ row.obj.name }}"
+                                     onclick="openHouseholdImagePreview('{{ row.photo_url }}', '{{ row.obj.name|escapejs }}')"
+                                     class="w-9 h-9 rounded-lg object-cover border border-slate-200 flex-shrink-0 cursor-zoom-in">
+                                {% else %}
+                                <div class="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 flex-shrink-0">
+                                    <i class="fa-solid fa-box-open text-xs"></i>
+                                </div>
+                                {% endif %}
+                                <div>
+                                    <span class="font-bold text-slate-800 text-xs block">{{ row.obj.name }}</span>
+                                    {% if row.obj.description %}
+                                    <span class="text-[10px] text-slate-400 block mt-0.5">{{ row.obj.description|truncatechars:45 }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
                         </td>
                         <td class="py-3 px-4">
                             <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">
@@ -561,12 +772,21 @@
                                                     data-unit="{{ row.obj.unit }}"
                                                     {% if row.current_stock <= 0 %}disabled{% else %}onclick="selectStockOutItemFromDropdown(this)"{% endif %}
                                                     class="stock-out-dropdown-option w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition {% if row.current_stock <= 0 %}bg-slate-50/80 text-slate-400 cursor-not-allowed{% else %}hover:bg-emerald-50 text-slate-700 cursor-pointer{% endif %}">
-                                                <div class="min-w-0 flex-1">
-                                                    <div class="font-bold text-xs truncate {% if row.current_stock <= 0 %}text-slate-400{% else %}text-slate-800{% endif %}">
-                                                        {{ row.obj.name }}
+                                                <div class="flex items-center gap-2 min-w-0 flex-1">
+                                                    {% if row.photo_url %}
+                                                    <img src="{{ row.photo_url }}" alt="{{ row.obj.name }}" class="w-7 h-7 rounded-md object-cover border border-slate-200 flex-shrink-0">
+                                                    {% else %}
+                                                    <div class="w-7 h-7 rounded-md bg-slate-100 border border-slate-200 text-slate-400 flex items-center justify-center flex-shrink-0 text-[10px]">
+                                                        <i class="fa-solid fa-box-open"></i>
                                                     </div>
-                                                    <div class="text-[10px] text-slate-400">
-                                                        Kategori: {{ row.obj.get_category_display|default:row.obj.category }}
+                                                    {% endif %}
+                                                    <div class="min-w-0 flex-1">
+                                                        <div class="font-bold text-xs truncate {% if row.current_stock <= 0 %}text-slate-400{% else %}text-slate-800{% endif %}">
+                                                            {{ row.obj.name }}
+                                                        </div>
+                                                        <div class="text-[10px] text-slate-400">
+                                                            Kategori: {{ row.obj.get_category_display|default:row.obj.category }}
+                                                        </div>
                                                     </div>
                                                 </div>
                                                 <div class="flex-shrink-0">
@@ -654,7 +874,7 @@
             </button>
         </div>
 
-        <form method="post" action="{% url 'household_stock_in' %}" class="flex-1 overflow-y-auto p-5 space-y-4">
+        <form method="post" action="{% url 'household_stock_in' %}" enctype="multipart/form-data" class="flex-1 overflow-y-auto p-5 space-y-4">
             {% csrf_token %}
             <input type="hidden" name="mode" id="stockInModeInput" value="new">
             
@@ -689,67 +909,74 @@
                 </div>
             </div>
 
-            <!-- Mode 1: Multi-Input Tambah Barang Baru -->
+            <!-- Mode 1: Multi-Input Tambah Barang Baru (Kartu Produk Marketplace + Foto) -->
             <div id="panelNewItem" class="space-y-3">
                 <div class="flex items-center justify-between">
                     <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <i class="fa-solid fa-layer-group text-indigo-600"></i>
-                        <span>Daftar Barang Baru yang Didaftarkan</span>
+                        <i class="fa-solid fa-store text-indigo-600"></i>
+                        <span>Daftar Produk Baru (Dengan Gambar &amp; Spesifikasi)</span>
                     </label>
-                    <button type="button" onclick="addNewItemRow()" class="px-2.5 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[11px] font-bold rounded transition inline-flex items-center gap-1">
-                        <i class="fa-solid fa-plus text-[10px]"></i> Tambah Baris Barang Baru
+                    <button type="button" onclick="addNewItemRow()" class="px-2.5 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[11px] font-bold rounded-lg transition inline-flex items-center gap-1 cursor-pointer">
+                        <i class="fa-solid fa-plus text-[10px]"></i> Tambah Produk Baru
                     </button>
                 </div>
 
-                <div class="border border-slate-200 rounded-lg overflow-x-auto">
-                    <table class="w-full text-left text-xs min-w-[620px]">
-                        <thead class="bg-indigo-50 text-indigo-900 font-semibold text-[11px] border-b border-indigo-100">
-                            <tr>
-                                <th class="py-2 px-3">Nama Barang Baru <span class="text-rose-500">*</span></th>
-                                <th class="py-2 px-2 w-32">Kategori</th>
-                                <th class="py-2 px-2 w-28 text-center">Satuan <span class="text-rose-500">*</span></th>
-                                <th class="py-2 px-2 w-24 text-center">Min Stok</th>
-                                <th class="py-2 px-2 w-24 text-center">Stok Awal</th>
-                                <th class="py-2 px-2 w-10 text-center">Hapus</th>
-                            </tr>
-                        </thead>
-                        <tbody id="newItemRowsContainer" class="divide-y divide-slate-100 bg-white">
-                            <!-- New Item Row 1 (Default) -->
-                            <tr class="new-item-row">
-                                <td class="py-2 px-3">
-                                    <input type="text" name="new_name[]" required placeholder="Contoh: Sabun Cuci Tangan..." class="w-full px-2 py-1 text-xs rounded border border-slate-300 focus:ring-1 focus:ring-indigo-500 focus:outline-none">
-                                </td>
-                                <td class="py-2 px-2">
-                                    <select name="new_category[]" class="w-full px-2 py-1 text-xs rounded border border-slate-300 focus:ring-1 focus:ring-indigo-500 focus:outline-none bg-white">
-                                        {% for cat_val, cat_label in categories %}
-                                        <option value="{{ cat_val }}">{{ cat_label }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </td>
-                                <td class="py-2 px-2 text-center">
-                                    <!-- Satuan Dropdown: pcs, dus, pack -->
-                                    <select name="new_unit[]" class="w-full px-2 py-1 text-xs font-semibold rounded border border-indigo-300 bg-indigo-50/50 text-indigo-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none">
-                                        <option value="pcs" selected>pcs</option>
-                                        <option value="dus">dus</option>
-                                        <option value="pack">pack</option>
-                                    </select>
-                                </td>
-                                <td class="py-2 px-2 text-center">
-                                    <input type="number" name="new_min_stock[]" value="5" min="1" class="w-full px-2 py-1 text-xs rounded border border-slate-300 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-center">
-                                </td>
-                                <td class="py-2 px-2 text-center">
-                                    <input type="number" name="new_quantity[]" value="0" min="0" placeholder="0" class="w-full px-2 py-1 text-xs rounded border border-slate-300 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-center font-bold text-blue-700">
-                                </td>
-                                <td class="py-2 px-2 text-center">
-                                    <button type="button" onclick="removeNewItemRow(this)" class="text-slate-400 hover:text-rose-600 transition p-1" title="Hapus baris">
-                                        <i class="fa-solid fa-trash-can text-xs"></i>
-                                    </button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <div id="newItemRowsContainer" class="space-y-3">
+                    <!-- Kartu Produk Baru #0 -->
+                    <div class="new-item-row bg-slate-50/80 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row gap-3 items-start" data-row-idx="0">
+                        <input type="hidden" name="new_row_index[]" value="0">
+                        <!-- Upload Foto Produk dengan Preview Live -->
+                        <label class="relative w-24 h-24 rounded-xl border-2 border-dashed border-indigo-300 bg-white hover:bg-indigo-50/50 flex flex-col items-center justify-center overflow-hidden cursor-pointer flex-shrink-0 transition group" title="Klik untuk unggah foto produk">
+                            <img src="" alt="Preview" class="new-photo-preview hidden w-full h-full object-cover">
+                            <div class="new-photo-placeholder text-center px-1.5 text-indigo-500 group-hover:text-indigo-700">
+                                <i class="fa-solid fa-camera text-lg block mb-1"></i>
+                                <span class="text-[9px] font-bold leading-tight block">Foto Produk</span>
+                            </div>
+                            <input type="file" name="new_photo_0" accept="image/*" onchange="previewNewItemPhoto(this)" class="hidden new-photo-input">
+                        </label>
+
+                        <!-- Detail Input Produk -->
+                        <div class="flex-1 w-full grid grid-cols-2 sm:grid-cols-12 gap-2 text-xs">
+                            <div class="col-span-2 sm:col-span-6">
+                                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Nama Barang Baru <span class="text-rose-500">*</span></label>
+                                <input type="text" name="new_name[]" required placeholder="Contoh: Sabun Cuci Tangan 500ml..." class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                            </div>
+                            <div class="col-span-2 sm:col-span-6">
+                                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Kategori</label>
+                                <select name="new_category[]" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                                    {% for cat_val, cat_label in categories %}
+                                    <option value="{{ cat_val }}">{{ cat_label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-span-1 sm:col-span-3">
+                                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Satuan <span class="text-rose-500">*</span></label>
+                                <select name="new_unit[]" class="w-full px-2 py-1.5 text-xs font-semibold rounded-lg border border-indigo-300 bg-indigo-50/50 text-indigo-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                                    <option value="pcs" selected>pcs</option>
+                                    <option value="dus">dus</option>
+                                    <option value="pack">pack</option>
+                                </select>
+                            </div>
+                            <div class="col-span-1 sm:col-span-3">
+                                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Min. Stok</label>
+                                <input type="number" name="new_min_stock[]" value="5" min="1" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none text-center">
+                            </div>
+                            <div class="col-span-1 sm:col-span-3">
+                                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Stok Awal</label>
+                                <input type="number" name="new_quantity[]" value="0" min="0" placeholder="0" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none text-center font-bold text-blue-700">
+                            </div>
+                            <div class="col-span-1 sm:col-span-3 flex items-end justify-end">
+                                <button type="button" onclick="removeNewItemRow(this)" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 transition text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer" title="Hapus produk ini">
+                                    <i class="fa-solid fa-trash-can"></i> Hapus
+                                </button>
+                            </div>
+                            <div class="col-span-2 sm:col-span-12">
+                                <input type="text" name="new_description[]" placeholder="Keterangan singkat / merk / spesifikasi produk (opsional)..." class="w-full px-2.5 py-1 text-[11px] rounded-lg border border-slate-200 bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
                 </div>
-                <p class="text-[11px] text-slate-500 italic">* Satuan tersedia dalam pilihan dropdown: <b>pcs</b>, <b>dus</b>, dan <b>pack</b>. Stok awal bisa diisi 0 jika barang baru didaftarkan ke katalog.</p>
+                <p class="text-[11px] text-slate-500 italic">* Klik kotak <b>Foto Produk</b> untuk melampirkan gambar barang (otomatis dikompresi agar cepat tampil di katalog marketplace). Satuan: <b>pcs</b>, <b>dus</b>, <b>pack</b>.</p>
             </div>
 
             <!-- Mode 2: Multi-Input Restock Barang Terdaftar -->
@@ -901,6 +1128,345 @@
     </div>
 </div>
 {% endif %}
+
+<!-- ============================================================== -->
+<!-- FLOATING MARKETPLACE CART BAR (BAWAH LAYAR)                    -->
+<!-- ============================================================== -->
+<div id="marketplaceFloatingBar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 hidden w-[95%] max-w-2xl">
+    <div class="bg-slate-900/95 backdrop-blur-md text-white rounded-2xl shadow-2xl border border-slate-700/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 flex items-center justify-center text-sm flex-shrink-0">
+                <i class="fa-solid fa-basket-shopping"></i>
+            </div>
+            <div>
+                <p class="text-xs font-extrabold text-white leading-tight">Keranjang Marketplace Aktif</p>
+                <p class="text-[10px] text-slate-300">Klik tombol checkout untuk memproses transaksi sekaligus</p>
+            </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            {% if can_manage_stock_in %}
+            <button type="button" id="floatingRestockCartBtn" onclick="openMarketplaceRestockCartModal()"
+                class="hidden px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
+                <i class="fa-solid fa-cart-flatbed"></i>
+                <span id="floatingRestockCartSummary">0 barang</span>
+                <span class="px-1.5 py-0.5 rounded bg-white/20 text-[10px]">Checkout Masuk</span>
+            </button>
+            {% endif %}
+            <button type="button" id="floatingTakeCartBtn" data-rbac-ignore="1" onclick="openMarketplaceTakeCartModal()"
+                class="hidden px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
+                <i class="fa-solid fa-cart-shopping"></i>
+                <span id="floatingTakeCartSummary">0 barang</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-950/15 text-[10px]">Checkout Ambil</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- MODAL MARKETPLACE: CHECKOUT KERANJANG PENGAMBILAN BARANG       -->
+<!-- ============================================================== -->
+<div id="marketplaceTakeCartModal" data-rbac-ignore="1" class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-emerald-100 flex items-center justify-between bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex-shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-base">
+                    <i class="fa-solid fa-cart-shopping"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm text-white">Keranjang Pengambilan Barang</h4>
+                    <p class="text-[11px] text-emerald-100">Checkout seluruh barang pilihan dari katalog marketplace dalam satu transaksi</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnClearTakeCart" onclick="clearTakeCart()" class="hidden px-2.5 py-1 rounded-lg bg-white/15 hover:bg-rose-500/80 text-white text-[11px] font-semibold transition cursor-pointer" title="Kosongkan keranjang">
+                    <i class="fa-solid fa-trash-can mr-1"></i> Kosongkan
+                </button>
+                <button type="button" onclick="closeMarketplaceTakeCartModal()" class="text-white/80 hover:text-white transition p-1 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+        </div>
+
+        <form id="marketplaceTakeCartForm" method="post" action="{% url 'household_stock_out' %}" class="flex-1 overflow-y-auto p-5 space-y-4">
+            {% csrf_token %}
+            <div id="takeCartHiddenInputs"></div>
+
+            <!-- Empty State -->
+            <div id="takeCartEmptyState" class="py-10 text-center space-y-3">
+                <div class="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center text-2xl">
+                    <i class="fa-solid fa-cart-arrow-down"></i>
+                </div>
+                <div>
+                    <p class="text-sm font-bold text-slate-700">Keranjang Pengambilan Masih Kosong</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Klik tombol <b>+ Keranjang Ambil</b> pada kartu produk di katalog untuk memilih barang.</p>
+                </div>
+                <div class="flex items-center justify-center gap-2 pt-1">
+                    <button type="button" onclick="closeMarketplaceTakeCartModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer">
+                        <i class="fa-solid fa-store mr-1"></i> Pilih di Katalog
+                    </button>
+                    <button type="button" data-rbac-ignore="1" onclick="closeMarketplaceTakeCartModal(); openStockOutModal();" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                        Gunakan Form Manual
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filled State -->
+            <div id="takeCartFilledState" class="hidden space-y-4">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h5 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-boxes-stacked text-emerald-600"></i>
+                            <span>Daftar Barang di Keranjang</span>
+                        </h5>
+                        <span id="takeCartModalBadge" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">0 jenis &bull; 0 unit</span>
+                    </div>
+                    <div id="takeCartItemsContainer" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+                </div>
+
+                <!-- Data Pengambil & Alokasi -->
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-800 mb-1">
+                            Alokasi / Penempatan <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" name="allocation" id="takeCartAllocation" required placeholder="Contoh: Kamar Arjuna 101, Dapur Utama, Pos Satpam..." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-800 mb-1">
+                            Nama Pengambil Barang <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" name="recipient_name" id="takeCartRecipient" required placeholder="Nama lengkap petugas penerima..." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-800 mb-1">
+                            Tanggal Pengambilan <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="date" name="date" value="{{ today }}" required class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan / Keperluan (Opsional)</label>
+                        <input type="text" name="notes" placeholder="Catatan keperluan pengambilan..." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <p id="takeCartFooterSummary" class="text-xs font-bold text-slate-700"></p>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeMarketplaceTakeCartModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition cursor-pointer">Lanjut Pilih</button>
+                        <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-check-double"></i>
+                            <span>Proses Pengambilan Barang</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if can_manage_stock_in %}
+<!-- ============================================================== -->
+<!-- MODAL MARKETPLACE: CHECKOUT KERANJANG BARANG MASUK (RESTOCK)   -->
+<!-- ============================================================== -->
+<div id="marketplaceRestockCartModal" class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-blue-100 flex items-center justify-between bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex-shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-base">
+                    <i class="fa-solid fa-cart-flatbed"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm text-white">Keranjang Barang Masuk (Restock)</h4>
+                    <p class="text-[11px] text-blue-100">Checkout penambahan stok untuk barang yang dipilih dari katalog marketplace</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnClearRestockCart" onclick="clearRestockCart()" class="hidden px-2.5 py-1 rounded-lg bg-white/15 hover:bg-rose-500/80 text-white text-[11px] font-semibold transition cursor-pointer" title="Kosongkan keranjang">
+                    <i class="fa-solid fa-trash-can mr-1"></i> Kosongkan
+                </button>
+                <button type="button" onclick="closeMarketplaceRestockCartModal()" class="text-white/80 hover:text-white transition p-1 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+        </div>
+
+        <form id="marketplaceRestockCartForm" method="post" action="{% url 'household_stock_in' %}" class="flex-1 overflow-y-auto p-5 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="mode" value="existing">
+            <div id="restockCartHiddenInputs"></div>
+
+            <!-- Empty State -->
+            <div id="restockCartEmptyState" class="py-10 text-center space-y-3">
+                <div class="w-16 h-16 mx-auto rounded-2xl bg-blue-50 text-blue-500 flex items-center justify-center text-2xl">
+                    <i class="fa-solid fa-box-archive"></i>
+                </div>
+                <div>
+                    <p class="text-sm font-bold text-slate-700">Keranjang Barang Masuk Masih Kosong</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Klik tombol <b>+ Keranjang Masuk</b> pada kartu produk di katalog untuk menambah stok, atau tambah produk baru.</p>
+                </div>
+                <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button type="button" onclick="closeMarketplaceRestockCartModal()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition cursor-pointer">
+                        <i class="fa-solid fa-store mr-1"></i> Pilih di Katalog
+                    </button>
+                    <button type="button" onclick="closeMarketplaceRestockCartModal(); openNewItemModal();" class="px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition cursor-pointer">
+                        <i class="fa-solid fa-camera mr-1"></i> + Tambah Produk Baru
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filled State -->
+            <div id="restockCartFilledState" class="hidden space-y-4">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h5 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-boxes-packing text-blue-600"></i>
+                            <span>Daftar Barang Masuk (Restock)</span>
+                        </h5>
+                        <span id="restockCartModalBadge" class="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">0 jenis &bull; +0 unit</span>
+                    </div>
+                    <div id="restockCartItemsContainer" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+                </div>
+
+                <!-- Data Pengadaan Masuk -->
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-800 mb-1">
+                            Tanggal Masuk <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="date" name="date" value="{{ today }}" required class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Sumber / Vendor Pengadaan</label>
+                        <input type="text" name="source_origin" placeholder="Contoh: Pengadaan Rutin BP3 Curug..." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan (Opsional)</label>
+                        <input type="text" name="notes" placeholder="No. surat jalan / faktur..." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <p id="restockCartFooterSummary" class="text-xs font-bold text-slate-700"></p>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeMarketplaceRestockCartModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition cursor-pointer">Lanjut Pilih</button>
+                        <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-check-double"></i>
+                            <span>Proses Barang Masuk (Restock)</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- MODAL EDIT FOTO & DETAIL PRODUK MARKETPLACE                    -->
+<!-- ============================================================== -->
+<div id="editHouseholdItemModal" class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-indigo-100 flex items-center justify-between bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex-shrink-0">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-camera"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm text-white">Ubah Foto &amp; Info Produk</h4>
+                    <p class="text-[11px] text-indigo-100">Perbarui gambar produk dan detail katalog marketplace</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeEditHouseholdItemModal()" class="text-white/80 hover:text-white transition p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form method="post" action="{% url 'household_stock_in' %}" enctype="multipart/form-data" class="flex-1 overflow-y-auto p-5 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="mode" value="update_item">
+            <input type="hidden" name="item_id" id="editHhItemId">
+
+            <!-- Photo Preview & Upload -->
+            <div class="flex flex-col sm:flex-row items-center gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <label class="relative w-28 h-28 rounded-xl border-2 border-dashed border-indigo-300 bg-white hover:bg-indigo-50/50 flex flex-col items-center justify-center overflow-hidden cursor-pointer flex-shrink-0 transition group" title="Klik untuk memilih foto baru">
+                    <img id="editHhPhotoPreview" src="" alt="Preview Foto" class="hidden w-full h-full object-cover">
+                    <div id="editHhPhotoPlaceholder" class="text-center px-2 text-indigo-500 group-hover:text-indigo-700">
+                        <i class="fa-solid fa-cloud-arrow-up text-2xl block mb-1"></i>
+                        <span class="text-[10px] font-bold block leading-tight">Unggah Foto</span>
+                    </div>
+                    <input type="file" name="photo" id="editHhPhotoInput" accept="image/*" onchange="previewEditHouseholdPhoto(this)" class="hidden">
+                </label>
+                <div class="flex-1 space-y-2 text-xs">
+                    <p class="font-bold text-slate-800">Foto Produk Katalog</p>
+                    <p class="text-[11px] text-slate-500">Klik kotak di samping untuk mengunggah atau mengganti gambar barang. Foto akan dikompresi otomatis.</p>
+                    <label id="editHhRemovePhotoWrap" class="hidden inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-600 cursor-pointer pt-1">
+                        <input type="checkbox" name="remove_photo" id="editHhRemovePhoto" value="1" class="rounded border-rose-300 text-rose-600 focus:ring-rose-500">
+                        <span>Hapus foto saat ini</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Metadata Fields -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Nama Barang <span class="text-rose-500">*</span></label>
+                    <input type="text" name="name" id="editHhName" required class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Kategori</label>
+                    <select name="category" id="editHhCategory" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white">
+                        {% for cat_val, cat_label in categories %}
+                        <option value="{{ cat_val }}">{{ cat_label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Satuan</label>
+                        <select name="unit" id="editHhUnit" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white font-semibold">
+                            <option value="pcs">pcs</option>
+                            <option value="dus">dus</option>
+                            <option value="pack">pack</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Min. Stok</label>
+                        <input type="number" name="min_stock" id="editHhMinStock" min="1" value="5" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none text-center">
+                    </div>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Deskripsi / Spesifikasi</label>
+                    <input type="text" name="description" id="editHhDescription" placeholder="Merk, ukuran, atau keterangan barang..." class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeEditHouseholdItemModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition cursor-pointer">Batal</button>
+                <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- ============================================================== -->
+<!-- MODAL LIGHTBOX PRATINJAU FOTO PRODUK                           -->
+<!-- ============================================================== -->
+<div id="householdImageModal" onclick="if (event.target === this) closeHouseholdImagePreview()" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="relative max-w-2xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl animate-fadeIn">
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <p id="householdImagePreviewCaption" class="text-xs font-extrabold text-slate-800 truncate pr-4">Foto Produk</p>
+            <button type="button" onclick="closeHouseholdImagePreview()" class="w-7 h-7 rounded-full bg-slate-200 hover:bg-rose-500 text-slate-600 hover:text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+        <div class="bg-slate-900 flex items-center justify-center max-h-[75vh] overflow-hidden">
+            <img id="householdImagePreviewImg" src="" alt="Preview Produk" class="max-h-[75vh] w-auto object-contain">
+        </div>
+    </div>
+</div>
 
 <script>
 // ==============================================================
@@ -1291,14 +1857,19 @@ function switchStockInMode(mode) {
 
     modeInput.value = mode;
 
+    const newNameInputs = panelNew ? panelNew.querySelectorAll('input[name="new_name[]"]') : [];
+    const restockSelects = panelExisting ? panelExisting.querySelectorAll('select[name="restock_item_id[]"]') : [];
+
     if (mode === 'new') {
         tabNew.className = 'py-1.5 text-xs rounded-md transition text-center bg-white text-indigo-700 shadow-sm font-bold border border-indigo-200';
         tabExisting.className = 'py-1.5 text-xs rounded-md transition text-center text-slate-600 font-medium hover:text-slate-900';
         panelNew.classList.remove('hidden');
         panelExisting.classList.add('hidden');
+        newNameInputs.forEach(inp => inp.required = true);
+        restockSelects.forEach(sel => sel.required = false);
 
         headerTitle.textContent = 'Tambah Barang Rumah Tangga Baru (Multi-Input)';
-        headerSubtitle.textContent = 'Mendaftarkan item baru ke katalog dengan opsi satuan: pcs, dus, pack';
+        headerSubtitle.textContent = 'Mendaftarkan produk baru bergambar ke katalog marketplace';
         headerIcon.className = 'w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-sm shadow-sm';
         submitBtn.className = 'px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5';
         submitText.textContent = 'Simpan Semua Barang Baru';
@@ -1307,6 +1878,8 @@ function switchStockInMode(mode) {
         tabNew.className = 'py-1.5 text-xs rounded-md transition text-center text-slate-600 font-medium hover:text-slate-900';
         panelExisting.classList.remove('hidden');
         panelNew.classList.add('hidden');
+        newNameInputs.forEach(inp => inp.required = false);
+        restockSelects.forEach(sel => sel.required = true);
 
         headerTitle.textContent = 'Restock Barang Terdaftar (Multi-Input)';
         headerSubtitle.textContent = 'Pencatatan penambahan stok masuk untuk barang yang sudah terdaftar';
@@ -1316,29 +1889,143 @@ function switchStockInMode(mode) {
     }
 }
 
-// Dynamic row addition for New Items
+// Dynamic card addition for New Marketplace Products (with unique photo fields)
+let newItemRowCounter = 1;
+
+function previewNewItemPhoto(inputElem) {
+    const card = inputElem.closest('.new-item-row');
+    if (!card) return;
+    const previewImg = card.querySelector('.new-photo-preview');
+    const placeholder = card.querySelector('.new-photo-placeholder');
+    const file = inputElem.files && inputElem.files[0];
+
+    if (file && previewImg && placeholder) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            previewImg.src = e.target.result;
+            previewImg.classList.remove('hidden');
+            placeholder.classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+    } else if (previewImg && placeholder) {
+        previewImg.src = '';
+        previewImg.classList.add('hidden');
+        placeholder.classList.remove('hidden');
+    }
+}
+
 function addNewItemRow() {
     const container = document.getElementById('newItemRowsContainer');
     const firstRow = container.querySelector('.new-item-row');
     if (!firstRow) return;
 
+    const idx = newItemRowCounter++;
     const newRow = firstRow.cloneNode(true);
+    newRow.setAttribute('data-row-idx', String(idx));
+
+    const idxInput = newRow.querySelector('input[name="new_row_index[]"]');
+    if (idxInput) idxInput.value = String(idx);
+
+    const fileInput = newRow.querySelector('.new-photo-input');
+    if (fileInput) {
+        fileInput.name = 'new_photo_' + idx;
+        fileInput.value = '';
+    }
+    const previewImg = newRow.querySelector('.new-photo-preview');
+    const placeholder = newRow.querySelector('.new-photo-placeholder');
+    if (previewImg) {
+        previewImg.src = '';
+        previewImg.classList.add('hidden');
+    }
+    if (placeholder) {
+        placeholder.classList.remove('hidden');
+    }
+
     const nameInput = newRow.querySelector('input[name="new_name[]"]');
     const qtyInput = newRow.querySelector('input[name="new_quantity[]"]');
-    nameInput.value = '';
-    qtyInput.value = '0';
+    const minStockInput = newRow.querySelector('input[name="new_min_stock[]"]');
+    const descInput = newRow.querySelector('input[name="new_description[]"]');
+    const unitSelect = newRow.querySelector('select[name="new_unit[]"]');
+
+    if (nameInput) {
+        nameInput.value = '';
+        nameInput.required = (document.getElementById('stockInModeInput').value === 'new');
+    }
+    if (qtyInput) qtyInput.value = '0';
+    if (minStockInput) minStockInput.value = '5';
+    if (descInput) descInput.value = '';
+    if (unitSelect) unitSelect.value = 'pcs';
 
     container.appendChild(newRow);
-    nameInput.focus();
+    if (nameInput) nameInput.focus();
 }
 
 function removeNewItemRow(btn) {
     const container = document.getElementById('newItemRowsContainer');
     const rows = container.querySelectorAll('.new-item-row');
     if (rows.length > 1) {
-        btn.closest('tr').remove();
+        const card = btn.closest('.new-item-row');
+        if (card) card.remove();
     } else {
-        alert('Minimal harus ada satu baris barang baru.');
+        alert('Minimal harus ada satu produk baru.');
+    }
+}
+
+// Edit Foto & Detail Produk Marketplace
+function openEditHouseholdItemModal(id, name, category, unit, minStock, description, photoUrl) {
+    const modal = document.getElementById('editHouseholdItemModal');
+    if (!modal) return;
+    document.getElementById('editHhItemId').value = id;
+    document.getElementById('editHhName').value = name || '';
+    document.getElementById('editHhCategory').value = category || 'Lainnya';
+    document.getElementById('editHhUnit').value = unit || 'pcs';
+    document.getElementById('editHhMinStock').value = minStock || '5';
+    document.getElementById('editHhDescription').value = description || '';
+
+    const photoInput = document.getElementById('editHhPhotoInput');
+    const previewImg = document.getElementById('editHhPhotoPreview');
+    const placeholder = document.getElementById('editHhPhotoPlaceholder');
+    const removeWrap = document.getElementById('editHhRemovePhotoWrap');
+    const removeCheck = document.getElementById('editHhRemovePhoto');
+
+    if (photoInput) photoInput.value = '';
+    if (removeCheck) removeCheck.checked = false;
+
+    if (photoUrl) {
+        previewImg.src = photoUrl;
+        previewImg.classList.remove('hidden');
+        placeholder.classList.add('hidden');
+        if (removeWrap) removeWrap.classList.remove('hidden');
+    } else {
+        previewImg.src = '';
+        previewImg.classList.add('hidden');
+        placeholder.classList.remove('hidden');
+        if (removeWrap) removeWrap.classList.add('hidden');
+    }
+
+    modal.classList.remove('hidden');
+}
+
+function closeEditHouseholdItemModal() {
+    const modal = document.getElementById('editHouseholdItemModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function previewEditHouseholdPhoto(inputElem) {
+    const previewImg = document.getElementById('editHhPhotoPreview');
+    const placeholder = document.getElementById('editHhPhotoPlaceholder');
+    const removeCheck = document.getElementById('editHhRemovePhoto');
+    const file = inputElem.files && inputElem.files[0];
+
+    if (file) {
+        if (removeCheck) removeCheck.checked = false;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            previewImg.src = e.target.result;
+            previewImg.classList.remove('hidden');
+            placeholder.classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
     }
 }
 
@@ -1382,7 +2069,413 @@ function quickStockIn(itemId) {
 {% endif %}
 
 // ==============================================================
-// 3. Tab Switcher Riwayat Mutasi (Vanilla JS)
+// 3. Marketplace Catalog, View Switcher, Lightbox & Cart Engine
+// ==============================================================
+const HOUSEHOLD_CATALOG = {
+    {% for row in dropdown_items %}
+    "{{ row.obj.id }}": {
+        id: "{{ row.obj.id }}",
+        name: "{{ row.obj.name|escapejs }}",
+        category: "{{ row.obj.category|escapejs }}",
+        unit: "{{ row.obj.unit|escapejs }}",
+        stock: {{ row.current_stock|default:0 }},
+        photo: "{{ row.photo_url|escapejs }}"
+    }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+};
+
+const takeCart = {};
+const restockCart = {};
+
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getCategoryIconClass(category) {
+    if (category === 'Kebersihan') return 'fa-solid fa-spray-can-sparkles text-cyan-600';
+    if (category === 'Linen') return 'fa-solid fa-bed text-indigo-600';
+    if (category === 'Amenities') return 'fa-solid fa-pump-soap text-emerald-600';
+    if (category === 'Dapur') return 'fa-solid fa-utensils text-orange-600';
+    if (category === 'ATK') return 'fa-solid fa-pen-ruler text-violet-600';
+    return 'fa-solid fa-box-open text-slate-500';
+}
+
+function openHouseholdImagePreview(url, caption) {
+    if (!url) return;
+    const modal = document.getElementById('householdImageModal');
+    const img = document.getElementById('householdImagePreviewImg');
+    const cap = document.getElementById('householdImagePreviewCaption');
+    if (!modal || !img) return;
+    img.src = url;
+    if (cap) cap.textContent = caption || 'Foto Produk';
+    modal.classList.remove('hidden');
+}
+
+function closeHouseholdImagePreview() {
+    const modal = document.getElementById('householdImageModal');
+    const img = document.getElementById('householdImagePreviewImg');
+    if (modal) modal.classList.add('hidden');
+    if (img) img.src = '';
+}
+
+function switchHouseholdViewMode(mode) {
+    const mpWrap = document.getElementById('householdMarketplaceWrapper');
+    const tbWrap = document.getElementById('householdTableWrapper');
+    const btnMp = document.getElementById('btnViewMarketplace');
+    const btnTb = document.getElementById('btnViewTable');
+    if (!mpWrap || !tbWrap) return;
+
+    if (mode === 'table') {
+        mpWrap.classList.add('hidden');
+        tbWrap.classList.remove('hidden');
+        if (btnTb) btnTb.className = 'px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-emerald-700 shadow-xs transition flex items-center gap-1 cursor-pointer';
+        if (btnMp) btnMp.className = 'px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1 cursor-pointer';
+    } else {
+        tbWrap.classList.add('hidden');
+        mpWrap.classList.remove('hidden');
+        if (btnMp) btnMp.className = 'px-2.5 py-1 rounded-md text-[11px] font-bold bg-white text-emerald-700 shadow-xs transition flex items-center gap-1 cursor-pointer';
+        if (btnTb) btnTb.className = 'px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1 cursor-pointer';
+    }
+    try {
+        localStorage.setItem('sadewa_household_view_mode', mode);
+    } catch (e) {}
+}
+
+// --- Take Cart (Pengambilan Barang) ---
+function adjustTakeCart(itemId, delta) {
+    const id = String(itemId);
+    const item = HOUSEHOLD_CATALOG[id];
+    if (!item || item.stock <= 0) return;
+
+    const current = takeCart[id] || 0;
+    let next = current + delta;
+    if (next > item.stock) {
+        next = item.stock;
+    }
+    if (next <= 0) {
+        delete takeCart[id];
+    } else {
+        takeCart[id] = next;
+    }
+    syncMarketplaceCartUI();
+}
+
+function setTakeCartQty(itemId, value) {
+    const id = String(itemId);
+    const item = HOUSEHOLD_CATALOG[id];
+    if (!item) return;
+    let qty = parseInt(value, 10);
+    if (isNaN(qty) || qty <= 0) {
+        delete takeCart[id];
+    } else {
+        takeCart[id] = Math.min(qty, Math.max(1, item.stock));
+    }
+    syncMarketplaceCartUI();
+}
+
+function removeFromTakeCart(itemId) {
+    delete takeCart[String(itemId)];
+    syncMarketplaceCartUI();
+}
+
+function clearTakeCart() {
+    Object.keys(takeCart).forEach(k => delete takeCart[k]);
+    syncMarketplaceCartUI();
+}
+
+// --- Restock Cart (Barang Masuk) ---
+function adjustRestockCart(itemId, delta) {
+    const id = String(itemId);
+    if (!HOUSEHOLD_CATALOG[id]) return;
+
+    const current = restockCart[id] || 0;
+    const next = current + delta;
+    if (next <= 0) {
+        delete restockCart[id];
+    } else {
+        restockCart[id] = next;
+    }
+    syncMarketplaceCartUI();
+}
+
+function setRestockCartQty(itemId, value) {
+    const id = String(itemId);
+    if (!HOUSEHOLD_CATALOG[id]) return;
+    const qty = parseInt(value, 10);
+    if (isNaN(qty) || qty <= 0) {
+        delete restockCart[id];
+    } else {
+        restockCart[id] = qty;
+    }
+    syncMarketplaceCartUI();
+}
+
+function removeFromRestockCart(itemId) {
+    delete restockCart[String(itemId)];
+    syncMarketplaceCartUI();
+}
+
+function clearRestockCart() {
+    Object.keys(restockCart).forEach(k => delete restockCart[k]);
+    syncMarketplaceCartUI();
+}
+
+function syncMarketplaceCartUI() {
+    // 1. Update every product card take stepper
+    document.querySelectorAll('.take-cart-control').forEach(ctrl => {
+        const id = ctrl.getAttribute('data-item-id');
+        const qty = takeCart[id] || 0;
+        const addBtn = ctrl.querySelector('.btn-add-take');
+        const stepper = ctrl.querySelector('.stepper-take');
+        const qtyLabel = ctrl.querySelector('.take-qty-label');
+        if (qty > 0) {
+            if (addBtn) addBtn.classList.add('hidden');
+            if (stepper) stepper.classList.remove('hidden');
+            if (qtyLabel) qtyLabel.textContent = String(qty);
+        } else {
+            if (addBtn) addBtn.classList.remove('hidden');
+            if (stepper) stepper.classList.add('hidden');
+            if (qtyLabel) qtyLabel.textContent = '0';
+        }
+    });
+
+    // 2. Update every product card restock stepper
+    document.querySelectorAll('.restock-cart-control').forEach(ctrl => {
+        const id = ctrl.getAttribute('data-item-id');
+        const qty = restockCart[id] || 0;
+        const addBtn = ctrl.querySelector('.btn-add-restock');
+        const stepper = ctrl.querySelector('.stepper-restock');
+        const qtyLabel = ctrl.querySelector('.restock-qty-label');
+        if (qty > 0) {
+            if (addBtn) addBtn.classList.add('hidden');
+            if (stepper) stepper.classList.remove('hidden');
+            if (qtyLabel) qtyLabel.textContent = '+' + qty;
+        } else {
+            if (addBtn) addBtn.classList.remove('hidden');
+            if (stepper) stepper.classList.add('hidden');
+            if (qtyLabel) qtyLabel.textContent = '+0';
+        }
+    });
+
+    // 3. Calculate totals & update banner badges + floating bar
+    const takeIds = Object.keys(takeCart);
+    const takeUnits = takeIds.reduce((acc, k) => acc + takeCart[k], 0);
+    const restockIds = Object.keys(restockCart);
+    const restockUnits = restockIds.reduce((acc, k) => acc + restockCart[k], 0);
+
+    const bannerTakeCount = document.getElementById('bannerTakeCartCount');
+    if (bannerTakeCount) bannerTakeCount.textContent = String(takeUnits);
+
+    const bannerRestockCount = document.getElementById('bannerRestockCartCount');
+    if (bannerRestockCount) bannerRestockCount.textContent = String(restockUnits);
+
+    const floatingBar = document.getElementById('marketplaceFloatingBar');
+    const floatingTakeBtn = document.getElementById('floatingTakeCartBtn');
+    const floatingTakeSummary = document.getElementById('floatingTakeCartSummary');
+    const floatingRestockBtn = document.getElementById('floatingRestockCartBtn');
+    const floatingRestockSummary = document.getElementById('floatingRestockCartSummary');
+
+    if (floatingTakeBtn) {
+        if (takeIds.length > 0) {
+            floatingTakeBtn.classList.remove('hidden');
+            if (floatingTakeSummary) floatingTakeSummary.textContent = takeIds.length + ' barang (' + takeUnits + ' unit)';
+        } else {
+            floatingTakeBtn.classList.add('hidden');
+        }
+    }
+
+    if (floatingRestockBtn) {
+        if (restockIds.length > 0) {
+            floatingRestockBtn.classList.remove('hidden');
+            if (floatingRestockSummary) floatingRestockSummary.textContent = restockIds.length + ' barang (+' + restockUnits + ' unit)';
+        } else {
+            floatingRestockBtn.classList.add('hidden');
+        }
+    }
+
+    if (floatingBar) {
+        if (takeIds.length > 0 || restockIds.length > 0) {
+            floatingBar.classList.remove('hidden');
+        } else {
+            floatingBar.classList.add('hidden');
+        }
+    }
+
+    // 4. Re-render modals if currently open
+    const takeModal = document.getElementById('marketplaceTakeCartModal');
+    if (takeModal && !takeModal.classList.contains('hidden')) {
+        renderTakeCartModal();
+    }
+    const restockModal = document.getElementById('marketplaceRestockCartModal');
+    if (restockModal && !restockModal.classList.contains('hidden')) {
+        renderRestockCartModal();
+    }
+}
+
+function buildCartItemThumbHtml(item) {
+    if (item.photo) {
+        return '<img src="' + escapeHtml(item.photo) + '" alt="' + escapeHtml(item.name) + '" class="w-12 h-12 rounded-xl object-cover border border-slate-200 flex-shrink-0">';
+    }
+    return '<div class="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center flex-shrink-0"><i class="' + getCategoryIconClass(item.category) + ' text-base"></i></div>';
+}
+
+function renderTakeCartModal() {
+    const emptyState = document.getElementById('takeCartEmptyState');
+    const filledState = document.getElementById('takeCartFilledState');
+    const container = document.getElementById('takeCartItemsContainer');
+    const hiddenInputs = document.getElementById('takeCartHiddenInputs');
+    const badge = document.getElementById('takeCartModalBadge');
+    const footerSummary = document.getElementById('takeCartFooterSummary');
+    const btnClear = document.getElementById('btnClearTakeCart');
+
+    const ids = Object.keys(takeCart).filter(id => HOUSEHOLD_CATALOG[id] && takeCart[id] > 0);
+    if (ids.length === 0) {
+        if (emptyState) emptyState.classList.remove('hidden');
+        if (filledState) filledState.classList.add('hidden');
+        if (btnClear) btnClear.classList.add('hidden');
+        if (container) container.innerHTML = '';
+        if (hiddenInputs) hiddenInputs.innerHTML = '';
+        return;
+    }
+
+    if (emptyState) emptyState.classList.add('hidden');
+    if (filledState) filledState.classList.remove('hidden');
+    if (btnClear) btnClear.classList.remove('hidden');
+
+    let totalUnits = 0;
+    let itemsHtml = '';
+    let hiddenHtml = '';
+
+    ids.forEach(id => {
+        const item = HOUSEHOLD_CATALOG[id];
+        const qty = takeCart[id];
+        totalUnits += qty;
+
+        itemsHtml +=
+            '<div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs">' +
+                '<div class="flex items-center gap-3 min-w-0 flex-1">' +
+                    buildCartItemThumbHtml(item) +
+                    '<div class="min-w-0">' +
+                        '<p class="text-xs font-extrabold text-slate-800 truncate">' + escapeHtml(item.name) + '</p>' +
+                        '<p class="text-[10px] text-slate-500">' + escapeHtml(item.category) + ' &bull; Tersedia <span class="font-bold text-emerald-700">' + item.stock + ' ' + escapeHtml(item.unit) + '</span></p>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="flex items-center gap-1.5 flex-shrink-0">' +
+                    '<button type="button" data-rbac-ignore="1" onclick="adjustTakeCart(\'' + escapeHtml(id) + '\', -1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 flex items-center justify-center cursor-pointer transition"><i class="fa-solid fa-minus text-[10px]"></i></button>' +
+                    '<input type="number" min="1" max="' + item.stock + '" value="' + qty + '" onchange="setTakeCartQty(\'' + escapeHtml(id) + '\', this.value)" class="w-14 py-1 text-center text-xs font-extrabold text-emerald-800 border border-emerald-200 rounded-lg bg-emerald-50/40 focus:outline-none focus:ring-2 focus:ring-emerald-500">' +
+                    '<button type="button" data-rbac-ignore="1" onclick="adjustTakeCart(\'' + escapeHtml(id) + '\', 1)" class="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center cursor-pointer transition"><i class="fa-solid fa-plus text-[10px]"></i></button>' +
+                    '<button type="button" data-rbac-ignore="1" onclick="removeFromTakeCart(\'' + escapeHtml(id) + '\')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer transition ml-1" title="Hapus dari keranjang"><i class="fa-solid fa-trash-can text-xs"></i></button>' +
+                '</div>' +
+            '</div>';
+
+        hiddenHtml +=
+            '<input type="hidden" name="item_id[]" value="' + escapeHtml(id) + '">' +
+            '<input type="hidden" name="quantity[]" value="' + qty + '">';
+    });
+
+    if (container) container.innerHTML = itemsHtml;
+    if (hiddenInputs) hiddenInputs.innerHTML = hiddenHtml;
+    if (badge) badge.textContent = ids.length + ' jenis \u2022 ' + totalUnits + ' unit';
+    if (footerSummary) footerSummary.textContent = 'Total Pengambilan: ' + ids.length + ' jenis barang (' + totalUnits + ' unit)';
+}
+
+function openMarketplaceTakeCartModal() {
+    const modal = document.getElementById('marketplaceTakeCartModal');
+    if (!modal) return;
+    renderTakeCartModal();
+    modal.classList.remove('hidden');
+}
+
+function closeMarketplaceTakeCartModal() {
+    const modal = document.getElementById('marketplaceTakeCartModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function renderRestockCartModal() {
+    const emptyState = document.getElementById('restockCartEmptyState');
+    const filledState = document.getElementById('restockCartFilledState');
+    const container = document.getElementById('restockCartItemsContainer');
+    const hiddenInputs = document.getElementById('restockCartHiddenInputs');
+    const badge = document.getElementById('restockCartModalBadge');
+    const footerSummary = document.getElementById('restockCartFooterSummary');
+    const btnClear = document.getElementById('btnClearRestockCart');
+
+    const ids = Object.keys(restockCart).filter(id => HOUSEHOLD_CATALOG[id] && restockCart[id] > 0);
+    if (ids.length === 0) {
+        if (emptyState) emptyState.classList.remove('hidden');
+        if (filledState) filledState.classList.add('hidden');
+        if (btnClear) btnClear.classList.add('hidden');
+        if (container) container.innerHTML = '';
+        if (hiddenInputs) hiddenInputs.innerHTML = '';
+        return;
+    }
+
+    if (emptyState) emptyState.classList.add('hidden');
+    if (filledState) filledState.classList.remove('hidden');
+    if (btnClear) btnClear.classList.remove('hidden');
+
+    let totalUnits = 0;
+    let itemsHtml = '';
+    let hiddenHtml = '';
+
+    ids.forEach(id => {
+        const item = HOUSEHOLD_CATALOG[id];
+        const qty = restockCart[id];
+        totalUnits += qty;
+
+        itemsHtml +=
+            '<div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs">' +
+                '<div class="flex items-center gap-3 min-w-0 flex-1">' +
+                    buildCartItemThumbHtml(item) +
+                    '<div class="min-w-0">' +
+                        '<p class="text-xs font-extrabold text-slate-800 truncate">' + escapeHtml(item.name) + '</p>' +
+                        '<p class="text-[10px] text-slate-500">' + escapeHtml(item.category) + ' &bull; Stok saat ini: <span class="font-bold text-slate-700">' + item.stock + ' ' + escapeHtml(item.unit) + '</span></p>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="flex items-center gap-1.5 flex-shrink-0">' +
+                    '<button type="button" onclick="adjustRestockCart(\'' + escapeHtml(id) + '\', -1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 flex items-center justify-center cursor-pointer transition"><i class="fa-solid fa-minus text-[10px]"></i></button>' +
+                    '<input type="number" min="1" value="' + qty + '" onchange="setRestockCartQty(\'' + escapeHtml(id) + '\', this.value)" class="w-14 py-1 text-center text-xs font-extrabold text-blue-800 border border-blue-200 rounded-lg bg-blue-50/40 focus:outline-none focus:ring-2 focus:ring-blue-500">' +
+                    '<button type="button" onclick="adjustRestockCart(\'' + escapeHtml(id) + '\', 1)" class="w-7 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center cursor-pointer transition"><i class="fa-solid fa-plus text-[10px]"></i></button>' +
+                    '<button type="button" onclick="removeFromRestockCart(\'' + escapeHtml(id) + '\')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer transition ml-1" title="Hapus dari keranjang"><i class="fa-solid fa-trash-can text-xs"></i></button>' +
+                '</div>' +
+            '</div>';
+
+        hiddenHtml +=
+            '<input type="hidden" name="restock_item_id[]" value="' + escapeHtml(id) + '">' +
+            '<input type="hidden" name="restock_quantity[]" value="' + qty + '">';
+    });
+
+    if (container) container.innerHTML = itemsHtml;
+    if (hiddenInputs) hiddenInputs.innerHTML = hiddenHtml;
+    if (badge) badge.textContent = ids.length + ' jenis \u2022 +' + totalUnits + ' unit';
+    if (footerSummary) footerSummary.textContent = 'Total Masuk: ' + ids.length + ' jenis barang (+' + totalUnits + ' unit)';
+}
+
+function openMarketplaceRestockCartModal() {
+    const modal = document.getElementById('marketplaceRestockCartModal');
+    if (!modal) return;
+    renderRestockCartModal();
+    modal.classList.remove('hidden');
+}
+
+function closeMarketplaceRestockCartModal() {
+    const modal = document.getElementById('marketplaceRestockCartModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        closeHouseholdImagePreview();
+    }
+});
+
+// ==============================================================
+// 4. Tab Switcher Riwayat Mutasi (Vanilla JS)
 // ==============================================================
 function switchHistoryTab(tab) {
     const panelOut = document.getElementById('historyPanelOut');
@@ -1420,6 +2513,38 @@ function toggleHouseholdAnalyticsPanel() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    // Restore saved marketplace/table view mode (default: marketplace)
+    try {
+        const savedView = localStorage.getItem('sadewa_household_view_mode');
+        if (savedView === 'table') {
+            switchHouseholdViewMode('table');
+        } else {
+            switchHouseholdViewMode('marketplace');
+        }
+    } catch (e) {
+        switchHouseholdViewMode('marketplace');
+    }
+
+    // Prevent submitting empty marketplace carts
+    const takeForm = document.getElementById('marketplaceTakeCartForm');
+    if (takeForm) {
+        takeForm.addEventListener('submit', function(e) {
+            if (Object.keys(takeCart).length === 0) {
+                e.preventDefault();
+                alert('Keranjang pengambilan masih kosong. Pilih barang terlebih dahulu.');
+            }
+        });
+    }
+    const restockForm = document.getElementById('marketplaceRestockCartForm');
+    if (restockForm) {
+        restockForm.addEventListener('submit', function(e) {
+            if (Object.keys(restockCart).length === 0) {
+                e.preventDefault();
+                alert('Keranjang barang masuk masih kosong. Pilih barang terlebih dahulu.');
+            }
+        });
+    }
+
     if (typeof Chart === 'undefined') return;
 
     const rows = document.querySelectorAll('.household-table-row');

@@ -1751,8 +1751,16 @@ def inventory_household_view(request):
         if current_stock > 0:
             total_actual_stock += current_stock
 
+        photo_url = ''
+        if item.photo:
+            try:
+                photo_url = item.photo.url
+            except Exception:
+                photo_url = ''
+
         enriched_items.append({
             'obj': item,
+            'photo_url': photo_url,
             'current_stock': current_stock,
             'stock_status': status,
             'total_in': item.total_in,
@@ -1845,12 +1853,59 @@ def household_stock_in_view(request):
         elif mode != 'new' and not any(str(i).strip() for i in item_ids) and any(n.strip() for n in names):
             mode = 'new'
 
-        if mode == 'new':
+        if mode == 'update_item':
+            target_id = request.POST.get('item_id', '').strip()
+            item = HouseholdItem.objects.filter(pk=target_id).first() if target_id.isdigit() else None
+            if not item:
+                messages.error(request, 'Gagal: Data barang rumah tangga tidak ditemukan.')
+                return redirect('inventory_household')
+
+            new_name = request.POST.get('name', '').strip()
+            if new_name and new_name != item.name:
+                if HouseholdItem.objects.filter(name=new_name).exclude(pk=item.pk).exists():
+                    messages.error(request, f'Gagal: Nama barang "{new_name}" sudah digunakan.')
+                    return redirect('inventory_household')
+                item.name = new_name
+
+            cat = request.POST.get('category', '').strip()
+            if cat:
+                item.category = cat
+            unit = request.POST.get('unit', '').strip()
+            if unit:
+                item.unit = unit
+            raw_min = request.POST.get('min_stock', '').strip()
+            if raw_min != '':
+                try:
+                    item.min_stock = max(0, int(raw_min))
+                except (ValueError, TypeError):
+                    pass
+            if 'description' in request.POST:
+                item.description = request.POST.get('description', '').strip()
+
+            remove_photo = str(request.POST.get('remove_photo', '')).lower() in ('1', 'true', 'yes', 'on')
+            uploaded_photo = request.FILES.get('photo')
+            if uploaded_photo:
+                item.photo = uploaded_photo
+            elif remove_photo and item.photo:
+                try:
+                    item.photo.delete(save=False)
+                except Exception:
+                    pass
+                item.photo = None
+
+            item.save()
+            messages.success(request, f'Foto & informasi produk "{item.name}" berhasil diperbarui!')
+            return redirect('inventory_household')
+
+        elif mode == 'new':
             categories = request.POST.getlist('new_category[]') or request.POST.getlist('new_category') or request.POST.getlist('category')
             units = request.POST.getlist('new_unit[]') or request.POST.getlist('new_unit') or request.POST.getlist('unit')
             min_stocks = request.POST.getlist('new_min_stock[]') or request.POST.getlist('new_min_stock') or request.POST.getlist('min_stock')
             descriptions = request.POST.getlist('new_description[]') or request.POST.getlist('new_description') or request.POST.getlist('description')
             quantities = request.POST.getlist('new_quantity[]') or request.POST.getlist('new_quantity') or request.POST.getlist('quantity')
+            row_indices = request.POST.getlist('new_row_index[]') or request.POST.getlist('new_row_index')
+            photos_list = request.FILES.getlist('new_photo[]') or request.FILES.getlist('new_photo')
+            single_photo = request.FILES.get('photo')
 
             rows_to_save = []
             for i, name_val in enumerate(names):
@@ -1868,7 +1923,18 @@ def household_stock_in_view(request):
                     qty = int(quantities[i]) if i < len(quantities) else 0
                 except (ValueError, TypeError):
                     qty = 0
-                rows_to_save.append((name, cat, unit, min_s, desc, qty))
+
+                photo_file = None
+                if i < len(row_indices) and str(row_indices[i]).strip() != '':
+                    photo_file = request.FILES.get(f"new_photo_{str(row_indices[i]).strip()}")
+                if not photo_file:
+                    photo_file = request.FILES.get(f"new_photo_{i}")
+                if not photo_file and i < len(photos_list):
+                    photo_file = photos_list[i]
+                if not photo_file and len(names) == 1 and single_photo:
+                    photo_file = single_photo
+
+                rows_to_save.append((name, cat, unit, min_s, desc, qty, photo_file))
 
             if not rows_to_save:
                 messages.error(request, 'Gagal: Silakan isi minimal satu nama barang baru.')
@@ -1876,14 +1942,14 @@ def household_stock_in_view(request):
 
             created_count = 0
             with transaction.atomic():
-                for name, cat, unit, min_s, desc, qty in rows_to_save:
+                for name, cat, unit, min_s, desc, qty, photo_file in rows_to_save:
                     item, created = HouseholdItem.objects.get_or_create(
                         name=name,
                         defaults={
                             'category': cat,
                             'unit': unit,
                             'min_stock': min_s,
-                            'description': desc
+                            'description': desc,
                         }
                     )
                     if not created:
@@ -1892,8 +1958,13 @@ def household_stock_in_view(request):
                         item.min_stock = min_s
                         if desc:
                             item.description = desc
+                        if photo_file:
+                            item.photo = photo_file
                         item.save()
                     else:
+                        if photo_file:
+                            item.photo = photo_file
+                            item.save()
                         created_count += 1
 
                     if qty > 0:
@@ -1907,7 +1978,7 @@ def household_stock_in_view(request):
                         )
 
             if len(rows_to_save) == 1:
-                name, _, unit, _, _, qty = rows_to_save[0]
+                name, _, unit, _, _, qty, _ = rows_to_save[0]
                 messages.success(request, f'Barang baru "{name}" ({unit}) berhasil disimpan ke katalog!')
             else:
                 messages.success(request, f'Berhasil mendaftarkan {len(rows_to_save)} barang baru ke katalog ({created_count} baru).')
