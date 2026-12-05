@@ -1229,6 +1229,646 @@ class InventoryAndHouseholdTests(TestCase):
                 item_a.refresh_from_db()
                 self.assertEqual(item_a.name, 'Sabun Cuci Tangan Premium')
 
+    def test_household_history_bulk_delete_restores_stock(self):
+        """
+        Uji hapus massal baris Riwayat Mutasi & Pengambilan Barang berbasis checklist:
+        1. Hapus massal Riwayat Pengambilan (Keluar) -> baris terhapus dan jumlah barang otomatis kembali ke stok.
+        2. Hapus massal Riwayat Barang Masuk -> stok disesuaikan jika cukup, ditolak jika akan menjadi negatif.
+        3. Redirect mempertahankan filter aktif dan tab riwayat.
+        4. RBAC: role tanpa hak akses delete ditolak.
+        """
+        from access.models import ActionPermission
+
+        item_a = HouseholdItem.objects.create(name='Sabun Pel Lantai', category='Kebersihan', unit='pcs', min_stock=3)
+        item_b = HouseholdItem.objects.create(name='Tisu Roll Kamar', category='Amenities', unit='pack', min_stock=5)
+
+        in_a1 = HouseholdStockIn.objects.create(item=item_a, quantity=10, recorded_by=self.user)
+        in_a2 = HouseholdStockIn.objects.create(item=item_a, quantity=5, recorded_by=self.user)
+        in_b1 = HouseholdStockIn.objects.create(item=item_b, quantity=20, recorded_by=self.user)
+
+        out_a1 = HouseholdStockOut.objects.create(item=item_a, quantity=4, allocation='Lantai 1', recipient_name='Andi', recorded_by=self.user)
+        out_a2 = HouseholdStockOut.objects.create(item=item_a, quantity=3, allocation='Lantai 2', recipient_name='Budi', recorded_by=self.user)
+        out_b1 = HouseholdStockOut.objects.create(item=item_b, quantity=6, allocation='Kamar 101', recipient_name='Citra', recorded_by=self.user)
+
+        # Stok awal sebelum hapus: item_a = 15 - 7 = 8, item_b = 20 - 6 = 14
+        self.assertEqual(item_a.current_stock, 8)
+        self.assertEqual(item_b.current_stock, 14)
+
+        # 1. Halaman menampilkan checkbox hapus massal riwayat beserta pilihan kembalikan / tanpa kembalikan stok
+        res_get = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_get.status_code, 200)
+        self.assertContains(res_get, 'id="selectAllStockOut"')
+        self.assertContains(res_get, 'id="selectAllStockIn"')
+        self.assertContains(res_get, 'id="bulkDeleteHistoryModal"')
+        self.assertContains(res_get, 'Hapus &amp; Kembalikan ke Stok')
+        self.assertContains(res_get, 'Hapus Tanpa Dikembalikan ke Stok')
+
+        # 2. Hapus massal 2 baris pengambilan dengan restore_stock='1' (out_a1=4 dan out_b1=6)
+        res_del_out = self.client.post(reverse('inventory_household'), {
+            'action': 'bulk_delete',
+            'record_type': 'out',
+            'restore_stock': '1',
+            'record_ids[]': [str(out_a1.id), str(out_b1.id)],
+            'category': 'Kebersihan',
+            'history_tab': 'out',
+        })
+        self.assertEqual(res_del_out.status_code, 302)
+        self.assertIn('category=Kebersihan', res_del_out.url)
+        self.assertIn('history_tab=out', res_del_out.url)
+
+        # Baris terpilih hilang, baris tidak terpilih (out_a2) tetap ada
+        self.assertFalse(HouseholdStockOut.objects.filter(id=out_a1.id).exists())
+        self.assertFalse(HouseholdStockOut.objects.filter(id=out_b1.id).exists())
+        self.assertTrue(HouseholdStockOut.objects.filter(id=out_a2.id).exists())
+
+        # Jumlah barang otomatis kembali ke stok!
+        item_a.refresh_from_db()
+        item_b.refresh_from_db()
+        self.assertEqual(item_a.current_stock, 12)  # 8 + 4
+        self.assertEqual(item_b.current_stock, 20)  # 14 + 6
+
+        # 2b. Hapus baris pengambilan TANPA dikembalikan ke stok (restore_stock='0')
+        out_a3 = HouseholdStockOut.objects.create(item=item_a, quantity=2, allocation='Pos Jaga', recipient_name='Doni', recorded_by=self.user)
+        item_a.refresh_from_db()
+        self.assertEqual(item_a.current_stock, 10)  # 12 - 2
+        res_del_out_keep = self.client.post(reverse('inventory_household'), {
+            'action': 'bulk_delete',
+            'record_type': 'out',
+            'restore_stock': '0',
+            'record_ids[]': [str(out_a3.id)],
+            'history_tab': 'out',
+        })
+        self.assertEqual(res_del_out_keep.status_code, 302)
+        self.assertFalse(HouseholdStockOut.objects.filter(id=out_a3.id).exists())
+        item_a.refresh_from_db()
+        # Stok tetap 10 (tidak kembali menjadi 12!)
+        self.assertEqual(item_a.current_stock, 10)
+        self.assertEqual(item_a.stock_adjustment, -2)
+
+        # 3. Hapus baris Riwayat Barang Masuk yang aman dengan penyesuaian stok (in_a2=5 <= stok aktual 10)
+        res_del_in_ok = self.client.post(reverse('inventory_household'), {
+            'action': 'bulk_delete',
+            'record_type': 'in',
+            'restore_stock': '1',
+            'record_ids[]': [str(in_a2.id)],
+            'history_tab': 'in',
+        })
+        self.assertEqual(res_del_in_ok.status_code, 302)
+        self.assertIn('history_tab=in', res_del_in_ok.url)
+        self.assertFalse(HouseholdStockIn.objects.filter(id=in_a2.id).exists())
+        item_a.refresh_from_db()
+        self.assertEqual(item_a.current_stock, 5)  # 10 - 5
+
+        # 4. Hapus baris Riwayat Barang Masuk dengan restore_stock='1' yang menyebabkan stok negatif (in_a1=10 > 5) -> ditolak!
+        res_del_in_bad = self.client.post(reverse('inventory_household'), {
+            'action': 'bulk_delete',
+            'record_type': 'in',
+            'restore_stock': '1',
+            'record_ids[]': [str(in_a1.id)],
+            'history_tab': 'in',
+        })
+        self.assertEqual(res_del_in_bad.status_code, 302)
+        self.assertTrue(HouseholdStockIn.objects.filter(id=in_a1.id).exists())
+        item_a.refresh_from_db()
+        self.assertEqual(item_a.current_stock, 5)
+
+        # 4b. Hapus baris Riwayat Barang Masuk TANPA mengubah stok (restore_stock='0') -> berhasil dan stok tetap 5!
+        res_del_in_keep = self.client.post(reverse('inventory_household'), {
+            'action': 'bulk_delete',
+            'record_type': 'in',
+            'restore_stock': '0',
+            'record_ids[]': [str(in_a1.id)],
+            'history_tab': 'in',
+        })
+        self.assertEqual(res_del_in_keep.status_code, 302)
+        self.assertFalse(HouseholdStockIn.objects.filter(id=in_a1.id).exists())
+        item_a.refresh_from_db()
+        self.assertEqual(item_a.current_stock, 5)
+
+        # 5. RBAC: role tanpa izin delete tidak boleh menghapus riwayat
+        petugas = User.objects.create_user(
+            username='petugas_no_del_hist',
+            password='password123',
+            role='Petugas',
+            status='active',
+        )
+        ActionPermission.objects.update_or_create(
+            role='Petugas', menu_key='inventory_household', action='delete', defaults={'allowed': False}
+        )
+        ActionPermission.objects.update_or_create(
+            role='Petugas', menu_key='tbl_inventory_household', action='delete', defaults={'allowed': False}
+        )
+        self.client.login(username='petugas_no_del_hist', password='password123')
+        res_denied = self.client.post(reverse('inventory_household'), {
+            'action': 'bulk_delete',
+            'record_type': 'out',
+            'restore_stock': '0',
+            'record_ids[]': [str(out_a2.id)],
+        })
+        self.assertIn(res_denied.status_code, (302, 403))
+        self.assertTrue(HouseholdStockOut.objects.filter(id=out_a2.id).exists())
+        item_a.refresh_from_db()
+        self.assertEqual(item_a.current_stock, 5)
+
+    def test_household_admin_adjust_stock(self):
+        """
+        Admin dapat mengubah langsung jumlah stok barang rumah tangga (naik, turun, atau menjadi 0)
+        baik melalui tombol Ubah Stok (action='adjust_stock') maupun dari modal Edit Produk (mode='update_item').
+        Non-admin tidak dapat mengakses fitur ini.
+        """
+        item = HouseholdItem.objects.create(name='Detergen Bubuk 1kg', category='Kebersihan', unit='pack', min_stock=5)
+        HouseholdStockIn.objects.create(item=item, quantity=10, recorded_by=self.user)
+        self.assertEqual(item.current_stock, 10)
+
+        # 1. Admin melihat modal & tombol Ubah Stok
+        res_admin_page = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_admin_page.status_code, 200)
+        self.assertContains(res_admin_page, 'id="adjustHouseholdStockModal"')
+        self.assertContains(res_admin_page, 'openAdjustHouseholdStockModal(')
+
+        # 2. Admin menaikkan stok 10 -> 18 (mempertahankan filter category)
+        res_up = self.client.post(reverse('inventory_household'), {
+            'action': 'adjust_stock',
+            'item_id': str(item.id),
+            'new_stock': '18',
+            'adjustment_notes': 'Stock Opname Awal Bulan',
+            'category': 'Kebersihan',
+        })
+        self.assertEqual(res_up.status_code, 302)
+        self.assertIn('category=Kebersihan', res_up.url)
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 18)
+        self.assertTrue(
+            HouseholdStockIn.objects.filter(
+                item=item, quantity=8, source_origin='Penyesuaian Stok (Admin)'
+            ).exists()
+        )
+
+        # 3. Admin menurunkan stok 18 -> 6
+        res_down = self.client.post(reverse('inventory_household'), {
+            'action': 'adjust_stock',
+            'item_id': str(item.id),
+            'new_stock': '6',
+            'adjustment_notes': 'Koreksi fisik rusak',
+        })
+        self.assertEqual(res_down.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 6)
+        self.assertTrue(
+            HouseholdStockOut.objects.filter(
+                item=item, quantity=12, allocation='Penyesuaian Stok (Admin)'
+            ).exists()
+        )
+
+        # 4. Admin mengubah stok menjadi 0
+        res_zero = self.client.post(reverse('inventory_household'), {
+            'action': 'adjust_stock',
+            'item_id': str(item.id),
+            'new_stock': '0',
+        })
+        self.assertEqual(res_zero.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 0)
+        self.assertEqual(item.stock_status, 'Habis')
+
+        # 5. Stok negatif (-5) ditolak
+        res_neg = self.client.post(reverse('inventory_household'), {
+            'action': 'adjust_stock',
+            'item_id': str(item.id),
+            'new_stock': '-5',
+        })
+        self.assertEqual(res_neg.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 0)
+
+        # 6. Admin juga dapat mengubah stok dari modal Edit Produk (mode='update_item')
+        res_upd = self.client.post(reverse('household_stock_in'), {
+            'mode': 'update_item',
+            'item_id': str(item.id),
+            'name': item.name,
+            'category': item.category,
+            'unit': item.unit,
+            'min_stock': '5',
+            'description': 'Stok diperbarui lewat edit produk',
+            'new_stock': '14',
+            'adjustment_notes': 'Opname Edit Produk',
+        })
+        self.assertEqual(res_upd.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 14)
+
+        # 7. Non-admin tidak melihat tombol/modal Ubah Stok dan ditolak saat POST langsung
+        petugas = User.objects.create_user(
+            username='petugas_no_adj_stock',
+            password='password123',
+            role='Petugas',
+            status='active',
+        )
+        # Beri akses stock_in ke Petugas agar bisa menguji bahwa update_item tetap menolak new_stock dari non-admin
+        self.client.post(reverse('inventory_household'), {
+            'action': 'update_stock_in_access',
+            'allowed_roles[]': ['Petugas'],
+        })
+        self.client.login(username='petugas_no_adj_stock', password='password123')
+
+        res_petugas_page = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_petugas_page.status_code, 200)
+        self.assertNotContains(res_petugas_page, 'id="adjustHouseholdStockModal"')
+        self.assertNotContains(res_petugas_page, 'openAdjustHouseholdStockModal(')
+
+        res_petugas_adj = self.client.post(reverse('inventory_household'), {
+            'action': 'adjust_stock',
+            'item_id': str(item.id),
+            'new_stock': '99',
+        })
+        self.assertIn(res_petugas_adj.status_code, (302, 403))
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 14)
+
+        res_petugas_upd = self.client.post(reverse('household_stock_in'), {
+            'mode': 'update_item',
+            'item_id': str(item.id),
+            'name': item.name,
+            'new_stock': '88',
+        })
+        self.assertEqual(res_petugas_upd.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.current_stock, 14)
+
+    def test_household_export_pdf_and_excel_and_banner(self):
+        """
+        Uji baner Katalog Input & Pengambilan Barang Rumah Tangga:
+        - Tombol Tambah Produk Baru, Keranjang Masuk, Keranjang Ambil di baner telah dihapus
+        - Tombol Export PDF & Export Excel tampil dengan parameter filter aktif
+        - Endpoint Export PDF menghasilkan PDF valid (%PDF-)
+        - Endpoint Export Excel menghasilkan workbook .xlsx 3 sheet yang valid sesuai filter
+        """
+        import io
+        from datetime import date as dt_date
+        import openpyxl
+
+        item1 = HouseholdItem.objects.create(name='Pembersih Kaca 500ml', category='Kebersihan', unit='pcs', min_stock=3)
+        item2 = HouseholdItem.objects.create(name='Handuk Mandi Putih', category='Linen', unit='pcs', min_stock=5)
+        HouseholdStockIn.objects.create(item=item1, quantity=15, date=dt_date(2026, 11, 10), source_origin='Pengadaan Nov', recorded_by=self.user)
+        HouseholdStockIn.objects.create(item=item2, quantity=10, date=dt_date(2026, 12, 2), source_origin='Pengadaan Des', recorded_by=self.user)
+        HouseholdStockOut.objects.create(item=item1, quantity=4, date=dt_date(2026, 11, 15), allocation='Gedung Arjuna', recipient_name='Rini', recorded_by=self.user)
+        HouseholdStockOut.objects.create(item=item2, quantity=3, date=dt_date(2026, 12, 3), allocation='Dapur Utama', recipient_name='Budi', recorded_by=self.user)
+
+        # 1. Cek baner & modal filter export pada halaman
+        res_page = self.client.get(reverse('inventory_household'), {'category': 'Kebersihan'})
+        self.assertEqual(res_page.status_code, 200)
+        self.assertNotContains(res_page, 'id="bannerTakeCartCount"')
+        self.assertNotContains(res_page, 'id="bannerRestockCartCount"')
+        self.assertContains(res_page, 'Export PDF')
+        self.assertContains(res_page, 'Export Excel')
+        self.assertContains(res_page, 'id="householdExportModal"')
+        self.assertContains(res_page, 'id="expStartDate"')
+        self.assertContains(res_page, 'id="expEndDate"')
+        self.assertContains(res_page, 'id="expItemId"')
+        self.assertContains(res_page, 'id="expAllocation"')
+        self.assertContains(res_page, reverse('household_export_pdf'))
+        self.assertContains(res_page, reverse('household_export_excel'))
+
+        # 2. Export PDF (semua data & dengan filter periode + nama barang + alokasi)
+        res_pdf = self.client.get(reverse('household_export_pdf'))
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(res_pdf.content.startswith(b'%PDF-'))
+
+        res_pdf_filtered = self.client.get(reverse('household_export_pdf'), {
+            'start_date': '2026-11-01',
+            'end_date': '2026-11-30',
+            'item_id': str(item1.id),
+            'allocation': 'Arjuna',
+            'download': '1',
+        })
+        self.assertEqual(res_pdf_filtered.status_code, 200)
+        self.assertIn('attachment;', res_pdf_filtered['Content-Disposition'])
+        self.assertTrue(res_pdf_filtered.content.startswith(b'%PDF-'))
+
+        # 3. Export Excel (.xlsx) dengan filter periode Desember 2026 + alokasi Dapur Utama
+        res_xls = self.client.get(reverse('household_export_excel'), {
+            'start_date': '2026-12-01',
+            'end_date': '2026-12-31',
+            'allocation': 'Dapur',
+        })
+        self.assertEqual(res_xls.status_code, 200)
+        self.assertIn('spreadsheetml.sheet', res_xls['Content-Type'])
+        self.assertIn('.xlsx', res_xls['Content-Disposition'])
+
+        wb = openpyxl.load_workbook(io.BytesIO(res_xls.content))
+        self.assertEqual(wb.sheetnames, ['Stok Barang Rumah Tangga', 'Riwayat Pengambilan', 'Riwayat Barang Masuk'])
+
+        ws_stock = wb['Stok Barang Rumah Tangga']
+        self.assertIn('Periode: 01/12/2026 s.d. 31/12/2026', str(ws_stock['A2'].value))
+        self.assertIn('Alokasi: Dapur', str(ws_stock['A2'].value))
+        self.assertEqual(ws_stock.cell(row=4, column=6).value, 'MASUK (PERIODE)')
+        self.assertEqual(ws_stock.cell(row=4, column=7).value, 'KELUAR (PERIODE)')
+        stock_names = [
+            ws_stock.cell(row=r, column=2).value
+            for r in range(5, ws_stock.max_row + 1)
+            if isinstance(ws_stock.cell(row=r, column=1).value, int)
+        ]
+        self.assertIn('Handuk Mandi Putih', stock_names)
+        self.assertNotIn('Pembersih Kaca 500ml', stock_names)
+
+        ws_out = wb['Riwayat Pengambilan']
+        out_names = [
+            ws_out.cell(row=r, column=3).value
+            for r in range(5, ws_out.max_row + 1)
+            if isinstance(ws_out.cell(row=r, column=1).value, int)
+        ]
+        self.assertEqual(out_names, ['Handuk Mandi Putih'])
+
+        ws_in = wb['Riwayat Barang Masuk']
+        in_names = [
+            ws_in.cell(row=r, column=3).value
+            for r in range(5, ws_in.max_row + 1)
+            if isinstance(ws_in.cell(row=r, column=1).value, int)
+        ]
+        self.assertEqual(in_names, ['Handuk Mandi Putih'])
+
+        # 4. Export Excel dengan filter nama barang (item_id) saja
+        res_xls_item = self.client.get(reverse('household_export_excel'), {'item_id': str(item1.id)})
+        self.assertEqual(res_xls_item.status_code, 200)
+        wb_item = openpyxl.load_workbook(io.BytesIO(res_xls_item.content))
+        ws_item_stock = wb_item['Stok Barang Rumah Tangga']
+        self.assertIn('Nama Barang: Pembersih Kaca 500ml', str(ws_item_stock['A2'].value))
+        item_names = [
+            ws_item_stock.cell(row=r, column=2).value
+            for r in range(5, ws_item_stock.max_row + 1)
+            if isinstance(ws_item_stock.cell(row=r, column=1).value, int)
+        ]
+        self.assertEqual(item_names, ['Pembersih Kaca 500ml'])
+
+    def test_household_export_layout_and_signature_setting(self):
+        """
+        Uji tata letak laporan Export PDF/Excel Barang Rumah Tangga & fitur Kelola Nama Kepala Unit, NIP, TTD:
+        - Header setelah judul tidak lagi menampilkan Status / Kategori / Ringkasan stok
+        - Kolom KETERANGAN disembunyikan otomatis jika kosong, dan tampil jika ada isi
+        - Isi baris tabel diratakan center
+        - Bagian bawah memuat blok Mengetahui, Kepala Unit Asrama, TTD, Nama (default ADE SUGANDI), dan NIP
+        - Pengaturan Nama Kepala Unit, NIP, & TTD tersimpan dan diterapkan di hasil PDF & Excel
+        """
+        import io
+        import tempfile
+        import openpyxl
+        from django.test import override_settings
+        from .models import HouseholdReportSetting
+
+        item_empty = HouseholdItem.objects.create(
+            name='Sabun Tanpa Keterangan', category='Kebersihan', unit='pcs', min_stock=3, description=''
+        )
+        HouseholdStockIn.objects.create(item=item_empty, quantity=10, notes='', recorded_by=self.user)
+        HouseholdStockOut.objects.create(item=item_empty, quantity=2, allocation='Kamar 101', recipient_name='Andi', notes='', recorded_by=self.user)
+
+        # 1. Export Excel saat KETERANGAN semua kosong -> kolom KETERANGAN tidak tampil, semua sel center, tanpa Status/Kategori/Ringkasan
+        res_xls1 = self.client.get(reverse('household_export_excel'))
+        self.assertEqual(res_xls1.status_code, 200)
+        wb1 = openpyxl.load_workbook(io.BytesIO(res_xls1.content))
+        ws1 = wb1['Stok Barang Rumah Tangga']
+        subtitle1 = str(ws1['A2'].value or '')
+        self.assertNotIn('Status:', subtitle1)
+        self.assertNotIn('Kategori:', subtitle1)
+        self.assertNotIn('Ringkasan:', subtitle1)
+
+        headers1 = [ws1.cell(row=4, column=c).value for c in range(1, ws1.max_column + 1)]
+        self.assertNotIn('KETERANGAN', headers1)
+        # Semua sel data baris 5 diratakan center
+        for c in range(1, len(headers1) + 1):
+            self.assertEqual(ws1.cell(row=5, column=c).alignment.horizontal, 'center')
+
+        # Bagian bawah memuat Mengetahui, Kepala Unit Asrama, ADE SUGANDI, dan NIP
+        all_sheet1_text = '\n'.join(
+            str(ws1.cell(row=r, column=c).value or '')
+            for r in range(1, ws1.max_row + 1)
+            for c in range(1, ws1.max_column + 1)
+        )
+        self.assertIn('Mengetahui,', all_sheet1_text)
+        self.assertIn('Kepala Unit Asrama', all_sheet1_text)
+        self.assertIn('ADE SUGANDI', all_sheet1_text)
+        self.assertIn('NIP.', all_sheet1_text)
+
+        # 2. Tambah keterangan pada item -> kolom KETERANGAN tampil kembali
+        item_empty.description = 'Kemasan 500ml'
+        item_empty.save()
+        res_xls2 = self.client.get(reverse('household_export_excel'))
+        wb2 = openpyxl.load_workbook(io.BytesIO(res_xls2.content))
+        ws2_stock = wb2['Stok Barang Rumah Tangga']
+        headers2 = [ws2_stock.cell(row=4, column=c).value for c in range(1, ws2_stock.max_column + 1)]
+        self.assertIn('KETERANGAN', headers2)
+
+        # 3. Kelola Nama Kepala Unit, NIP, & Upload Gambar TTD
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                sig_file = SimpleUploadedFile('ttd_custom.gif', TINY_GIF, content_type='image/gif')
+                res_save = self.client.post(reverse('inventory_household'), {
+                    'action': 'update_report_setting',
+                    'head_title': 'Kepala Unit Asrama & Kelas',
+                    'head_name': 'ADE SUGANDI, S.Ap',
+                    'head_nip': '19780512 200501 1 002',
+                    'signature_image': sig_file,
+                })
+                self.assertEqual(res_save.status_code, 302)
+
+                setting = HouseholdReportSetting.get_solo()
+                self.assertEqual(setting.head_title, 'Kepala Unit Asrama & Kelas')
+                self.assertEqual(setting.head_name, 'ADE SUGANDI, S.Ap')
+                self.assertEqual(setting.formatted_nip, 'NIP. 19780512 200501 1 002')
+                self.assertTrue(bool(setting.signature_image))
+
+                # Halaman menampilkan modal Kelola TTD & data penandatangan baru
+                res_page = self.client.get(reverse('inventory_household'))
+                self.assertEqual(res_page.status_code, 200)
+                self.assertContains(res_page, 'id="householdSignatureModal"')
+                self.assertContains(res_page, 'ADE SUGANDI, S.Ap')
+                self.assertContains(res_page, '19780512 200501 1 002')
+
+                # Export Excel & PDF memuat Nama, Jabatan, NIP baru, dan gambar TTD
+                res_xls3 = self.client.get(reverse('household_export_excel'))
+                wb3 = openpyxl.load_workbook(io.BytesIO(res_xls3.content))
+                ws3_stock = wb3['Stok Barang Rumah Tangga']
+                txt3 = '\n'.join(
+                    str(ws3_stock.cell(row=r, column=c).value or '')
+                    for r in range(1, ws3_stock.max_row + 1)
+                    for c in range(1, ws3_stock.max_column + 1)
+                )
+                self.assertIn('Kepala Unit Asrama & Kelas', txt3)
+                self.assertIn('ADE SUGANDI, S.Ap', txt3)
+                self.assertIn('NIP. 19780512 200501 1 002', txt3)
+                self.assertGreaterEqual(len(ws3_stock._images), 1)
+
+                res_pdf = self.client.get(reverse('household_export_pdf'))
+                self.assertEqual(res_pdf.status_code, 200)
+                self.assertTrue(res_pdf.content.startswith(b'%PDF-'))
+
+                # 4. Hapus TTD (clear_signature=1) -> tidak ada gambar TTD tersemat
+                self.client.post(reverse('inventory_household'), {
+                    'action': 'update_report_setting',
+                    'head_title': 'Kepala Unit Asrama',
+                    'head_name': 'ADE SUGANDI',
+                    'head_nip': '19780512 200501 1 002',
+                    'clear_signature': '1',
+                })
+                setting.refresh_from_db()
+                self.assertIsNone(setting.get_signature_png_bytes())
+                res_xls_nosig = self.client.get(reverse('household_export_excel'))
+                wb_nosig = openpyxl.load_workbook(io.BytesIO(res_xls_nosig.content))
+                self.assertEqual(len(wb_nosig['Stok Barang Rumah Tangga']._images), 0)
+
+    def test_inventory_rooms_export_pdf_and_excel(self):
+        """
+        Uji fitur Export PDF & Excel pada Daftar Inventaris Ruangan:
+        - Tombol Export PDF & Export Excel tampil di halaman inventory_rooms
+        - Filter gedung, kamar, kondisi, dan pencarian diterapkan di PDF & Excel
+        - Kolom KETERANGAN disembunyikan bila kosong dan ditampilkan bila ada isi
+        - Isi baris tabel diratakan center + blok tanda tangan Mengetahui Kepala Unit Asrama & NIP tampil
+        """
+        import io
+        import openpyxl
+
+        b2 = Building.objects.create(name='Arjuna', room_type='Executive', order=2)
+        room2 = Room.objects.create(building=b2, number='202', key='Arjuna-202')
+
+        inv1 = InventoryItem.objects.create(
+            item_name='Kasur Springbed',
+            room=self.room,
+            quantity=2,
+            condition_percentage=95,
+            condition='Kondisi Prima / Sangat Baik',
+            notes='',
+        )
+        inv1b = InventoryItem.objects.create(
+            item_name='Meja Belajar',
+            room=self.room,
+            quantity=2,
+            condition_percentage=85,
+            condition='Kondisi Baik / Layak Pakai',
+            notes='',
+        )
+        inv2 = InventoryItem.objects.create(
+            item_name='AC Split 1 PK',
+            room=room2,
+            quantity=1,
+            condition_percentage=65,
+            condition='Rusak / Prioritas Perbaikan & Ganti',
+            notes='Bocor pipa freon',
+        )
+
+        # 1. Halaman daftar inventaris ruangan menampilkan tombol Export PDF & Export Excel
+        res_page = self.client.get(reverse('inventory_rooms'))
+        self.assertEqual(res_page.status_code, 200)
+        self.assertContains(res_page, 'Export PDF')
+        self.assertContains(res_page, 'Export Excel')
+        self.assertContains(res_page, reverse('inventory_rooms_export_pdf'))
+        self.assertContains(res_page, reverse('inventory_rooms_export_excel'))
+
+        # 2. Export PDF (unfiltered & filtered)
+        res_pdf = self.client.get(reverse('inventory_rooms_export_pdf'))
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(res_pdf.content.startswith(b'%PDF-'))
+
+        res_pdf_filt = self.client.get(reverse('inventory_rooms_export_pdf'), {
+            'building': str(self.building.id),
+            'room': str(self.room.id),
+            'download': '1',
+        })
+        self.assertEqual(res_pdf_filt.status_code, 200)
+        self.assertIn('attachment;', res_pdf_filt['Content-Disposition'])
+        self.assertTrue(res_pdf_filt.content.startswith(b'%PDF-'))
+
+        # 3. Export Excel difilter ke self.building (inv1 95% x2 + inv1b 85% x2 -> rata-rata kamar 90%, KETERANGAN disembunyikan!)
+        res_xls1 = self.client.get(reverse('inventory_rooms_export_excel'), {
+            'building': str(self.building.id),
+        })
+        self.assertEqual(res_xls1.status_code, 200)
+        self.assertIn('spreadsheetml.sheet', res_xls1['Content-Type'])
+        wb1 = openpyxl.load_workbook(io.BytesIO(res_xls1.content))
+        self.assertEqual(wb1.sheetnames, ['Inventaris Ruangan', 'Rata-Rata per Kamar'])
+
+        ws1 = wb1['Inventaris Ruangan']
+        self.assertIn('Gedung: Janoko', str(ws1['A2'].value))
+
+        headers1 = [ws1.cell(row=4, column=c).value for c in range(1, ws1.max_column + 1)]
+        self.assertNotIn('KETERANGAN', headers1)
+        data_names1 = []
+        for r in range(5, ws1.max_row + 1):
+            if not isinstance(ws1.cell(row=r, column=1).value, int):
+                break
+            data_names1.append(ws1.cell(row=r, column=2).value)
+        self.assertEqual(data_names1, ['Kasur Springbed', 'Meja Belajar'])
+        for c in range(1, len(headers1) + 1):
+            self.assertEqual(ws1.cell(row=5, column=c).alignment.horizontal, 'center')
+
+        # Cek Sheet 2: Rata-Rata per Kamar -> Janoko-101 rata-rata 90%
+        ws_avg = wb1['Rata-Rata per Kamar']
+        self.assertEqual(ws_avg.cell(row=5, column=2).value, 'Janoko')
+        self.assertIn('Janoko-101', str(ws_avg.cell(row=5, column=3).value))
+        self.assertEqual(ws_avg.cell(row=5, column=4).value, 2)  # 2 item
+        self.assertEqual(ws_avg.cell(row=5, column=5).value, 4)  # 4 unit
+        self.assertEqual(ws_avg.cell(row=5, column=6).value, '90%')
+
+        all_txt1 = '\n'.join(
+            str(ws1.cell(row=r, column=c).value or '')
+            for r in range(1, ws1.max_row + 1)
+            for c in range(1, ws1.max_column + 1)
+        )
+        self.assertIn('REKAPITULASI PROSENTASE RATA-RATA KONDISI PER KAMAR / RUANGAN', all_txt1)
+        self.assertIn('90%', all_txt1)
+        self.assertIn('Mengetahui,', all_txt1)
+        self.assertIn('Kepala Unit Asrama', all_txt1)
+        self.assertIn('ADE SUGANDI', all_txt1)
+        self.assertIn('NIP.', all_txt1)
+
+        # 4. Export Excel difilter ke Arjuna (inv2 punya notes -> KETERANGAN ditampilkan!)
+        res_xls2 = self.client.get(reverse('inventory_rooms_export_excel'), {
+            'building': str(b2.id),
+            'condition': 'Rusak',
+        })
+        self.assertEqual(res_xls2.status_code, 200)
+        wb2 = openpyxl.load_workbook(io.BytesIO(res_xls2.content))
+        ws2 = wb2['Inventaris Ruangan']
+        headers2 = [ws2.cell(row=4, column=c).value for c in range(1, ws2.max_column + 1)]
+        self.assertIn('KETERANGAN', headers2)
+        data_names2 = []
+        for r in range(5, ws2.max_row + 1):
+            if not isinstance(ws2.cell(row=r, column=1).value, int):
+                break
+            data_names2.append(ws2.cell(row=r, column=2).value)
+        self.assertEqual(data_names2, ['AC Split 1 PK'])
+        self.assertEqual(wb2['Rata-Rata per Kamar'].cell(row=5, column=6).value, '65%')
+
+        # 5. Uji anti-orphan TTD pada data panjang (15 baris mengisi ~80% halaman 1 -> tabel Rekapitulasi ikut pindah bersama TTD)
+        for i in range(1, 13):
+            InventoryItem.objects.create(
+                item_name=f'Perlengkapan Uji {i:02d}',
+                room=self.room,
+                quantity=1,
+                condition_percentage=90,
+                condition='Kondisi Baik / Layak Pakai',
+                notes='',
+            )
+        res_pdf_long = self.client.get(reverse('inventory_rooms_export_pdf'))
+        self.assertEqual(res_pdf_long.status_code, 200)
+        self.assertTrue(res_pdf_long.content.startswith(b'%PDF-'))
+
+        res_xls_long = self.client.get(reverse('inventory_rooms_export_excel'))
+        self.assertEqual(res_xls_long.status_code, 200)
+        wb_long = openpyxl.load_workbook(io.BytesIO(res_xls_long.content))
+        ws_long = wb_long['Inventaris Ruangan']
+        # Karena 22 baris item mengisi hampir penuh halaman 1, harus ada page break horizontal
+        # sebelum tabel REKAPITULASI agar tabel tersebut ikut ke halaman terakhir bersama TTD
+        self.assertGreaterEqual(len(ws_long.row_breaks.brk), 1)
+        recap_title_row = None
+        for rr in range(1, ws_long.max_row + 1):
+            if ws_long.cell(row=rr, column=1).value == 'REKAPITULASI PROSENTASE RATA-RATA KONDISI PER KAMAR / RUANGAN':
+                recap_title_row = rr
+                break
+        self.assertIsNotNone(recap_title_row)
+        break_ids = [b.id for b in ws_long.row_breaks.brk]
+        self.assertIn(recap_title_row - 1, break_ids)
+
 
 class FacilityManagementAndDragDropTests(TestCase):
     def setUp(self):

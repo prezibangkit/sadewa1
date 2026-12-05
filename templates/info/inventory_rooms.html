@@ -376,6 +376,25 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+                <a href="{% url 'inventory_rooms_export_pdf' %}?q={{ search_query|urlencode }}&building={{ selected_building|urlencode }}&room={{ selected_room|urlencode }}&condition={{ selected_condition|urlencode }}"
+                   data-base-url="{% url 'inventory_rooms_export_pdf' %}"
+                   data-rbac-ignore="1"
+                   onclick="return exportInventoryRooms(event, this, 'pdf')"
+                   target="_blank"
+                   class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                   title="Export Daftar Inventaris Ruangan ke PDF sesuai filter">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Export PDF</span>
+                </a>
+                <a href="{% url 'inventory_rooms_export_excel' %}?q={{ search_query|urlencode }}&building={{ selected_building|urlencode }}&room={{ selected_room|urlencode }}&condition={{ selected_condition|urlencode }}"
+                   data-base-url="{% url 'inventory_rooms_export_excel' %}"
+                   data-rbac-ignore="1"
+                   onclick="return exportInventoryRooms(event, this, 'excel')"
+                   class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                   title="Export Daftar Inventaris Ruangan ke Excel (.xlsx) sesuai filter">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Export Excel</span>
+                </a>
                 {% if can_delete %}
                 <button type="button" id="btnBulkDeleteInventory" onclick="openBulkDeleteInventoryModal()"
                     class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
@@ -3235,6 +3254,39 @@ function removeRoomIdsFromFilterMaster(roomIds) {
     const idSet = new Set((roomIds || []).map(x => String(x)));
     roomFilterMasterOptions = roomFilterMasterOptions.filter(o => !idSet.has(o.value));
     syncRoomFilterByBuilding();
+}
+
+function exportInventoryRooms(event, linkEl, format) {
+    if (!linkEl) return true;
+    const baseUrl = linkEl.getAttribute('data-base-url');
+    if (!baseUrl) return true;
+
+    const params = new URLSearchParams();
+    const qInput = document.querySelector('form[method="get"] input[name="q"]');
+    const buildingSel = document.getElementById('buildingFilter');
+    const roomSel = document.getElementById('roomFilter');
+    const condSel = document.querySelector('form[method="get"] select[name="condition"]');
+
+    const qVal = (qInput?.value || '').trim();
+    const bVal = (buildingSel?.value || '').trim();
+    const rVal = (roomSel?.value || '').trim();
+    const cVal = (condSel?.value || '').trim();
+
+    if (qVal) params.set('q', qVal);
+    if (bVal) params.set('building', bVal);
+    if (rVal) params.set('room', rVal);
+    if (cVal) params.set('condition', cVal);
+
+    const qs = params.toString();
+    const finalUrl = qs ? (baseUrl + '?' + qs) : baseUrl;
+    linkEl.setAttribute('href', finalUrl);
+
+    if (format === 'pdf') {
+        event.preventDefault();
+        window.open(finalUrl, '_blank');
+        return false;
+    }
+    return true;
 }
 
 </script>

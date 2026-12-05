@@ -22,7 +22,7 @@ from accounts.models import User
 from .models import (
     Facility, Documentation, Document,
     InventoryItem, RoomItemType, HouseholdItem, HouseholdStockIn, HouseholdStockOut,
-    OvertimeReport, NeedReport
+    HouseholdReportSetting, OvertimeReport, NeedReport
 )
 from rooms.models import Room, Building, Bed, EXECUTIVE_BUILDINGS
 from display.models import ChangeStamp
@@ -1629,6 +1629,747 @@ def inventory_room_delete_view(request, pk):
     return _redirect_inventory_rooms_preserving_filters(request)
 
 
+def _get_filtered_inventory_rooms_export_data(request):
+    """Helper untuk mengambil data Daftar Inventaris Ruangan sesuai filter aktif."""
+    q = (request.GET.get('q') or '').strip()
+    building_id = (request.GET.get('building') or '').strip()
+    room_id = (request.GET.get('room') or '').strip()
+    condition = (request.GET.get('condition') or '').strip()
+
+    valid_room_building_q = Q(room__building__is_asrama=False) | Q(room__building__visible=True)
+    items_qs = InventoryItem.objects.select_related('room', 'room__building').filter(
+        Q(room__isnull=True) | valid_room_building_q
+    )
+    items_qs = _apply_inventory_room_filters(
+        items_qs,
+        q=q,
+        building_id=building_id,
+        room_id=room_id,
+        condition=condition,
+    ).order_by('room__building__order', 'room__key', 'item_name')
+
+    building_label = ''
+    if building_id.isdigit():
+        b_obj = Building.objects.filter(pk=int(building_id)).first()
+        if b_obj:
+            building_label = b_obj.name
+
+    room_label = ''
+    if room_id.isdigit():
+        r_obj = Room.objects.select_related('building').filter(pk=int(room_id)).first()
+        if r_obj:
+            room_label = f"{r_obj.key} ({r_obj.building.name})"
+
+    def _cond_tier_info(pct_val):
+        if pct_val >= 91:
+            return 'Kondisi Prima / Sangat Baik', '#059669'
+        if pct_val >= 81:
+            return 'Kondisi Baik / Layak Pakai', '#0D9488'
+        if pct_val >= 71:
+            return 'Rusak Ringan / Perlu Perawatan', '#D97706'
+        return 'Rusak / Prioritas Perbaikan & Ganti', '#DC2626'
+
+    def _fmt_pct(val):
+        r = round(float(val), 1)
+        return f"{int(r)}%" if r.is_integer() else f"{r:.1f}%"
+
+    items = list(items_qs)
+    total_qty = sum(int(it.quantity or 0) for it in items)
+
+    # Hitung prosentase rata-rata kondisi per kamar (berbobot berdasarkan kuantitas unit)
+    room_buckets = {}
+    room_order = []
+    overall_weighted_sum = 0.0
+    overall_weight = 0
+    overall_simple_sum = 0.0
+
+    for it in items:
+        qty = max(0, int(it.quantity or 0))
+        pct = float(it.condition_percentage if it.condition_percentage is not None else 100)
+        weight = qty if qty > 0 else 1
+
+        overall_weighted_sum += pct * weight
+        overall_weight += weight
+        overall_simple_sum += pct
+
+        r_key = it.room_id if it.room_id else 'gudang_umum'
+        if r_key not in room_buckets:
+            room_order.append(r_key)
+            room_buckets[r_key] = {
+                'building_name': it.room.building.name if it.room else 'Gudang Umum',
+                'room_label': f"{it.room.key} (Lt. {it.room.floor})" if it.room else 'Gudang Umum',
+                'item_count': 0,
+                'total_qty': 0,
+                'weighted_sum': 0.0,
+                'weight_total': 0,
+            }
+        b = room_buckets[r_key]
+        b['item_count'] += 1
+        b['total_qty'] += qty
+        b['weighted_sum'] += pct * weight
+        b['weight_total'] += weight
+
+    room_averages = []
+    for r_key in room_order:
+        b = room_buckets[r_key]
+        avg_val = (b['weighted_sum'] / b['weight_total']) if b['weight_total'] > 0 else 0.0
+        tier_label, tier_color = _cond_tier_info(avg_val)
+        room_averages.append({
+            'building_name': b['building_name'],
+            'room_label': b['room_label'],
+            'item_count': b['item_count'],
+            'total_qty': b['total_qty'],
+            'avg_pct': round(avg_val, 1),
+            'avg_pct_display': _fmt_pct(avg_val),
+            'condition_label': tier_label,
+            'condition_color': tier_color,
+        })
+
+    if items:
+        overall_avg_val = (overall_weighted_sum / overall_weight) if overall_weight > 0 else (overall_simple_sum / len(items))
+        overall_avg_label, overall_avg_color = _cond_tier_info(overall_avg_val)
+        overall_avg_display = _fmt_pct(overall_avg_val)
+    else:
+        overall_avg_val = 0.0
+        overall_avg_label, overall_avg_color = '-', '#64748B'
+        overall_avg_display = '0%'
+
+    return {
+        'items': items,
+        'room_averages': room_averages,
+        'total_items': len(items),
+        'total_qty': total_qty,
+        'overall_avg_pct': round(overall_avg_val, 1),
+        'overall_avg_display': overall_avg_display,
+        'overall_avg_label': overall_avg_label,
+        'overall_avg_color': overall_avg_color,
+        'q': q,
+        'building_label': building_label,
+        'room_label': room_label,
+        'condition': condition,
+    }
+
+
+@login_required
+def inventory_rooms_export_pdf_view(request):
+    """Export Daftar Inventaris Fasilitas & Perlengkapan Ruangan ke PDF (Landscape A4)."""
+    from xml.sax.saxutils import escape as xml_escape
+    from PIL import Image as PILImage
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import cm
+    from reportlab.pdfgen import canvas as rl_canvas
+    from reportlab.platypus import Image as RLImage, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    data = _get_filtered_inventory_rooms_export_data(request)
+    items = data['items']
+    report_setting = HouseholdReportSetting.get_solo()
+
+    class RoomInvNumberedCanvas(rl_canvas.Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._saved_page_states = []
+
+        def showPage(self):
+            self._saved_page_states.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            num_pages = len(self._saved_page_states)
+            for state in self._saved_page_states:
+                self.__dict__.update(state)
+                self._draw_footer(num_pages)
+                super().showPage()
+            super().save()
+
+        def _draw_footer(self, page_count):
+            self.saveState()
+            page_w = landscape(A4)[0]
+            self.setStrokeColor(colors.HexColor('#CBD5E1'))
+            self.setLineWidth(0.5)
+            self.line(1.4 * cm, 1.3 * cm, page_w - 1.4 * cm, 1.3 * cm)
+            self.setFont('Helvetica', 8)
+            self.setFillColor(colors.HexColor('#64748B'))
+            self.drawString(1.4 * cm, 0.9 * cm, 'Portal SADEWA - Daftar Inventaris Ruangan BP3 Curug')
+            self.drawRightString(page_w - 1.4 * cm, 0.9 * cm, f'Halaman {self._pageNumber} dari {page_count}')
+            self.restoreState()
+
+    buf = io.BytesIO()
+    page_size = landscape(A4)
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=page_size,
+        leftMargin=1.4 * cm,
+        rightMargin=1.4 * cm,
+        topMargin=1.3 * cm,
+        bottomMargin=1.7 * cm,
+        title='Laporan Daftar Inventaris Ruangan Asrama',
+    )
+    usable_w = page_size[0] - 2.8 * cm
+
+    styles = getSampleStyleSheet()
+    st_title = ParagraphStyle('RITitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=14, leading=18, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
+    st_sub = ParagraphStyle('RISub', parent=styles['Normal'], fontName='Helvetica', fontSize=9, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#475569'))
+    st_th = ParagraphStyle('RITH', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, leading=10.5, alignment=TA_CENTER, textColor=colors.white)
+    st_td_c = ParagraphStyle('RITDC', parent=styles['Normal'], fontName='Helvetica', fontSize=8, leading=11, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
+    st_sign = ParagraphStyle('RISign', parent=styles['Normal'], fontName='Helvetica', fontSize=9, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
+
+    meta_parts = []
+    if data['building_label']:
+        meta_parts.append(f"Gedung: <b>{xml_escape(data['building_label'])}</b>")
+    if data['room_label']:
+        meta_parts.append(f"Kamar / Ruangan: <b>{xml_escape(data['room_label'])}</b>")
+    if data['condition']:
+        meta_parts.append(f"Kondisi: <b>{xml_escape(data['condition'])}</b>")
+    if data['q']:
+        meta_parts.append(f"Pencarian: <b>{xml_escape(data['q'])}</b>")
+    meta_parts.append(f"Dicetak: {timezone.localtime().strftime('%d/%m/%Y %H:%M')} WIB")
+
+    story = [
+        Paragraph('LAPORAN DAFTAR INVENTARIS FASILITAS &amp; PERLENGKAPAN RUANGAN', st_title),
+        Paragraph('Unit Asrama, Kelas, &amp; Tata Boga — Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug', st_sub),
+        Spacer(1, 0.15 * cm),
+        Paragraph(' &nbsp;|&nbsp; '.join(meta_parts), st_sub),
+        Spacer(1, 0.35 * cm),
+    ]
+
+    has_notes = any((it.notes or '').strip() for it in items)
+    headers = [
+        Paragraph('NO', st_th),
+        Paragraph('NAMA BARANG', st_th),
+        Paragraph('GEDUNG', st_th),
+        Paragraph('KAMAR / RUANGAN', st_th),
+        Paragraph('JUMLAH', st_th),
+        Paragraph('PERSENTASE', st_th),
+        Paragraph('KONDISI BARANG', st_th),
+    ]
+    if has_notes:
+        headers.append(Paragraph('KETERANGAN', st_th))
+
+    table_rows = [headers]
+    for idx, it in enumerate(items, start=1):
+        building_name = it.room.building.name if it.room else 'Gudang Umum'
+        room_str = f"{it.room.key} (Lt. {it.room.floor})" if it.room else 'Gudang Umum'
+        pct = int(it.condition_percentage if it.condition_percentage is not None else 100)
+        cond_label = it.condition or it.condition_tier_label
+        cond_color = '#059669' if pct >= 81 else ('#D97706' if pct >= 71 else '#DC2626')
+
+        row_cells = [
+            Paragraph(str(idx), st_td_c),
+            Paragraph(f"<b>{xml_escape(it.item_name)}</b>", st_td_c),
+            Paragraph(xml_escape(building_name), st_td_c),
+            Paragraph(xml_escape(room_str), st_td_c),
+            Paragraph(f"{it.quantity} unit", st_td_c),
+            Paragraph(f"<b>{pct}%</b>", st_td_c),
+            Paragraph(f"<font color='{cond_color}'><b>{xml_escape(cond_label)}</b></font>", st_td_c),
+        ]
+        if has_notes:
+            row_cells.append(Paragraph(xml_escape((it.notes or '').strip() or '-'), st_td_c))
+        table_rows.append(row_cells)
+
+    if len(table_rows) == 1:
+        empty_row = [Paragraph('-', st_td_c), Paragraph('Tidak ada data inventaris ruangan sesuai filter.', st_td_c)] + [Paragraph('-', st_td_c)] * (len(headers) - 2)
+        table_rows.append(empty_row)
+    else:
+        tot_row = [
+            Paragraph('', st_td_c),
+            Paragraph(f"<b>TOTAL ({data['total_items']} Item)</b>", st_td_c),
+            Paragraph('', st_td_c),
+            Paragraph('', st_td_c),
+            Paragraph(f"<b>{data['total_qty']} unit</b>", st_td_c),
+            Paragraph(f"<b>{xml_escape(data['overall_avg_display'])}</b>", st_td_c),
+            Paragraph(f"<font color='{data['overall_avg_color']}'><b>{xml_escape(data['overall_avg_label'])}</b></font>", st_td_c),
+        ]
+        if has_notes:
+            tot_row.append(Paragraph('', st_td_c))
+        table_rows.append(tot_row)
+
+    if has_notes:
+        fixed = [1.1, 5.2, 3.2, 4.0, 2.2, 2.4, 4.4]
+        col_widths = [w * cm for w in fixed] + [usable_w - sum(fixed) * cm]
+    else:
+        fixed = [1.2, 6.6, 3.8, 4.8, 2.5, 2.6]
+        col_widths = [w * cm for w in fixed] + [usable_w - sum(fixed) * cm]
+
+    tbl = Table(table_rows, colWidths=col_widths, repeatRows=1)
+    tbl_style = [
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#312E81')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F8FAFC')]),
+        ('GRID', (0, 0), (-1, -1), 0.45, colors.HexColor('#CBD5E1')),
+        ('BOX', (0, 0), (-1, -1), 0.8, colors.HexColor('#0F172A')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 4),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+    ]
+    if items:
+        tbl_style.append(('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#EEF2FF')))
+    tbl.setStyle(TableStyle(tbl_style))
+
+    # Bangun Blok Tanda Tangan Mengetahui Kepala Unit Asrama + TTD + Nama + NIP terlebih dahulu
+    # agar tingginya dapat dihitung dan digabungkan (KeepTogether) dengan tabel di atasnya
+    sig_png_bytes = report_setting.get_signature_png_bytes()
+    if sig_png_bytes:
+        try:
+            pil_im = PILImage.open(io.BytesIO(sig_png_bytes))
+            iw, ih = pil_im.size
+            ratio = min((3.8 * cm) / max(iw, 1), (1.65 * cm) / max(ih, 1))
+            sig_flowable = RLImage(io.BytesIO(sig_png_bytes), width=iw * ratio, height=ih * ratio)
+            sig_flowable.hAlign = 'CENTER'
+        except Exception:
+            sig_flowable = Spacer(1, 1.5 * cm)
+    else:
+        sig_flowable = Spacer(1, 1.5 * cm)
+
+    today_indo = _format_indo_date_label(timezone.localdate())
+    head_title_txt = xml_escape(report_setting.head_title or 'Kepala Unit Asrama')
+    head_name_txt = xml_escape(report_setting.head_name or 'ADE SUGANDI')
+    head_nip_txt = xml_escape(report_setting.formatted_nip)
+
+    sign_block = [
+        Paragraph(f"Curug, {xml_escape(today_indo)}<br/>Mengetahui,<br/><b>{head_title_txt}</b>", st_sign),
+        Spacer(1, 0.15 * cm),
+        sig_flowable,
+        Spacer(1, 0.15 * cm),
+        Paragraph(f"<b><u>{head_name_txt}</u></b><br/><font size='8' color='#334155'>{head_nip_txt}</font>", st_sign),
+    ]
+    sign_w = 7.4 * cm
+    sign_wrapper = Table([[Paragraph('', st_td_c), sign_block]], colWidths=[usable_w - sign_w, sign_w])
+    sign_wrapper.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('ALIGN', (1, 0), (1, 0), 'CENTER'),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+    ]))
+
+    usable_h = page_size[1] - 1.3 * cm - 1.7 * cm
+    _, sig_h = sign_wrapper.wrap(usable_w, usable_h)
+
+    # Tabel 2: Rekapitulasi Prosentase Rata-Rata Kondisi per Kamar / Ruangan
+    # Digabungkan dengan blok TTD melalui KeepTogether agar TTD TIDAK PERNAH berdiri sendiri di halaman terakhir
+    room_averages = data['room_averages']
+    if room_averages:
+        story.append(tbl)
+        st_sec_room = ParagraphStyle('RISecRoom', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10.5, leading=14, alignment=TA_CENTER, textColor=colors.HexColor('#1E3A8A'))
+        sec_heading = Paragraph('REKAPITULASI PROSENTASE RATA-RATA KONDISI PER KAMAR / RUANGAN', st_sec_room)
+
+        avg_hdr_row = [
+            Paragraph('NO', st_th),
+            Paragraph('GEDUNG', st_th),
+            Paragraph('KAMAR / RUANGAN', st_th),
+            Paragraph('JUMLAH ITEM', st_th),
+            Paragraph('TOTAL UNIT', st_th),
+            Paragraph('RATA-RATA KONDISI (%)', st_th),
+            Paragraph('STATUS KONDISI RATA-RATA', st_th),
+        ]
+        avg_data_rows = []
+        for idx, ra in enumerate(room_averages, start=1):
+            avg_data_rows.append([
+                Paragraph(str(idx), st_td_c),
+                Paragraph(f"<b>{xml_escape(ra['building_name'])}</b>", st_td_c),
+                Paragraph(f"<b>{xml_escape(ra['room_label'])}</b>", st_td_c),
+                Paragraph(f"{ra['item_count']} item", st_td_c),
+                Paragraph(f"{ra['total_qty']} unit", st_td_c),
+                Paragraph(f"<b>{xml_escape(ra['avg_pct_display'])}</b>", st_td_c),
+                Paragraph(f"<font color='{ra['condition_color']}'><b>{xml_escape(ra['condition_label'])}</b></font>", st_td_c),
+            ])
+        avg_total_row = [
+            Paragraph('', st_td_c),
+            Paragraph(f"<b>RATA-RATA KESELURUHAN ({len(room_averages)} Kamar)</b>", st_td_c),
+            Paragraph('', st_td_c),
+            Paragraph(f"<b>{data['total_items']} item</b>", st_td_c),
+            Paragraph(f"<b>{data['total_qty']} unit</b>", st_td_c),
+            Paragraph(f"<b>{xml_escape(data['overall_avg_display'])}</b>", st_td_c),
+            Paragraph(f"<font color='{data['overall_avg_color']}'><b>{xml_escape(data['overall_avg_label'])}</b></font>", st_td_c),
+        ]
+
+        fixed_avg = [1.2, 4.4, 5.2, 2.8, 2.8, 3.8]
+        col_w_avg = [w * cm for w in fixed_avg] + [usable_w - sum(fixed_avg) * cm]
+
+        def _make_avg_table(rows_list, include_total_bg=True):
+            t = Table(rows_list, colWidths=col_w_avg, repeatRows=1)
+            st_list = [
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0F766E')),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -2 if include_total_bg else -1), [colors.white, colors.HexColor('#F8FAFC')]),
+                ('GRID', (0, 0), (-1, -1), 0.45, colors.HexColor('#CBD5E1')),
+                ('BOX', (0, 0), (-1, -1), 0.8, colors.HexColor('#0F172A')),
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('TOPPADDING', (0, 0), (-1, -1), 5),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+                ('LEFTPADDING', (0, 0), (-1, -1), 4),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ]
+            if include_total_bg:
+                st_list.append(('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#CCFBF1')))
+            t.setStyle(TableStyle(st_list))
+            return t
+
+        full_avg_rows = [avg_hdr_row] + avg_data_rows + [avg_total_row]
+        tbl_avg_full = _make_avg_table(full_avg_rows, include_total_bg=True)
+        _, sec_h = sec_heading.wrap(usable_w, usable_h)
+        _, avg_h = tbl_avg_full.wrap(usable_w, 100000)
+
+        if sec_h + 0.18 * cm + avg_h + 0.45 * cm + sig_h <= usable_h - 0.4 * cm:
+            # Seluruh tabel Rekapitulasi + TTD muat dalam 1 halaman -> ikat bersama dalam KeepTogether
+            # sehingga jika TTD pindah halaman, seluruh tabel Rekapitulasi ikut pindah ke halaman terakhir
+            story.append(Spacer(1, 0.45 * cm))
+            story.append(KeepTogether([
+                sec_heading,
+                Spacer(1, 0.18 * cm),
+                tbl_avg_full,
+                Spacer(1, 0.45 * cm),
+                sign_wrapper,
+            ]))
+        else:
+            # Jika tabel Rekapitulasi sangat panjang (> 1 halaman), ikat baris-baris akhir + baris total
+            # bersama blok TTD agar TTD tetap selalu didampingi bagian akhir tabel pada halaman terakhir
+            tail_count = min(2, len(avg_data_rows))
+            head_rows = [avg_hdr_row] + avg_data_rows[:-tail_count]
+            tail_rows = [avg_hdr_row] + avg_data_rows[-tail_count:] + [avg_total_row]
+            story.append(Spacer(1, 0.45 * cm))
+            story.append(sec_heading)
+            story.append(Spacer(1, 0.18 * cm))
+            if len(head_rows) > 1:
+                story.append(_make_avg_table(head_rows, include_total_bg=False))
+                story.append(Spacer(1, 0.2 * cm))
+            story.append(KeepTogether([
+                _make_avg_table(tail_rows, include_total_bg=True),
+                Spacer(1, 0.45 * cm),
+                sign_wrapper,
+            ]))
+    else:
+        story.append(KeepTogether([
+            tbl,
+            Spacer(1, 0.45 * cm),
+            sign_wrapper,
+        ]))
+
+    doc.build(story, canvasmaker=RoomInvNumberedCanvas)
+    today_tag = timezone.localdate().strftime('%Y%m%d')
+    response = HttpResponse(buf.getvalue(), content_type='application/pdf')
+    disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+    response['Content-Disposition'] = f'{disposition}; filename="Daftar_Inventaris_Ruangan_{today_tag}.pdf"'
+    return response
+
+
+@login_required
+def inventory_rooms_export_excel_view(request):
+    """Export Daftar Inventaris Fasilitas & Perlengkapan Ruangan ke Excel (.xlsx)."""
+    import openpyxl
+    from openpyxl.drawing.image import Image as XLImage
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.pagebreak import Break
+    from PIL import Image as PILImage
+
+    data = _get_filtered_inventory_rooms_export_data(request)
+    items = data['items']
+    report_setting = HouseholdReportSetting.get_solo()
+    sig_png_bytes = report_setting.get_signature_png_bytes()
+    today_indo = _format_indo_date_label(timezone.localdate())
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Inventaris Ruangan'
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_margins.top = 0.55
+    ws.page_margins.bottom = 0.65
+    ws.page_margins.left = 0.45
+    ws.page_margins.right = 0.45
+    ws.oddFooter.left.text = 'Portal SADEWA - Daftar Inventaris Ruangan BP3 Curug'
+    ws.oddFooter.right.text = 'Halaman &P dari &N'
+
+    thin_side = Side(style='thin', color='CBD5E1')
+    border_all = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    has_notes = any((it.notes or '').strip() for it in items)
+    headers = ['NO', 'NAMA BARANG', 'GEDUNG', 'KAMAR / RUANGAN', 'JUMLAH (UNIT)', 'PERSENTASE (%)', 'KONDISI BARANG']
+    col_widths = [8, 32, 22, 24, 16, 17, 32]
+    if has_notes:
+        headers.append('KETERANGAN')
+        col_widths.append(30)
+
+    last_col = get_column_letter(len(headers))
+    ws.merge_cells(f'A1:{last_col}1')
+    ws['A1'] = 'LAPORAN DAFTAR INVENTARIS FASILITAS & PERLENGKAPAN RUANGAN'
+    ws['A1'].font = Font(name='Calibri', size=13, bold=True, color='0F172A')
+    ws['A1'].alignment = Alignment(horizontal='center', vertical='center')
+    ws.row_dimensions[1].height = 24
+
+    filter_parts = []
+    if data['building_label']:
+        filter_parts.append(f"Gedung: {data['building_label']}")
+    if data['room_label']:
+        filter_parts.append(f"Kamar / Ruangan: {data['room_label']}")
+    if data['condition']:
+        filter_parts.append(f"Kondisi: {data['condition']}")
+    if data['q']:
+        filter_parts.append(f"Pencarian: {data['q']}")
+    filter_parts.append(f"Dicetak: {timezone.localtime().strftime('%d/%m/%Y %H:%M')} WIB")
+
+    ws.merge_cells(f'A2:{last_col}2')
+    ws['A2'] = ' | '.join(filter_parts)
+    ws['A2'].font = Font(name='Calibri', size=10, italic=True, color='475569')
+    ws['A2'].alignment = Alignment(horizontal='center', vertical='center')
+
+    h_fill = PatternFill(start_color='312E81', end_color='312E81', fill_type='solid')
+    h_font = Font(name='Calibri', size=10, bold=True, color='FFFFFF')
+    ws.row_dimensions[4].height = 24
+    for c_idx, h_text in enumerate(headers, start=1):
+        cell = ws.cell(row=4, column=c_idx, value=h_text)
+        cell.fill = h_fill
+        cell.font = h_font
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        cell.border = border_all
+        ws.column_dimensions[get_column_letter(c_idx)].width = max(col_widths[c_idx - 1], len(h_text) + 5)
+
+    row_num = 5
+    for idx, it in enumerate(items, start=1):
+        building_name = it.room.building.name if it.room else 'Gudang Umum'
+        room_str = f"{it.room.key} (Lt. {it.room.floor})" if it.room else 'Gudang Umum'
+        pct = int(it.condition_percentage if it.condition_percentage is not None else 100)
+        cond_label = it.condition or it.condition_tier_label
+        vals = [idx, it.item_name, building_name, room_str, it.quantity, f'{pct}%', cond_label]
+        if has_notes:
+            vals.append((it.notes or '').strip() or '-')
+        for c_idx, val in enumerate(vals, start=1):
+            cell = ws.cell(row=row_num, column=c_idx, value=val)
+            cell.font = Font(name='Calibri', size=10, color='0F172A')
+            cell.border = border_all
+            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        row_num += 1
+
+    tot_fill = PatternFill(start_color='EEF2FF', end_color='EEF2FF', fill_type='solid')
+    c_lbl = ws.cell(row=row_num, column=2, value=f"TOTAL ({data['total_items']} Item)")
+    c_lbl.font = Font(name='Calibri', size=10, bold=True)
+    c_lbl.alignment = Alignment(horizontal='center', vertical='center')
+    c_qty = ws.cell(row=row_num, column=5, value=data['total_qty'])
+    c_qty.font = Font(name='Calibri', size=10, bold=True)
+    c_qty.alignment = Alignment(horizontal='center', vertical='center')
+    c_avg = ws.cell(row=row_num, column=6, value=data['overall_avg_display'])
+    c_avg.font = Font(name='Calibri', size=10, bold=True)
+    c_avg.alignment = Alignment(horizontal='center', vertical='center')
+    c_avg_lbl = ws.cell(row=row_num, column=7, value=data['overall_avg_label'])
+    c_avg_lbl.font = Font(name='Calibri', size=10, bold=True)
+    c_avg_lbl.alignment = Alignment(horizontal='center', vertical='center')
+    for c_idx in range(1, len(headers) + 1):
+        ws.cell(row=row_num, column=c_idx).border = border_all
+        ws.cell(row=row_num, column=c_idx).fill = tot_fill
+
+    def _append_room_signature_block(target_ws, after_row, total_cols):
+        sig_start_col = max(1, total_cols - 2)
+        c1 = get_column_letter(sig_start_col)
+        c2 = get_column_letter(total_cols)
+        r = after_row + 2
+
+        target_ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        target_ws[f'{c1}{r}'] = f'Curug, {today_indo}'
+        target_ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, color='0F172A')
+        target_ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        r += 1
+
+        target_ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        target_ws[f'{c1}{r}'] = 'Mengetahui,'
+        target_ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, color='0F172A')
+        target_ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        r += 1
+
+        target_ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        target_ws[f'{c1}{r}'] = report_setting.head_title or 'Kepala Unit Asrama'
+        target_ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, bold=True, color='0F172A')
+        target_ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        r += 1
+
+        img_anchor_row = r
+        for offset in range(3):
+            target_ws.row_dimensions[r + offset].height = 20
+        if sig_png_bytes:
+            try:
+                pil_im = PILImage.open(io.BytesIO(sig_png_bytes))
+                iw, ih = pil_im.size
+                ratio = min(135.0 / max(iw, 1), 54.0 / max(ih, 1))
+                xl_img = XLImage(io.BytesIO(sig_png_bytes))
+                xl_img.width = int(iw * ratio)
+                xl_img.height = int(ih * ratio)
+                mid_col = get_column_letter(min(total_cols, sig_start_col + 1))
+                target_ws.add_image(xl_img, f'{mid_col}{img_anchor_row}')
+            except Exception:
+                pass
+        r += 3
+
+        target_ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        target_ws[f'{c1}{r}'] = report_setting.head_name or 'ADE SUGANDI'
+        target_ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, bold=True, underline='single', color='0F172A')
+        target_ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        r += 1
+
+        target_ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        target_ws[f'{c1}{r}'] = report_setting.formatted_nip
+        target_ws[f'{c1}{r}'].font = Font(name='Calibri', size=9, color='334155')
+        target_ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+
+    # Helper mencegah blok TTD berdiri sendiri di halaman terakhir saat dicetak dari Excel
+    PAGE_USABLE_PT = 465.0
+    SIG_BLOCK_PT = 148.0
+
+    def _estimate_sheet_rows_pt(target_ws, r_start, r_end, default_row_pt=18.0):
+        total_pt = 0.0
+        for rr in range(r_start, r_end + 1):
+            h = target_ws.row_dimensions[rr].height
+            total_pt += float(h) if h else default_row_pt
+        return total_pt
+
+    def _prevent_orphan_signature_break(target_ws, block_start_row, block_data_start_row, block_end_row):
+        """
+        Jika posisi akhir tabel + tinggi blok TTD melampaui batas halaman cetak:
+        - Bila seluruh tabel di atas TTD + blok TTD muat dalam 1 halaman, pindahkan seluruh tabel ikut ke halaman terakhir bersama TTD.
+        - Bila tabel sangat panjang (> 1 halaman), pindahkan baris-baris akhir + baris total ikut ke halaman terakhir bersama TTD.
+        """
+        if block_end_row < block_start_row:
+            return
+        h_before = _estimate_sheet_rows_pt(target_ws, 1, block_start_row - 1) if block_start_row > 1 else 0.0
+        h_block = _estimate_sheet_rows_pt(target_ws, block_start_row, block_end_row)
+        pos_before = h_before % PAGE_USABLE_PT
+        pos_after = (h_before + h_block) % PAGE_USABLE_PT
+
+        # Cek apakah TTD akan terdorong ke halaman baru sendirian
+        if (pos_after + SIG_BLOCK_PT > PAGE_USABLE_PT) or (pos_before + h_block + SIG_BLOCK_PT > PAGE_USABLE_PT and pos_before > 0):
+            if block_start_row > 1 and (h_block + SIG_BLOCK_PT <= PAGE_USABLE_PT):
+                # Pindahkan seluruh tabel di atasnya bersama blok TTD ke halaman terakhir
+                target_ws.row_breaks.append(Break(id=block_start_row - 1))
+            elif block_end_row - block_data_start_row >= 2:
+                # Tabel panjang: tarik 2 baris terakhir + baris total ikut ke halaman terakhir bersama TTD
+                break_before = max(block_data_start_row, block_end_row - 2)
+                if break_before > 1:
+                    target_ws.row_breaks.append(Break(id=break_before - 1))
+
+    room_averages = data['room_averages']
+    avg_headers = ['NO', 'GEDUNG', 'KAMAR / RUANGAN', 'JUMLAH ITEM', 'TOTAL UNIT', 'RATA-RATA KONDISI (%)', 'STATUS KONDISI RATA-RATA']
+    avg_hdr_fill = PatternFill(start_color='0F766E', end_color='0F766E', fill_type='solid')
+    avg_tot_fill = PatternFill(start_color='CCFBF1', end_color='CCFBF1', fill_type='solid')
+
+    # Rekapitulasi Prosentase Rata-Rata per Kamar langsung di bawah tabel utama Sheet 1
+    if room_averages:
+        row_num += 2
+        recap_start_row = row_num
+        ws.merge_cells(f'A{row_num}:{last_col}{row_num}')
+        ws[f'A{row_num}'] = 'REKAPITULASI PROSENTASE RATA-RATA KONDISI PER KAMAR / RUANGAN'
+        ws[f'A{row_num}'].font = Font(name='Calibri', size=11, bold=True, color='0F766E')
+        ws[f'A{row_num}'].alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[row_num].height = 22
+        row_num += 1
+
+        ws.row_dimensions[row_num].height = 24
+        for c_idx, h_text in enumerate(avg_headers, start=1):
+            c = ws.cell(row=row_num, column=c_idx, value=h_text)
+            c.fill = avg_hdr_fill
+            c.font = h_font
+            c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+            c.border = border_all
+        row_num += 1
+        recap_data_start_row = row_num
+
+        for idx, ra in enumerate(room_averages, start=1):
+            vals = [idx, ra['building_name'], ra['room_label'], ra['item_count'], ra['total_qty'], ra['avg_pct_display'], ra['condition_label']]
+            for c_idx, val in enumerate(vals, start=1):
+                c = ws.cell(row=row_num, column=c_idx, value=val)
+                c.font = Font(name='Calibri', size=10, color='0F172A', bold=(c_idx == 6))
+                c.border = border_all
+                c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+            row_num += 1
+
+        tot_avg_vals = ['', f"RATA-RATA KESELURUHAN ({len(room_averages)} Kamar)", '', data['total_items'], data['total_qty'], data['overall_avg_display'], data['overall_avg_label']]
+        for c_idx, val in enumerate(tot_avg_vals, start=1):
+            c = ws.cell(row=row_num, column=c_idx, value=val)
+            c.font = Font(name='Calibri', size=10, bold=True, color='0F172A')
+            c.border = border_all
+            c.fill = avg_tot_fill
+            c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+        _prevent_orphan_signature_break(ws, recap_start_row, recap_data_start_row, row_num)
+    else:
+        _prevent_orphan_signature_break(ws, 4, 5, row_num)
+
+    _append_room_signature_block(ws, row_num, len(headers))
+
+    # Sheet 2: Rata-Rata per Kamar (Khusus Rekapitulasi Prosentase per Kamar)
+    ws_avg = wb.create_sheet(title='Rata-Rata per Kamar')
+    ws_avg.page_setup.orientation = ws_avg.ORIENTATION_LANDSCAPE
+    ws_avg.page_setup.paperSize = ws_avg.PAPERSIZE_A4
+    ws_avg.page_setup.fitToWidth = 1
+    ws_avg.page_setup.fitToHeight = 0
+    ws_avg.sheet_properties.pageSetUpPr.fitToPage = True
+    ws_avg.page_margins.top = 0.55
+    ws_avg.page_margins.bottom = 0.65
+    ws_avg.page_margins.left = 0.45
+    ws_avg.page_margins.right = 0.45
+    ws_avg.print_title_rows = '1:4'
+    ws_avg.oddFooter.left.text = 'Portal SADEWA - Rekap Prosentase Rata-Rata per Kamar BP3 Curug'
+    ws_avg.oddFooter.right.text = 'Halaman &P dari &N'
+
+    avg_last_col = get_column_letter(len(avg_headers))
+    ws_avg.merge_cells(f'A1:{avg_last_col}1')
+    ws_avg['A1'] = 'REKAPITULASI PROSENTASE RATA-RATA KONDISI INVENTARIS PER KAMAR'
+    ws_avg['A1'].font = Font(name='Calibri', size=13, bold=True, color='0F172A')
+    ws_avg['A1'].alignment = Alignment(horizontal='center', vertical='center')
+    ws_avg.row_dimensions[1].height = 24
+
+    ws_avg.merge_cells(f'A2:{avg_last_col}2')
+    ws_avg['A2'] = ' | '.join(filter_parts)
+    ws_avg['A2'].font = Font(name='Calibri', size=10, italic=True, color='475569')
+    ws_avg['A2'].alignment = Alignment(horizontal='center', vertical='center')
+
+    avg_widths = [8, 24, 28, 16, 16, 24, 34]
+    ws_avg.row_dimensions[4].height = 24
+    for c_idx, h_text in enumerate(avg_headers, start=1):
+        c = ws_avg.cell(row=4, column=c_idx, value=h_text)
+        c.fill = avg_hdr_fill
+        c.font = h_font
+        c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        c.border = border_all
+        ws_avg.column_dimensions[get_column_letter(c_idx)].width = max(avg_widths[c_idx - 1], len(h_text) + 5)
+
+    r_avg = 5
+    for idx, ra in enumerate(room_averages, start=1):
+        vals = [idx, ra['building_name'], ra['room_label'], ra['item_count'], ra['total_qty'], ra['avg_pct_display'], ra['condition_label']]
+        for c_idx, val in enumerate(vals, start=1):
+            c = ws_avg.cell(row=r_avg, column=c_idx, value=val)
+            c.font = Font(name='Calibri', size=10, color='0F172A', bold=(c_idx == 6))
+            c.border = border_all
+            c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        r_avg += 1
+
+    tot_avg_vals2 = ['', f"RATA-RATA KESELURUHAN ({len(room_averages)} Kamar)", '', data['total_items'], data['total_qty'], data['overall_avg_display'], data['overall_avg_label']]
+    for c_idx, val in enumerate(tot_avg_vals2, start=1):
+        c = ws_avg.cell(row=r_avg, column=c_idx, value=val)
+        c.font = Font(name='Calibri', size=10, bold=True, color='0F172A')
+        c.border = border_all
+        c.fill = avg_tot_fill
+        c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+    _prevent_orphan_signature_break(ws_avg, 4, 5, r_avg)
+    _append_room_signature_block(ws_avg, r_avg, len(avg_headers))
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    today_tag = timezone.localdate().strftime('%Y%m%d')
+    response = HttpResponse(
+        buf.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="Daftar_Inventaris_Ruangan_{today_tag}.xlsx"'
+    return response
+
+
 def _role_can_manage_household_stock_in(role_code, cache=None):
     if str(role_code).lower() == 'admin':
         return True
@@ -1650,6 +2391,72 @@ def _can_manage_household_stock_in(user, cache=None):
     return _role_can_manage_household_stock_in(role, cache=cache)
 
 
+def _is_household_admin(user):
+    if not user or not user.is_authenticated:
+        return False
+    return bool(user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin')
+
+
+def _apply_household_stock_adjustment(item_id, new_stock, user, notes=''):
+    """
+    Menyesuaikan stok aktual HouseholdItem menjadi `new_stock` secara atomik
+    dengan mencatat transaksi penyesuaian (HouseholdStockIn atau HouseholdStockOut)
+    agar histori mutasi dan perhitungan stok (total_in - total_out) tetap konsisten.
+    """
+    with transaction.atomic():
+        locked_item = HouseholdItem.objects.select_for_update().get(pk=item_id)
+        old_stock = locked_item.current_stock
+        diff = new_stock - old_stock
+        clean_notes = (notes or '').strip()
+        default_note = f'Penyesuaian stok oleh Admin ({old_stock} -> {new_stock} {locked_item.unit})'
+        final_notes = f'{clean_notes} ({old_stock} -> {new_stock} {locked_item.unit})' if clean_notes else default_note
+
+        if diff > 0:
+            HouseholdStockIn.objects.create(
+                item=locked_item,
+                quantity=diff,
+                date=timezone.localdate(),
+                source_origin='Penyesuaian Stok (Admin)',
+                notes=final_notes,
+                recorded_by=user,
+            )
+        elif diff < 0:
+            recipient = (getattr(user, 'full_name', '') or '').strip() or user.username
+            HouseholdStockOut.objects.create(
+                item=locked_item,
+                quantity=abs(diff),
+                date=timezone.localdate(),
+                allocation='Penyesuaian Stok (Admin)',
+                recipient_name=recipient,
+                notes=final_notes,
+                recorded_by=user,
+            )
+
+        return locked_item, old_stock, new_stock, diff
+
+
+def _redirect_inventory_household_preserving_filters(request, history_tab=None):
+    base_url = reverse('inventory_household')
+    params = {}
+    status_val = (request.POST.get('status') or request.GET.get('status') or '').strip()
+    cat_val = (request.POST.get('category') or request.GET.get('category') or '').strip()
+    q_val = (request.POST.get('q') or request.GET.get('q') or '').strip()
+    tab_val = (history_tab or request.POST.get('history_tab') or request.GET.get('history_tab') or '').strip().lower()
+
+    if status_val and status_val != 'all':
+        params['status'] = status_val
+    if cat_val:
+        params['category'] = cat_val
+    if q_val:
+        params['q'] = q_val
+    if tab_val in ('out', 'in'):
+        params['history_tab'] = tab_val
+
+    if params:
+        return redirect(f"{base_url}?{urlencode(params)}")
+    return redirect(base_url)
+
+
 @login_required
 def inventory_household_view(request):
     """
@@ -1661,6 +2468,282 @@ def inventory_household_view(request):
         request.user.is_superuser
         or str(getattr(request.user, 'role', '')).lower() == 'admin'
     )
+    perm_cache = build_permission_cache()
+    user_role = getattr(request.user, 'role', '')
+    can_delete_history = (
+        is_household_admin
+        or (
+            get_role_action_permission(user_role, 'inventory_household', 'delete', cache=perm_cache)
+            and get_role_action_permission(user_role, 'tbl_inventory_household', 'delete', cache=perm_cache)
+        )
+    )
+
+    if request.method == 'POST' and request.POST.get('action') == 'update_report_setting':
+        if not (is_household_admin or _can_manage_household_stock_in(request.user, cache=perm_cache)):
+            messages.error(request, 'Akses ditolak: Anda tidak memiliki izin untuk mengelola pengaturan TTD laporan.')
+            return _redirect_inventory_household_preserving_filters(request)
+
+        setting = HouseholdReportSetting.get_solo()
+        head_title = (request.POST.get('head_title') or '').strip()
+        head_name = (request.POST.get('head_name') or '').strip()
+        head_nip = (request.POST.get('head_nip') or '').strip()
+
+        setting.head_title = head_title or 'Kepala Unit Asrama'
+        setting.head_name = head_name or 'ADE SUGANDI'
+        setting.head_nip = head_nip
+
+        clear_sig = str(request.POST.get('clear_signature', '')).lower() in ('1', 'true', 'yes', 'on')
+        reset_default = str(request.POST.get('reset_default_signature', '')).lower() in ('1', 'true', 'yes', 'on')
+        uploaded_sig = request.FILES.get('signature_image')
+        sig_data = (request.POST.get('signature_data') or '').strip()
+
+        if clear_sig:
+            if setting.signature_image:
+                try:
+                    setting.signature_image.delete(save=False)
+                except Exception:
+                    pass
+            setting.signature_image = None
+            setting.signature_data = ''
+            setting.use_default_signature = False
+        elif reset_default:
+            if setting.signature_image:
+                try:
+                    setting.signature_image.delete(save=False)
+                except Exception:
+                    pass
+            setting.signature_image = None
+            setting.signature_data = ''
+            setting.use_default_signature = True
+        elif uploaded_sig:
+            setting.signature_image = uploaded_sig
+            setting.signature_data = ''
+            setting.use_default_signature = False
+        elif sig_data.startswith('data:image'):
+            if setting.signature_image:
+                try:
+                    setting.signature_image.delete(save=False)
+                except Exception:
+                    pass
+            setting.signature_image = None
+            setting.signature_data = sig_data
+            setting.use_default_signature = False
+
+        setting.save()
+        try:
+            ChangeStamp.bump('sync')
+        except Exception:
+            pass
+        messages.success(
+            request,
+            f'Pengaturan penandatangan laporan ({setting.head_title} — {setting.head_name}) berhasil disimpan!'
+        )
+        return _redirect_inventory_household_preserving_filters(request)
+
+    if request.method == 'POST' and request.POST.get('action') == 'adjust_stock':
+        if not is_household_admin:
+            messages.error(request, 'Akses ditolak: Hanya Admin yang dapat mengubah jumlah stok barang rumah tangga.')
+            return _redirect_inventory_household_preserving_filters(request)
+
+        target_id = (request.POST.get('item_id') or '').strip()
+        raw_new_stock = (request.POST.get('new_stock') or '').strip()
+        adj_notes = (request.POST.get('adjustment_notes') or '').strip()
+
+        if not target_id.isdigit() or not HouseholdItem.objects.filter(pk=int(target_id)).exists():
+            messages.error(request, 'Gagal: Data barang rumah tangga tidak ditemukan.')
+            return _redirect_inventory_household_preserving_filters(request)
+
+        try:
+            new_stock = int(raw_new_stock)
+        except (ValueError, TypeError):
+            messages.error(request, 'Gagal: Jumlah stok baru harus berupa angka bulat yang valid.')
+            return _redirect_inventory_household_preserving_filters(request)
+
+        if new_stock < 0:
+            messages.error(request, 'Gagal: Jumlah stok baru tidak boleh kurang dari 0.')
+            return _redirect_inventory_household_preserving_filters(request)
+
+        locked_item, old_stock, updated_stock, diff = _apply_household_stock_adjustment(
+            int(target_id), new_stock, request.user, notes=adj_notes
+        )
+        if diff == 0:
+            messages.info(request, f'Stok "{locked_item.name}" tetap {old_stock} {locked_item.unit} (tidak ada perubahan).')
+        else:
+            try:
+                ChangeStamp.bump('sync')
+            except Exception:
+                pass
+            sign = f'+{diff}' if diff > 0 else str(diff)
+            messages.success(
+                request,
+                f'Stok "{locked_item.name}" berhasil diubah dari {old_stock} menjadi {updated_stock} {locked_item.unit} ({sign} {locked_item.unit}).'
+            )
+        return _redirect_inventory_household_preserving_filters(request)
+
+    if request.method == 'POST' and request.POST.get('action') == 'bulk_delete':
+        record_type = (request.POST.get('record_type') or 'out').strip().lower()
+        if record_type not in ('out', 'in'):
+            record_type = 'out'
+
+        if not can_delete_history:
+            messages.error(request, 'Akses ditolak: Anda tidak memiliki hak akses untuk menghapus riwayat mutasi barang.')
+            return _redirect_inventory_household_preserving_filters(request, history_tab=record_type)
+
+        raw_ids = (
+            request.POST.getlist('record_ids[]')
+            or request.POST.getlist('record_ids')
+            or request.POST.getlist('ids')
+        )
+        if len(raw_ids) == 1 and isinstance(raw_ids[0], str) and ',' in raw_ids[0]:
+            raw_ids = [x.strip() for x in raw_ids[0].split(',') if x.strip()]
+
+        clean_ids = []
+        for val in raw_ids:
+            try:
+                iv = int(val)
+                if iv > 0:
+                    clean_ids.append(iv)
+            except (ValueError, TypeError):
+                continue
+        clean_ids = list(dict.fromkeys(clean_ids))
+
+        if not clean_ids:
+            messages.warning(request, 'Silakan ceklist minimal satu baris riwayat yang ingin dihapus.')
+            return _redirect_inventory_household_preserving_filters(request, history_tab=record_type)
+
+        restore_raw = (request.POST.get('restore_stock') or '1').strip().lower()
+        restore_stock = restore_raw not in ('0', 'false', 'no', 'off', 'without_restore', 'keep')
+
+        if record_type == 'out':
+            with transaction.atomic():
+                records = list(
+                    HouseholdStockOut.objects.select_related('item')
+                    .filter(id__in=clean_ids)
+                )
+                if not records:
+                    messages.warning(request, 'Data riwayat pengambilan yang dipilih tidak ditemukan atau sudah dihapus.')
+                    return _redirect_inventory_household_preserving_filters(request, history_tab='out')
+
+                returned_by_item = {}
+                for rec in records:
+                    entry = returned_by_item.setdefault(rec.item_id, {
+                        'name': rec.item.name,
+                        'unit': rec.item.unit,
+                        'qty': 0,
+                    })
+                    entry['qty'] += int(rec.quantity or 0)
+
+                if not restore_stock:
+                    # Hapus baris riwayat tanpa mengembalikan jumlah ke stok aktual:
+                    # kompensasi total_out yang berkurang dengan menurunkan stock_adjustment
+                    for item_id, info in returned_by_item.items():
+                        locked_item = HouseholdItem.objects.select_for_update().get(pk=item_id)
+                        locked_item.stock_adjustment = (locked_item.stock_adjustment or 0) - info['qty']
+                        locked_item.save(update_fields=['stock_adjustment'])
+
+                deleted_count = len(records)
+                HouseholdStockOut.objects.filter(id__in=[r.id for r in records]).delete()
+
+            try:
+                ChangeStamp.bump('sync')
+            except Exception:
+                pass
+
+            if restore_stock:
+                summary_parts = [
+                    f"{info['name']} (+{info['qty']} {info['unit']})"
+                    for info in returned_by_item.values()
+                ]
+                messages.success(
+                    request,
+                    f"Berhasil menghapus {deleted_count} baris riwayat pengambilan. "
+                    f"Stok dikembalikan: {', '.join(summary_parts)}."
+                )
+            else:
+                summary_parts = [
+                    f"{info['name']} ({info['qty']} {info['unit']})"
+                    for info in returned_by_item.values()
+                ]
+                messages.success(
+                    request,
+                    f"Berhasil menghapus {deleted_count} baris riwayat pengambilan tanpa dikembalikan ke stok "
+                    f"(stok aktual tidak berubah): {', '.join(summary_parts)}."
+                )
+            return _redirect_inventory_household_preserving_filters(request, history_tab='out')
+
+        else:
+            with transaction.atomic():
+                records = list(
+                    HouseholdStockIn.objects.select_related('item')
+                    .filter(id__in=clean_ids)
+                )
+                if not records:
+                    messages.warning(request, 'Data riwayat barang masuk yang dipilih tidak ditemukan atau sudah dihapus.')
+                    return _redirect_inventory_household_preserving_filters(request, history_tab='in')
+
+                reduce_by_item = {}
+                for rec in records:
+                    entry = reduce_by_item.setdefault(rec.item_id, {
+                        'item': rec.item,
+                        'qty': 0,
+                    })
+                    entry['qty'] += int(rec.quantity or 0)
+
+                if restore_stock:
+                    # Validasi agar penghapusan barang masuk tidak membuat stok aktual minus
+                    insufficient_errors = []
+                    for item_id, entry in reduce_by_item.items():
+                        locked_item = HouseholdItem.objects.select_for_update().get(pk=item_id)
+                        if locked_item.current_stock < entry['qty']:
+                            insufficient_errors.append(
+                                f"{locked_item.name} (stok aktual {locked_item.current_stock} {locked_item.unit}, "
+                                f"tidak cukup untuk mengurangi {entry['qty']} {locked_item.unit} karena sebagian sudah diambil)"
+                            )
+
+                    if insufficient_errors:
+                        messages.error(
+                            request,
+                            'Gagal menghapus riwayat barang masuk karena akan menyebabkan stok negatif: '
+                            + '; '.join(insufficient_errors) + '.'
+                        )
+                        return _redirect_inventory_household_preserving_filters(request, history_tab='in')
+                else:
+                    # Hapus baris riwayat masuk tanpa mengubah stok aktual:
+                    # kompensasi total_in yang berkurang dengan menaikkan stock_adjustment
+                    for item_id, entry in reduce_by_item.items():
+                        locked_item = HouseholdItem.objects.select_for_update().get(pk=item_id)
+                        locked_item.stock_adjustment = (locked_item.stock_adjustment or 0) + entry['qty']
+                        locked_item.save(update_fields=['stock_adjustment'])
+
+                deleted_count = len(records)
+                HouseholdStockIn.objects.filter(id__in=[r.id for r in records]).delete()
+
+            try:
+                ChangeStamp.bump('sync')
+            except Exception:
+                pass
+
+            if restore_stock:
+                summary_parts = [
+                    f"{entry['item'].name} (-{entry['qty']} {entry['item'].unit})"
+                    for entry in reduce_by_item.values()
+                ]
+                messages.success(
+                    request,
+                    f"Berhasil menghapus {deleted_count} baris riwayat barang masuk. "
+                    f"Penyesuaian stok: {', '.join(summary_parts)}."
+                )
+            else:
+                summary_parts = [
+                    f"{entry['item'].name} ({entry['qty']} {entry['item'].unit})"
+                    for entry in reduce_by_item.values()
+                ]
+                messages.success(
+                    request,
+                    f"Berhasil menghapus {deleted_count} baris riwayat barang masuk tanpa mengubah stok aktual: "
+                    f"{', '.join(summary_parts)}."
+                )
+            return _redirect_inventory_household_preserving_filters(request, history_tab='in')
 
     if request.method == 'POST' and request.POST.get('action') == 'update_stock_in_access':
         if not is_household_admin:
@@ -1715,7 +2798,6 @@ def inventory_household_view(request):
         )
         return redirect('inventory_household')
 
-    perm_cache = build_permission_cache()
     can_manage_stock_in = _can_manage_household_stock_in(request.user, cache=perm_cache)
     stock_in_role_access = []
     if is_household_admin:
@@ -1797,9 +2879,25 @@ def inventory_household_view(request):
     # Dropdown items for stock out (only items that exist in catalog)
     dropdown_items = sorted(enriched_items, key=lambda x: x['obj'].name)
 
+    history_tab = (request.GET.get('history_tab') or 'out').strip().lower()
+    if history_tab not in ('out', 'in'):
+        history_tab = 'out'
+
+    allocation_options = list(
+        HouseholdStockOut.objects.exclude(allocation__isnull=True)
+        .exclude(allocation__exact='')
+        .values_list('allocation', flat=True)
+        .distinct()
+        .order_by('allocation')
+    )
+
+    report_setting = HouseholdReportSetting.get_solo()
+
     context = {
         'items': filtered_items,
         'dropdown_items': dropdown_items,
+        'allocation_options': allocation_options,
+        'report_setting': report_setting,
         'total_items': total_items,
         'total_actual_stock': total_actual_stock,
         'count_habis': count_habis,
@@ -1814,10 +2912,792 @@ def inventory_household_view(request):
         'stock_in_list': stock_in_list,
         'today': timezone.localdate().isoformat(),
         'can_manage_stock_in': can_manage_stock_in,
+        'can_delete_history': can_delete_history,
+        'history_tab': history_tab,
         'is_household_admin': is_household_admin,
         'stock_in_role_access': stock_in_role_access,
     }
     return render(request, 'info/household.html', context)
+
+
+def _get_filtered_household_export_data(request):
+    """
+    Helper untuk mengambil data Barang Rumah Tangga & riwayat mutasi sesuai filter export:
+    - Periode tanggal (start_date, end_date)
+    - Nama barang (item_id dan/atau item_name / q)
+    - Alokasi penempatan (allocation)
+    - Status stok (status) & Kategori (category)
+    """
+    from datetime import date as dt_date
+
+    status_filter = (request.GET.get('status') or 'all').strip().lower()
+    category_filter = (request.GET.get('category') or '').strip()
+    item_id_raw = (request.GET.get('item_id') or '').strip()
+    item_id = int(item_id_raw) if item_id_raw.isdigit() else None
+    item_name_raw = (request.GET.get('item_name') or '').strip()
+    q_raw = (request.GET.get('q') or '').strip()
+    search_term_raw = item_name_raw or q_raw
+    search_term = search_term_raw.lower()
+    allocation_filter = (request.GET.get('allocation') or '').strip()
+
+    start_date_raw = (request.GET.get('start_date') or '').strip()
+    end_date_raw = (request.GET.get('end_date') or '').strip()
+    start_date = None
+    end_date = None
+    if start_date_raw:
+        try:
+            start_date = dt_date.fromisoformat(start_date_raw)
+        except ValueError:
+            start_date = None
+    if end_date_raw:
+        try:
+            end_date = dt_date.fromisoformat(end_date_raw)
+        except ValueError:
+            end_date = None
+    if start_date and end_date and start_date > end_date:
+        start_date, end_date = end_date, start_date
+
+    has_date_filter = bool(start_date or end_date)
+    if start_date and end_date:
+        period_label = f"{start_date.strftime('%d/%m/%Y')} s.d. {end_date.strftime('%d/%m/%Y')}"
+    elif start_date:
+        period_label = f"Mulai {start_date.strftime('%d/%m/%Y')}"
+    elif end_date:
+        period_label = f"Sampai {end_date.strftime('%d/%m/%Y')}"
+    else:
+        period_label = 'Semua Periode'
+
+    all_items = list(HouseholdItem.objects.prefetch_related('incoming_records', 'outgoing_records').all())
+    selected_item_label = ''
+    base_items = []
+    for item in all_items:
+        if item_id is not None and item.id != item_id:
+            continue
+        if item_id is not None and item.id == item_id:
+            selected_item_label = item.name
+
+        status = item.stock_status
+        if status_filter == 'habis' and status != 'Habis':
+            continue
+        elif status_filter == 'menipis' and status != 'Menipis':
+            continue
+        elif status_filter == 'aman' and status != 'Aman':
+            continue
+
+        if category_filter and item.category != category_filter:
+            continue
+
+        if search_term and (search_term not in item.name.lower() and search_term not in item.description.lower()):
+            continue
+
+        base_items.append(item)
+
+    base_ids = [it.id for it in base_items]
+    has_item_filter = (
+        (status_filter not in ('', 'all'))
+        or bool(category_filter)
+        or bool(search_term)
+        or (item_id is not None)
+    )
+
+    stock_out_qs = HouseholdStockOut.objects.select_related('item', 'recorded_by').order_by('-date', '-created_at')
+    stock_in_qs = HouseholdStockIn.objects.select_related('item', 'recorded_by').order_by('-date', '-created_at')
+
+    if has_item_filter:
+        stock_out_qs = stock_out_qs.filter(item_id__in=base_ids)
+        stock_in_qs = stock_in_qs.filter(item_id__in=base_ids)
+
+    if start_date:
+        stock_out_qs = stock_out_qs.filter(date__gte=start_date)
+        stock_in_qs = stock_in_qs.filter(date__gte=start_date)
+    if end_date:
+        stock_out_qs = stock_out_qs.filter(date__lte=end_date)
+        stock_in_qs = stock_in_qs.filter(date__lte=end_date)
+
+    if allocation_filter:
+        stock_out_qs = stock_out_qs.filter(allocation__icontains=allocation_filter)
+        # Fokuskan daftar barang & barang masuk pada barang yang dialokasikan ke penempatan tersebut
+        alloc_item_ids = list(stock_out_qs.values_list('item_id', flat=True).distinct())
+        base_items = [it for it in base_items if it.id in alloc_item_ids]
+        stock_in_qs = stock_in_qs.filter(item_id__in=alloc_item_ids)
+
+    # Hitung agregasi masuk/keluar sesuai periode (jika filter periode/alokasi aktif)
+    period_in_map = {}
+    period_out_map = {}
+    if has_date_filter or allocation_filter:
+        for row in stock_in_qs.values('item_id').annotate(tot=Sum('quantity')):
+            period_in_map[row['item_id']] = row['tot'] or 0
+        for row in stock_out_qs.values('item_id').annotate(tot=Sum('quantity')):
+            period_out_map[row['item_id']] = row['tot'] or 0
+
+    filtered_items = []
+    count_aman = 0
+    count_menipis = 0
+    count_habis = 0
+    total_actual_stock = 0
+
+    for item in base_items:
+        current_stock = item.current_stock
+        status = item.stock_status
+        if status == 'Habis':
+            count_habis += 1
+        elif status == 'Menipis':
+            count_menipis += 1
+        else:
+            count_aman += 1
+
+        if current_stock > 0:
+            total_actual_stock += current_stock
+
+        if has_date_filter or allocation_filter:
+            t_in = period_in_map.get(item.id, 0)
+            t_out = period_out_map.get(item.id, 0)
+        else:
+            t_in = item.total_in
+            t_out = item.total_out
+
+        filtered_items.append({
+            'obj': item,
+            'current_stock': current_stock,
+            'stock_status': status,
+            'total_in': t_in,
+            'total_out': t_out,
+        })
+
+    return {
+        'items': filtered_items,
+        'stock_out_list': list(stock_out_qs[:500]),
+        'stock_in_list': list(stock_in_qs[:500]),
+        'status_filter': status_filter or 'all',
+        'category_filter': category_filter,
+        'item_id': item_id,
+        'selected_item_label': selected_item_label,
+        'search_query': search_term_raw,
+        'allocation_filter': allocation_filter,
+        'start_date': start_date,
+        'end_date': end_date,
+        'period_label': period_label,
+        'has_date_filter': has_date_filter,
+        'count_aman': count_aman,
+        'count_menipis': count_menipis,
+        'count_habis': count_habis,
+        'total_actual_stock': total_actual_stock,
+    }
+
+
+def _format_indo_date_label(dt_val):
+    months = [
+        '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    ]
+    return f"{dt_val.day} {months[dt_val.month]} {dt_val.year}"
+
+
+@login_required
+def household_export_pdf_view(request):
+    """Export Laporan Stok & Riwayat Mutasi Barang Rumah Tangga ke PDF (Landscape A4)."""
+    from xml.sax.saxutils import escape as xml_escape
+    from PIL import Image as PILImage
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import cm
+    from reportlab.pdfgen import canvas as rl_canvas
+    from reportlab.platypus import Image as RLImage, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    data = _get_filtered_household_export_data(request)
+    items = data['items']
+    stock_out_list = data['stock_out_list']
+    stock_in_list = data['stock_in_list']
+    report_setting = HouseholdReportSetting.get_solo()
+
+    class HouseholdNumberedCanvas(rl_canvas.Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._saved_page_states = []
+
+        def showPage(self):
+            self._saved_page_states.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            num_pages = len(self._saved_page_states)
+            for state in self._saved_page_states:
+                self.__dict__.update(state)
+                self._draw_footer(num_pages)
+                super().showPage()
+            super().save()
+
+        def _draw_footer(self, page_count):
+            self.saveState()
+            page_w = landscape(A4)[0]
+            self.setStrokeColor(colors.HexColor('#CBD5E1'))
+            self.setLineWidth(0.5)
+            self.line(1.4 * cm, 1.3 * cm, page_w - 1.4 * cm, 1.3 * cm)
+            self.setFont('Helvetica', 8)
+            self.setFillColor(colors.HexColor('#64748B'))
+            self.drawString(1.4 * cm, 0.9 * cm, 'Portal SADEWA - Inventaris Barang Rumah Tangga BP3 Curug')
+            self.drawRightString(page_w - 1.4 * cm, 0.9 * cm, f'Halaman {self._pageNumber} dari {page_count}')
+            self.restoreState()
+
+    buf = io.BytesIO()
+    page_size = landscape(A4)
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=page_size,
+        leftMargin=1.4 * cm,
+        rightMargin=1.4 * cm,
+        topMargin=1.3 * cm,
+        bottomMargin=1.7 * cm,
+        title='Laporan Inventaris Barang Rumah Tangga',
+    )
+    usable_w = page_size[0] - 2.8 * cm
+
+    styles = getSampleStyleSheet()
+    st_title = ParagraphStyle('HHTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=14, leading=18, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
+    st_sub = ParagraphStyle('HHSub', parent=styles['Normal'], fontName='Helvetica', fontSize=9, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#475569'))
+    st_sec = ParagraphStyle('HHSec', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10.5, leading=14, alignment=TA_LEFT, textColor=colors.HexColor('#065F46'))
+    st_th = ParagraphStyle('HHTH', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, leading=10.5, alignment=TA_CENTER, textColor=colors.white)
+    st_td_c = ParagraphStyle('HHTDC', parent=styles['Normal'], fontName='Helvetica', fontSize=8, leading=11, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
+    st_sign = ParagraphStyle('HHSign', parent=styles['Normal'], fontName='Helvetica', fontSize=9, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
+
+    # Header ringkas tanpa Status / Kategori / Ringkasan stok
+    meta_parts = [f"Periode: <b>{xml_escape(data['period_label'])}</b>"]
+    if data['selected_item_label']:
+        meta_parts.append(f"Nama Barang: <b>{xml_escape(data['selected_item_label'])}</b>")
+    elif data['search_query']:
+        meta_parts.append(f"Nama Barang: <b>{xml_escape(data['search_query'])}</b>")
+    if data['allocation_filter']:
+        meta_parts.append(f"Alokasi Penempatan: <b>{xml_escape(data['allocation_filter'])}</b>")
+    meta_parts.append(f"Dicetak: {timezone.localtime().strftime('%d/%m/%Y %H:%M')} WIB")
+
+    in_col_label = 'MASUK (PERIODE)' if (data['has_date_filter'] or data['allocation_filter']) else 'TOTAL MASUK'
+    out_col_label = 'KELUAR (PERIODE)' if (data['has_date_filter'] or data['allocation_filter']) else 'TOTAL KELUAR'
+
+    story = [
+        Paragraph('LAPORAN INVENTARIS BARANG RUMAH TANGGA ASRAMA', st_title),
+        Paragraph('Unit Asrama, Kelas, &amp; Tata Boga — Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug', st_sub),
+        Spacer(1, 0.15 * cm),
+        Paragraph(' &nbsp;|&nbsp; '.join(meta_parts), st_sub),
+        Spacer(1, 0.35 * cm),
+        Paragraph('1. Daftar Stok Barang Rumah Tangga', st_sec),
+        Spacer(1, 0.15 * cm),
+    ]
+
+    # Cek apakah ada kolom KETERANGAN yang terisi di Tabel 1
+    has_item_desc = any((e['obj'].description or '').strip() for e in items)
+
+    stock_hdr = [
+        Paragraph('NO', st_th),
+        Paragraph('NAMA BARANG', st_th),
+        Paragraph('KATEGORI', st_th),
+        Paragraph('SATUAN', st_th),
+        Paragraph('MIN. STOK', st_th),
+        Paragraph(in_col_label, st_th),
+        Paragraph(out_col_label, st_th),
+        Paragraph('STOK AKTUAL', st_th),
+        Paragraph('STATUS STOK', st_th),
+    ]
+    if has_item_desc:
+        stock_hdr.append(Paragraph('KETERANGAN', st_th))
+    stock_rows = [stock_hdr]
+
+    total_in_sum = 0
+    total_out_sum = 0
+    for idx, entry in enumerate(items, start=1):
+        obj = entry['obj']
+        total_in_sum += entry['total_in']
+        total_out_sum += entry['total_out']
+        st_txt = entry['stock_status']
+        st_color = '#DC2626' if st_txt == 'Habis' else ('#D97706' if st_txt == 'Menipis' else '#059669')
+        row_cells = [
+            Paragraph(str(idx), st_td_c),
+            Paragraph(f"<b>{xml_escape(obj.name)}</b>", st_td_c),
+            Paragraph(xml_escape(obj.get_category_display() or obj.category), st_td_c),
+            Paragraph(xml_escape(obj.unit), st_td_c),
+            Paragraph(str(obj.min_stock), st_td_c),
+            Paragraph(f"+{entry['total_in']}", st_td_c),
+            Paragraph(f"-{entry['total_out']}", st_td_c),
+            Paragraph(f"<b>{entry['current_stock']}</b>", st_td_c),
+            Paragraph(f"<font color='{st_color}'><b>{xml_escape(st_txt)}</b></font>", st_td_c),
+        ]
+        if has_item_desc:
+            row_cells.append(Paragraph(xml_escape((obj.description or '').strip() or '-'), st_td_c))
+        stock_rows.append(row_cells)
+
+    if len(stock_rows) == 1:
+        empty_row = [Paragraph('-', st_td_c), Paragraph('Tidak ada data barang rumah tangga sesuai filter.', st_td_c)] + [Paragraph('-', st_td_c)] * (len(stock_hdr) - 2)
+        stock_rows.append(empty_row)
+    else:
+        tot_row = [
+            Paragraph('', st_td_c),
+            Paragraph(f"<b>TOTAL ({len(items)} Jenis Barang)</b>", st_td_c),
+            Paragraph('', st_td_c),
+            Paragraph('', st_td_c),
+            Paragraph('', st_td_c),
+            Paragraph(f"<b>+{total_in_sum}</b>", st_td_c),
+            Paragraph(f"<b>-{total_out_sum}</b>", st_td_c),
+            Paragraph(f"<b>{data['total_actual_stock']}</b>", st_td_c),
+            Paragraph('', st_td_c),
+        ]
+        if has_item_desc:
+            tot_row.append(Paragraph('', st_td_c))
+        stock_rows.append(tot_row)
+
+    if has_item_desc:
+        fixed1 = [1.1, 4.8, 2.7, 1.8, 2.1, 2.6, 2.6, 2.3, 2.3]
+        col_w1 = [w * cm for w in fixed1] + [usable_w - sum(fixed1) * cm]
+    else:
+        fixed1 = [1.2, 6.8, 3.2, 2.0, 2.4, 2.9, 2.9, 2.7]
+        col_w1 = [w * cm for w in fixed1] + [usable_w - sum(fixed1) * cm]
+
+    tbl1 = Table(stock_rows, colWidths=col_w1, repeatRows=1)
+    tbl1_style = [
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#065F46')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F8FAFC')]),
+        ('GRID', (0, 0), (-1, -1), 0.45, colors.HexColor('#CBD5E1')),
+        ('BOX', (0, 0), (-1, -1), 0.8, colors.HexColor('#0F172A')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 4),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+    ]
+    if items:
+        tbl1_style.append(('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#ECFDF5')))
+    tbl1.setStyle(TableStyle(tbl1_style))
+    story.append(tbl1)
+
+    # Tabel 2: Riwayat Pengambilan Barang (Keluar)
+    story.append(Spacer(1, 0.45 * cm))
+    story.append(Paragraph(f'2. Riwayat Pengambilan Barang (Keluar) — {len(stock_out_list)} Transaksi', st_sec))
+    story.append(Spacer(1, 0.15 * cm))
+
+    has_out_notes = any((rec.notes or '').strip() for rec in stock_out_list)
+    out_hdr = [
+        Paragraph('NO', st_th),
+        Paragraph('TANGGAL', st_th),
+        Paragraph('NAMA BARANG', st_th),
+        Paragraph('JUMLAH KELUAR', st_th),
+        Paragraph('ALOKASI PENEMPATAN', st_th),
+        Paragraph('NAMA PENGAMBIL', st_th),
+        Paragraph('PETUGAS PENCATAT', st_th),
+    ]
+    if has_out_notes:
+        out_hdr.append(Paragraph('KETERANGAN', st_th))
+    out_rows = [out_hdr]
+
+    for idx, rec in enumerate(stock_out_list, start=1):
+        recorder = (rec.recorded_by.full_name or rec.recorded_by.username) if rec.recorded_by else '-'
+        row_cells = [
+            Paragraph(str(idx), st_td_c),
+            Paragraph(rec.date.strftime('%d/%m/%Y') if rec.date else '-', st_td_c),
+            Paragraph(f"<b>{xml_escape(rec.item.name)}</b>", st_td_c),
+            Paragraph(f"-{rec.quantity} {xml_escape(rec.item.unit)}", st_td_c),
+            Paragraph(xml_escape(rec.allocation or '-'), st_td_c),
+            Paragraph(xml_escape(rec.recipient_name or '-'), st_td_c),
+            Paragraph(xml_escape(recorder), st_td_c),
+        ]
+        if has_out_notes:
+            row_cells.append(Paragraph(xml_escape((rec.notes or '').strip() or '-'), st_td_c))
+        out_rows.append(row_cells)
+
+    if len(out_rows) == 1:
+        out_rows.append([Paragraph('-', st_td_c), Paragraph('-', st_td_c), Paragraph('Belum ada catatan pengambilan barang.', st_td_c)] + [Paragraph('-', st_td_c)] * (len(out_hdr) - 3))
+
+    if has_out_notes:
+        fixed2 = [1.1, 2.4, 4.7, 2.7, 4.1, 3.6, 3.5]
+        col_w2 = [w * cm for w in fixed2] + [usable_w - sum(fixed2) * cm]
+    else:
+        fixed2 = [1.2, 2.7, 5.8, 3.0, 5.2, 4.5]
+        col_w2 = [w * cm for w in fixed2] + [usable_w - sum(fixed2) * cm]
+
+    tbl2 = Table(out_rows, colWidths=col_w2, repeatRows=1)
+    tbl2.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E3A8A')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F8FAFC')]),
+        ('GRID', (0, 0), (-1, -1), 0.45, colors.HexColor('#CBD5E1')),
+        ('BOX', (0, 0), (-1, -1), 0.8, colors.HexColor('#0F172A')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 4),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    story.append(tbl2)
+
+    # Tabel 3: Riwayat Barang Masuk
+    story.append(Spacer(1, 0.45 * cm))
+    story.append(Paragraph(f'3. Riwayat Barang Masuk (Restock) — {len(stock_in_list)} Transaksi', st_sec))
+    story.append(Spacer(1, 0.15 * cm))
+
+    has_in_notes = any((rec.notes or '').strip() for rec in stock_in_list)
+    in_hdr = [
+        Paragraph('NO', st_th),
+        Paragraph('TANGGAL MASUK', st_th),
+        Paragraph('NAMA BARANG', st_th),
+        Paragraph('JUMLAH MASUK', st_th),
+        Paragraph('SUMBER / VENDOR', st_th),
+        Paragraph('PETUGAS PENCATAT', st_th),
+    ]
+    if has_in_notes:
+        in_hdr.append(Paragraph('KETERANGAN', st_th))
+    in_rows = [in_hdr]
+
+    for idx, rec in enumerate(stock_in_list, start=1):
+        recorder = (rec.recorded_by.full_name or rec.recorded_by.username) if rec.recorded_by else '-'
+        row_cells = [
+            Paragraph(str(idx), st_td_c),
+            Paragraph(rec.date.strftime('%d/%m/%Y') if rec.date else '-', st_td_c),
+            Paragraph(f"<b>{xml_escape(rec.item.name)}</b>", st_td_c),
+            Paragraph(f"+{rec.quantity} {xml_escape(rec.item.unit)}", st_td_c),
+            Paragraph(xml_escape(rec.source_origin or 'Pengadaan Internal'), st_td_c),
+            Paragraph(xml_escape(recorder), st_td_c),
+        ]
+        if has_in_notes:
+            row_cells.append(Paragraph(xml_escape((rec.notes or '').strip() or '-'), st_td_c))
+        in_rows.append(row_cells)
+
+    if len(in_rows) == 1:
+        in_rows.append([Paragraph('-', st_td_c), Paragraph('-', st_td_c), Paragraph('Belum ada catatan barang masuk.', st_td_c)] + [Paragraph('-', st_td_c)] * (len(in_hdr) - 3))
+
+    if has_in_notes:
+        fixed3 = [1.1, 2.8, 5.2, 2.8, 5.0, 4.1]
+        col_w3 = [w * cm for w in fixed3] + [usable_w - sum(fixed3) * cm]
+    else:
+        fixed3 = [1.3, 3.2, 7.0, 3.3, 6.8]
+        col_w3 = [w * cm for w in fixed3] + [usable_w - sum(fixed3) * cm]
+
+    tbl3 = Table(in_rows, colWidths=col_w3, repeatRows=1)
+    tbl3.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0F766E')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F8FAFC')]),
+        ('GRID', (0, 0), (-1, -1), 0.45, colors.HexColor('#CBD5E1')),
+        ('BOX', (0, 0), (-1, -1), 0.8, colors.HexColor('#0F172A')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 4),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    story.append(tbl3)
+
+    # Blok Tanda Tangan Mengetahui Kepala Unit Asrama + TTD + Nama + NIP
+    story.append(Spacer(1, 0.55 * cm))
+    sig_png_bytes = report_setting.get_signature_png_bytes()
+    if sig_png_bytes:
+        try:
+            pil_im = PILImage.open(io.BytesIO(sig_png_bytes))
+            iw, ih = pil_im.size
+            max_w = 3.8 * cm
+            max_h = 1.65 * cm
+            ratio = min(max_w / max(iw, 1), max_h / max(ih, 1))
+            sig_flowable = RLImage(io.BytesIO(sig_png_bytes), width=iw * ratio, height=ih * ratio)
+            sig_flowable.hAlign = 'CENTER'
+        except Exception:
+            sig_flowable = Spacer(1, 1.5 * cm)
+    else:
+        sig_flowable = Spacer(1, 1.5 * cm)
+
+    today_indo = _format_indo_date_label(timezone.localdate())
+    head_title_txt = xml_escape(report_setting.head_title or 'Kepala Unit Asrama')
+    head_name_txt = xml_escape(report_setting.head_name or 'ADE SUGANDI')
+    head_nip_txt = xml_escape(report_setting.formatted_nip)
+
+    sign_block = [
+        Paragraph(f"Curug, {xml_escape(today_indo)}<br/>Mengetahui,<br/><b>{head_title_txt}</b>", st_sign),
+        Spacer(1, 0.15 * cm),
+        sig_flowable,
+        Spacer(1, 0.15 * cm),
+        Paragraph(f"<b><u>{head_name_txt}</u></b><br/><font size='8' color='#334155'>{head_nip_txt}</font>", st_sign),
+    ]
+    sign_w = 7.4 * cm
+    sign_wrapper = Table(
+        [[Paragraph('', st_td_c), sign_block]],
+        colWidths=[usable_w - sign_w, sign_w],
+    )
+    sign_wrapper.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('ALIGN', (1, 0), (1, 0), 'CENTER'),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ('LEFTPADDING', (0, 0), (-1, -1), 6),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    story.append(KeepTogether([sign_wrapper]))
+
+    doc.build(story, canvasmaker=HouseholdNumberedCanvas)
+    pdf_bytes = buf.getvalue()
+    today_tag = timezone.localdate().strftime('%Y%m%d')
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+    response['Content-Disposition'] = f'{disposition}; filename="Inventaris_Barang_Rumah_Tangga_{today_tag}.pdf"'
+    return response
+
+
+@login_required
+def household_export_excel_view(request):
+    """Export Laporan Stok & Riwayat Mutasi Barang Rumah Tangga ke Excel (.xlsx) multi-sheet."""
+    import openpyxl
+    from openpyxl.drawing.image import Image as XLImage
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    from PIL import Image as PILImage
+
+    data = _get_filtered_household_export_data(request)
+    items = data['items']
+    stock_out_list = data['stock_out_list']
+    stock_in_list = data['stock_in_list']
+    report_setting = HouseholdReportSetting.get_solo()
+    sig_png_bytes = report_setting.get_signature_png_bytes()
+    today_indo = _format_indo_date_label(timezone.localdate())
+
+    wb = openpyxl.Workbook()
+    thin_side = Side(style='thin', color='CBD5E1')
+    border_all = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    def _setup_sheet(ws, title_text, subtitle_text, headers, header_hex, col_widths):
+        ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.oddFooter.left.text = 'Portal SADEWA - Inventaris Barang Rumah Tangga BP3 Curug'
+        ws.oddFooter.right.text = 'Halaman &P dari &N'
+
+        last_col = get_column_letter(len(headers))
+        ws.merge_cells(f'A1:{last_col}1')
+        ws['A1'] = title_text
+        ws['A1'].font = Font(name='Calibri', size=13, bold=True, color='0F172A')
+        ws['A1'].alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[1].height = 24
+
+        ws.merge_cells(f'A2:{last_col}2')
+        ws['A2'] = subtitle_text
+        ws['A2'].font = Font(name='Calibri', size=10, italic=True, color='475569')
+        ws['A2'].alignment = Alignment(horizontal='center', vertical='center')
+
+        h_fill = PatternFill(start_color=header_hex, end_color=header_hex, fill_type='solid')
+        h_font = Font(name='Calibri', size=10, bold=True, color='FFFFFF')
+        ws.row_dimensions[4].height = 24
+        for c_idx, h_text in enumerate(headers, start=1):
+            cell = ws.cell(row=4, column=c_idx, value=h_text)
+            cell.fill = h_fill
+            cell.font = h_font
+            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+            cell.border = border_all
+            # Sesuaikan lebar kolom agar header tidak terpotong
+            min_hdr_width = len(str(h_text)) + 5
+            ws.column_dimensions[get_column_letter(c_idx)].width = max(col_widths[c_idx - 1], min_hdr_width)
+
+    def _append_signature_block(ws, start_row, total_cols):
+        sig_start_col = max(1, total_cols - 2)
+        c1 = get_column_letter(sig_start_col)
+        c2 = get_column_letter(total_cols)
+        r = start_row + 2
+
+        ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        ws[f'{c1}{r}'] = f'Curug, {today_indo}'
+        ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, color='0F172A')
+        ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        r += 1
+
+        ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        ws[f'{c1}{r}'] = 'Mengetahui,'
+        ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, color='0F172A')
+        ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        r += 1
+
+        ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        ws[f'{c1}{r}'] = report_setting.head_title or 'Kepala Unit Asrama'
+        ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, bold=True, color='0F172A')
+        ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        r += 1
+
+        # Area Tanda Tangan (3 baris kosong tinggi 20pt)
+        img_anchor_row = r
+        for offset in range(3):
+            ws.row_dimensions[r + offset].height = 20
+        if sig_png_bytes:
+            try:
+                pil_im = PILImage.open(io.BytesIO(sig_png_bytes))
+                iw, ih = pil_im.size
+                ratio = min(135.0 / max(iw, 1), 54.0 / max(ih, 1))
+                xl_img = XLImage(io.BytesIO(sig_png_bytes))
+                xl_img.width = int(iw * ratio)
+                xl_img.height = int(ih * ratio)
+                mid_col = get_column_letter(min(total_cols, sig_start_col + 1))
+                ws.add_image(xl_img, f'{mid_col}{img_anchor_row}')
+            except Exception:
+                pass
+        r += 3
+
+        ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        ws[f'{c1}{r}'] = report_setting.head_name or 'ADE SUGANDI'
+        ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, bold=True, underline='single', color='0F172A')
+        ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        r += 1
+
+        ws.merge_cells(f'{c1}{r}:{c2}{r}')
+        ws[f'{c1}{r}'] = report_setting.formatted_nip
+        ws[f'{c1}{r}'].font = Font(name='Calibri', size=9, color='334155')
+        ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+
+    # Header ringkas tanpa Status / Kategori / Ringkasan stok
+    printed_str = timezone.localtime().strftime('%d/%m/%Y %H:%M')
+    filter_parts = [f"Periode: {data['period_label']}"]
+    if data['selected_item_label']:
+        filter_parts.append(f"Nama Barang: {data['selected_item_label']}")
+    elif data['search_query']:
+        filter_parts.append(f"Nama Barang: {data['search_query']}")
+    if data['allocation_filter']:
+        filter_parts.append(f"Alokasi: {data['allocation_filter']}")
+    filter_parts.append(f"Dicetak: {printed_str} WIB")
+    filter_desc = ' | '.join(filter_parts)
+
+    xls_in_hdr = 'MASUK (PERIODE)' if (data['has_date_filter'] or data['allocation_filter']) else 'TOTAL MASUK'
+    xls_out_hdr = 'KELUAR (PERIODE)' if (data['has_date_filter'] or data['allocation_filter']) else 'TOTAL KELUAR'
+
+    # Sheet 1: Daftar Stok Barang Rumah Tangga
+    ws1 = wb.active
+    ws1.title = 'Stok Barang Rumah Tangga'
+    has_item_desc = any((e['obj'].description or '').strip() for e in items)
+    hdr1 = ['NO', 'NAMA BARANG', 'KATEGORI', 'SATUAN', 'MIN. STOK', xls_in_hdr, xls_out_hdr, 'STOK AKTUAL', 'STATUS STOK']
+    widths1 = [8, 34, 18, 12, 14, 18, 18, 16, 16]
+    if has_item_desc:
+        hdr1.append('KETERANGAN')
+        widths1.append(30)
+
+    _setup_sheet(ws1, 'LAPORAN INVENTARIS BARANG RUMAH TANGGA ASRAMA', filter_desc, hdr1, '065F46', widths1)
+    row_num = 5
+    sum_in = 0
+    sum_out = 0
+    for idx, entry in enumerate(items, start=1):
+        obj = entry['obj']
+        sum_in += entry['total_in']
+        sum_out += entry['total_out']
+        vals = [
+            idx, obj.name, obj.get_category_display() or obj.category, obj.unit,
+            obj.min_stock, entry['total_in'], entry['total_out'], entry['current_stock'],
+            entry['stock_status'],
+        ]
+        if has_item_desc:
+            vals.append((obj.description or '').strip() or '-')
+        for c_idx, val in enumerate(vals, start=1):
+            cell = ws1.cell(row=row_num, column=c_idx, value=val)
+            cell.font = Font(name='Calibri', size=10, color='0F172A')
+            cell.border = border_all
+            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        row_num += 1
+
+    tot_fill = PatternFill(start_color='ECFDF5', end_color='ECFDF5', fill_type='solid')
+    c_tot_lbl = ws1.cell(row=row_num, column=2, value=f'TOTAL ({len(items)} Jenis Barang)')
+    c_tot_lbl.font = Font(name='Calibri', size=10, bold=True)
+    c_tot_lbl.alignment = Alignment(horizontal='center', vertical='center')
+    for col_i, val in ((6, sum_in), (7, sum_out), (8, data['total_actual_stock'])):
+        c = ws1.cell(row=row_num, column=col_i, value=val)
+        c.font = Font(name='Calibri', size=10, bold=True)
+        c.alignment = Alignment(horizontal='center', vertical='center')
+    for c_idx in range(1, len(hdr1) + 1):
+        ws1.cell(row=row_num, column=c_idx).border = border_all
+        ws1.cell(row=row_num, column=c_idx).fill = tot_fill
+    _append_signature_block(ws1, row_num, len(hdr1))
+
+    # Sheet 2: Riwayat Pengambilan Barang (Keluar)
+    ws2 = wb.create_sheet(title='Riwayat Pengambilan')
+    has_out_notes = any((rec.notes or '').strip() for rec in stock_out_list)
+    hdr2 = ['NO', 'TANGGAL', 'NAMA BARANG', 'KATEGORI', 'JUMLAH KELUAR', 'SATUAN', 'ALOKASI PENEMPATAN', 'NAMA PENGAMBIL', 'PETUGAS PENCATAT']
+    widths2 = [8, 15, 30, 17, 17, 12, 26, 24, 22]
+    if has_out_notes:
+        hdr2.append('KETERANGAN')
+        widths2.append(28)
+
+    _setup_sheet(ws2, 'RIWAYAT PENGAMBILAN BARANG RUMAH TANGGA (KELUAR)', filter_desc, hdr2, '1E3A8A', widths2)
+    row_num = 5
+    out_qty_sum = 0
+    for idx, rec in enumerate(stock_out_list, start=1):
+        out_qty_sum += rec.quantity
+        recorder = (rec.recorded_by.full_name or rec.recorded_by.username) if rec.recorded_by else '-'
+        vals = [
+            idx, rec.date.strftime('%d/%m/%Y') if rec.date else '-', rec.item.name,
+            rec.item.category, rec.quantity, rec.item.unit,
+            rec.allocation or '-', rec.recipient_name or '-', recorder,
+        ]
+        if has_out_notes:
+            vals.append((rec.notes or '').strip() or '-')
+        for c_idx, val in enumerate(vals, start=1):
+            cell = ws2.cell(row=row_num, column=c_idx, value=val)
+            cell.font = Font(name='Calibri', size=10, color='0F172A')
+            cell.border = border_all
+            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        row_num += 1
+
+    tot_fill2 = PatternFill(start_color='EFF6FF', end_color='EFF6FF', fill_type='solid')
+    c_out_lbl = ws2.cell(row=row_num, column=3, value=f'TOTAL ({len(stock_out_list)} Transaksi)')
+    c_out_lbl.font = Font(name='Calibri', size=10, bold=True)
+    c_out_lbl.alignment = Alignment(horizontal='center', vertical='center')
+    c_out = ws2.cell(row=row_num, column=5, value=out_qty_sum)
+    c_out.font = Font(name='Calibri', size=10, bold=True)
+    c_out.alignment = Alignment(horizontal='center', vertical='center')
+    for c_idx in range(1, len(hdr2) + 1):
+        ws2.cell(row=row_num, column=c_idx).border = border_all
+        ws2.cell(row=row_num, column=c_idx).fill = tot_fill2
+    _append_signature_block(ws2, row_num, len(hdr2))
+
+    # Sheet 3: Riwayat Barang Masuk
+    ws3 = wb.create_sheet(title='Riwayat Barang Masuk')
+    has_in_notes = any((rec.notes or '').strip() for rec in stock_in_list)
+    hdr3 = ['NO', 'TANGGAL MASUK', 'NAMA BARANG', 'KATEGORI', 'JUMLAH MASUK', 'SATUAN', 'SUMBER / VENDOR', 'PETUGAS PENCATAT']
+    widths3 = [8, 17, 32, 17, 17, 12, 28, 22]
+    if has_in_notes:
+        hdr3.append('KETERANGAN')
+        widths3.append(28)
+
+    _setup_sheet(ws3, 'RIWAYAT BARANG RUMAH TANGGA MASUK (RESTOCK)', filter_desc, hdr3, '0F766E', widths3)
+    row_num = 5
+    in_qty_sum = 0
+    for idx, rec in enumerate(stock_in_list, start=1):
+        in_qty_sum += rec.quantity
+        recorder = (rec.recorded_by.full_name or rec.recorded_by.username) if rec.recorded_by else '-'
+        vals = [
+            idx, rec.date.strftime('%d/%m/%Y') if rec.date else '-', rec.item.name,
+            rec.item.category, rec.quantity, rec.item.unit,
+            rec.source_origin or 'Pengadaan Internal', recorder,
+        ]
+        if has_in_notes:
+            vals.append((rec.notes or '').strip() or '-')
+        for c_idx, val in enumerate(vals, start=1):
+            cell = ws3.cell(row=row_num, column=c_idx, value=val)
+            cell.font = Font(name='Calibri', size=10, color='0F172A')
+            cell.border = border_all
+            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        row_num += 1
+
+    tot_fill3 = PatternFill(start_color='F0FDFA', end_color='F0FDFA', fill_type='solid')
+    c_in_lbl = ws3.cell(row=row_num, column=3, value=f'TOTAL ({len(stock_in_list)} Transaksi)')
+    c_in_lbl.font = Font(name='Calibri', size=10, bold=True)
+    c_in_lbl.alignment = Alignment(horizontal='center', vertical='center')
+    c_in = ws3.cell(row=row_num, column=5, value=in_qty_sum)
+    c_in.font = Font(name='Calibri', size=10, bold=True)
+    c_in.alignment = Alignment(horizontal='center', vertical='center')
+    for c_idx in range(1, len(hdr3) + 1):
+        ws3.cell(row=row_num, column=c_idx).border = border_all
+        ws3.cell(row=row_num, column=c_idx).fill = tot_fill3
+    _append_signature_block(ws3, row_num, len(hdr3))
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    today_tag = timezone.localdate().strftime('%Y%m%d')
+    response = HttpResponse(
+        buf.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="Inventaris_Barang_Rumah_Tangga_{today_tag}.xlsx"'
+    return response
 
 
 @login_required
@@ -1894,7 +3774,30 @@ def household_stock_in_view(request):
                 item.photo = None
 
             item.save()
-            messages.success(request, f'Foto & informasi produk "{item.name}" berhasil diperbarui!')
+
+            stock_msg = ''
+            if _is_household_admin(request.user) and 'new_stock' in request.POST:
+                raw_new_stock = (request.POST.get('new_stock') or '').strip()
+                if raw_new_stock != '':
+                    try:
+                        parsed_stock = int(raw_new_stock)
+                    except (ValueError, TypeError):
+                        messages.error(request, 'Gagal: Jumlah stok baru harus berupa angka bulat yang valid.')
+                        return redirect('inventory_household')
+                    if parsed_stock < 0:
+                        messages.error(request, 'Gagal: Jumlah stok baru tidak boleh kurang dari 0.')
+                        return redirect('inventory_household')
+                    _, old_stock, updated_stock, diff = _apply_household_stock_adjustment(
+                        item.pk, parsed_stock, request.user, notes=request.POST.get('adjustment_notes', '')
+                    )
+                    if diff != 0:
+                        stock_msg = f' Stok disesuaikan: {old_stock} -> {updated_stock} {item.unit}.'
+
+            try:
+                ChangeStamp.bump('sync')
+            except Exception:
+                pass
+            messages.success(request, f'Foto & informasi produk "{item.name}" berhasil diperbarui!{stock_msg}')
             return redirect('inventory_household')
 
         elif mode == 'new':

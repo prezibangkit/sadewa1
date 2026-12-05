@@ -30,10 +30,6 @@
             </button>
             {% endif %}
             {% if can_manage_stock_in %}
-            <button type="button" onclick="openNewItemModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
-                <i class="fa-solid fa-plus-circle"></i>
-                <span>+ Tambah Barang Baru</span>
-            </button>
             <button type="button" onclick="openRestockModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
                 <i class="fa-solid fa-arrow-down"></i>
                 <span>Input Barang Masuk</span>
@@ -105,7 +101,7 @@
         </div>
     </div>
 
-    <!-- Marketplace Hero Banner & Quick Cart Shortcuts -->
+    <!-- Marketplace Hero Banner & Export PDF / Excel -->
     <div class="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white rounded-2xl shadow-md p-5 border border-emerald-800/80 relative overflow-hidden">
         <div class="absolute -right-6 -bottom-8 opacity-10 text-8xl pointer-events-none">
             <i class="fa-solid fa-store"></i>
@@ -124,21 +120,19 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                {% if can_manage_stock_in %}
-                <button type="button" onclick="openNewItemModal()" class="px-3.5 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs rounded-xl shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
-                    <i class="fa-solid fa-camera"></i>
-                    <span>+ Tambah Produk Baru</span>
+                <button type="button"
+                        data-rbac-ignore="1"
+                        onclick="openHouseholdExportModal('pdf')"
+                        class="px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-file-pdf text-sm"></i>
+                    <span>Export PDF</span>
                 </button>
-                <button type="button" onclick="openMarketplaceRestockCartModal()" class="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
-                    <i class="fa-solid fa-cart-flatbed"></i>
-                    <span>Keranjang Masuk</span>
-                    <span id="bannerRestockCartCount" class="px-1.5 py-0.5 rounded-full bg-white text-blue-700 text-[10px] font-extrabold">0</span>
-                </button>
-                {% endif %}
-                <button type="button" data-rbac-ignore="1" onclick="openMarketplaceTakeCartModal()" class="px-4 py-2.5 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs rounded-xl shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
-                    <i class="fa-solid fa-cart-shopping"></i>
-                    <span>Keranjang Ambil</span>
-                    <span id="bannerTakeCartCount" class="px-1.5 py-0.5 rounded-full bg-slate-950 text-emerald-300 text-[10px] font-extrabold">0</span>
+                <button type="button"
+                        data-rbac-ignore="1"
+                        onclick="openHouseholdExportModal('excel')"
+                        class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs rounded-xl shadow-sm transition inline-flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-file-excel text-sm"></i>
+                    <span>Export Excel</span>
                 </button>
             </div>
         </div>
@@ -350,7 +344,7 @@
                             <!-- Tombol Edit Foto & Info Produk (Kanan Atas, khusus pengelola stok masuk) -->
                             {% if can_manage_stock_in %}
                             <button type="button"
-                                onclick="openEditHouseholdItemModal('{{ row.obj.id }}', '{{ row.obj.name|escapejs }}', '{{ row.obj.category|escapejs }}', '{{ row.obj.unit|escapejs }}', '{{ row.obj.min_stock }}', '{{ row.obj.description|escapejs }}', '{{ row.photo_url|escapejs }}')"
+                                onclick="openEditHouseholdItemModal('{{ row.obj.id }}', '{{ row.obj.name|escapejs }}', '{{ row.obj.category|escapejs }}', '{{ row.obj.unit|escapejs }}', '{{ row.obj.min_stock }}', '{{ row.obj.description|escapejs }}', '{{ row.photo_url|escapejs }}', '{{ row.current_stock }}')"
                                 class="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 hover:bg-indigo-600 text-slate-700 hover:text-white shadow-sm border border-slate-200/80 flex items-center justify-center transition cursor-pointer"
                                 title="Upload / Ubah Foto & Info Barang">
                                 <i class="fa-solid fa-camera text-[11px]"></i>
@@ -379,7 +373,17 @@
                             <!-- Informasi Stok Utama -->
                             <div class="flex items-end justify-between bg-slate-50 rounded-xl px-2.5 py-2 border border-slate-100">
                                 <div>
-                                    <span class="text-[9px] uppercase font-bold text-slate-400 block">Stok Aktual</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="text-[9px] uppercase font-bold text-slate-400">Stok Aktual</span>
+                                        {% if is_household_admin %}
+                                        <button type="button"
+                                            onclick="openAdjustHouseholdStockModal('{{ row.obj.id }}', '{{ row.obj.name|escapejs }}', '{{ row.current_stock }}', '{{ row.obj.unit|escapejs }}')"
+                                            class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 text-[9px] font-bold inline-flex items-center gap-0.5 transition cursor-pointer"
+                                            title="Ubah Jumlah Stok (Khusus Admin)">
+                                            <i class="fa-solid fa-pen text-[8px]"></i> Ubah
+                                        </button>
+                                        {% endif %}
+                                    </div>
                                     <span class="text-base font-black leading-none {% if row.stock_status == 'Habis' %}text-rose-600{% elif row.stock_status == 'Menipis' %}text-amber-600{% else %}text-emerald-700{% endif %}">
                                         {{ row.current_stock }}
                                         <span class="text-[10px] font-semibold text-slate-500">{{ row.obj.unit }}</span>
@@ -512,7 +516,17 @@
                         <td class="py-3 px-4 text-center font-semibold text-blue-600">+{{ row.total_in }}</td>
                         <td class="py-3 px-4 text-center font-semibold text-amber-600">-{{ row.total_out }}</td>
                         <td class="py-3 px-4 text-center bg-slate-50/60 font-extrabold text-sm {% if row.stock_status == 'Habis' %}text-rose-600{% elif row.stock_status == 'Menipis' %}text-amber-600{% else %}text-emerald-700{% endif %}">
-                            {{ row.current_stock }} <span class="text-[10px] font-normal text-slate-500">{{ row.obj.unit }}</span>
+                            <div class="inline-flex items-center justify-center gap-1.5">
+                                <span>{{ row.current_stock }} <span class="text-[10px] font-normal text-slate-500">{{ row.obj.unit }}</span></span>
+                                {% if is_household_admin %}
+                                <button type="button"
+                                    onclick="openAdjustHouseholdStockModal('{{ row.obj.id }}', '{{ row.obj.name|escapejs }}', '{{ row.current_stock }}', '{{ row.obj.unit|escapejs }}')"
+                                    class="w-6 h-6 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-800 inline-flex items-center justify-center transition cursor-pointer"
+                                    title="Ubah Jumlah Stok (Khusus Admin)">
+                                    <i class="fa-solid fa-pen-to-square text-[10px]"></i>
+                                </button>
+                                {% endif %}
+                            </div>
                         </td>
                         <td class="py-3 px-4 text-center">
                             {% if row.stock_status == 'Habis' %}
@@ -584,86 +598,204 @@
         </div>
 
         <!-- Panel 1: Riwayat Pengambilan Keluar -->
-        <div id="historyPanelOut" class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-600">
-                <thead class="bg-slate-50 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
-                    <tr>
-                        <th class="py-3 px-4 w-12 text-center">No</th>
-                        <th class="py-3 px-4">Tanggal</th>
-                        <th class="py-3 px-4">Nama Barang</th>
-                        <th class="py-3 px-4 text-center">Jumlah Keluar</th>
-                        <th class="py-3 px-4 font-bold text-emerald-800">Alokasi Penempatan</th>
-                        <th class="py-3 px-4 font-bold text-slate-800">Nama Pengambil Barang</th>
-                        <th class="py-3 px-4">Petugas Pencatat</th>
-                        <th class="py-3 px-4">Keterangan / Keperluan</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for rec in stock_out_list %}
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="py-2.5 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
-                        <td class="py-2.5 px-4 font-medium text-slate-700 whitespace-nowrap">{{ rec.date|date:"d M Y" }}</td>
-                        <td class="py-2.5 px-4 font-bold text-slate-800">{{ rec.item.name }}</td>
-                        <td class="py-2.5 px-4 text-center font-bold text-amber-600 whitespace-nowrap">-{{ rec.quantity }} {{ rec.item.unit }}</td>
-                        <td class="py-2.5 px-4">
-                            <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                {{ rec.allocation }}
-                            </span>
-                        </td>
-                        <td class="py-2.5 px-4 font-semibold text-slate-800 flex items-center gap-1.5">
-                            <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px] flex items-center justify-center">
-                                {{ rec.recipient_name|make_list|first|upper }}
-                            </div>
-                            <span>{{ rec.recipient_name }}</span>
-                        </td>
-                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{% if rec.recorded_by %}{{ rec.recorded_by.full_name|default:rec.recorded_by.username }}{% else %}-{% endif %}</td>
-                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.notes|default:"-" }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="8" class="text-center py-8 text-slate-400">
-                            Belum ada catatan pengambilan barang keluar.
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+        <div id="historyPanelOut">
+            {% if can_delete_history %}
+            <form id="bulkDeleteStockOutForm" method="post" action="{% url 'inventory_household' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="bulk_delete">
+                <input type="hidden" name="record_type" value="out">
+                <input type="hidden" name="restore_stock" id="bulkOutRestoreStockInput" value="1">
+                <input type="hidden" name="status" value="{{ status_filter }}">
+                <input type="hidden" name="category" value="{{ category_filter }}">
+                <input type="hidden" name="q" value="{{ search_query }}">
+                <input type="hidden" name="history_tab" value="out">
+
+                <!-- Notifikasi Pilihan Hapus Massal (Muncul otomatis saat baris dicentang) -->
+                <div id="bulkDeleteOutBar" class="hidden px-4 py-3 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-600 text-white font-bold text-[11px]">
+                            <i class="fa-solid fa-bell text-[10px]"></i>
+                            <span id="bulkOutSelectedCount">0</span> baris dipilih (<span id="bulkOutTotalQty">0</span> unit)
+                        </span>
+                        <span class="text-[11px] font-semibold text-amber-900">
+                            Pilih tindakan hapus untuk baris yang dicentang:
+                        </span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="openBulkDeleteHistoryModal('out', '1')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span>Hapus &amp; Kembalikan ke Stok</span>
+                        </button>
+                        <button type="button" onclick="openBulkDeleteHistoryModal('out', '0')" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-trash-can"></i>
+                            <span>Hapus Tanpa Dikembalikan ke Stok</span>
+                        </button>
+                        <button type="button" onclick="clearHistorySelection('out')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-semibold text-[11px] transition cursor-pointer">
+                            Batal
+                        </button>
+                    </div>
+                </div>
+            {% endif %}
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs text-slate-600">
+                        <thead class="bg-slate-50 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                            <tr>
+                                {% if can_delete_history %}
+                                <th class="py-3 px-3 w-10 text-center">
+                                    <input type="checkbox" id="selectAllStockOut" onchange="toggleAllHistoryCheckboxes('out', this.checked)" title="Pilih semua baris pengambilan" class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                                </th>
+                                {% endif %}
+                                <th class="py-3 px-4 w-12 text-center">No</th>
+                                <th class="py-3 px-4">Tanggal</th>
+                                <th class="py-3 px-4">Nama Barang</th>
+                                <th class="py-3 px-4 text-center">Jumlah Keluar</th>
+                                <th class="py-3 px-4 font-bold text-emerald-800">Alokasi Penempatan</th>
+                                <th class="py-3 px-4 font-bold text-slate-800">Nama Pengambil Barang</th>
+                                <th class="py-3 px-4">Petugas Pencatat</th>
+                                <th class="py-3 px-4">Keterangan / Keperluan</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            {% for rec in stock_out_list %}
+                            <tr class="history-out-row hover:bg-slate-50 transition">
+                                {% if can_delete_history %}
+                                <td class="py-2.5 px-3 text-center">
+                                    <input type="checkbox"
+                                           name="record_ids[]"
+                                           value="{{ rec.id }}"
+                                           data-qty="{{ rec.quantity }}"
+                                           data-item-name="{{ rec.item.name }}"
+                                           data-unit="{{ rec.item.unit }}"
+                                           onchange="updateHistoryBulkBar('out')"
+                                           class="stock-out-row-checkbox w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                                </td>
+                                {% endif %}
+                                <td class="py-2.5 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
+                                <td class="py-2.5 px-4 font-medium text-slate-700 whitespace-nowrap">{{ rec.date|date:"d M Y" }}</td>
+                                <td class="py-2.5 px-4 font-bold text-slate-800">{{ rec.item.name }}</td>
+                                <td class="py-2.5 px-4 text-center font-bold text-amber-600 whitespace-nowrap">-{{ rec.quantity }} {{ rec.item.unit }}</td>
+                                <td class="py-2.5 px-4">
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                        {{ rec.allocation }}
+                                    </span>
+                                </td>
+                                <td class="py-2.5 px-4 font-semibold text-slate-800 flex items-center gap-1.5">
+                                    <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px] flex items-center justify-center">
+                                        {{ rec.recipient_name|make_list|first|upper }}
+                                    </div>
+                                    <span>{{ rec.recipient_name }}</span>
+                                </td>
+                                <td class="py-2.5 px-4 text-slate-500 text-[11px]">{% if rec.recorded_by %}{{ rec.recorded_by.full_name|default:rec.recorded_by.username }}{% else %}-{% endif %}</td>
+                                <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.notes|default:"-" }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="{% if can_delete_history %}9{% else %}8{% endif %}" class="text-center py-8 text-slate-400">
+                                    Belum ada catatan pengambilan barang keluar.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% if can_delete_history %}
+            </form>
+            {% endif %}
         </div>
 
         <!-- Panel 2: Riwayat Barang Masuk -->
-        <div id="historyPanelIn" class="overflow-x-auto hidden">
-            <table class="w-full text-left text-xs text-slate-600">
-                <thead class="bg-slate-50 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
-                    <tr>
-                        <th class="py-3 px-4 w-12 text-center">No</th>
-                        <th class="py-3 px-4">Tanggal Masuk</th>
-                        <th class="py-3 px-4">Nama Barang</th>
-                        <th class="py-3 px-4 text-center">Jumlah Masuk</th>
-                        <th class="py-3 px-4">Sumber / Asal Pengadaan</th>
-                        <th class="py-3 px-4">Petugas Pencatat</th>
-                        <th class="py-3 px-4">Keterangan</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    {% for rec in stock_in_list %}
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="py-2.5 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
-                        <td class="py-2.5 px-4 font-medium text-slate-700 whitespace-nowrap">{{ rec.date|date:"d M Y" }}</td>
-                        <td class="py-2.5 px-4 font-bold text-slate-800">{{ rec.item.name }}</td>
-                        <td class="py-2.5 px-4 text-center font-bold text-blue-600 whitespace-nowrap">+{{ rec.quantity }} {{ rec.item.unit }}</td>
-                        <td class="py-2.5 px-4 text-slate-700">{{ rec.source_origin|default:"Pengadaan Internal" }}</td>
-                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{% if rec.recorded_by %}{{ rec.recorded_by.full_name|default:rec.recorded_by.username }}{% else %}-{% endif %}</td>
-                        <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.notes|default:"-" }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="7" class="text-center py-8 text-slate-400">
-                            Belum ada catatan barang masuk.
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+        <div id="historyPanelIn" class="hidden">
+            {% if can_delete_history %}
+            <form id="bulkDeleteStockInForm" method="post" action="{% url 'inventory_household' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="bulk_delete">
+                <input type="hidden" name="record_type" value="in">
+                <input type="hidden" name="restore_stock" id="bulkInRestoreStockInput" value="1">
+                <input type="hidden" name="status" value="{{ status_filter }}">
+                <input type="hidden" name="category" value="{{ category_filter }}">
+                <input type="hidden" name="q" value="{{ search_query }}">
+                <input type="hidden" name="history_tab" value="in">
+
+                <!-- Notifikasi Pilihan Hapus Massal Barang Masuk -->
+                <div id="bulkDeleteInBar" class="hidden px-4 py-3 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-600 text-white font-bold text-[11px]">
+                            <i class="fa-solid fa-bell text-[10px]"></i>
+                            <span id="bulkInSelectedCount">0</span> baris dipilih (<span id="bulkInTotalQty">0</span> unit)
+                        </span>
+                        <span class="text-[11px] font-semibold text-amber-900">
+                            Pilih tindakan hapus untuk baris yang dicentang:
+                        </span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="openBulkDeleteHistoryModal('in', '1')" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-scale-balanced"></i>
+                            <span>Hapus &amp; Sesuaikan Stok</span>
+                        </button>
+                        <button type="button" onclick="openBulkDeleteHistoryModal('in', '0')" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-trash-can"></i>
+                            <span>Hapus Tanpa Mengubah Stok</span>
+                        </button>
+                        <button type="button" onclick="clearHistorySelection('in')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-semibold text-[11px] transition cursor-pointer">
+                            Batal
+                        </button>
+                    </div>
+                </div>
+            {% endif %}
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs text-slate-600">
+                        <thead class="bg-slate-50 text-slate-700 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                            <tr>
+                                {% if can_delete_history %}
+                                <th class="py-3 px-3 w-10 text-center">
+                                    <input type="checkbox" id="selectAllStockIn" onchange="toggleAllHistoryCheckboxes('in', this.checked)" title="Pilih semua baris barang masuk" class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                                </th>
+                                {% endif %}
+                                <th class="py-3 px-4 w-12 text-center">No</th>
+                                <th class="py-3 px-4">Tanggal Masuk</th>
+                                <th class="py-3 px-4">Nama Barang</th>
+                                <th class="py-3 px-4 text-center">Jumlah Masuk</th>
+                                <th class="py-3 px-4">Sumber / Asal Pengadaan</th>
+                                <th class="py-3 px-4">Petugas Pencatat</th>
+                                <th class="py-3 px-4">Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            {% for rec in stock_in_list %}
+                            <tr class="history-in-row hover:bg-slate-50 transition">
+                                {% if can_delete_history %}
+                                <td class="py-2.5 px-3 text-center">
+                                    <input type="checkbox"
+                                           name="record_ids[]"
+                                           value="{{ rec.id }}"
+                                           data-qty="{{ rec.quantity }}"
+                                           data-item-name="{{ rec.item.name }}"
+                                           data-unit="{{ rec.item.unit }}"
+                                           onchange="updateHistoryBulkBar('in')"
+                                           class="stock-in-row-checkbox w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                                </td>
+                                {% endif %}
+                                <td class="py-2.5 px-4 text-center text-slate-400 font-medium">{{ forloop.counter }}</td>
+                                <td class="py-2.5 px-4 font-medium text-slate-700 whitespace-nowrap">{{ rec.date|date:"d M Y" }}</td>
+                                <td class="py-2.5 px-4 font-bold text-slate-800">{{ rec.item.name }}</td>
+                                <td class="py-2.5 px-4 text-center font-bold text-blue-600 whitespace-nowrap">+{{ rec.quantity }} {{ rec.item.unit }}</td>
+                                <td class="py-2.5 px-4 text-slate-700">{{ rec.source_origin|default:"Pengadaan Internal" }}</td>
+                                <td class="py-2.5 px-4 text-slate-500 text-[11px]">{% if rec.recorded_by %}{{ rec.recorded_by.full_name|default:rec.recorded_by.username }}{% else %}-{% endif %}</td>
+                                <td class="py-2.5 px-4 text-slate-500 text-[11px]">{{ rec.notes|default:"-" }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="{% if can_delete_history %}8{% else %}7{% endif %}" class="text-center py-8 text-slate-400">
+                                    Belum ada catatan barang masuk.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% if can_delete_history %}
+            </form>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -1437,6 +1569,27 @@
                     <label class="block font-bold text-slate-700 mb-1">Deskripsi / Spesifikasi</label>
                     <input type="text" name="description" id="editHhDescription" placeholder="Merk, ukuran, atau keterangan barang..." class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                 </div>
+                {% if is_household_admin %}
+                <div class="sm:col-span-2 bg-amber-50/80 border border-amber-200 rounded-xl p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="font-extrabold text-amber-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-sliders text-amber-600"></i>
+                            <span>Ubah Jumlah Stok Aktual (Khusus Admin)</span>
+                        </label>
+                        <span class="text-[10px] font-semibold text-amber-700">Otomatis tercatat di riwayat</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Jumlah Stok Aktual Baru</label>
+                            <input type="number" name="new_stock" id="editHhStock" min="0" class="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white font-extrabold text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Catatan Penyesuaian (Opsional)</label>
+                            <input type="text" name="adjustment_notes" id="editHhAdjNotes" placeholder="Contoh: Hasil Stock Opname..." class="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
             </div>
 
             <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
@@ -1444,6 +1597,417 @@
                 <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
                     <i class="fa-solid fa-floppy-disk"></i>
                     <span>Simpan Perubahan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if is_household_admin %}
+<!-- ============================================================== -->
+<!-- MODAL KHUSUS ADMIN: UBAH / KOREKSI JUMLAH STOK BARANG          -->
+<!-- ============================================================== -->
+<div id="adjustHouseholdStockModal" class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-amber-100 flex items-center justify-between bg-gradient-to-r from-amber-500 to-orange-500 text-white">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-sliders"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm text-white">Ubah Jumlah Stok Barang</h4>
+                    <p class="text-[11px] text-amber-100">Penyesuaian stok aktual khusus Admin (Stock Opname)</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeAdjustHouseholdStockModal()" class="text-white/80 hover:text-white transition p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form method="post" action="{% url 'inventory_household' %}" class="p-5 space-y-4 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="adjust_stock">
+            <input type="hidden" name="item_id" id="adjStockItemId">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="category" value="{{ category_filter }}">
+            <input type="hidden" name="q" value="{{ search_query }}">
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Nama Barang Rumah Tangga</span>
+                    <p id="adjStockItemName" class="text-sm font-extrabold text-slate-800 truncate">-</p>
+                </div>
+                <div class="text-right flex-shrink-0">
+                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Stok Saat Ini</span>
+                    <span class="text-base font-black text-slate-800">
+                        <span id="adjStockCurrentVal">0</span>
+                        <span id="adjStockUnitLabel" class="text-[11px] font-semibold text-slate-500">pcs</span>
+                    </span>
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1.5">Jumlah Stok Baru <span class="text-rose-500">*</span></label>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="stepAdjustStock(-1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 border border-slate-200 font-black flex items-center justify-center transition cursor-pointer">
+                        <i class="fa-solid fa-minus"></i>
+                    </button>
+                    <input type="number" name="new_stock" id="adjStockNewInput" min="0" required oninput="updateAdjustStockDiffPreview()"
+                        class="flex-1 h-10 px-3 text-center text-base font-black text-slate-900 rounded-xl border-2 border-amber-300 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:outline-none">
+                    <button type="button" onclick="stepAdjustStock(1)" class="w-10 h-10 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black flex items-center justify-center transition cursor-pointer">
+                        <i class="fa-solid fa-plus"></i>
+                    </button>
+                </div>
+                <div id="adjStockDiffPreview" class="mt-2 text-center"></div>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Alasan / Catatan Koreksi (Opsional)</label>
+                <input type="text" name="adjustment_notes" id="adjStockNotesInput" placeholder="Contoh: Hasil Stock Opname bulanan, koreksi input..."
+                    class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeAdjustHouseholdStockModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition cursor-pointer">Batal</button>
+                <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Simpan Perubahan Stok</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if can_delete_history %}
+<!-- ============================================================== -->
+<!-- MODAL KONFIRMASI PILIHAN HAPUS RIWAYAT MUTASI & PENGAMBILAN    -->
+<!-- ============================================================== -->
+<div id="bulkDeleteHistoryModal" onclick="if (event.target === this) closeBulkDeleteHistoryModal()" class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-rose-100 flex items-center justify-between bg-gradient-to-r from-rose-600 to-amber-600 text-white">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div>
+                    <h4 id="bulkDelModalTitle" class="font-extrabold text-sm text-white">Konfirmasi Hapus Riwayat</h4>
+                    <p id="bulkDelModalSubtitle" class="text-[11px] text-rose-100">Pilih apakah jumlah barang dikembalikan ke stok atau tidak</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeBulkDeleteHistoryModal()" class="text-white/80 hover:text-white transition p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <div class="p-5 space-y-4 text-xs">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <p id="bulkDelModalCountInfo" class="font-bold text-slate-800 mb-2">0 baris dipilih</p>
+                <ul id="bulkDelModalItemList" class="space-y-1 max-h-40 overflow-y-auto text-[11px] text-slate-700"></ul>
+            </div>
+
+            <div class="space-y-2">
+                <p class="font-bold text-slate-700">Pilih tindakan penghapusan:</p>
+                <button type="button" id="btnBulkDelRestore" onclick="submitBulkDeleteHistory('1')"
+                    class="w-full p-3 rounded-xl border-2 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-left transition flex items-start gap-3 cursor-pointer">
+                    <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <i class="fa-solid fa-rotate-left text-xs"></i>
+                    </div>
+                    <div>
+                        <span id="btnBulkDelRestoreTitle" class="font-extrabold text-emerald-900 block">Hapus &amp; Kembalikan ke Stok</span>
+                        <span id="btnBulkDelRestoreDesc" class="text-[11px] text-emerald-700 block mt-0.5">Baris riwayat dihapus dan jumlah barang otomatis dikembalikan ke stok aktual.</span>
+                    </div>
+                </button>
+
+                <button type="button" id="btnBulkDelKeep" onclick="submitBulkDeleteHistory('0')"
+                    class="w-full p-3 rounded-xl border-2 border-rose-200 bg-rose-50 hover:bg-rose-100 text-left transition flex items-start gap-3 cursor-pointer">
+                    <div class="w-8 h-8 rounded-lg bg-rose-600 text-white flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </div>
+                    <div>
+                        <span id="btnBulkDelKeepTitle" class="font-extrabold text-rose-900 block">Hapus Tanpa Dikembalikan ke Stok</span>
+                        <span id="btnBulkDelKeepDesc" class="text-[11px] text-rose-700 block mt-0.5">Hanya menghapus baris catatan riwayat; jumlah stok aktual barang tetap tidak berubah.</span>
+                    </div>
+                </button>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-end">
+                <button type="button" onclick="closeBulkDeleteHistoryModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition cursor-pointer">
+                    Batal
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- ============================================================== -->
+<!-- MODAL FILTER & EXPORT PDF / EXCEL BARANG RUMAH TANGGA          -->
+<!-- ============================================================== -->
+<div id="householdExportModal"
+     data-rbac-ignore="1"
+     data-pdf-url="{% url 'household_export_pdf' %}"
+     data-excel-url="{% url 'household_export_excel' %}"
+     onclick="if (event.target === this) closeHouseholdExportModal()"
+     class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-emerald-100 flex items-center justify-between bg-gradient-to-r from-emerald-800 via-teal-800 to-slate-900 text-white flex-shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-base">
+                    <i class="fa-solid fa-file-export"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm text-white">Filter &amp; Export Laporan Barang Rumah Tangga</h4>
+                    <p class="text-[11px] text-emerald-100">Atur periode tanggal, nama barang, dan alokasi penempatan sebelum mengunduh PDF atau Excel</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeHouseholdExportModal()" class="text-white/80 hover:text-white transition p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+            <!-- 1. Filter Periode Tanggal -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-calendar-days text-emerald-600"></i>
+                        <span>Periode Tanggal Mutasi</span>
+                    </label>
+                    <div class="flex flex-wrap items-center gap-1">
+                        <button type="button" onclick="setHouseholdExportDatePreset('today')" class="px-2 py-0.5 rounded-md bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 text-[10px] font-bold transition cursor-pointer">Hari Ini</button>
+                        <button type="button" onclick="setHouseholdExportDatePreset('7d')" class="px-2 py-0.5 rounded-md bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 text-[10px] font-bold transition cursor-pointer">7 Hari</button>
+                        <button type="button" onclick="setHouseholdExportDatePreset('month')" class="px-2 py-0.5 rounded-md bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 text-[10px] font-bold transition cursor-pointer">Bulan Ini</button>
+                        <button type="button" onclick="setHouseholdExportDatePreset('all')" class="px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-semibold transition cursor-pointer">Semua</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Dari Tanggal</label>
+                        <input type="date" id="expStartDate" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Sampai Tanggal</label>
+                        <input type="date" id="expEndDate" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Filter Nama Barang -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                        <i class="fa-solid fa-box-open text-indigo-600"></i>
+                        <span>Pilih Nama Barang</span>
+                    </label>
+                    <select id="expItemId" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <option value="">-- Semua Nama Barang --</option>
+                        {% for row in dropdown_items %}
+                        <option value="{{ row.obj.id }}">{{ row.obj.name }} ({{ row.current_stock }} {{ row.obj.unit }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                        <i class="fa-solid fa-magnifying-glass text-slate-500"></i>
+                        <span>Cari Kata Kunci Nama Barang</span>
+                    </label>
+                    <input type="text" id="expItemName" value="{{ search_query }}" placeholder="Opsional: ketik sebagian nama barang..." class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                </div>
+            </div>
+
+            <!-- 3. Filter Alokasi Penempatan -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+                    <i class="fa-solid fa-location-dot text-rose-600"></i>
+                    <span>Alokasi Penempatan</span>
+                </label>
+                <input type="text" id="expAllocation" list="householdAllocationDatalist" placeholder="Pilih dari daftar atau ketik (mis. Gedung Arjuna, Kamar 101, Dapur)..."
+                    class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                <datalist id="householdAllocationDatalist">
+                    {% for alloc in allocation_options %}
+                    <option value="{{ alloc }}"></option>
+                    {% endfor %}
+                </datalist>
+                <p class="text-[10px] text-slate-400 mt-1">Kosongkan untuk menampilkan seluruh alokasi penempatan.</p>
+            </div>
+
+            <!-- 4. Filter Tambahan (Kategori & Status Stok) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Kategori Barang</label>
+                    <select id="expCategory" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <option value="">Semua Kategori</option>
+                        {% for cat_val, cat_label in categories %}
+                        <option value="{{ cat_val }}" {% if category_filter == cat_val %}selected{% endif %}>{{ cat_label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Status Stok</label>
+                    <select id="expStatus" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Semua Status</option>
+                        <option value="aman" {% if status_filter == 'aman' %}selected{% endif %}>Stok Aman</option>
+                        <option value="menipis" {% if status_filter == 'menipis' %}selected{% endif %}>Stok Menipis</option>
+                        <option value="habis" {% if status_filter == 'habis' %}selected{% endif %}>Stok Habis</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Info Penandatangan Aktif -->
+            <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="text-emerald-900">
+                    <span class="font-bold"><i class="fa-solid fa-signature mr-1 text-emerald-600"></i>Mengetahui:</span>
+                    <span>{{ report_setting.head_title }} &mdash; <b>{{ report_setting.head_name }}</b> ({{ report_setting.formatted_nip }})</span>
+                </div>
+                {% if is_household_admin or can_manage_stock_in %}
+                <button type="button" onclick="closeHouseholdExportModal(); openHouseholdSignatureModal();" class="text-emerald-700 hover:text-emerald-900 font-extrabold underline cursor-pointer">
+                    Kelola Nama / NIP / TTD
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+            <button type="button" onclick="resetHouseholdExportFilters()" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-rotate-left text-[11px]"></i>
+                <span>Reset Filter</span>
+            </button>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="closeHouseholdExportModal()" class="px-3.5 py-2 rounded-xl bg-slate-200/80 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="button" id="btnRunExportPdf" data-rbac-ignore="1" onclick="runHouseholdExport('pdf')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Export PDF</span>
+                </button>
+                <button type="button" id="btnRunExportExcel" data-rbac-ignore="1" onclick="runHouseholdExport('excel')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Export Excel</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if is_household_admin or can_manage_stock_in %}
+<!-- ============================================================== -->
+<!-- MODAL KELOLA NAMA KEPALA UNIT, NIP, & TANDA TANGAN LAPORAN     -->
+<!-- ============================================================== -->
+<div id="householdSignatureModal"
+     onclick="if (event.target === this) closeHouseholdSignatureModal()"
+     class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-800 to-emerald-900 text-white flex-shrink-0">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-signature"></i>
+                </div>
+                <div>
+                    <h4 class="font-extrabold text-sm text-white">Kelola Nama Kepala Unit, NIP &amp; TTD</h4>
+                    <p class="text-[11px] text-emerald-100">Pengesahan bagian bawah pada Export PDF &amp; Excel Laporan Barang Rumah Tangga</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeHouseholdSignatureModal()" class="text-white/80 hover:text-white transition p-1 cursor-pointer">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form id="householdSignatureForm" method="post" action="{% url 'inventory_household' %}" enctype="multipart/form-data" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_report_setting">
+            <input type="hidden" name="signature_data" id="hhSigDataInput" value="">
+            <input type="hidden" name="clear_signature" id="hhSigClearInput" value="0">
+            <input type="hidden" name="reset_default_signature" id="hhSigResetDefaultInput" value="0">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="category" value="{{ category_filter }}">
+            <input type="hidden" name="q" value="{{ search_query }}">
+
+            <!-- Jabatan, Nama Kepala Unit, NIP -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Jabatan (di bawah "Mengetahui,")</label>
+                    <input type="text" name="head_title" value="{{ report_setting.head_title }}" required placeholder="Contoh: Kepala Unit Asrama"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Nama Kepala Unit <span class="text-rose-500">*</span></label>
+                    <input type="text" name="head_name" value="{{ report_setting.head_name }}" required placeholder="Contoh: ADE SUGANDI"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none font-bold">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">NIP</label>
+                    <input type="text" name="head_nip" value="{{ report_setting.head_nip }}" placeholder="Contoh: 19750101 200003 1 001"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                </div>
+            </div>
+
+            <!-- Pratinjau TTD Saat Ini -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-bold text-slate-700">Pratinjau TTD Aktif</span>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="markHouseholdSigResetDefault()" class="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-bold transition cursor-pointer">
+                            TTD Default
+                        </button>
+                        <button type="button" onclick="markHouseholdSigClear()" class="px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold transition cursor-pointer">
+                            Hapus TTD
+                        </button>
+                    </div>
+                </div>
+                <div class="h-24 bg-white border border-dashed border-slate-300 rounded-lg flex items-center justify-center overflow-hidden p-2">
+                    <img id="hhSigPreviewImg"
+                         src="{{ report_setting.signature_preview_url }}"
+                         alt="Preview TTD"
+                         class="{% if not report_setting.signature_preview_url %}hidden{% endif %} max-h-20 w-auto object-contain">
+                    <span id="hhSigPreviewEmpty" class="{% if report_setting.signature_preview_url %}hidden{% endif %} text-[11px] text-slate-400 italic">
+                        Tidak ada gambar TTD (ruang tanda tangan basah)
+                    </span>
+                </div>
+            </div>
+
+            <!-- Pilihan Input TTD: Upload Gambar atau Gambar di Canvas -->
+            <div class="space-y-2.5">
+                <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-lg">
+                    <button type="button" id="btnHhSigTabUpload" onclick="switchHouseholdSigTab('upload')"
+                        class="py-1.5 rounded-md text-[11px] font-bold bg-white text-emerald-700 shadow-2xs transition cursor-pointer">
+                        <i class="fa-solid fa-upload mr-1"></i> Upload Gambar TTD
+                    </button>
+                    <button type="button" id="btnHhSigTabDraw" onclick="switchHouseholdSigTab('draw')"
+                        class="py-1.5 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                        <i class="fa-solid fa-pen-nib mr-1"></i> Gambar TTD Digital
+                    </button>
+                </div>
+
+                <!-- Tab Upload -->
+                <div id="panelHhSigUpload" class="space-y-1.5">
+                    <input type="file" name="signature_image" id="hhSigFileInput" accept="image/*" onchange="previewHouseholdSigFile(this)"
+                        class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 border border-slate-200 rounded-lg p-1.5 bg-white">
+                    <p class="text-[10px] text-slate-400">Disarankan format PNG berlatar transparan agar hasil PDF &amp; Excel rapi.</p>
+                </div>
+
+                <!-- Tab Canvas Draw -->
+                <div id="panelHhSigDraw" class="hidden space-y-1.5">
+                    <div class="border-2 border-dashed border-emerald-300 rounded-xl bg-white overflow-hidden">
+                        <canvas id="hhSigCanvas" width="440" height="135" class="w-full h-32 touch-none cursor-crosshair block"></canvas>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] text-slate-500">Goreskan tanda tangan di kotak atas (mouse / layar sentuh)</span>
+                        <button type="button" onclick="clearHouseholdSigCanvas()" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold transition cursor-pointer">
+                            Bersihkan Canvas
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeHouseholdSignatureModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Pengaturan TTD</span>
                 </button>
             </div>
         </form>
@@ -1972,7 +2536,7 @@ function removeNewItemRow(btn) {
 }
 
 // Edit Foto & Detail Produk Marketplace
-function openEditHouseholdItemModal(id, name, category, unit, minStock, description, photoUrl) {
+function openEditHouseholdItemModal(id, name, category, unit, minStock, description, photoUrl, currentStock) {
     const modal = document.getElementById('editHouseholdItemModal');
     if (!modal) return;
     document.getElementById('editHhItemId').value = id;
@@ -1981,6 +2545,15 @@ function openEditHouseholdItemModal(id, name, category, unit, minStock, descript
     document.getElementById('editHhUnit').value = unit || 'pcs';
     document.getElementById('editHhMinStock').value = minStock || '5';
     document.getElementById('editHhDescription').value = description || '';
+
+    const stockInput = document.getElementById('editHhStock');
+    const adjNotesInput = document.getElementById('editHhAdjNotes');
+    if (stockInput && currentStock !== undefined && currentStock !== null) {
+        stockInput.value = String(currentStock);
+    }
+    if (adjNotesInput) {
+        adjNotesInput.value = '';
+    }
 
     const photoInput = document.getElementById('editHhPhotoInput');
     const previewImg = document.getElementById('editHhPhotoPreview');
@@ -2010,6 +2583,69 @@ function closeEditHouseholdItemModal() {
     const modal = document.getElementById('editHouseholdItemModal');
     if (modal) modal.classList.add('hidden');
 }
+
+{% if is_household_admin %}
+// Modal Ubah / Koreksi Jumlah Stok (Khusus Admin)
+let adjStockCurrentNumeric = 0;
+let adjStockUnitText = 'pcs';
+
+function openAdjustHouseholdStockModal(id, name, currentStock, unit) {
+    const modal = document.getElementById('adjustHouseholdStockModal');
+    if (!modal) return;
+    adjStockCurrentNumeric = parseInt(currentStock, 10) || 0;
+    adjStockUnitText = unit || 'pcs';
+
+    document.getElementById('adjStockItemId').value = id;
+    document.getElementById('adjStockItemName').textContent = name || '-';
+    document.getElementById('adjStockCurrentVal').textContent = String(adjStockCurrentNumeric);
+    document.getElementById('adjStockUnitLabel').textContent = adjStockUnitText;
+
+    const newInput = document.getElementById('adjStockNewInput');
+    const notesInput = document.getElementById('adjStockNotesInput');
+    if (newInput) newInput.value = String(adjStockCurrentNumeric);
+    if (notesInput) notesInput.value = '';
+
+    updateAdjustStockDiffPreview();
+    modal.classList.remove('hidden');
+    if (newInput) {
+        newInput.focus();
+        newInput.select();
+    }
+}
+
+function closeAdjustHouseholdStockModal() {
+    const modal = document.getElementById('adjustHouseholdStockModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function stepAdjustStock(delta) {
+    const newInput = document.getElementById('adjStockNewInput');
+    if (!newInput) return;
+    const cur = parseInt(newInput.value, 10);
+    const next = Math.max(0, (isNaN(cur) ? adjStockCurrentNumeric : cur) + delta);
+    newInput.value = String(next);
+    updateAdjustStockDiffPreview();
+}
+
+function updateAdjustStockDiffPreview() {
+    const newInput = document.getElementById('adjStockNewInput');
+    const preview = document.getElementById('adjStockDiffPreview');
+    if (!newInput || !preview) return;
+    const val = parseInt(newInput.value, 10);
+    if (isNaN(val) || val < 0) {
+        preview.innerHTML = '<span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-[11px] font-bold">Masukkan angka &ge; 0</span>';
+        return;
+    }
+    const diff = val - adjStockCurrentNumeric;
+    if (diff > 0) {
+        preview.innerHTML = '<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold"><i class="fa-solid fa-arrow-up mr-1"></i>Selisih: +' + diff + ' ' + escapeHtml(adjStockUnitText) + ' (dicatat sebagai penyesuaian masuk)</span>';
+    } else if (diff < 0) {
+        preview.innerHTML = '<span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold"><i class="fa-solid fa-arrow-down mr-1"></i>Selisih: ' + diff + ' ' + escapeHtml(adjStockUnitText) + ' (dicatat sebagai penyesuaian keluar)</span>';
+    } else {
+        preview.innerHTML = '<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">Tidak ada perubahan stok</span>';
+    }
+}
+{% endif %}
 
 function previewEditHouseholdPhoto(inputElem) {
     const previewImg = document.getElementById('editHhPhotoPreview');
@@ -2468,9 +3104,300 @@ function closeMarketplaceRestockCartModal() {
     if (modal) modal.classList.add('hidden');
 }
 
+// Modal Filter & Export PDF / Excel Barang Rumah Tangga
+function openHouseholdExportModal(preferredFormat) {
+    const modal = document.getElementById('householdExportModal');
+    if (!modal) return;
+    const btnPdf = document.getElementById('btnRunExportPdf');
+    const btnExcel = document.getElementById('btnRunExportExcel');
+    if (btnPdf && btnExcel) {
+        btnPdf.classList.remove('ring-2', 'ring-rose-400', 'ring-offset-1');
+        btnExcel.classList.remove('ring-2', 'ring-emerald-400', 'ring-offset-1');
+        if (preferredFormat === 'excel') {
+            btnExcel.classList.add('ring-2', 'ring-emerald-400', 'ring-offset-1');
+        } else if (preferredFormat === 'pdf') {
+            btnPdf.classList.add('ring-2', 'ring-rose-400', 'ring-offset-1');
+        }
+    }
+    modal.classList.remove('hidden');
+}
+
+function closeHouseholdExportModal() {
+    const modal = document.getElementById('householdExportModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function _formatLocalIsoDate(dt) {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + d;
+}
+
+function setHouseholdExportDatePreset(preset) {
+    const startEl = document.getElementById('expStartDate');
+    const endEl = document.getElementById('expEndDate');
+    if (!startEl || !endEl) return;
+
+    const now = new Date();
+    if (preset === 'today') {
+        const s = _formatLocalIsoDate(now);
+        startEl.value = s;
+        endEl.value = s;
+    } else if (preset === '7d') {
+        const past = new Date(now);
+        past.setDate(now.getDate() - 6);
+        startEl.value = _formatLocalIsoDate(past);
+        endEl.value = _formatLocalIsoDate(now);
+    } else if (preset === 'month') {
+        const first = new Date(now.getFullYear(), now.getMonth(), 1);
+        startEl.value = _formatLocalIsoDate(first);
+        endEl.value = _formatLocalIsoDate(now);
+    } else {
+        startEl.value = '';
+        endEl.value = '';
+    }
+}
+
+function resetHouseholdExportFilters() {
+    const ids = ['expStartDate', 'expEndDate', 'expItemId', 'expItemName', 'expAllocation', 'expCategory'];
+    ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    const statusEl = document.getElementById('expStatus');
+    if (statusEl) statusEl.value = 'all';
+}
+
+function runHouseholdExport(format) {
+    const modal = document.getElementById('householdExportModal');
+    if (!modal) return;
+    const baseUrl = format === 'excel'
+        ? modal.getAttribute('data-excel-url')
+        : modal.getAttribute('data-pdf-url');
+    if (!baseUrl) return;
+
+    const params = new URLSearchParams();
+    const startDate = (document.getElementById('expStartDate')?.value || '').trim();
+    const endDate = (document.getElementById('expEndDate')?.value || '').trim();
+    const itemId = (document.getElementById('expItemId')?.value || '').trim();
+    const itemName = (document.getElementById('expItemName')?.value || '').trim();
+    const allocation = (document.getElementById('expAllocation')?.value || '').trim();
+    const category = (document.getElementById('expCategory')?.value || '').trim();
+    const status = (document.getElementById('expStatus')?.value || 'all').trim();
+
+    if (startDate) params.set('start_date', startDate);
+    if (endDate) params.set('end_date', endDate);
+    if (itemId) params.set('item_id', itemId);
+    if (itemName) params.set('item_name', itemName);
+    if (allocation) params.set('allocation', allocation);
+    if (category) params.set('category', category);
+    if (status && status !== 'all') params.set('status', status);
+
+    const qs = params.toString();
+    const targetUrl = qs ? (baseUrl + '?' + qs) : baseUrl;
+
+    if (format === 'pdf') {
+        window.open(targetUrl, '_blank');
+    } else {
+        window.location.href = targetUrl;
+    }
+    closeHouseholdExportModal();
+}
+
+{% if is_household_admin or can_manage_stock_in %}
+// Modal Kelola Nama Kepala Unit, NIP, & Tanda Tangan Laporan
+let hhSigCanvasInitialized = false;
+let hhSigHasDrawing = false;
+
+function openHouseholdSignatureModal() {
+    const modal = document.getElementById('householdSignatureModal');
+    if (!modal) return;
+    document.getElementById('hhSigClearInput').value = '0';
+    document.getElementById('hhSigResetDefaultInput').value = '0';
+    document.getElementById('hhSigDataInput').value = '';
+    modal.classList.remove('hidden');
+    initHouseholdSigCanvas();
+}
+
+function closeHouseholdSignatureModal() {
+    const modal = document.getElementById('householdSignatureModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function switchHouseholdSigTab(tab) {
+    const upPanel = document.getElementById('panelHhSigUpload');
+    const drawPanel = document.getElementById('panelHhSigDraw');
+    const btnUp = document.getElementById('btnHhSigTabUpload');
+    const btnDraw = document.getElementById('btnHhSigTabDraw');
+    if (tab === 'draw') {
+        if (upPanel) upPanel.classList.add('hidden');
+        if (drawPanel) drawPanel.classList.remove('hidden');
+        if (btnDraw) btnDraw.className = 'py-1.5 rounded-md text-[11px] font-bold bg-white text-emerald-700 shadow-2xs transition cursor-pointer';
+        if (btnUp) btnUp.className = 'py-1.5 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        initHouseholdSigCanvas();
+    } else {
+        if (drawPanel) drawPanel.classList.add('hidden');
+        if (upPanel) upPanel.classList.remove('hidden');
+        if (btnUp) btnUp.className = 'py-1.5 rounded-md text-[11px] font-bold bg-white text-emerald-700 shadow-2xs transition cursor-pointer';
+        if (btnDraw) btnDraw.className = 'py-1.5 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+    }
+}
+
+function previewHouseholdSigFile(inputElem) {
+    const img = document.getElementById('hhSigPreviewImg');
+    const empty = document.getElementById('hhSigPreviewEmpty');
+    const file = inputElem.files && inputElem.files[0];
+    document.getElementById('hhSigClearInput').value = '0';
+    document.getElementById('hhSigResetDefaultInput').value = '0';
+    hhSigHasDrawing = false;
+
+    if (file && img && empty) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            img.src = e.target.result;
+            img.classList.remove('hidden');
+            empty.classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+    }
+}
+
+function markHouseholdSigClear() {
+    document.getElementById('hhSigClearInput').value = '1';
+    document.getElementById('hhSigResetDefaultInput').value = '0';
+    document.getElementById('hhSigDataInput').value = '';
+    const fileInput = document.getElementById('hhSigFileInput');
+    if (fileInput) fileInput.value = '';
+    clearHouseholdSigCanvas();
+
+    const img = document.getElementById('hhSigPreviewImg');
+    const empty = document.getElementById('hhSigPreviewEmpty');
+    if (img) {
+        img.src = '';
+        img.classList.add('hidden');
+    }
+    if (empty) {
+        empty.textContent = 'TTD akan dikosongkan saat disimpan (ruang tanda tangan basah)';
+        empty.classList.remove('hidden');
+    }
+}
+
+function markHouseholdSigResetDefault() {
+    document.getElementById('hhSigResetDefaultInput').value = '1';
+    document.getElementById('hhSigClearInput').value = '0';
+    document.getElementById('hhSigDataInput').value = '';
+    const fileInput = document.getElementById('hhSigFileInput');
+    if (fileInput) fileInput.value = '';
+    clearHouseholdSigCanvas();
+
+    const img = document.getElementById('hhSigPreviewImg');
+    const empty = document.getElementById('hhSigPreviewEmpty');
+    if (img) {
+        img.src = '/static/image/ttd_kepala_asrama_transparent.png';
+        img.classList.remove('hidden');
+    }
+    if (empty) empty.classList.add('hidden');
+}
+
+function initHouseholdSigCanvas() {
+    const canvas = document.getElementById('hhSigCanvas');
+    if (!canvas || hhSigCanvasInitialized) return;
+    hhSigCanvasInitialized = true;
+
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    let drawing = false;
+
+    function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+            x: (clientX - rect.left) * (canvas.width / rect.width),
+            y: (clientY - rect.top) * (canvas.height / rect.height),
+        };
+    }
+
+    function startDraw(e) {
+        e.preventDefault();
+        drawing = true;
+        hhSigHasDrawing = true;
+        document.getElementById('hhSigClearInput').value = '0';
+        document.getElementById('hhSigResetDefaultInput').value = '0';
+        const p = getPos(e);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+    }
+
+    function moveDraw(e) {
+        if (!drawing) return;
+        e.preventDefault();
+        const p = getPos(e);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+    }
+
+    function endDraw() {
+        if (!drawing) return;
+        drawing = false;
+        ctx.closePath();
+        try {
+            const dataUrl = canvas.toDataURL('image/png');
+            document.getElementById('hhSigDataInput').value = dataUrl;
+            const img = document.getElementById('hhSigPreviewImg');
+            const empty = document.getElementById('hhSigPreviewEmpty');
+            if (img) {
+                img.src = dataUrl;
+                img.classList.remove('hidden');
+            }
+            if (empty) empty.classList.add('hidden');
+        } catch (err) {}
+    }
+
+    canvas.addEventListener('mousedown', startDraw);
+    canvas.addEventListener('mousemove', moveDraw);
+    window.addEventListener('mouseup', endDraw);
+    canvas.addEventListener('touchstart', startDraw, { passive: false });
+    canvas.addEventListener('touchmove', moveDraw, { passive: false });
+    canvas.addEventListener('touchend', endDraw);
+
+    const form = document.getElementById('householdSignatureForm');
+    if (form) {
+        form.addEventListener('submit', function() {
+            const fileInput = document.getElementById('hhSigFileInput');
+            const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+            if (!hasFile && hhSigHasDrawing) {
+                document.getElementById('hhSigDataInput').value = canvas.toDataURL('image/png');
+            }
+        });
+    }
+}
+
+function clearHouseholdSigCanvas() {
+    const canvas = document.getElementById('hhSigCanvas');
+    if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    hhSigHasDrawing = false;
+    const dataInput = document.getElementById('hhSigDataInput');
+    if (dataInput) dataInput.value = '';
+}
+{% endif %}
+
 document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') {
         closeHouseholdImagePreview();
+        closeHouseholdExportModal();
+        closeBulkDeleteHistoryModal();
+        {% if is_household_admin or can_manage_stock_in %}
+        closeHouseholdSignatureModal();
+        {% endif %}
     }
 });
 
@@ -2496,6 +3423,172 @@ function switchHistoryTab(tab) {
     }
 }
 
+// Bulk Checklist & Delete Riwayat Mutasi & Pengambilan Barang
+let activeBulkDeleteHistoryType = 'out';
+
+function _getHistoryBulkElems(type) {
+    if (type === 'in') {
+        return {
+            checkboxes: document.querySelectorAll('.stock-in-row-checkbox'),
+            selectAll: document.getElementById('selectAllStockIn'),
+            bar: document.getElementById('bulkDeleteInBar'),
+            countSpan: document.getElementById('bulkInSelectedCount'),
+            qtySpan: document.getElementById('bulkInTotalQty'),
+            form: document.getElementById('bulkDeleteStockInForm'),
+            restoreInput: document.getElementById('bulkInRestoreStockInput'),
+        };
+    }
+    return {
+        checkboxes: document.querySelectorAll('.stock-out-row-checkbox'),
+        selectAll: document.getElementById('selectAllStockOut'),
+        bar: document.getElementById('bulkDeleteOutBar'),
+        countSpan: document.getElementById('bulkOutSelectedCount'),
+        qtySpan: document.getElementById('bulkOutTotalQty'),
+        form: document.getElementById('bulkDeleteStockOutForm'),
+        restoreInput: document.getElementById('bulkOutRestoreStockInput'),
+    };
+}
+
+function toggleAllHistoryCheckboxes(type, checked) {
+    const { checkboxes } = _getHistoryBulkElems(type);
+    checkboxes.forEach(cb => {
+        cb.checked = checked;
+    });
+    updateHistoryBulkBar(type);
+}
+
+function updateHistoryBulkBar(type) {
+    const { checkboxes, selectAll, bar, countSpan, qtySpan } = _getHistoryBulkElems(type);
+    let selectedCount = 0;
+    let totalQty = 0;
+
+    checkboxes.forEach(cb => {
+        const row = cb.closest('tr');
+        if (cb.checked) {
+            selectedCount++;
+            totalQty += parseInt(cb.getAttribute('data-qty') || '0', 10) || 0;
+            if (row) row.classList.add('bg-rose-50/70');
+        } else {
+            if (row) row.classList.remove('bg-rose-50/70');
+        }
+    });
+
+    if (countSpan) countSpan.textContent = String(selectedCount);
+    if (qtySpan) qtySpan.textContent = String(totalQty);
+
+    if (bar) {
+        if (selectedCount > 0) {
+            bar.classList.remove('hidden');
+        } else {
+            bar.classList.add('hidden');
+        }
+    }
+
+    if (selectAll) {
+        const total = checkboxes.length;
+        selectAll.checked = total > 0 && selectedCount === total;
+        selectAll.indeterminate = selectedCount > 0 && selectedCount < total;
+    }
+}
+
+function clearHistorySelection(type) {
+    toggleAllHistoryCheckboxes(type, false);
+}
+
+function openBulkDeleteHistoryModal(type, preferredMode) {
+    const { checkboxes } = _getHistoryBulkElems(type);
+    const checkedBoxes = Array.from(checkboxes).filter(cb => cb.checked);
+    if (checkedBoxes.length === 0) {
+        alert('Silakan ceklist minimal satu baris riwayat yang ingin dihapus.');
+        return;
+    }
+
+    activeBulkDeleteHistoryType = type;
+
+    const itemSummaryMap = {};
+    let totalQty = 0;
+    checkedBoxes.forEach(cb => {
+        const name = cb.getAttribute('data-item-name') || 'Barang';
+        const unit = cb.getAttribute('data-unit') || 'unit';
+        const qty = parseInt(cb.getAttribute('data-qty') || '0', 10) || 0;
+        totalQty += qty;
+        const key = name + '||' + unit;
+        itemSummaryMap[key] = (itemSummaryMap[key] || 0) + qty;
+    });
+
+    const modal = document.getElementById('bulkDeleteHistoryModal');
+    const titleEl = document.getElementById('bulkDelModalTitle');
+    const subtitleEl = document.getElementById('bulkDelModalSubtitle');
+    const countInfoEl = document.getElementById('bulkDelModalCountInfo');
+    const listEl = document.getElementById('bulkDelModalItemList');
+    const btnRestore = document.getElementById('btnBulkDelRestore');
+    const btnKeep = document.getElementById('btnBulkDelKeep');
+    const restoreTitle = document.getElementById('btnBulkDelRestoreTitle');
+    const restoreDesc = document.getElementById('btnBulkDelRestoreDesc');
+    const keepTitle = document.getElementById('btnBulkDelKeepTitle');
+    const keepDesc = document.getElementById('btnBulkDelKeepDesc');
+
+    if (type === 'in') {
+        if (titleEl) titleEl.textContent = 'Hapus Riwayat Barang Masuk';
+        if (subtitleEl) subtitleEl.textContent = 'Pilih apakah stok aktual disesuaikan atau dibiarkan tetap';
+        if (countInfoEl) countInfoEl.textContent = checkedBoxes.length + ' baris riwayat barang masuk dipilih (total ' + totalQty + ' unit):';
+        if (restoreTitle) restoreTitle.textContent = 'Hapus & Sesuaikan Stok';
+        if (restoreDesc) restoreDesc.textContent = 'Baris riwayat dihapus dan stok aktual barang dikurangi sesuai jumlah masuk tersebut.';
+        if (keepTitle) keepTitle.textContent = 'Hapus Tanpa Mengubah Stok';
+        if (keepDesc) keepDesc.textContent = 'Hanya menghapus baris catatan riwayat; jumlah stok aktual barang tetap tidak berubah.';
+    } else {
+        if (titleEl) titleEl.textContent = 'Hapus Riwayat Pengambilan Barang';
+        if (subtitleEl) subtitleEl.textContent = 'Pilih apakah jumlah barang dikembalikan ke stok atau tidak';
+        if (countInfoEl) countInfoEl.textContent = checkedBoxes.length + ' baris riwayat pengambilan dipilih (total ' + totalQty + ' unit):';
+        if (restoreTitle) restoreTitle.textContent = 'Hapus & Kembalikan ke Stok';
+        if (restoreDesc) restoreDesc.textContent = 'Baris riwayat dihapus dan jumlah barang otomatis dikembalikan ke stok aktual.';
+        if (keepTitle) keepTitle.textContent = 'Hapus Tanpa Dikembalikan ke Stok';
+        if (keepDesc) keepDesc.textContent = 'Hanya menghapus baris catatan riwayat; jumlah stok aktual barang tetap tidak berubah.';
+    }
+
+    if (listEl) {
+        listEl.innerHTML = Object.keys(itemSummaryMap).map(key => {
+            const [name, unit] = key.split('||');
+            return '<li class="flex items-center justify-between gap-2 py-0.5 border-b border-slate-100 last:border-b-0">' +
+                '<span class="font-semibold text-slate-800 truncate">' + escapeHtml(name) + '</span>' +
+                '<span class="font-bold text-slate-700 whitespace-nowrap">' + itemSummaryMap[key] + ' ' + escapeHtml(unit) + '</span>' +
+            '</li>';
+        }).join('');
+    }
+
+    // Highlight pilihan yang baru saja diklik dari toolbar notifikasi
+    if (btnRestore && btnKeep) {
+        btnRestore.classList.remove('ring-2', 'ring-emerald-500', 'ring-offset-1');
+        btnKeep.classList.remove('ring-2', 'ring-rose-500', 'ring-offset-1');
+        if (preferredMode === '0') {
+            btnKeep.classList.add('ring-2', 'ring-rose-500', 'ring-offset-1');
+        } else {
+            btnRestore.classList.add('ring-2', 'ring-emerald-500', 'ring-offset-1');
+        }
+    }
+
+    if (modal) modal.classList.remove('hidden');
+}
+
+function closeBulkDeleteHistoryModal() {
+    const modal = document.getElementById('bulkDeleteHistoryModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function submitBulkDeleteHistory(restoreMode) {
+    const { form, restoreInput } = _getHistoryBulkElems(activeBulkDeleteHistoryType);
+    if (restoreInput) {
+        restoreInput.value = restoreMode === '0' ? '0' : '1';
+    }
+    if (form) {
+        form.submit();
+    }
+}
+
+function confirmBulkDeleteHistory(type) {
+    openBulkDeleteHistoryModal(type, '1');
+}
+
 function toggleHouseholdAnalyticsPanel() {
     const body = document.getElementById('householdAnalyticsBody');
     const icon = document.getElementById('iconToggleHouseholdAnalytics');
@@ -2513,6 +3606,11 @@ function toggleHouseholdAnalyticsPanel() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    // Activate requested history tab (e.g. after bulk delete on Riwayat Barang Masuk)
+    {% if history_tab == 'in' %}
+    switchHistoryTab('in');
+    {% endif %}
+
     // Restore saved marketplace/table view mode (default: marketplace)
     try {
         const savedView = localStorage.getItem('sadewa_household_view_mode');

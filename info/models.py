@@ -358,6 +358,7 @@ class HouseholdItem(models.Model):
     min_stock = models.PositiveIntegerField(default=5, verbose_name="Batas Minimal Stok (Ambang Menipis)")
     description = models.TextField(blank=True, default='', verbose_name="Keterangan / Spesifikasi")
     photo = models.ImageField(upload_to='household/', null=True, blank=True, verbose_name="Foto Barang")
+    stock_adjustment = models.IntegerField(default=0, verbose_name="Penyesuaian Stok Permanen")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -408,7 +409,7 @@ class HouseholdItem(models.Model):
 
     @property
     def current_stock(self):
-        return self.total_in - self.total_out
+        return self.total_in - self.total_out + (self.stock_adjustment or 0)
 
     @property
     def stock_status(self):
@@ -486,6 +487,157 @@ class HouseholdStockOut(models.Model):
 
     def __str__(self):
         return f"Keluar: {self.item.name} (-{self.quantity} {self.item.unit}) untuk {self.allocation} oleh {self.recipient_name}"
+
+
+class HouseholdReportSetting(models.Model):
+    """
+    Pengaturan Pengesahan (Jabatan, Nama Kepala Unit, NIP, & TTD) untuk
+    Export PDF / Excel Laporan Inventaris Barang Rumah Tangga.
+    """
+    head_title = models.CharField(
+        max_length=150,
+        default='Kepala Unit Asrama',
+        verbose_name="Jabatan Penandatangan"
+    )
+    head_name = models.CharField(
+        max_length=150,
+        default='ADE SUGANDI',
+        verbose_name="Nama Kepala Unit"
+    )
+    head_nip = models.CharField(
+        max_length=80,
+        blank=True,
+        default='',
+        verbose_name="NIP"
+    )
+    signature_image = models.ImageField(
+        upload_to='household/signatures/',
+        null=True,
+        blank=True,
+        verbose_name="Berkas Gambar TTD"
+    )
+    signature_data = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Tanda Tangan Digital (Base64)"
+    )
+    use_default_signature = models.BooleanField(
+        default=True,
+        verbose_name="Gunakan TTD Resmi Default jika Belum Upload"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Pengaturan TTD Laporan Barang Rumah Tangga"
+        verbose_name_plural = "Pengaturan TTD Laporan Barang Rumah Tangga"
+
+    def __str__(self):
+        return f"{self.head_title} - {self.head_name}"
+
+    @classmethod
+    def get_solo(cls):
+        obj = cls.objects.first()
+        if obj is None:
+            obj = cls.objects.create(
+                head_title='Kepala Unit Asrama',
+                head_name='ADE SUGANDI',
+                head_nip='',
+                use_default_signature=True,
+            )
+        return obj
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            try:
+                old = HouseholdReportSetting.objects.filter(pk=self.pk).only('signature_image').first()
+                if old and old.signature_image and (
+                    not self.signature_image or old.signature_image.name != getattr(self.signature_image, 'name', '')
+                ):
+                    old.signature_image.delete(save=False)
+            except Exception:
+                pass
+        super().save(*args, **kwargs)
+
+    @property
+    def formatted_nip(self):
+        nip = (self.head_nip or '').strip()
+        if not nip or nip == '-':
+            return 'NIP. -'
+        if nip.upper().startswith('NIP'):
+            return nip
+        return f'NIP. {nip}'
+
+    @staticmethod
+    def get_default_signature_path():
+        candidates = [
+            os.path.join(str(settings.BASE_DIR), 'static', 'image', 'ttd_kepala_asrama_transparent.png'),
+            os.path.join(str(settings.BASE_DIR), 'staticfiles', 'image', 'ttd_kepala_asrama_transparent.png'),
+            os.path.join(str(settings.BASE_DIR), 'static', 'image', 'ttd_kepala_asrama.png'),
+            os.path.join(str(settings.BASE_DIR), 'staticfiles', 'image', 'ttd_kepala_asrama.png'),
+        ]
+        for path in candidates:
+            if os.path.exists(path):
+                return path
+        return None
+
+    @property
+    def signature_preview_url(self):
+        if self.signature_image:
+            try:
+                return self.signature_image.url
+            except Exception:
+                pass
+        if self.signature_data and self.signature_data.startswith('data:image'):
+            return self.signature_data
+        if self.use_default_signature:
+            default_path = self.get_default_signature_path()
+            if default_path:
+                basename = os.path.basename(default_path)
+                return f'/static/image/{basename}'
+        return ''
+
+    def get_signature_png_bytes(self):
+        """Kembalikan raw bytes PNG untuk disisipkan ke PDF (ReportLab) maupun Excel (OpenPyXL)."""
+        import base64
+        from PIL import Image as PILImage
+
+        raw_bytes = None
+        if self.signature_image:
+            try:
+                with self.signature_image.open('rb') as f:
+                    raw_bytes = f.read()
+            except Exception:
+                raw_bytes = None
+
+        if not raw_bytes and self.signature_data and self.signature_data.startswith('data:image'):
+            try:
+                _header, b64_part = self.signature_data.split(',', 1)
+                raw_bytes = base64.b64decode(b64_part)
+            except Exception:
+                raw_bytes = None
+
+        if not raw_bytes and self.use_default_signature:
+            default_path = self.get_default_signature_path()
+            if default_path and os.path.exists(default_path):
+                try:
+                    with open(default_path, 'rb') as f:
+                        raw_bytes = f.read()
+                except Exception:
+                    raw_bytes = None
+
+        if not raw_bytes:
+            return None
+
+        # Normalisasi ke PNG bersih (mendukung transparansi & aman untuk ReportLab + OpenPyXL)
+        try:
+            img = PILImage.open(io.BytesIO(raw_bytes))
+            if img.mode not in ('RGBA', 'RGB'):
+                img = img.convert('RGBA')
+            out = io.BytesIO()
+            img.save(out, format='PNG')
+            return out.getvalue()
+        except Exception:
+            return raw_bytes
 
 
 class OvertimeReport(models.Model):
