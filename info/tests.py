@@ -721,6 +721,135 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertContains(res_all, 'id="chartInventoryTopItems"')
         self.assertContains(res_all, 'Diagram Analytics Inventaris')
 
+    def test_inventory_rooms_bulk_delete_and_preserve_filters(self):
+        """
+        Memastikan:
+        1. Checkbox per baris dan tombol 'Hapus Terpilih' tampil pada Daftar Inventaris Kamar.
+        2. Hapus massal (`action=bulk_delete`) hanya menghapus baris yang diceklist.
+        3. Setelah hapus massal maupun hapus satuan, redirect tetap mempertahankan parameter
+           filter aktif (`building`, `room`, `condition`, `q`) sehingga tidak keluar dari halaman terfilter.
+        4. Pengguna tanpa izin hapus pada `tbl_inventory_rooms` ditolak saat mencoba hapus massal.
+        """
+        from access.models import MenuPermission, ActionPermission
+
+        item1 = InventoryItem.objects.create(room=self.room, item_name='Kursi Kerja', quantity=1, condition_percentage=65)
+        item2 = InventoryItem.objects.create(room=self.room, item_name='Meja Belajar', quantity=1, condition_percentage=60)
+        item3 = InventoryItem.objects.create(room=self.room, item_name='Lampu Baca', quantity=2, condition_percentage=68)
+        item4 = InventoryItem.objects.create(room=self.room, item_name='Lemari Pakaian', quantity=1, condition_percentage=95)
+
+        active_query = f'building={self.building.id}&room={self.room.id}&condition=Rusak&q=a'
+
+        # 1. Cek tampilan halaman terfilter memiliki checklist & tombol Hapus Terpilih
+        res_page = self.client.get(f"{reverse('inventory_rooms')}?{active_query}")
+        self.assertEqual(res_page.status_code, 200)
+        self.assertContains(res_page, 'id="chkAllInventoryRows"')
+        self.assertContains(res_page, 'id="btnBulkDeleteInventory"')
+        self.assertContains(res_page, f'value="{item1.id}"')
+        self.assertContains(res_page, f'value="{item2.id}"')
+
+        # 2. Hapus massal item1 & item2 sambil menyertakan return_query filter aktif
+        res_bulk = self.client.post(reverse('inventory_rooms'), {
+            'action': 'bulk_delete',
+            'item_ids': [str(item1.id), str(item2.id)],
+            'return_query': active_query + '&evil_param=https://example.com',
+        })
+        self.assertEqual(res_bulk.status_code, 302)
+        self.assertEqual(
+            res_bulk['Location'],
+            f"{reverse('inventory_rooms')}?building={self.building.id}&room={self.room.id}&condition=Rusak&q=a",
+        )
+        self.assertFalse(InventoryItem.objects.filter(pk=item1.id).exists())
+        self.assertFalse(InventoryItem.objects.filter(pk=item2.id).exists())
+        self.assertTrue(InventoryItem.objects.filter(pk=item3.id).exists())
+        self.assertTrue(InventoryItem.objects.filter(pk=item4.id).exists())
+
+        # 3. Hapus satuan item3 juga tetap mempertahankan filter aktif
+        res_single = self.client.post(reverse('inventory_room_delete', args=[item3.id]), {
+            'action': 'delete',
+            'return_query': f'building={self.building.id}&condition=Rusak',
+        })
+        self.assertEqual(res_single.status_code, 302)
+        self.assertEqual(
+            res_single['Location'],
+            f"{reverse('inventory_rooms')}?building={self.building.id}&condition=Rusak",
+        )
+        self.assertFalse(InventoryItem.objects.filter(pk=item3.id).exists())
+        self.assertTrue(InventoryItem.objects.filter(pk=item4.id).exists())
+
+        # 4. Role tanpa izin delete pada tbl_inventory_rooms ditolak
+        viewer = User.objects.create_user(
+            username='viewer_inv_del', password='password123', role='Monitoring', status='active'
+        )
+        MenuPermission.objects.update_or_create(
+            role='Monitoring', menu_key='inventory_rooms', defaults={'custom_allowed': True, 'level': 0}
+        )
+        MenuPermission.objects.update_or_create(
+            role='Monitoring', menu_key='tbl_inventory_rooms', defaults={'custom_allowed': True, 'level': 0}
+        )
+        for act, allow in (('view', True), ('add', False), ('edit', False), ('delete', False)):
+            ActionPermission.objects.update_or_create(
+                role='Monitoring', menu_key='tbl_inventory_rooms', action=act, defaults={'allowed': allow}
+            )
+        self.client.login(username='viewer_inv_del', password='password123')
+        res_denied = self.client.post(
+            reverse('inventory_rooms'),
+            {'action': 'bulk_delete', 'item_ids': [str(item4.id)]},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(res_denied.status_code, 403)
+        self.assertTrue(InventoryItem.objects.filter(pk=item4.id).exists())
+
+    def test_multi_add_to_multiple_checked_rooms_at_once(self):
+        """
+        Memastikan Multi Input Inventaris Fasilitas Kamar menggunakan checklist kamar/ruangan
+        dan dapat memasukkan daftar barang ke beberapa kamar/ruangan sekaligus (+ Gudang Umum).
+        """
+        room2 = Room.objects.create(building=self.building, number='102', key='Janoko-102')
+        room3 = Room.objects.create(building=self.building, number='103', key='Janoko-103')
+
+        # 1. Pastikan UI modal menampilkan checklist multi-kamar (bukan dropdown multi_room_id)
+        res_page = self.client.get(reverse('inventory_rooms'))
+        self.assertEqual(res_page.status_code, 200)
+        self.assertContains(res_page, 'id="multiRoomChecklistGrid"')
+        self.assertContains(res_page, 'name="room_ids[]"')
+        self.assertContains(res_page, 'id="multiRoomBuildingFilter"')
+        self.assertNotContains(res_page, 'id="multi_room_id"')
+
+        # 2. Submit multi_add ke 2 kamar + Gudang Umum sekaligus
+        res_post = self.client.post(reverse('inventory_rooms'), {
+            'action': 'multi_add',
+            'room_ids[]': [str(self.room.id), str(room2.id), 'gudang'],
+            'item_names[]': ['Kasur Single Bed', 'AC Split'],
+            'quantities[]': ['2', '1'],
+            'condition_percentages[]': ['95', '85'],
+            'notes[]': ['Baru', 'Normal'],
+            'return_query': f'building={self.building.id}',
+        })
+        self.assertEqual(res_post.status_code, 302)
+        self.assertEqual(res_post['Location'], f"{reverse('inventory_rooms')}?building={self.building.id}")
+
+        # Total 2 barang x 3 lokasi = 6 entri baru
+        self.assertEqual(InventoryItem.objects.filter(room=self.room).count(), 2)
+        self.assertEqual(InventoryItem.objects.filter(room=room2).count(), 2)
+        self.assertEqual(InventoryItem.objects.filter(room__isnull=True).count(), 2)
+        # room3 tidak diceklist -> tetap 0
+        self.assertEqual(InventoryItem.objects.filter(room=room3).count(), 0)
+
+        ac_r2 = InventoryItem.objects.get(room=room2, item_name='AC Split')
+        self.assertEqual(ac_r2.quantity, 1)
+        self.assertEqual(ac_r2.condition_percentage, 85)
+        self.assertEqual(ac_r2.notes, 'Normal')
+
+        # 3. Submit tanpa satupun kamar diceklist -> tidak menambahkan item
+        count_before = InventoryItem.objects.count()
+        res_empty = self.client.post(reverse('inventory_rooms'), {
+            'action': 'multi_add',
+            'item_names[]': ['Televisi'],
+            'quantities[]': ['1'],
+        })
+        self.assertEqual(res_empty.status_code, 302)
+        self.assertEqual(InventoryItem.objects.count(), count_before)
+
 
     def test_household_add_item_zero_stock(self):
         # Test adding a brand new household item with 0 initial stock

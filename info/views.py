@@ -1,6 +1,9 @@
 import io
+import json
 from datetime import datetime, time as dt_time
+from urllib.parse import urlparse, parse_qsl, urlencode
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse, HttpResponse
@@ -770,24 +773,92 @@ def _compute_inventory_room_kpis(qs):
     }
 
 
+def _redirect_inventory_rooms_preserving_filters(request):
+    """
+    Mengembalikan redirect ke halaman Daftar Inventaris Ruangan sambil mempertahankan
+    parameter filter aktif (`q`, `building`, `room`, `condition`) agar pengguna tidak
+    keluar dari halaman yang sudah difilter setelah melakukan aksi hapus.
+    """
+    allowed_params = ('q', 'building', 'room', 'condition')
+    base_url = reverse('inventory_rooms')
+
+    raw_query = (request.POST.get('return_query') or '').strip().lstrip('?')
+    if not raw_query and request.GET:
+        raw_query = request.GET.urlencode()
+    if not raw_query:
+        referer = (request.META.get('HTTP_REFERER') or '').strip()
+        if referer:
+            parsed_ref = urlparse(referer)
+            if parsed_ref.path in ('/informasi/inventaris/ruangan/', '/informasi/inventaris/'):
+                raw_query = parsed_ref.query
+
+    if raw_query:
+        filtered_pairs = [
+            (k, v) for k, v in parse_qsl(raw_query, keep_blank_values=False)
+            if k in allowed_params and str(v).strip() != ''
+        ]
+        if filtered_pairs:
+            return redirect(f"{base_url}?{urlencode(filtered_pairs)}")
+
+    return redirect(base_url)
+
+
 @login_required
 def inventory_rooms_view(request):
     """
     Submenu: Daftar Inventaris Ruangan.
     Menampilkan dan mengelola data inventaris barang per kamar/gedung asrama.
-    Mendukung multi input daftar barang dalam 1 kamar, pilihan nama barang dari dropdown,
-    keterangan kondisi dengan dropdown, dan pengaturan jenis barang oleh admin.
+    Mendukung multi input daftar barang dalam 1 kamar, hapus massal (checklist baris),
+    pilihan nama barang dari dropdown, keterangan kondisi dengan dropdown, dan pengaturan jenis barang oleh admin.
     """
     is_admin = bool(request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin' or getattr(request.user, 'is_admin', False))
+    can_delete_inventory = bool(is_admin or can_do(request.user, 'tbl_inventory_rooms', 'delete'))
 
     if request.method == 'POST':
         action = request.POST.get('action')
+        if not action and request.content_type == 'application/json' and request.body:
+            try:
+                _json_body = json.loads(request.body.decode('utf-8'))
+                if isinstance(_json_body, dict):
+                    action = _json_body.get('action')
+            except Exception:
+                pass
 
-        # 1. Multi Input Daftar Barang dalam 1 Kamar
+        # 1. Multi Input Daftar Barang ke Satu atau Beberapa Kamar/Ruangan Sekaligus
         if action == 'multi_add':
-            room_id = request.POST.get('room_id', '').strip()
-            room = Room.objects.filter(pk=room_id).select_related('building').first() if (room_id and room_id.isdigit()) else None
-            room_label = f"Kamar {room.key} ({room.building.name})" if room else "Gudang Umum / Belum Ditempatkan"
+            raw_room_ids = request.POST.getlist('room_ids[]') or request.POST.getlist('room_ids')
+            if not raw_room_ids and 'room_id' in request.POST:
+                single_rid = request.POST.get('room_id', '').strip()
+                raw_room_ids = [single_rid if single_rid else 'gudang']
+
+            clean_tokens = [str(v).strip() for v in raw_room_ids if str(v).strip()]
+            if not clean_tokens:
+                messages.error(request, 'Gagal: Minimal satu kamar/ruangan penempatan wajib diceklist.')
+                return _redirect_inventory_rooms_preserving_filters(request)
+
+            numeric_room_ids = [int(t) for t in clean_tokens if t.isdigit()]
+            rooms_by_id = {
+                r.id: r
+                for r in Room.objects.filter(pk__in=numeric_room_ids).select_related('building')
+            }
+
+            target_locations = []
+            seen_targets = set()
+            for tok in clean_tokens:
+                if tok.lower() == 'gudang':
+                    if 'gudang' not in seen_targets:
+                        seen_targets.add('gudang')
+                        target_locations.append((None, 'Gudang Umum / Belum Ditempatkan'))
+                elif tok.isdigit():
+                    rid = int(tok)
+                    room_obj = rooms_by_id.get(rid)
+                    if room_obj and rid not in seen_targets:
+                        seen_targets.add(rid)
+                        target_locations.append((room_obj, f"Kamar {room_obj.key} ({room_obj.building.name})"))
+
+            if not target_locations:
+                messages.error(request, 'Gagal: Kamar/ruangan yang dipilih tidak ditemukan.')
+                return _redirect_inventory_rooms_preserving_filters(request)
 
             item_names = request.POST.getlist('item_names[]')
             quantities = request.POST.getlist('quantities[]')
@@ -804,48 +875,71 @@ def inventory_rooms_view(request):
             if not condition_percentages:
                 condition_percentages = request.POST.getlist('condition_percentages')
 
-            saved_items = []
-            if item_names:
+            parsed_items = []
+            for idx, name in enumerate(item_names):
+                name_str = (name or '').strip()
+                if not name_str:
+                    continue
+                try:
+                    qty = int(quantities[idx]) if idx < len(quantities) else 1
+                    qty = max(1, qty)
+                except (ValueError, TypeError):
+                    qty = 1
+
+                raw_pct = str(condition_percentages[idx]).strip() if idx < len(condition_percentages) and condition_percentages[idx] is not None else ''
+                raw_cond = conditions[idx].strip() if idx < len(conditions) and conditions[idx] else 'Baik'
+
+                if raw_pct != '':
+                    try:
+                        pct = max(0, min(100, int(float(raw_pct))))
+                    except (ValueError, TypeError):
+                        pct = InventoryItem.default_percentage_from_condition(raw_cond)
+                else:
+                    pct = InventoryItem.default_percentage_from_condition(raw_cond)
+
+                cond = InventoryItem.condition_from_percentage(pct)
+                note = notes_list[idx].strip() if idx < len(notes_list) and notes_list[idx] else ''
+                parsed_items.append({
+                    'item_name': name_str,
+                    'quantity': qty,
+                    'condition_percentage': pct,
+                    'condition': cond,
+                    'notes': note,
+                })
+
+            saved_count = 0
+            if parsed_items:
                 with transaction.atomic():
-                    for idx, name in enumerate(item_names):
-                        name_str = (name or '').strip()
-                        if not name_str:
-                            continue
-                        try:
-                            qty = int(quantities[idx]) if idx < len(quantities) else 1
-                            qty = max(1, qty)
-                        except (ValueError, TypeError):
-                            qty = 1
+                    for target_room, _ in target_locations:
+                        for spec in parsed_items:
+                            InventoryItem.objects.create(
+                                item_name=spec['item_name'],
+                                room=target_room,
+                                quantity=spec['quantity'],
+                                condition_percentage=spec['condition_percentage'],
+                                condition=spec['condition'],
+                                notes=spec['notes'],
+                            )
+                            saved_count += 1
+                try:
+                    ChangeStamp.bump('inventory')
+                except Exception:
+                    pass
 
-                        raw_pct = str(condition_percentages[idx]).strip() if idx < len(condition_percentages) and condition_percentages[idx] is not None else ''
-                        raw_cond = conditions[idx].strip() if idx < len(conditions) and conditions[idx] else 'Baik'
-
-                        if raw_pct != '':
-                            try:
-                                pct = max(0, min(100, int(float(raw_pct))))
-                            except (ValueError, TypeError):
-                                pct = InventoryItem.default_percentage_from_condition(raw_cond)
-                        else:
-                            pct = InventoryItem.default_percentage_from_condition(raw_cond)
-
-                        cond = InventoryItem.condition_from_percentage(pct)
-                        note = notes_list[idx].strip() if idx < len(notes_list) and notes_list[idx] else ''
-
-                        inv_item = InventoryItem.objects.create(
-                            item_name=name_str,
-                            room=room,
-                            quantity=qty,
-                            condition_percentage=pct,
-                            condition=cond,
-                            notes=note
-                        )
-                        saved_items.append(inv_item)
-
-            if saved_items:
-                messages.success(request, f'Berhasil menambahkan {len(saved_items)} item inventaris ke {room_label}.')
+            if saved_count:
+                if len(target_locations) == 1:
+                    messages.success(
+                        request,
+                        f'Berhasil menambahkan {len(parsed_items)} item inventaris ke {target_locations[0][1]}.'
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f'Berhasil menambahkan {len(parsed_items)} jenis barang ke {len(target_locations)} kamar/ruangan ({saved_count} total entri inventaris).'
+                    )
             else:
                 messages.error(request, 'Gagal: Minimal satu baris nama barang wajib dipilih atau diisi.')
-            return redirect('inventory_rooms')
+            return _redirect_inventory_rooms_preserving_filters(request)
 
         # 2. Tambah Single Item (Backward Compatible)
         elif action == 'add':
@@ -1368,6 +1462,75 @@ def inventory_rooms_view(request):
                 messages.error(request, err_msg)
                 return redirect('inventory_rooms')
 
+        # 10. Hapus Massal Baris Inventaris Ruangan Berdasarkan Checklist
+        elif action == 'bulk_delete':
+            is_ajax = (
+                request.headers.get('x-requested-with') == 'XMLHttpRequest'
+                or request.content_type == 'application/json'
+                or request.POST.get('is_ajax') == '1'
+            )
+            if not can_delete_inventory:
+                err_msg = 'Akses ditolak: Anda tidak memiliki hak akses untuk menghapus inventaris ruangan.'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'error': err_msg}, status=403)
+                messages.error(request, err_msg)
+                return _redirect_inventory_rooms_preserving_filters(request)
+
+            raw_ids = []
+            if request.content_type == 'application/json' and request.body:
+                try:
+                    body_data = json.loads(request.body.decode('utf-8'))
+                    if isinstance(body_data, dict):
+                        raw_ids = body_data.get('item_ids') or body_data.get('ids') or []
+                except Exception:
+                    raw_ids = []
+            if not raw_ids:
+                raw_ids = request.POST.getlist('item_ids') or request.POST.getlist('item_ids[]') or request.POST.getlist('ids')
+            if len(raw_ids) == 1 and isinstance(raw_ids[0], str) and ',' in raw_ids[0]:
+                raw_ids = [x.strip() for x in raw_ids[0].split(',') if x.strip()]
+
+            clean_ids = []
+            for val in raw_ids:
+                try:
+                    clean_ids.append(int(val))
+                except (ValueError, TypeError):
+                    continue
+            clean_ids = list(dict.fromkeys(clean_ids))
+
+            if not clean_ids:
+                err_msg = 'Silakan ceklist minimal satu baris inventaris yang ingin dihapus.'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'error': err_msg}, status=400)
+                messages.warning(request, err_msg)
+                return _redirect_inventory_rooms_preserving_filters(request)
+
+            with transaction.atomic():
+                qs_to_delete = InventoryItem.objects.filter(id__in=clean_ids)
+                deleted_count = qs_to_delete.count()
+                if deleted_count == 0:
+                    err_msg = 'Data inventaris yang dipilih tidak ditemukan atau sudah dihapus.'
+                    if is_ajax:
+                        return JsonResponse({'status': 'error', 'error': err_msg}, status=404)
+                    messages.warning(request, err_msg)
+                    return _redirect_inventory_rooms_preserving_filters(request)
+                qs_to_delete.delete()
+
+            try:
+                ChangeStamp.bump('inventory')
+            except Exception:
+                pass
+
+            success_msg = f'Berhasil menghapus {deleted_count} baris inventaris fasilitas & perlengkapan kamar.'
+            messages.success(request, success_msg)
+            if is_ajax:
+                return JsonResponse({
+                    'status': 'ok',
+                    'success': True,
+                    'deleted_count': deleted_count,
+                    'message': success_msg,
+                })
+            return _redirect_inventory_rooms_preserving_filters(request)
+
     # Filter parameters
     q = (request.POST.get('q', '') if request.method == 'POST' else request.GET.get('q', '')).strip()
     building_id = request.GET.get('building')
@@ -1426,6 +1589,7 @@ def inventory_rooms_view(request):
         'item_types': item_types,
         'all_item_types': all_item_types,
         'is_admin': is_admin,
+        'can_delete': can_delete_inventory,
         'selected_building': building_id,
         'selected_room': room_id,
         'selected_condition': condition,
@@ -1442,14 +1606,27 @@ def inventory_rooms_view(request):
 @login_required
 def inventory_room_delete_view(request, pk):
     """
-    Hapus inventaris ruangan.
+    Hapus inventaris ruangan (satuan) dengan tetap mempertahankan filter halaman aktif.
     """
+    is_admin = bool(
+        request.user.is_superuser
+        or str(getattr(request.user, 'role', '')).lower() == 'admin'
+        or getattr(request.user, 'is_admin', False)
+    )
+    can_delete_inventory = bool(is_admin or can_do(request.user, 'tbl_inventory_rooms', 'delete'))
     if request.method == 'POST':
+        if not can_delete_inventory:
+            messages.error(request, 'Akses ditolak: Anda tidak memiliki hak akses untuk menghapus inventaris ruangan.')
+            return _redirect_inventory_rooms_preserving_filters(request)
         item = get_object_or_404(InventoryItem, pk=pk)
         name = item.item_name
         item.delete()
+        try:
+            ChangeStamp.bump('inventory')
+        except Exception:
+            pass
         messages.success(request, f'Inventaris "{name}" berhasil dihapus.')
-    return redirect('inventory_rooms')
+    return _redirect_inventory_rooms_preserving_filters(request)
 
 
 def _role_can_manage_household_stock_in(role_code, cache=None):
