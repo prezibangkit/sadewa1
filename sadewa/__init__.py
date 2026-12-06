@@ -1,6 +1,10 @@
 import socket
 import pymysql
 
+# Pastikan versi MySQLdb yang dilaporkan PyMySQL memenuhi syarat minimum Django 4.2 & 5.2
+if getattr(pymysql, 'version_info', (0, 0, 0)) < (2, 2, 1):
+    pymysql.version_info = (2, 2, 1, 'final', 0)
+
 pymysql.install_as_MySQLdb()
 
 

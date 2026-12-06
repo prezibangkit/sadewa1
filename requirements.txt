@@ -1,25 +1,37 @@
-asgiref==3.13.0
-certifi==2026.10.23
-cffi==2.1.1
-charset-normalizer==3.5.2
-cryptography==50.0.2
-Django==5.2.18
-django-environ==0.14.0
-djangorestframework==3.18.3
-et_xmlfile==2.0.0
-idna==3.20
-openpyxl==3.1.5
-pillow==13.0.0
-pycparser==3.12
-PyMySQL==1.2.3
-python-dateutil==3.0.0
-reportlab==5.1.0
-python-docx==1.2.0
-requests==2.34.2
-six==1.17.0
-sqlparse==0.6.0
-tzdata==2026.5
-urllib3==2.8.0
-google-api-python-client>=2.150.0
+# ==============================================================================
+# SADEWA - Dependensi Python (Kompatibel cPanel Python 3.9.23 & Python 3.10+)
+# ==============================================================================
+
+# Core Framework
+# Python 3.9.x menggunakan Django 4.2 LTS (Django 5.x mensyaratkan Python >= 3.10)
+Django>=4.2,<5.0; python_version < "3.10"
+Django>=5.2,<5.3; python_version >= "3.10"
+djangorestframework>=3.15.2,<3.17; python_version < "3.10"
+djangorestframework>=3.15.2; python_version >= "3.10"
+django-environ>=0.11.2
+
+# Penyajian Static Files untuk Production / cPanel Phusion Passenger
+whitenoise>=6.6.0
+
+# Database MySQL / MariaDB (Pure Python, tanpa kompilasi mysqlclient)
+PyMySQL>=1.1.0
+cryptography>=41.0.0
+
+# Pengolahan Gambar & Ekspor Dokumen (PDF, Excel, Word)
+pillow>=10.0.0
+openpyxl>=3.1.2
+reportlab>=4.0.0
+python-docx>=1.1.0
+
+# Utilitas, HTTP & Zona Waktu
+python-dateutil>=2.8.2
+requests>=2.31.0
+tzdata>=2024.1
+
+# Backup Otomatis ke Google Drive
+google-api-python-client>=2.100.0
 google-auth-httplib2>=0.2.0
 google-auth-oauthlib>=1.2.0
+
+# Production WSGI lokal Windows saja (cPanel menggunakan Phusion Passenger)
+waitress>=3.0.0; sys_platform == "win32"
