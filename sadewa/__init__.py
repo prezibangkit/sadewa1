@@ -1,4 +1,5 @@
 import socket
+import sys
 import pymysql
 
 # Pastikan versi MySQLdb yang dilaporkan PyMySQL memenuhi syarat minimum Django 4.2 & 5.2
@@ -70,4 +71,5 @@ def _enable_dual_stack_runserver():
         pass
 
 
-_enable_dual_stack_runserver()
+if any('runserver' in str(arg) for arg in sys.argv):
+    _enable_dual_stack_runserver()

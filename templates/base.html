@@ -1017,7 +1017,13 @@
             }
         });
 
+        let isFetchingNotifications = false;
+        let lastNotifFetchAt = 0;
+
         async function fetchNotifications(forceRender = false) {
+            if (isFetchingNotifications && !forceRender) return;
+            isFetchingNotifications = true;
+            lastNotifFetchAt = Date.now();
             try {
                 const res = await fetch('{% url "api_notifications_unread" %}');
                 if (!res.ok) return;
@@ -1109,6 +1115,9 @@
                     list.innerHTML = html;
                 }
             } catch(e) {}
+            finally {
+                isFetchingNotifications = false;
+            }
         }
 
         async function markNotificationAndGo(id, linkUrl) {
@@ -1183,7 +1192,18 @@
                 setTimeout(requestDesktopNotificationPermission, 4000);
             }
 
-            // 3. Gunakan Web Worker untuk polling berkala agar tidak di-throttle oleh browser di tab background
+            // 3. Polling berkala yang ramah server (30 detik saat tab aktif, 60 detik saat di background)
+            let bgSkipTick = false;
+            function pollNotificationsSmart() {
+                if (document.hidden) {
+                    bgSkipTick = !bgSkipTick;
+                    if (bgSkipTick) return; // efektif 60 detik saat tab di background
+                } else {
+                    bgSkipTick = false;
+                }
+                fetchNotifications();
+            }
+
             try {
                 const workerScript = `
                     let pollInterval = null;
@@ -1192,7 +1212,7 @@
                             if (pollInterval) clearInterval(pollInterval);
                             pollInterval = setInterval(function() {
                                 self.postMessage('poll');
-                            }, 10000);
+                            }, 30000);
                         } else if (e.data === 'stop') {
                             if (pollInterval) clearInterval(pollInterval);
                         }
@@ -1201,12 +1221,18 @@
                 const blob = new Blob([workerScript], { type: 'application/javascript' });
                 const worker = new Worker(URL.createObjectURL(blob));
                 worker.onmessage = function() {
-                    fetchNotifications();
+                    pollNotificationsSmart();
                 };
                 worker.postMessage('start');
             } catch (e) {
-                setInterval(fetchNotifications, 10000);
+                setInterval(pollNotificationsSmart, 30000);
             }
+
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden && (Date.now() - lastNotifFetchAt) >= 15000) {
+                    fetchNotifications();
+                }
+            });
         });
     </script>
     
@@ -1285,10 +1311,12 @@
     <script>
         (function() {
             let lastHeartbeat = 0;
+            let heartbeatInFlight = false;
             function sendLiveHeartbeat() {
                 const now = Date.now();
-                if (now - lastHeartbeat < 15000) return; // batasi minimal interval 15 detik
+                if (heartbeatInFlight || now - lastHeartbeat < 45000) return; // batasi minimal interval 45 detik
                 lastHeartbeat = now;
+                heartbeatInFlight = true;
 
                 const params = new URLSearchParams({
                     path: window.location.pathname || '/',
@@ -1302,18 +1330,20 @@
                         'X-Requested-With': 'XMLHttpRequest'
                     },
                     body: params.toString()
-                }).catch(function() {});
+                }).catch(function() {}).finally(function() {
+                    heartbeatInFlight = false;
+                });
             }
 
-            // Kirim detak pertama 2 detik setelah halaman termuat
-            setTimeout(sendLiveHeartbeat, 2000);
+            // Kirim detak pertama 3 detik setelah halaman termuat
+            setTimeout(sendLiveHeartbeat, 3000);
 
-            // Kirim detak otomatis setiap 30 detik selama tab peramban aktif
+            // Kirim detak otomatis setiap 60 detik selama tab peramban aktif
             setInterval(function() {
                 if (!document.hidden) {
                     sendLiveHeartbeat();
                 }
-            }, 30000);
+            }, 60000);
 
             // Kirim detak saat pengguna kembali aktif membuka tab ini
             document.addEventListener('visibilitychange', function() {

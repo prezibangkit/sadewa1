@@ -58,7 +58,7 @@ class ActiveUserTrackingMiddleware:
                 else:
                     try:
                         dt = datetime.datetime.fromisoformat(last_db_sync)
-                        if (now - dt).total_seconds() >= 20:
+                        if (now - dt).total_seconds() >= 60:
                             should_sync = True
                     except Exception:
                         should_sync = True

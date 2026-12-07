@@ -144,10 +144,13 @@ else:
             'PASSWORD': env('DB_PASSWORD'),
             'HOST': env('DB_HOST'),
             'PORT': env('DB_PORT'),
-            'CONN_MAX_AGE': env.int('DB_CONN_MAX_AGE', default=600),
+            # Di cPanel/production default 0 agar tidak terkena 'MySQL server has gone away'
+            # atau kehabisan slot max_user_connections MariaDB
+            'CONN_MAX_AGE': env.int('DB_CONN_MAX_AGE', default=0 if not DEBUG else 60),
             'CONN_HEALTH_CHECKS': True,
             'OPTIONS': {
                 'charset': 'utf8mb4',
+                'connect_timeout': env.int('DB_CONNECT_TIMEOUT', default=10),
                 'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
             },
         }
@@ -192,6 +195,7 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = Path(env('STATIC_ROOT', default=str(BASE_DIR / 'staticfiles')))
 
 if _HAS_WHITENOISE:
+    WHITENOISE_MAX_AGE = 31536000
     STORAGES = {
         'default': {
             'BACKEND': 'django.core.files.storage.FileSystemStorage',
@@ -229,3 +233,42 @@ LOGOUT_REDIRECT_URL = '/login/'
 # Integrasi WhatsApp (Fonnte)
 FONNTE_TOKEN = env('FONNTE_TOKEN', default='')
 OPERATOR_WA = env('OPERATOR_WA', default='')
+
+# Auto-backup di dalam proses web (Default: True saat lokal DEBUG=True, False di cPanel/production)
+# Di cPanel, jadwalkan backup_database.py melalui menu Cron Jobs agar web worker tetap stabil.
+ENABLE_IN_PROCESS_AUTO_BACKUP = env.bool('ENABLE_IN_PROCESS_AUTO_BACKUP', default=DEBUG)
+
+# Logging Error Production agar kendala di cPanel mudah dilacak (logs/django_error.log)
+_LOG_DIR = BASE_DIR / 'logs'
+try:
+    _LOG_DIR.mkdir(parents=True, exist_ok=True)
+    LOGGING = {
+        'version': 1,
+        'disable_existing_loggers': False,
+        'formatters': {
+            'standard': {
+                'format': '[{asctime}] {levelname} {name}: {message}',
+                'style': '{',
+            },
+        },
+        'handlers': {
+            'error_file': {
+                'level': 'ERROR',
+                'class': 'logging.handlers.RotatingFileHandler',
+                'filename': str(_LOG_DIR / 'django_error.log'),
+                'maxBytes': 2 * 1024 * 1024,
+                'backupCount': 3,
+                'formatter': 'standard',
+                'encoding': 'utf-8',
+            },
+        },
+        'loggers': {
+            'django.request': {
+                'handlers': ['error_file'],
+                'level': 'ERROR',
+                'propagate': True,
+            },
+        },
+    }
+except Exception:
+    pass
