@@ -496,27 +496,75 @@
 
             <!-- 4. Bukti Foto Hasil Perbaikan -->
             <div>
-                <label class="block font-bold text-slate-700 mb-1">
-                    Bukti Foto Hasil Perbaikan <span class="text-slate-400 font-normal">(Opsional / Dianjurkan)</span>
-                </label>
-                <div class="border-2 border-dashed border-slate-300 hover:border-teal-400 rounded-xl p-4 text-center cursor-pointer transition bg-slate-50/50 hover:bg-slate-50" onclick="document.getElementById('repairPhotoInput').click()">
-                    <input type="file" id="repairPhotoInput" name="repair_photo" accept="image/*" class="hidden" onchange="previewRepairPhoto(this)">
-                    <div id="photoUploadPlaceholder" class="space-y-1">
-                        <i class="fa-solid fa-camera text-slate-400 text-2xl"></i>
-                        <p class="text-slate-600 font-medium">Klik untuk memilih atau mengambil foto bukti perbaikan</p>
-                        <p class="text-[10px] text-slate-400">Format gambar: JPG, PNG, WEBP</p>
+                <div class="flex items-center justify-between mb-1.5">
+                    <label class="block font-bold text-slate-700">
+                        Bukti Foto Hasil Perbaikan <span class="text-slate-400 font-normal">(Opsional / Dianjurkan)</span>
+                    </label>
+                    <span id="repairPhotoBadge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                        Siap dikirim
+                    </span>
+                </div>
+
+                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-3">
+                    <!-- Tombol Aksi: Kamera Langsung & Galeri -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="handleDirectRepairCameraClick()"
+                            class="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-camera"></i>
+                            <span>Ambil Foto Langsung</span>
+                        </button>
+
+                        <label for="repairPhotoInput"
+                            class="cursor-pointer px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-images text-teal-600"></i>
+                            <span>Pilih dari Galeri</span>
+                        </label>
+
+                        <button type="button" id="btnLiveRepairBrowserCam" onclick="openRepairCameraModal()"
+                            class="hidden px-3 py-2 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
+                            title="Buka tampilan kamera langsung di browser">
+                            <i class="fa-solid fa-video"></i>
+                            <span>Kamera Live</span>
+                        </button>
+
+                        <button type="button" id="btnClearRepairPhoto" onclick="removePhotoPreview(event)"
+                            class="hidden px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
+                            title="Hapus Foto">
+                            <i class="fa-solid fa-trash-can"></i>
+                            <span>Hapus</span>
+                        </button>
                     </div>
-                    <div id="photoPreviewContainer" class="hidden flex items-center justify-between p-2 bg-white rounded-lg border border-teal-200">
-                        <div class="flex items-center gap-2">
-                            <img id="photoPreviewImg" src="" alt="Preview" class="w-12 h-12 object-cover rounded border border-slate-200">
-                            <div class="text-left">
-                                <p class="font-medium text-slate-700 text-xs truncate max-w-[180px]" id="photoFileName"></p>
-                                <p class="text-[10px] text-slate-400" id="photoFileSize"></p>
+
+                    <!-- Input Galeri (tanpa capture) -->
+                    <input type="file" id="repairPhotoInput" name="repair_photo" accept="image/*" class="hidden" onchange="handleRepairPhotoSelect(this, 'Galeri')">
+
+                    <!-- Input Kamera Native Perangkat (Android / iOS) -->
+                    <input type="file" id="repairCameraInput" name="repair_photo_camera" accept="image/*" capture="environment" class="hidden" onchange="handleRepairPhotoSelect(this, 'Kamera')">
+
+                    <!-- Data Base64 hasil kamera langsung / kompresi lokal -->
+                    <input type="hidden" id="repairPhotoData" name="repair_photo_data" value="">
+
+                    <!-- Area Pratinjau Foto -->
+                    <div class="border-2 border-dashed border-slate-300 rounded-xl p-3 text-center bg-white">
+                        <div id="photoUploadPlaceholder" class="space-y-1 py-3">
+                            <i class="fa-solid fa-camera-retro text-slate-300 text-2xl"></i>
+                            <p class="text-slate-600 font-medium text-xs">Ambil foto hasil perbaikan langsung dari kamera atau pilih dari galeri</p>
+                            <p class="text-[10px] text-slate-400">Format JPG, PNG, WEBP &bull; Otomatis dikompresi agar unggah cepat</p>
+                        </div>
+                        <div id="photoPreviewContainer" class="hidden space-y-2">
+                            <div class="h-40 w-full rounded-lg bg-slate-50 border border-teal-100 flex items-center justify-center overflow-hidden">
+                                <img id="photoPreviewImg" src="" alt="Preview Bukti Perbaikan" class="max-h-full max-w-full object-contain">
+                            </div>
+                            <div class="flex items-center justify-between px-1 text-left">
+                                <div class="min-w-0">
+                                    <p class="font-medium text-slate-700 text-xs truncate max-w-[260px]" id="photoFileName"></p>
+                                    <p class="text-[10px] text-slate-400" id="photoFileSize"></p>
+                                </div>
+                                <button type="button" onclick="removePhotoPreview(event)" class="text-rose-500 hover:text-rose-700 font-bold p-1 text-xs shrink-0 cursor-pointer">
+                                    <i class="fa-solid fa-trash-can mr-1"></i> Hapus
+                                </button>
                             </div>
                         </div>
-                        <button type="button" onclick="removePhotoPreview(event)" class="text-rose-500 hover:text-rose-700 font-bold p-1 text-xs">
-                            <i class="fa-solid fa-trash-can mr-1"></i> Hapus
-                        </button>
                     </div>
                 </div>
             </div>
@@ -526,12 +574,90 @@
                 <button type="button" onclick="closeRepairModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold rounded-lg transition">
                     Batal
                 </button>
-                <button type="submit" id="btnSubmitRepair" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5">
+                <button type="submit" id="btnSubmitRepair" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-60 disabled:cursor-wait text-white font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5">
                     <i class="fa-solid fa-circle-check"></i>
                     <span>Simpan & Selesaikan Perbaikan</span>
                 </button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- MODAL KAMERA LANGSUNG: BUKTI FOTO HASIL PERBAIKAN              -->
+<!-- ============================================================== -->
+<div id="repairCameraModal" class="hidden fixed inset-0 z-[60] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+        <!-- Header Modal Kamera -->
+        <div class="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-camera"></i>
+                </span>
+                <div>
+                    <h4 class="font-bold text-sm text-slate-800">Ambil Foto Hasil Perbaikan</h4>
+                    <p class="text-[11px] text-slate-500">Arahkan kamera ke fasilitas yang sudah diperbaiki lalu tekan ambil foto</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeRepairCameraModal()"
+                class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- Viewfinder Kamera -->
+        <div class="p-4 space-y-3">
+            <div class="relative bg-slate-950 rounded-xl overflow-hidden aspect-[4/3] flex items-center justify-center border border-slate-800">
+                <video id="repairCameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                <canvas id="repairPhotoCompressCanvas" class="hidden"></canvas>
+
+                <!-- Tombol Putar Kamera Depan / Belakang -->
+                <button type="button" onclick="toggleRepairCameraFacing()"
+                    class="absolute top-3 right-3 px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-semibold backdrop-blur-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+                    title="Ganti Kamera Depan / Belakang">
+                    <i class="fa-solid fa-camera-rotate"></i>
+                    <span>Putar Kamera</span>
+                </button>
+
+                <!-- Fallback jika akses kamera browser tidak tersedia -->
+                <div id="repairCameraErrorBox" class="hidden absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-5 text-center space-y-3">
+                    <i class="fa-solid fa-camera-slash text-3xl text-teal-400"></i>
+                    <p id="repairCameraErrorMsg" class="text-xs text-slate-200">
+                        Kamera browser tidak dapat diakses langsung. Gunakan kamera bawaan perangkat Anda.
+                    </p>
+                    <button type="button" onclick="triggerNativeRepairCamera()"
+                        class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow transition inline-flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-mobile-screen"></i>
+                        <span>Buka Kamera Perangkat</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <span><i class="fa-solid fa-bolt text-emerald-600 mr-1"></i>Kompresi lokal otomatis agar unggah cepat</span>
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="triggerNativeRepairCamera()" class="text-teal-700 hover:underline font-semibold cursor-pointer">
+                        Kamera Bawaan HP
+                    </button>
+                    <button type="button" onclick="triggerRepairGalleryFromModal()" class="text-slate-600 hover:underline font-semibold cursor-pointer">
+                        Pilih dari Galeri
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer Modal Kamera -->
+        <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button type="button" onclick="closeRepairCameraModal()"
+                class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                Batal
+            </button>
+            <button type="button" id="btnSnapRepairPhoto" onclick="snapRepairCameraPhoto()"
+                class="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-md transition inline-flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-camera"></i>
+                <span>Ambil Foto Sekarang</span>
+            </button>
+        </div>
     </div>
 </div>
 
@@ -1089,6 +1215,7 @@
     }
 
     function closeRepairModal() {
+        closeRepairCameraModal();
         document.getElementById('repairModal').classList.add('hidden');
     }
 
@@ -1123,33 +1250,258 @@
     }
 
     // -------------------------------------------------------------
-    // PHOTO UPLOAD & LIVE PREVIEW
+    // PHOTO UPLOAD, DIRECT CAMERA (WEBRTC + NATIVE) & LIVE PREVIEW
     // -------------------------------------------------------------
-    function previewRepairPhoto(input) {
-        if (input.files && input.files[0]) {
-            const file = input.files[0];
-            const reader = new FileReader();
+    const REPAIR_PHOTO_MAX_PX = 1280;
+    const REPAIR_PHOTO_JPEG_QUALITY = 0.8;
+    let repairCameraStream = null;
+    let repairCameraFacingMode = 'environment';
+    let repairPhotoCompressedBlob = null;
 
-            reader.onload = function(e) {
+    function isRepairMobileDevice() {
+        return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+    }
+
+    function setRepairSubmitProcessing(isProcessing) {
+        const btnSubmit = document.getElementById('btnSubmitRepair');
+        if (!btnSubmit) return;
+        btnSubmit.disabled = isProcessing;
+        if (isProcessing) {
+            btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Memproses Foto...';
+        } else {
+            btnSubmit.innerHTML = '<i class="fa-solid fa-circle-check"></i> <span>Simpan & Selesaikan Perbaikan</span>';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        if (isRepairMobileDevice() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            const liveBtn = document.getElementById('btnLiveRepairBrowserCam');
+            if (liveBtn) liveBtn.classList.remove('hidden');
+        }
+    });
+
+    function handleDirectRepairCameraClick() {
+        if (isRepairMobileDevice()) {
+            const camInput = document.getElementById('repairCameraInput');
+            if (camInput) {
+                camInput.click();
+                return;
+            }
+        }
+        openRepairCameraModal();
+    }
+
+    function applyProcessedRepairPhoto(dataUrl, fileBlob, sourceLabel) {
+        const galleryInput = document.getElementById('repairPhotoInput');
+        const camInput = document.getElementById('repairCameraInput');
+        const hiddenB64 = document.getElementById('repairPhotoData');
+        const badgeEl = document.getElementById('repairPhotoBadge');
+        const clearBtn = document.getElementById('btnClearRepairPhoto');
+
+        repairPhotoCompressedBlob = fileBlob || null;
+        if (hiddenB64) hiddenB64.value = dataUrl;
+        if (galleryInput) {
+            try { galleryInput.value = ''; } catch (e) {}
+        }
+        if (camInput) {
+            try { camInput.value = ''; } catch (e) {}
+        }
+
+        const sizeKB = Math.max(1, Math.round((fileBlob ? fileBlob.size : (dataUrl.length * 0.75)) / 1024));
+        if (galleryInput && fileBlob && typeof DataTransfer !== 'undefined') {
+            try {
+                const dt = new DataTransfer();
+                const compressedFile = new File([fileBlob], 'bukti_perbaikan.jpg', { type: 'image/jpeg' });
+                dt.items.add(compressedFile);
+                galleryInput.files = dt.files;
+            } catch (e) {}
+        }
+
+        document.getElementById('photoPreviewImg').src = dataUrl;
+        document.getElementById('photoFileName').innerText = sourceLabel;
+        document.getElementById('photoFileSize').innerText = `${sizeKB} KB (Siap diunggah)`;
+        document.getElementById('photoUploadPlaceholder').classList.add('hidden');
+        document.getElementById('photoPreviewContainer').classList.remove('hidden');
+        if (clearBtn) clearBtn.classList.remove('hidden');
+        if (badgeEl) {
+            badgeEl.innerText = `Siap (${sizeKB} KB)`;
+            badgeEl.classList.remove('hidden');
+        }
+        setRepairSubmitProcessing(false);
+    }
+
+    function compressRepairImageLocally(imgSource, origW, origH, sourceLabel) {
+        let canvas = document.getElementById('repairPhotoCompressCanvas');
+        if (!canvas) {
+            canvas = document.createElement('canvas');
+        }
+        let targetW = origW || 1024;
+        let targetH = origH || 768;
+        if (targetW > REPAIR_PHOTO_MAX_PX || targetH > REPAIR_PHOTO_MAX_PX) {
+            const ratio = Math.min(REPAIR_PHOTO_MAX_PX / targetW, REPAIR_PHOTO_MAX_PX / targetH);
+            targetW = Math.max(1, Math.round(targetW * ratio));
+            targetH = Math.max(1, Math.round(targetH * ratio));
+        }
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(imgSource, 0, 0, targetW, targetH);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', REPAIR_PHOTO_JPEG_QUALITY);
+        const hiddenB64 = document.getElementById('repairPhotoData');
+        if (hiddenB64) hiddenB64.value = dataUrl;
+
+        if (canvas.toBlob) {
+            canvas.toBlob(function(blob) {
+                applyProcessedRepairPhoto(dataUrl, blob, sourceLabel);
+            }, 'image/jpeg', REPAIR_PHOTO_JPEG_QUALITY);
+        } else {
+            applyProcessedRepairPhoto(dataUrl, null, sourceLabel);
+        }
+    }
+
+    function handleRepairPhotoSelect(input, sourcePrefix) {
+        if (!input.files || !input.files[0]) return;
+        const rawFile = input.files[0];
+        const sourceLabel = `${sourcePrefix}: ${rawFile.name}`;
+        setRepairSubmitProcessing(true);
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = function() {
+                compressRepairImageLocally(img, img.naturalWidth || img.width, img.naturalHeight || img.height, sourceLabel);
+            };
+            img.onerror = function() {
+                repairPhotoCompressedBlob = null;
                 document.getElementById('photoPreviewImg').src = e.target.result;
-                document.getElementById('photoFileName').innerText = file.name;
-                document.getElementById('photoFileSize').innerText = (file.size / 1024).toFixed(1) + ' KB';
+                document.getElementById('photoFileName').innerText = sourceLabel;
+                document.getElementById('photoFileSize').innerText = (rawFile.size / 1024).toFixed(1) + ' KB';
                 document.getElementById('photoUploadPlaceholder').classList.add('hidden');
                 document.getElementById('photoPreviewContainer').classList.remove('hidden');
+                const clearBtn = document.getElementById('btnClearRepairPhoto');
+                if (clearBtn) clearBtn.classList.remove('hidden');
+                setRepairSubmitProcessing(false);
             };
+            img.src = e.target.result;
+        };
+        reader.onerror = function() {
+            setRepairSubmitProcessing(false);
+        };
+        reader.readAsDataURL(rawFile);
+    }
 
-            reader.readAsDataURL(file);
-        }
+    function previewRepairPhoto(input) {
+        handleRepairPhotoSelect(input, 'Galeri');
     }
 
     function removePhotoPreview(e) {
         if (e) e.stopPropagation();
-        const input = document.getElementById('repairPhotoInput');
-        if (input) input.value = '';
+        repairPhotoCompressedBlob = null;
+        const galleryInput = document.getElementById('repairPhotoInput');
+        const camInput = document.getElementById('repairCameraInput');
+        const hiddenB64 = document.getElementById('repairPhotoData');
+        const badgeEl = document.getElementById('repairPhotoBadge');
+        const clearBtn = document.getElementById('btnClearRepairPhoto');
+
+        if (galleryInput) galleryInput.value = '';
+        if (camInput) camInput.value = '';
+        if (hiddenB64) hiddenB64.value = '';
+        if (badgeEl) badgeEl.classList.add('hidden');
+        if (clearBtn) clearBtn.classList.add('hidden');
+
         document.getElementById('photoPreviewImg').src = '';
+        document.getElementById('photoFileName').innerText = '';
+        document.getElementById('photoFileSize').innerText = '';
         document.getElementById('photoPreviewContainer').classList.add('hidden');
         document.getElementById('photoUploadPlaceholder').classList.remove('hidden');
     }
+
+    async function openRepairCameraModal() {
+        const modal = document.getElementById('repairCameraModal');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            triggerNativeRepairCamera();
+            return;
+        }
+        if (modal) modal.classList.remove('hidden');
+        await startRepairCameraStream();
+    }
+
+    async function startRepairCameraStream() {
+        stopRepairCameraStream();
+        const video = document.getElementById('repairCameraVideo');
+        const errBox = document.getElementById('repairCameraErrorBox');
+        const snapBtn = document.getElementById('btnSnapRepairPhoto');
+
+        if (errBox) errBox.classList.add('hidden');
+        if (snapBtn) snapBtn.disabled = false;
+
+        try {
+            repairCameraStream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: repairCameraFacingMode },
+                    width: { ideal: 1280 },
+                    height: { ideal: 960 }
+                },
+                audio: false
+            });
+            if (video) {
+                video.srcObject = repairCameraStream;
+                await video.play().catch(() => {});
+            }
+        } catch (err) {
+            if (errBox) errBox.classList.remove('hidden');
+            if (snapBtn) snapBtn.disabled = true;
+        }
+    }
+
+    function stopRepairCameraStream() {
+        if (repairCameraStream) {
+            repairCameraStream.getTracks().forEach(track => track.stop());
+            repairCameraStream = null;
+        }
+        const video = document.getElementById('repairCameraVideo');
+        if (video) video.srcObject = null;
+    }
+
+    function toggleRepairCameraFacing() {
+        repairCameraFacingMode = (repairCameraFacingMode === 'environment') ? 'user' : 'environment';
+        startRepairCameraStream();
+    }
+
+    function snapRepairCameraPhoto() {
+        const video = document.getElementById('repairCameraVideo');
+        if (!video || !repairCameraStream) {
+            triggerNativeRepairCamera();
+            return;
+        }
+        const vw = video.videoWidth || 1024;
+        const vh = video.videoHeight || 768;
+        compressRepairImageLocally(video, vw, vh, 'Kamera Langsung');
+        closeRepairCameraModal();
+    }
+
+    function closeRepairCameraModal() {
+        stopRepairCameraStream();
+        const modal = document.getElementById('repairCameraModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function triggerNativeRepairCamera() {
+        closeRepairCameraModal();
+        const camInput = document.getElementById('repairCameraInput');
+        if (camInput) camInput.click();
+    }
+
+    function triggerRepairGalleryFromModal() {
+        closeRepairCameraModal();
+        const galleryInput = document.getElementById('repairPhotoInput');
+        if (galleryInput) galleryInput.click();
+    }
+
+    window.addEventListener('beforeunload', stopRepairCameraStream);
 
     // -------------------------------------------------------------
     // SUBMIT PERBAIKAN (MULTIPART FORM DATA)
@@ -1160,6 +1512,8 @@
         const reportId = select.value;
         const actionTaken = document.getElementById('repairActionTaken').value.trim();
         const photoInput = document.getElementById('repairPhotoInput');
+        const camInput = document.getElementById('repairCameraInput');
+        const hiddenB64 = document.getElementById('repairPhotoData');
         const btnSubmit = document.getElementById('btnSubmitRepair');
 
         if (!reportId) {
@@ -1176,8 +1530,14 @@
         const formData = new FormData();
         formData.append('report_id', reportId);
         formData.append('action_taken', actionTaken);
-        if (photoInput.files && photoInput.files[0]) {
+        if (photoInput && photoInput.files && photoInput.files[0]) {
             formData.append('repair_photo', photoInput.files[0]);
+        } else if (repairPhotoCompressedBlob) {
+            formData.append('repair_photo', repairPhotoCompressedBlob, 'bukti_perbaikan.jpg');
+        } else if (camInput && camInput.files && camInput.files[0]) {
+            formData.append('repair_photo_camera', camInput.files[0]);
+        } else if (hiddenB64 && hiddenB64.value) {
+            formData.append('repair_photo_data', hiddenB64.value);
         }
 
         btnSubmit.disabled = true;

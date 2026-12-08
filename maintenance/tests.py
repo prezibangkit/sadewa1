@@ -406,3 +406,114 @@ class RepairReportTests(TestCase):
         self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
         self.assertTrue(res_pdf.content.startswith(b'%PDF'))
         self.assertTrue(len(res_pdf.content) > 1000)
+
+    def test_damage_report_form_has_camera_and_gallery_controls(self):
+        self.client.login(username='admin_test', password='password123')
+        res = self.client.get(reverse('damage_report'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Ambil Foto Langsung')
+        self.assertContains(res, 'Pilih dari Galeri')
+        self.assertContains(res, 'id="damage_gallery_input"')
+        self.assertContains(res, 'id="damage_camera_input"')
+        self.assertContains(res, 'capture="environment"')
+        self.assertContains(res, 'id="damage_photo_data"')
+        self.assertContains(res, 'id="damageCameraModal"')
+
+    def test_damage_report_accepts_gallery_native_camera_and_base64_photo(self):
+        import base64
+        self.client.login(username='admin_test', password='password123')
+
+        # 1. Unggah foto dari galeri (damage_photo)
+        res_gallery = self.client.post(reverse('damage_report'), data={
+            'other_area': 'Koridor Lt 2',
+            'description': 'Lampu koridor redup (foto galeri)',
+            'damage_photo': create_test_image('gallery_damage.png'),
+        })
+        self.assertEqual(res_gallery.status_code, 302)
+        rep_gallery = DamageReport.objects.filter(description__contains='foto galeri').first()
+        self.assertIsNotNone(rep_gallery)
+        self.assertTrue(bool(rep_gallery.damage_photo))
+        rep_gallery.damage_photo.delete(save=False)
+
+        # 2. Unggah foto dari kamera native perangkat (damage_photo_camera)
+        res_native = self.client.post(reverse('damage_report'), data={
+            'other_area': 'Lobby Gedung',
+            'description': 'Keramik retak (kamera native)',
+            'damage_photo_camera': create_test_image('native_cam_damage.png'),
+        })
+        self.assertEqual(res_native.status_code, 302)
+        rep_native = DamageReport.objects.filter(description__contains='kamera native').first()
+        self.assertIsNotNone(rep_native)
+        self.assertTrue(bool(rep_native.damage_photo))
+        rep_native.damage_photo.delete(save=False)
+
+        # 3. Unggah foto hasil kamera langsung WebRTC (base64 data URL)
+        img_buf = io.BytesIO()
+        Image.new('RGB', (80, 80), color='red').save(img_buf, format='JPEG')
+        b64_payload = 'data:image/jpeg;base64,' + base64.b64encode(img_buf.getvalue()).decode('ascii')
+        res_cam = self.client.post(reverse('damage_report'), data={
+            'other_area': 'Musholla',
+            'description': 'Kran wudhu bocor (kamera langsung)',
+            'damage_photo_data': b64_payload,
+        })
+        self.assertEqual(res_cam.status_code, 302)
+        rep_cam = DamageReport.objects.filter(description__contains='kamera langsung').first()
+        self.assertIsNotNone(rep_cam)
+        self.assertTrue(bool(rep_cam.damage_photo))
+        self.assertTrue(rep_cam.damage_photo.name.endswith('.jpg'))
+        rep_cam.damage_photo.delete(save=False)
+
+    def test_repair_status_has_camera_and_gallery_controls_and_accepts_camera_uploads(self):
+        import base64
+        self.client.login(username='teknisi_budi', password='password123')
+
+        # 1. Halaman status perbaikan memuat tombol Kamera Langsung & Galeri untuk bukti hasil perbaikan
+        res = self.client.get(reverse('repair_status'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Ambil Foto Langsung')
+        self.assertContains(res, 'Pilih dari Galeri')
+        self.assertContains(res, 'id="repairPhotoInput"')
+        self.assertContains(res, 'id="repairCameraInput"')
+        self.assertContains(res, 'capture="environment"')
+        self.assertContains(res, 'id="repairPhotoData"')
+        self.assertContains(res, 'id="repairCameraModal"')
+
+        # 2. API penyelesaian perbaikan menerima foto base64 dari kamera langsung (repair_photo_data)
+        img_buf = io.BytesIO()
+        Image.new('RGB', (80, 80), color='blue').save(img_buf, format='JPEG')
+        b64_payload = 'data:image/jpeg;base64,' + base64.b64encode(img_buf.getvalue()).decode('ascii')
+
+        res_api = self.client.post(
+            reverse('api_complete_damage', kwargs={'pk': self.damage_report.pk}),
+            data={
+                'action_taken': 'Perbaikan selesai dengan foto kamera langsung.',
+                'repair_photo_data': b64_payload,
+            }
+        )
+        self.assertEqual(res_api.status_code, 200)
+        self.damage_report.refresh_from_db()
+        self.assertTrue(bool(self.damage_report.repair_photo))
+        self.assertTrue(self.damage_report.repair_photo.name.endswith('.jpg'))
+        self.damage_report.repair_photo.delete(save=False)
+
+        # 3. POST fallback repair_status menerima foto kamera native (repair_photo_camera)
+        rep2 = DamageReport.objects.create(
+            other_area='Koridor Lt 1',
+            reporter=self.pelapor,
+            reporter_name=self.pelapor.full_name,
+            description='Saklar lampu rusak',
+            progress=DamageReport.PROGRESS_MENUNGGU,
+        )
+        res_post = self.client.post(
+            reverse('repair_status'),
+            data={
+                'report_id': rep2.pk,
+                'action_taken': 'Saklar sudah diganti baru (kamera native).',
+                'repair_photo_camera': create_test_image('repair_native_cam.png'),
+            }
+        )
+        self.assertEqual(res_post.status_code, 302)
+        rep2.refresh_from_db()
+        self.assertEqual(rep2.progress, DamageReport.PROGRESS_SELESAI)
+        self.assertTrue(bool(rep2.repair_photo))
+        rep2.repair_photo.delete(save=False)

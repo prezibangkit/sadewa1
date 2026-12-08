@@ -1,3 +1,5 @@
+import base64
+import uuid
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -7,6 +9,7 @@ from datetime import datetime
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.csrf import ensure_csrf_cookie
+from django.core.files.base import ContentFile
 from django.http import HttpResponse
 from django.contrib import messages
 from django.utils import timezone
@@ -16,6 +19,43 @@ from .models import DamageReport
 from rooms.models import Room
 from display.models import ChangeStamp
 from access.permissions import can_do
+
+
+def _extract_uploaded_photo(request, file_field='damage_photo', camera_field='damage_photo_camera', data_field='damage_photo_data', prefix='damage'):
+    """
+    Mengambil foto unggahan dari file galeri, kamera native perangkat,
+    atau hasil tangkapan kamera langsung (base64 data URL).
+    Mendukung Django HttpRequest maupun DRF Request.
+    """
+    uploaded = request.FILES.get(file_field) or request.FILES.get(camera_field)
+    if uploaded:
+        return uploaded
+
+    data_source = getattr(request, 'data', None)
+    b64_data = ''
+    if data_source is not None:
+        b64_data = str(data_source.get(data_field) or '').strip()
+    if not b64_data:
+        b64_data = (request.POST.get(data_field) or '').strip()
+
+    if b64_data:
+        try:
+            ext = 'jpg'
+            if b64_data.startswith('data:image/'):
+                header, raw_str = b64_data.split('base64,', 1)
+                if 'png' in header.lower():
+                    ext = 'png'
+                elif 'webp' in header.lower():
+                    ext = 'webp'
+            else:
+                raw_str = b64_data
+            raw_bytes = base64.b64decode(raw_str.strip())
+            if raw_bytes:
+                fname = f"{prefix}_{timezone.localtime().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.{ext}"
+                return ContentFile(raw_bytes, name=fname)
+        except Exception:
+            return None
+    return None
 
 
 class CompleteDamageReportAPIView(APIView):
@@ -36,7 +76,13 @@ class CompleteDamageReportAPIView(APIView):
 
         report = get_object_or_404(DamageReport, pk=report_id)
         action_taken = (request.data.get('action_taken') or request.POST.get('action_taken') or '').strip()
-        repair_photo = request.FILES.get('repair_photo')
+        repair_photo = _extract_uploaded_photo(
+            request,
+            file_field='repair_photo',
+            camera_field='repair_photo_camera',
+            data_field='repair_photo_data',
+            prefix='repair',
+        )
 
         if not action_taken:
             return Response(
@@ -214,12 +260,19 @@ class DamageReportDeleteAPIView(APIView):
 def damage_report_view(request):
     """
     Formulir Lapor Kerusakan Baru (F-KR-1).
+    Mendukung ambil foto langsung dari kamera perangkat/browser maupun pilih dari galeri.
     """
     if request.method == 'POST':
         room_id = request.POST.get('room_id')
         other_area = request.POST.get('other_area', '')
         desc = request.POST.get('description', '')
-        photo = request.FILES.get('damage_photo')
+        photo = _extract_uploaded_photo(
+            request,
+            file_field='damage_photo',
+            camera_field='damage_photo_camera',
+            data_field='damage_photo_data',
+            prefix='damage',
+        )
 
         room = None
         if room_id:
@@ -328,7 +381,13 @@ def repair_status_view(request):
         # 2. Form Submit Pelaporan Perbaikan (Fallback)
         report_id = request.POST.get('report_id')
         action_taken = (request.POST.get('action_taken') or '').strip()
-        repair_photo = request.FILES.get('repair_photo')
+        repair_photo = _extract_uploaded_photo(
+            request,
+            file_field='repair_photo',
+            camera_field='repair_photo_camera',
+            data_field='repair_photo_data',
+            prefix='repair',
+        )
 
         if not report_id:
             messages.error(request, "Silakan pilih laporan kerusakan yang akan dilaporkan/diperbaiki.")

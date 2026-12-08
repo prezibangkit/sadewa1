@@ -35,14 +35,411 @@
         </div>
 
         <div>
-            <label class="block font-medium text-slate-700 mb-1">Foto Bukti Kerusakan</label>
-            <input type="file" name="damage_photo" accept="image/*"
-                class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100">
+            <div class="flex items-center justify-between mb-1.5">
+                <label class="block font-medium text-slate-700">Foto Bukti Kerusakan</label>
+                <span id="damagePhotoBadge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                    Siap dikirim
+                </span>
+            </div>
+
+            <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-3">
+                <!-- Tombol Aksi: Kamera Langsung & Galeri -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="handleDirectCameraClick()"
+                        class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-camera"></i>
+                        <span>Ambil Foto Langsung</span>
+                    </button>
+
+                    <label for="damage_gallery_input"
+                        class="cursor-pointer px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-images text-amber-600"></i>
+                        <span>Pilih dari Galeri</span>
+                    </label>
+
+                    <button type="button" id="btnLiveBrowserCam" onclick="openDamageCameraModal()"
+                        class="hidden px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
+                        title="Buka tampilan kamera langsung di browser">
+                        <i class="fa-solid fa-video"></i>
+                        <span>Kamera Live</span>
+                    </button>
+
+                    <button type="button" id="btnClearDamagePhoto" onclick="clearDamagePhoto()"
+                        class="hidden px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
+                        title="Hapus Foto">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>Hapus</span>
+                    </button>
+                </div>
+
+                <!-- Input File Galeri (tanpa capture agar bisa memilih dari Galeri/File) -->
+                <input type="file" id="damage_gallery_input" name="damage_photo" accept="image/*" class="hidden" onchange="handleDamagePhotoSelect(this, 'Galeri')">
+
+                <!-- Input Fallback Kamera Perangkat Native (HP Android / iOS) -->
+                <input type="file" id="damage_camera_input" name="damage_photo_camera" accept="image/*" capture="environment" class="hidden" onchange="handleDamagePhotoSelect(this, 'Kamera')">
+
+                <!-- Data Base64 hasil kamera langsung / kompresi lokal -->
+                <input type="hidden" id="damage_photo_data" name="damage_photo_data" value="">
+
+                <div id="damagePhotoLabel" class="text-[11px] text-slate-500 truncate">
+                    Belum ada foto dipilih (opsional)
+                </div>
+
+                <!-- Area Pratinjau Foto -->
+                <div class="h-48 w-full rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden relative">
+                    <img id="damagePhotoPreview" src="" alt="Pratinjau Foto Kerusakan"
+                        class="hidden max-h-full max-w-full object-contain">
+                    <div id="damagePhotoEmpty" class="flex flex-col items-center justify-center text-slate-400 text-xs text-center p-4 space-y-1">
+                        <i class="fa-solid fa-camera-retro text-2xl text-slate-300"></i>
+                        <span class="font-semibold text-slate-500">Ambil foto langsung dengan kamera atau pilih dari galeri</span>
+                        <span class="text-[10px] text-slate-400">Format JPG / PNG / WEBP &bull; Otomatis dikompresi agar unggah cepat</span>
+                    </div>
+                </div>
+            </div>
         </div>
 
-        <button type="submit" class="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-sm transition">
+        <button type="submit" id="btnSubmitDamageReport" class="w-full py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 disabled:cursor-wait text-white font-bold rounded-lg shadow-sm transition cursor-pointer">
             <i class="fa-solid fa-triangle-exclamation mr-1"></i> Kirim Laporan Kerusakan
         </button>
     </form>
 </div>
+
+<!-- Modal Kamera Langsung (WebRTC + Fallback Kamera Native Perangkat) -->
+<div id="damageCameraModal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+        <!-- Header Modal -->
+        <div class="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-camera"></i>
+                </span>
+                <div>
+                    <h4 class="font-bold text-sm text-slate-800">Ambil Foto Kerusakan</h4>
+                    <p class="text-[11px] text-slate-500">Arahkan kamera ke bagian yang rusak lalu tekan ambil foto</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeDamageCameraModal()"
+                class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- Viewfinder Kamera -->
+        <div class="p-4 space-y-3">
+            <div class="relative bg-slate-950 rounded-xl overflow-hidden aspect-[4/3] flex items-center justify-center border border-slate-800">
+                <video id="damageCameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                <canvas id="damagePhotoCompressCanvas" class="hidden"></canvas>
+
+                <!-- Tombol Putar Kamera Depan / Belakang -->
+                <button type="button" onclick="toggleDamageCameraFacing()"
+                    class="absolute top-3 right-3 px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-semibold backdrop-blur-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+                    title="Ganti Kamera Depan / Belakang">
+                    <i class="fa-solid fa-camera-rotate"></i>
+                    <span>Putar Kamera</span>
+                </button>
+
+                <!-- Fallback jika akses kamera browser tidak tersedia -->
+                <div id="damageCameraErrorBox" class="hidden absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-5 text-center space-y-3">
+                    <i class="fa-solid fa-camera-slash text-3xl text-amber-400"></i>
+                    <p id="damageCameraErrorMsg" class="text-xs text-slate-200">
+                        Kamera browser tidak dapat diakses langsung. Gunakan kamera bawaan perangkat Anda.
+                    </p>
+                    <button type="button" onclick="triggerNativeDamageCamera()"
+                        class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow transition inline-flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-mobile-screen"></i>
+                        <span>Buka Kamera Perangkat</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <span><i class="fa-solid fa-bolt text-emerald-600 mr-1"></i>Kompresi lokal otomatis agar hemat kuota</span>
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="triggerNativeDamageCamera()" class="text-amber-700 hover:underline font-semibold cursor-pointer">
+                        Kamera Bawaan HP
+                    </button>
+                    <button type="button" onclick="triggerDamageGalleryFromModal()" class="text-slate-600 hover:underline font-semibold cursor-pointer">
+                        Pilih dari Galeri
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer Modal -->
+        <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button type="button" onclick="closeDamageCameraModal()"
+                class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                Batal
+            </button>
+            <button type="button" id="btnSnapDamagePhoto" onclick="snapDamageCameraPhoto()"
+                class="px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-md transition inline-flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-camera"></i>
+                <span>Ambil Foto Sekarang</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const DAMAGE_MAX_PX = 1280;
+    const DAMAGE_JPEG_QUALITY = 0.8;
+    let damageCameraStream = null;
+    let damageCameraFacingMode = 'environment';
+
+    function isMobileDevice() {
+        return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+    }
+
+    function setSubmitProcessingState(isProcessing) {
+        const submitBtn = document.getElementById('btnSubmitDamageReport');
+        if (!submitBtn) return;
+        submitBtn.disabled = isProcessing;
+        if (isProcessing) {
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Memproses Foto...';
+        } else {
+            submitBtn.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i> Kirim Laporan Kerusakan';
+        }
+    }
+
+    // Tampilkan tombol alternatif Kamera Live khusus di HP
+    document.addEventListener('DOMContentLoaded', function() {
+        if (isMobileDevice() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            const liveBtn = document.getElementById('btnLiveBrowserCam');
+            if (liveBtn) liveBtn.classList.remove('hidden');
+        }
+    });
+
+    // Handler sinkron agar iOS/Android mengizinkan pembukaan kamera bawaan secara langsung dalam 1 klik
+    function handleDirectCameraClick() {
+        if (isMobileDevice()) {
+            const camInput = document.getElementById('damage_camera_input');
+            if (camInput) {
+                camInput.click();
+                return;
+            }
+        }
+        openDamageCameraModal();
+    }
+
+    function applyProcessedDamagePhoto(dataUrl, fileBlob, sourceLabel) {
+        const previewImg = document.getElementById('damagePhotoPreview');
+        const emptyHint = document.getElementById('damagePhotoEmpty');
+        const labelEl = document.getElementById('damagePhotoLabel');
+        const badgeEl = document.getElementById('damagePhotoBadge');
+        const hiddenB64 = document.getElementById('damage_photo_data');
+        const clearBtn = document.getElementById('btnClearDamagePhoto');
+        const galleryInput = document.getElementById('damage_gallery_input');
+        const camInput = document.getElementById('damage_camera_input');
+
+        if (hiddenB64) hiddenB64.value = dataUrl;
+        if (galleryInput) {
+            try { galleryInput.value = ''; } catch (e) {}
+        }
+        if (camInput) {
+            try { camInput.value = ''; } catch (e) {}
+        }
+
+        const sizeKB = Math.max(1, Math.round((fileBlob ? fileBlob.size : (dataUrl.length * 0.75)) / 1024));
+        if (galleryInput && fileBlob && typeof DataTransfer !== 'undefined') {
+            try {
+                const dt = new DataTransfer();
+                const compressedFile = new File([fileBlob], 'foto_kerusakan.jpg', { type: 'image/jpeg' });
+                dt.items.add(compressedFile);
+                galleryInput.files = dt.files;
+            } catch (e) {}
+        }
+
+        if (previewImg) {
+            previewImg.src = dataUrl;
+            previewImg.classList.remove('hidden');
+        }
+        if (emptyHint) emptyHint.classList.add('hidden');
+        if (clearBtn) clearBtn.classList.remove('hidden');
+        if (badgeEl) {
+            badgeEl.innerText = `Siap (${sizeKB} KB)`;
+            badgeEl.classList.remove('hidden');
+        }
+        if (labelEl) {
+            labelEl.innerText = `${sourceLabel} (${sizeKB} KB)`;
+        }
+        setSubmitProcessingState(false);
+    }
+
+    function compressDamageImageLocally(imgSource, origW, origH, sourceLabel) {
+        let canvas = document.getElementById('damagePhotoCompressCanvas');
+        if (!canvas) {
+            canvas = document.createElement('canvas');
+        }
+        let targetW = origW || 1024;
+        let targetH = origH || 768;
+        if (targetW > DAMAGE_MAX_PX || targetH > DAMAGE_MAX_PX) {
+            const ratio = Math.min(DAMAGE_MAX_PX / targetW, DAMAGE_MAX_PX / targetH);
+            targetW = Math.max(1, Math.round(targetW * ratio));
+            targetH = Math.max(1, Math.round(targetH * ratio));
+        }
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(imgSource, 0, 0, targetW, targetH);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', DAMAGE_JPEG_QUALITY);
+        // Set hidden base64 langsung secara sinkron agar foto selalu aman walau langsung submit
+        const hiddenB64 = document.getElementById('damage_photo_data');
+        if (hiddenB64) hiddenB64.value = dataUrl;
+
+        if (canvas.toBlob) {
+            canvas.toBlob(function(blob) {
+                applyProcessedDamagePhoto(dataUrl, blob, sourceLabel);
+            }, 'image/jpeg', DAMAGE_JPEG_QUALITY);
+        } else {
+            applyProcessedDamagePhoto(dataUrl, null, sourceLabel);
+        }
+    }
+
+    function handleDamagePhotoSelect(input, sourcePrefix) {
+        if (!input.files || !input.files[0]) return;
+        const rawFile = input.files[0];
+        const sourceLabel = `${sourcePrefix}: ${rawFile.name}`;
+        const labelEl = document.getElementById('damagePhotoLabel');
+        if (labelEl) labelEl.innerText = `Memproses ${sourceLabel}...`;
+        setSubmitProcessingState(true);
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = function() {
+                compressDamageImageLocally(img, img.naturalWidth || img.width, img.naturalHeight || img.height, sourceLabel);
+            };
+            img.onerror = function() {
+                // Jika browser gagal decode via canvas (misal format tertentu), biarkan file asli tetap dikirim
+                const previewImg = document.getElementById('damagePhotoPreview');
+                const emptyHint = document.getElementById('damagePhotoEmpty');
+                const clearBtn = document.getElementById('btnClearDamagePhoto');
+                if (previewImg) {
+                    previewImg.src = e.target.result;
+                    previewImg.classList.remove('hidden');
+                }
+                if (emptyHint) emptyHint.classList.add('hidden');
+                if (clearBtn) clearBtn.classList.remove('hidden');
+                if (labelEl) labelEl.innerText = sourceLabel;
+                setSubmitProcessingState(false);
+            };
+            img.src = e.target.result;
+        };
+        reader.onerror = function() {
+            setSubmitProcessingState(false);
+        };
+        reader.readAsDataURL(rawFile);
+    }
+
+    function clearDamagePhoto() {
+        const previewImg = document.getElementById('damagePhotoPreview');
+        const emptyHint = document.getElementById('damagePhotoEmpty');
+        const labelEl = document.getElementById('damagePhotoLabel');
+        const badgeEl = document.getElementById('damagePhotoBadge');
+        const hiddenB64 = document.getElementById('damage_photo_data');
+        const clearBtn = document.getElementById('btnClearDamagePhoto');
+        const galleryInput = document.getElementById('damage_gallery_input');
+        const camInput = document.getElementById('damage_camera_input');
+
+        if (hiddenB64) hiddenB64.value = '';
+        if (galleryInput) galleryInput.value = '';
+        if (camInput) camInput.value = '';
+
+        if (previewImg) {
+            previewImg.src = '';
+            previewImg.classList.add('hidden');
+        }
+        if (emptyHint) emptyHint.classList.remove('hidden');
+        if (clearBtn) clearBtn.classList.add('hidden');
+        if (badgeEl) badgeEl.classList.add('hidden');
+        if (labelEl) labelEl.innerText = 'Belum ada foto dipilih (opsional)';
+    }
+
+    async function openDamageCameraModal() {
+        const modal = document.getElementById('damageCameraModal');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            triggerNativeDamageCamera();
+            return;
+        }
+        if (modal) modal.classList.remove('hidden');
+        await startDamageCameraStream();
+    }
+
+    async function startDamageCameraStream() {
+        stopDamageCameraStream();
+        const video = document.getElementById('damageCameraVideo');
+        const errBox = document.getElementById('damageCameraErrorBox');
+        const snapBtn = document.getElementById('btnSnapDamagePhoto');
+
+        if (errBox) errBox.classList.add('hidden');
+        if (snapBtn) snapBtn.disabled = false;
+
+        try {
+            damageCameraStream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: damageCameraFacingMode },
+                    width: { ideal: 1280 },
+                    height: { ideal: 960 }
+                },
+                audio: false
+            });
+            if (video) {
+                video.srcObject = damageCameraStream;
+                await video.play().catch(() => {});
+            }
+        } catch (err) {
+            if (errBox) errBox.classList.remove('hidden');
+            if (snapBtn) snapBtn.disabled = true;
+        }
+    }
+
+    function stopDamageCameraStream() {
+        if (damageCameraStream) {
+            damageCameraStream.getTracks().forEach(track => track.stop());
+            damageCameraStream = null;
+        }
+        const video = document.getElementById('damageCameraVideo');
+        if (video) video.srcObject = null;
+    }
+
+    function toggleDamageCameraFacing() {
+        damageCameraFacingMode = (damageCameraFacingMode === 'environment') ? 'user' : 'environment';
+        startDamageCameraStream();
+    }
+
+    function snapDamageCameraPhoto() {
+        const video = document.getElementById('damageCameraVideo');
+        if (!video || !damageCameraStream) {
+            triggerNativeDamageCamera();
+            return;
+        }
+        const vw = video.videoWidth || 1024;
+        const vh = video.videoHeight || 768;
+        compressDamageImageLocally(video, vw, vh, 'Kamera Langsung');
+        closeDamageCameraModal();
+    }
+
+    function closeDamageCameraModal() {
+        stopDamageCameraStream();
+        const modal = document.getElementById('damageCameraModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function triggerNativeDamageCamera() {
+        closeDamageCameraModal();
+        const camInput = document.getElementById('damage_camera_input');
+        if (camInput) camInput.click();
+    }
+
+    function triggerDamageGalleryFromModal() {
+        closeDamageCameraModal();
+        const galleryInput = document.getElementById('damage_gallery_input');
+        if (galleryInput) galleryInput.click();
+    }
+
+    window.addEventListener('beforeunload', stopDamageCameraStream);
+</script>
 {% endblock %}
