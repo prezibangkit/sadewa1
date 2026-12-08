@@ -1273,3 +1273,325 @@ class DutyScheduleAsramaTests(TestCase):
         self.assertContains(res_normal, '<div id="personnelModal" class="fixed inset-0 z-50 hidden bg-slate-950/70')
 
 
+class AttendanceGeofenceTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_geo',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Admin Geofence'
+        )
+        self.officer = User.objects.create_user(
+            username='petugas_geo',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Petugas Geofence'
+        )
+        self.client = Client()
+
+    def test_only_admin_sees_and_can_update_geofence_setting(self):
+        from .models import AttendanceGeofenceSetting
+
+        # 1. Petugas biasa tidak melihat kontrol pengaturan lokasi & radius
+        self.client.login(username='petugas_geo', password='password123')
+        res_officer = self.client.get(reverse('attendance'))
+        self.assertEqual(res_officer.status_code, 200)
+        self.assertNotContains(res_officer, 'id="geofenceModal"')
+
+        # Petugas mencoba POST update_geofence -> ditolak
+        self.client.post(reverse('attendance'), {
+            'action_type': 'update_geofence',
+            'is_active': '1',
+            'location_name': 'Lokasi Ilegal',
+            'latitude': '-6.265400',
+            'longitude': '106.567800',
+            'radius_meters': '150',
+        })
+        setting = AttendanceGeofenceSetting.get_solo()
+        self.assertFalse(setting.is_active)
+        self.assertNotEqual(setting.location_name, 'Lokasi Ilegal')
+
+        # 2. Admin melihat modal & berhasil mengatur titik lokasi + radius
+        self.client.login(username='admin_geo', password='password123')
+        res_admin = self.client.get(reverse('attendance'))
+        self.assertEqual(res_admin.status_code, 200)
+        self.assertContains(res_admin, 'id="geofenceModal"')
+        self.assertContains(res_admin, 'Atur Lokasi &amp; Radius')
+
+        res_save = self.client.post(reverse('attendance'), {
+            'action_type': 'update_geofence',
+            'is_active': '1',
+            'location_name': 'Asrama BP3 Curug',
+            'latitude': '-6.265400',
+            'longitude': '106.567800',
+            'radius_meters': '100',
+        })
+        self.assertEqual(res_save.status_code, 302)
+
+        setting.refresh_from_db()
+        self.assertTrue(setting.is_active)
+        self.assertTrue(setting.is_enforced())
+        self.assertEqual(setting.location_name, 'Asrama BP3 Curug')
+        self.assertAlmostEqual(setting.latitude, -6.265400, places=5)
+        self.assertAlmostEqual(setting.longitude, 106.567800, places=5)
+        self.assertEqual(setting.radius_meters, 100)
+
+        # 3. Admin dapat mengisi koordinat lewat paste link Google Maps
+        self.client.post(reverse('attendance'), {
+            'action_type': 'update_geofence',
+            'is_active': '1',
+            'location_name': 'Pos Jaga Utama',
+            'coords_paste': 'https://www.google.com/maps/@-6.266000,106.568500,18z',
+            'radius_meters': '75',
+        })
+        setting.refresh_from_db()
+        self.assertEqual(setting.location_name, 'Pos Jaga Utama')
+        self.assertAlmostEqual(setting.latitude, -6.266000, places=5)
+        self.assertAlmostEqual(setting.longitude, 106.568500, places=5)
+        self.assertEqual(setting.radius_meters, 75)
+
+    def test_geofence_enforces_radius_on_check_in_and_check_out(self):
+        from .models import AttendanceGeofenceSetting
+
+        setting = AttendanceGeofenceSetting.get_solo()
+        setting.is_active = True
+        setting.location_name = 'Asrama BP3 Curug'
+        setting.latitude = -6.265400
+        setting.longitude = 106.567800
+        setting.radius_meters = 100
+        setting.save()
+
+        self.client.login(username='petugas_geo', password='password123')
+        today = timezone.localdate()
+
+        # 1. Check-in tanpa GPS -> ditolak
+        self.client.post(reverse('attendance'), {
+            'action_type': 'check_in',
+            'shift': 'Pagi',
+            'gps': '',
+            'photo_data': DUMMY_BASE64_IMAGE,
+        })
+        self.assertFalse(AttendanceSession.objects.filter(officer=self.officer, work_date=today).exists())
+
+        # 2. Check-in di luar radius (~550 meter dari pusat) -> ditolak
+        self.client.post(reverse('attendance'), {
+            'action_type': 'check_in',
+            'shift': 'Pagi',
+            'gps': '-6.270400,106.567800',
+            'photo_data': DUMMY_BASE64_IMAGE,
+        })
+        self.assertFalse(AttendanceSession.objects.filter(officer=self.officer, work_date=today).exists())
+
+        # 3. Check-in di dalam radius (~22 meter dari pusat) -> diterima
+        self.client.post(reverse('attendance'), {
+            'action_type': 'check_in',
+            'shift': 'Pagi',
+            'gps': '-6.265600,106.567800',
+            'location_area': 'Asrama BP3 Curug',
+            'photo_data': DUMMY_BASE64_IMAGE,
+        })
+        session = AttendanceSession.objects.filter(officer=self.officer, work_date=today).first()
+        self.assertIsNotNone(session)
+        self.assertIsNotNone(session.departure_at)
+
+        # 4. Check-out di luar radius (~550 meter) -> ditolak
+        self.client.post(reverse('attendance'), {
+            'action_type': 'check_out',
+            'gps': '-6.270400,106.567800',
+            'photo_data': DUMMY_BASE64_IMAGE,
+        })
+        session.refresh_from_db()
+        self.assertIsNone(session.return_at)
+
+        # 5. Check-out di dalam radius (~15 meter) -> diterima
+        self.client.post(reverse('attendance'), {
+            'action_type': 'check_out',
+            'gps': '-6.265500,106.567850',
+            'location_area': 'Asrama BP3 Curug',
+            'photo_data': DUMMY_BASE64_IMAGE,
+        })
+        session.refresh_from_db()
+        self.assertIsNotNone(session.return_at)
+        if session.departure_photo:
+            session.departure_photo.delete(save=False)
+        if session.return_photo:
+            session.return_photo.delete(save=False)
+
+
+class AttendanceRecapToleranceAndAbsenceTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin_tol',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Admin Toleransi'
+        )
+        self.officer = User.objects.create_user(
+            username='petugas_tol',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Petugas Toleransi'
+        )
+        self.officer_absent = User.objects.create_user(
+            username='petugas_alpha',
+            password='password123',
+            role='Petugas',
+            status='active',
+            full_name='Petugas Tidak Hadir'
+        )
+        self.client = Client()
+
+    def test_admin_can_configure_tolerance_and_non_admin_blocked(self):
+        from .models import AttendanceRecapSetting
+        from access.models import MenuPermission
+
+        MenuPermission.objects.update_or_create(
+            role='Petugas', menu_key='attendance_recap', defaults={'custom_allowed': True, 'level': 0}
+        )
+
+        # Petugas biasa tidak melihat tombol pengaturan toleransi & ditolak saat POST
+        self.client.login(username='petugas_tol', password='password123')
+        res_officer = self.client.get(reverse('attendance_recap'))
+        self.assertEqual(res_officer.status_code, 200)
+        self.assertNotContains(res_officer, 'id="toleranceSettingModal"')
+
+        self.client.post(reverse('attendance_recap'), {
+            'action': 'update_tolerance',
+            'late_tolerance_minutes': '45',
+        })
+        self.assertEqual(AttendanceRecapSetting.get_solo().late_tolerance_minutes, 15)
+
+        # Admin dapat melihat modal & memperbarui toleransi
+        self.client.login(username='admin_tol', password='password123')
+        res_admin = self.client.get(reverse('attendance_recap'))
+        self.assertEqual(res_admin.status_code, 200)
+        self.assertContains(res_admin, 'id="toleranceSettingModal"')
+        self.assertContains(res_admin, 'Atur Toleransi')
+
+        res_save = self.client.post(reverse('attendance_recap'), {
+            'action': 'update_tolerance',
+            'late_tolerance_minutes': '20',
+        })
+        self.assertEqual(res_save.status_code, 302)
+        self.assertEqual(AttendanceRecapSetting.get_solo().late_tolerance_minutes, 20)
+
+    def test_late_duration_and_missing_attendance_evaluation_in_recap_and_export(self):
+        import datetime
+        import io
+        import openpyxl
+        from .models import (
+            AttendanceRecapSetting,
+            DutySchedulePlan,
+            DutySchedulePersonnel,
+            DutyScheduleEntry,
+            evaluate_attendance_status,
+        )
+
+        setting = AttendanceRecapSetting.get_solo()
+        setting.late_tolerance_minutes = 15
+        setting.save()
+
+        tz = timezone.get_current_timezone()
+        past_date = timezone.localdate() - datetime.timedelta(days=3)
+
+        # 1. Uji helper evaluate_attendance_status langsung
+        # Tepat waktu (masuk 07:12 dengan toleransi 15 menit)
+        st_ontime = evaluate_attendance_status(
+            past_date,
+            AttendanceSession.SHIFT_PAGI,
+            timezone.make_aware(datetime.datetime.combine(past_date, datetime.time(7, 12)), tz),
+            timezone.make_aware(datetime.datetime.combine(past_date, datetime.time(15, 2)), tz),
+            tolerance_minutes=15,
+        )
+        self.assertFalse(st_ontime['is_late'])
+        self.assertEqual(st_ontime['departure_status'], 'Tepat Waktu')
+        self.assertEqual(st_ontime['return_status'], 'Selesai')
+
+        # Terlambat 1 Jam 35 Menit (masuk 08:35 untuk shift Pagi 07:00) & tidak presensi pulang
+        dep_late = timezone.make_aware(datetime.datetime.combine(past_date, datetime.time(8, 35)), tz)
+        st_late_no_out = evaluate_attendance_status(
+            past_date,
+            AttendanceSession.SHIFT_PAGI,
+            dep_late,
+            None,
+            tolerance_minutes=15,
+        )
+        self.assertTrue(st_late_no_out['is_late'])
+        self.assertEqual(st_late_no_out['departure_status'], 'Terlambat 1 Jam 35 Menit')
+        self.assertTrue(st_late_no_out['return_missing'])
+        self.assertEqual(st_late_no_out['return_status'], 'Tidak Melakukan Presensi')
+
+        # Shift Malam melewati tengah malam (23:00 -> check-in 00:20 keesokan hari = Terlambat 1 Jam 20 Menit)
+        dep_night_late = timezone.make_aware(
+            datetime.datetime.combine(past_date + datetime.timedelta(days=1), datetime.time(0, 20)),
+            tz,
+        )
+        st_night = evaluate_attendance_status(
+            past_date,
+            AttendanceSession.SHIFT_MALAM,
+            dep_night_late,
+            None,
+            tolerance_minutes=15,
+        )
+        self.assertTrue(st_night['is_late'])
+        self.assertEqual(st_night['departure_status'], 'Terlambat 1 Jam 20 Menit')
+        self.assertEqual(st_night['return_status'], 'Tidak Melakukan Presensi')
+
+        # 2. Simpan sesi terlambat tanpa presensi pulang di DB + jadwal piket petugas yang tidak presensi sama sekali
+        AttendanceSession.objects.create(
+            officer=self.officer,
+            shift=AttendanceSession.SHIFT_PAGI,
+            work_date=past_date,
+            departure_at=dep_late,
+            return_at=None,
+            departure_location='Pos Utama',
+        )
+
+        plan = DutySchedulePlan.objects.create(year=past_date.year, month=past_date.month)
+        pers = DutySchedulePersonnel.objects.create(
+            plan=plan,
+            officer=self.officer_absent,
+            display_name=self.officer_absent.full_name,
+            order=1,
+        )
+        DutyScheduleEntry.objects.create(
+            plan=plan,
+            personnel=pers,
+            officer=self.officer_absent,
+            work_date=past_date,
+            shift_code='S',
+        )
+
+        self.client.login(username='admin_tol', password='password123')
+        res = self.client.get(reverse('attendance_recap'), {
+            'start_date': past_date.isoformat(),
+            'end_date': past_date.isoformat(),
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Terlambat 1 Jam 35 Menit')
+        self.assertContains(res, 'Tidak Melakukan Presensi')
+        self.assertContains(res, 'Petugas Tidak Hadir')
+
+        # 3. Verifikasi Export Excel menyertakan keterangan Terlambat & Tidak Melakukan Presensi
+        res_xlsx = self.client.get(reverse('attendance_recap_export'), {
+            'format': 'excel',
+            'start_date': past_date.isoformat(),
+            'end_date': past_date.isoformat(),
+        })
+        self.assertEqual(res_xlsx.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(res_xlsx.content))
+        ws = wb.active
+        all_text = " ".join(
+            str(cell.value) for row in ws.iter_rows() for cell in row if cell.value is not None
+        )
+        self.assertIn('Terlambat 1 Jam 35 Menit', all_text)
+        self.assertIn('Tidak Melakukan Presensi', all_text)
+        self.assertIn('Petugas Tidak Hadir', all_text)
+
+
+
+

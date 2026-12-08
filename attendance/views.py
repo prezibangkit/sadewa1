@@ -11,15 +11,20 @@ from django.db.models import Q
 import json
 from django.http import HttpResponse, JsonResponse
 from django.db import transaction
+from types import SimpleNamespace
 from .models import (
     AttendanceSession,
+    AttendanceGeofenceSetting,
+    AttendanceRecapSetting,
     DutySchedulePlan,
     DutySchedulePersonnel,
     DutyScheduleEntry,
     DutyHoliday,
     SCHEME_PRESETS,
     WORK_SHIFT_CODES,
+    SHIFT_CODE_TO_ATTENDANCE_SHIFT,
     default_shift_definitions,
+    evaluate_attendance_status,
     normalize_allowed_shifts,
 )
 from .export_utils import prepare_attendance_dict, generate_attendance_excel, generate_attendance_pdf
@@ -95,9 +100,85 @@ def attendance_view(request):
 
     today_schedule = get_officer_schedule_for_date(request.user, today)
     upcoming_schedule = get_officer_upcoming_schedule(request.user, today, days=7)
+    is_attendance_admin = bool(
+        request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin'
+    )
+    geofence = AttendanceGeofenceSetting.get_solo()
 
     if request.method == 'POST':
         action_type = request.POST.get('action_type')
+
+        # Pengaturan Titik Lokasi & Radius Area Presensi (Khusus Admin)
+        if action_type == 'update_geofence':
+            if not is_attendance_admin:
+                messages.error(request, 'Akses ditolak: Hanya Admin yang dapat mengatur titik lokasi & radius presensi.')
+                return redirect('attendance')
+
+            is_active = str(request.POST.get('is_active', '')).lower() in ('1', 'true', 'yes', 'on')
+            location_name = (request.POST.get('location_name') or '').strip() or 'Asrama BP3 Curug'
+            raw_lat = (request.POST.get('latitude') or '').strip().replace(',', '.')
+            raw_lon = (request.POST.get('longitude') or '').strip().replace(',', '.')
+            raw_coords = (request.POST.get('coords_paste') or '').strip()
+            raw_radius = (request.POST.get('radius_meters') or '').strip()
+
+            lat_val = None
+            lon_val = None
+            if raw_lat and raw_lon:
+                try:
+                    lat_val = float(raw_lat)
+                    lon_val = float(raw_lon)
+                except (TypeError, ValueError):
+                    messages.error(request, 'Format Latitude / Longitude tidak valid. Gunakan angka desimal, contoh: -6.265432 dan 106.567890.')
+                    return redirect('attendance')
+            elif raw_coords:
+                lat_val, lon_val = AttendanceGeofenceSetting.parse_gps_coords(raw_coords)
+                if lat_val is None or lon_val is None:
+                    messages.error(request, 'Koordinat / tautan Google Maps tidak dikenali. Contoh: -6.265432, 106.567890')
+                    return redirect('attendance')
+            elif raw_lat or raw_lon:
+                messages.error(request, 'Latitude dan Longitude harus diisi keduanya secara lengkap.')
+                return redirect('attendance')
+
+            if lat_val is not None and lon_val is not None:
+                if not (-90.0 <= lat_val <= 90.0 and -180.0 <= lon_val <= 180.0):
+                    messages.error(request, 'Nilai koordinat di luar jangkauan valid (Latitude -90..90, Longitude -180..180).')
+                    return redirect('attendance')
+
+            if is_active and (lat_val is None or lon_val is None):
+                messages.error(request, 'Tentukan titik koordinat lokasi (Latitude & Longitude) terlebih dahulu sebelum mengaktifkan pembatasan radius presensi.')
+                return redirect('attendance')
+
+            try:
+                radius_val = int(raw_radius) if raw_radius else 100
+            except (TypeError, ValueError):
+                messages.error(request, 'Radius area presensi harus berupa angka bulat (dalam satuan meter).')
+                return redirect('attendance')
+
+            if radius_val < 10 or radius_val > 50000:
+                messages.error(request, 'Radius area presensi harus antara 10 meter hingga 50.000 meter (50 km).')
+                return redirect('attendance')
+
+            geofence.is_active = is_active
+            geofence.location_name = location_name
+            geofence.latitude = round(lat_val, 6) if lat_val is not None else None
+            geofence.longitude = round(lon_val, 6) if lon_val is not None else None
+            geofence.radius_meters = radius_val
+            geofence.updated_by = request.user
+            geofence.save()
+
+            if geofence.is_enforced():
+                messages.success(
+                    request,
+                    f"Pengaturan lokasi presensi disimpan & AKTIF: {geofence.location_name} "
+                    f"({geofence.latitude:.6f}, {geofence.longitude:.6f}) dengan radius {geofence.radius_meters} meter."
+                )
+            else:
+                messages.success(
+                    request,
+                    f"Pengaturan lokasi presensi ({geofence.location_name}) disimpan (status pembatasan radius: Nonaktif)."
+                )
+            return redirect('attendance')
+
         shift = request.POST.get('shift', 'Pagi')
         gps = request.POST.get('gps', '').strip()
         location_area = request.POST.get('location_area', '').strip()
@@ -127,6 +208,12 @@ def attendance_view(request):
                     if today_schedule['attendance_shift']:
                         shift = today_schedule['attendance_shift']
 
+                # Validasi Radius Area & Titik Lokasi Presensi (Server-side Geofence)
+                geo_ok, geo_dist, geo_err = geofence.check_gps_within_radius(gps)
+                if not geo_ok:
+                    messages.error(request, geo_err)
+                    return redirect('attendance')
+
                 if not photo:
                     messages.error(request, 'Gagal: Foto bukti kehadiran wajib diambil langsung melalui kamera perangkat.')
                     return redirect('attendance')
@@ -154,6 +241,12 @@ def attendance_view(request):
             if not current_session:
                 messages.error(request, 'Belum ada data presensi masuk untuk hari ini.')
             else:
+                # Validasi Radius Area & Titik Lokasi Presensi (Server-side Geofence)
+                geo_ok, geo_dist, geo_err = geofence.check_gps_within_radius(gps)
+                if not geo_ok:
+                    messages.error(request, geo_err)
+                    return redirect('attendance')
+
                 if not photo and not current_session.return_photo:
                     messages.error(request, 'Gagal: Foto bukti selesai tugas wajib diambil langsung melalui kamera perangkat.')
                     return redirect('attendance')
@@ -171,12 +264,23 @@ def attendance_view(request):
         return redirect('attendance')
 
     my_attendances = AttendanceSession.objects.filter(officer=request.user).order_by('-work_date', '-departure_at')[:15]
+    geofence_config_json = json.dumps({
+        'is_active': bool(geofence.is_active),
+        'is_enforced': bool(geofence.is_enforced()),
+        'location_name': geofence.location_name or 'Asrama BP3 Curug',
+        'latitude': geofence.latitude,
+        'longitude': geofence.longitude,
+        'radius_meters': int(geofence.radius_meters or 100),
+    })
     response = render(request, 'attendance/presensi.html', {
         'current_session': current_session,
         'my_attendances': my_attendances,
         'today': today,
         'today_schedule': today_schedule,
         'upcoming_schedule': upcoming_schedule,
+        'geofence': geofence,
+        'geofence_config_json': geofence_config_json,
+        'is_attendance_admin': is_attendance_admin,
     })
     response['Permissions-Policy'] = 'camera=(self), geolocation=(self)'
     return response
@@ -353,15 +457,199 @@ def today_officers_view(request):
 
 
 
+def _build_recap_rows(
+    start_date='',
+    end_date='',
+    date_filter='',
+    shift_filter='',
+    officer_filter='',
+    tolerance_minutes=15,
+    selected_ids=None,
+    limit=None,
+    now=None,
+):
+    """
+    Menyusun daftar baris Rekap Kehadiran yang menggabungkan:
+    1. Sesi presensi tercatat (AttendanceSession) beserta evaluasi keterlambatan / tidak presensi pulang.
+    2. Jadwal piket (DutyScheduleEntry) yang masa shift-nya sudah habis namun petugas sama sekali
+       belum melakukan presensi berangkat maupun pulang ('Tidak Melakukan Presensi').
+    """
+    now_local = timezone.localtime(now) if now is not None else timezone.localtime()
+
+    qs = AttendanceSession.objects.select_related('officer').all().order_by('-work_date', '-departure_at')
+    if selected_ids:
+        qs = qs.filter(id__in=selected_ids)
+    else:
+        if start_date and end_date:
+            qs = qs.filter(work_date__gte=start_date, work_date__lte=end_date)
+        elif start_date:
+            qs = qs.filter(work_date__gte=start_date)
+        elif end_date:
+            qs = qs.filter(work_date__lte=end_date)
+        elif date_filter:
+            qs = qs.filter(work_date=date_filter)
+
+        if shift_filter:
+            qs = qs.filter(shift=shift_filter)
+
+        if officer_filter:
+            qs = qs.filter(
+                Q(officer__username__icontains=officer_filter) | Q(officer__full_name__icontains=officer_filter)
+            )
+
+    sessions = list(qs[:limit] if limit else qs)
+    existing_keys = set()
+    rows = []
+
+    for att in sessions:
+        att.status_info = evaluate_attendance_status(
+            att.work_date,
+            att.shift,
+            att.departure_at,
+            att.return_at,
+            tolerance_minutes=tolerance_minutes,
+            now=now_local,
+        )
+        att.is_absent_schedule = False
+        existing_keys.add((att.officer_id, att.work_date))
+        rows.append(att)
+
+    # Tambahkan jadwal piket kerja yang masa shift-nya sudah habis tanpa ada catatan presensi
+    if not selected_ids:
+        sched_qs = DutyScheduleEntry.objects.select_related('officer').filter(
+            shift_code__in=WORK_SHIFT_CODES,
+            work_date__lte=now_local.date(),
+        )
+        if start_date and end_date:
+            sched_qs = sched_qs.filter(work_date__gte=start_date, work_date__lte=end_date)
+        elif start_date:
+            sched_qs = sched_qs.filter(work_date__gte=start_date)
+        elif end_date:
+            sched_qs = sched_qs.filter(work_date__lte=end_date)
+        elif date_filter:
+            sched_qs = sched_qs.filter(work_date=date_filter)
+
+        if shift_filter:
+            matching_codes = [c for c, sname in SHIFT_CODE_TO_ATTENDANCE_SHIFT.items() if sname == shift_filter]
+            if matching_codes:
+                sched_qs = sched_qs.filter(shift_code__in=matching_codes)
+            else:
+                sched_qs = sched_qs.none()
+
+        if officer_filter:
+            sched_qs = sched_qs.filter(
+                Q(officer__username__icontains=officer_filter) | Q(officer__full_name__icontains=officer_filter)
+            )
+
+        # Pastikan juga cek AttendanceSession di luar limit jika limit dipakai
+        if limit and sessions:
+            existing_all_qs = AttendanceSession.objects.all()
+            if start_date and end_date:
+                existing_all_qs = existing_all_qs.filter(work_date__gte=start_date, work_date__lte=end_date)
+            elif start_date:
+                existing_all_qs = existing_all_qs.filter(work_date__gte=start_date)
+            elif end_date:
+                existing_all_qs = existing_all_qs.filter(work_date__lte=end_date)
+            elif date_filter:
+                existing_all_qs = existing_all_qs.filter(work_date=date_filter)
+            existing_keys.update(existing_all_qs.values_list('officer_id', 'work_date'))
+
+        sched_entries = list(sched_qs.order_by('-work_date', 'officer__full_name')[:limit] if limit else sched_qs.order_by('-work_date', 'officer__full_name'))
+        seen_absent = set()
+        for entry in sched_entries:
+            key = (entry.officer_id, entry.work_date)
+            if key in existing_keys or key in seen_absent:
+                continue
+            shift_name = SHIFT_CODE_TO_ATTENDANCE_SHIFT.get(entry.shift_code)
+            if not shift_name:
+                continue
+            st = evaluate_attendance_status(
+                entry.work_date,
+                shift_name,
+                departure_at=None,
+                return_at=None,
+                tolerance_minutes=tolerance_minutes,
+                now=now_local,
+            )
+            if not st['shift_ended']:
+                continue
+            seen_absent.add(key)
+            absent_row = SimpleNamespace(
+                id=None,
+                officer=entry.officer,
+                officer_id=entry.officer_id,
+                work_date=entry.work_date,
+                shift=shift_name,
+                departure_at=None,
+                return_at=None,
+                departure_photo=None,
+                return_photo=None,
+                departure_location='',
+                return_location='',
+                departure_gps='',
+                return_gps='',
+                notes='Sesuai jadwal piket, tidak melakukan presensi',
+                status_info=st,
+                is_absent_schedule=True,
+            )
+            rows.append(absent_row)
+
+    rows.sort(
+        key=lambda r: (
+            r.work_date or datetime.date.min,
+            timezone.localtime(r.departure_at) if r.departure_at else r.status_info['shift_start'],
+        ),
+        reverse=True,
+    )
+
+    total_count = len(rows)
+    if limit:
+        rows = rows[:limit]
+    return rows, total_count
+
+
 @login_required
 def attendance_recap_view(request):
     """
     Halaman Rekap Kehadiran Seluruh Petugas (F-PR-2).
-    Mendukung filter periode rentang tanggal (start_date, end_date), shift, dan petugas.
+    Mendukung filter periode rentang tanggal (start_date, end_date), shift, dan petugas,
+    pengaturan toleransi keterlambatan oleh Admin, serta deteksi keterlambatan & tidak melakukan presensi.
     """
     if not (request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin' or can_view(request.user, 'attendance_recap')):
         messages.error(request, 'Anda tidak memiliki hak akses melihat rekap presensi.')
         return redirect('dashboard')
+
+    is_recap_admin = bool(
+        request.user.is_superuser
+        or str(getattr(request.user, 'role', '')).lower() == 'admin'
+        or getattr(request.user, 'is_admin', False)
+    )
+    recap_setting = AttendanceRecapSetting.get_solo()
+
+    if request.method == 'POST' and request.POST.get('action') == 'update_tolerance':
+        if not is_recap_admin:
+            messages.error(request, 'Akses ditolak: Hanya Admin yang dapat mengatur toleransi keterlambatan presensi.')
+            return redirect('attendance_recap')
+
+        raw_tol = (request.POST.get('late_tolerance_minutes') or '').strip()
+        try:
+            tol_val = int(raw_tol)
+        except (TypeError, ValueError):
+            messages.error(request, 'Toleransi keterlambatan harus berupa angka bulat (dalam satuan menit).')
+            return redirect(request.get_full_path())
+
+        if tol_val < 0 or tol_val > 480:
+            messages.error(request, 'Toleransi keterlambatan harus antara 0 hingga 480 menit (8 jam).')
+            return redirect(request.get_full_path())
+
+        recap_setting.late_tolerance_minutes = tol_val
+        recap_setting.updated_by = request.user
+        recap_setting.save()
+        messages.success(
+            request,
+            f'Toleransi keterlambatan presensi berhasil diperbarui menjadi {tol_val} menit.'
+        )
+        return redirect(request.get_full_path())
 
     # Filter parameters
     start_date = request.GET.get('start_date', '').strip()
@@ -370,35 +658,24 @@ def attendance_recap_view(request):
     shift_filter = request.GET.get('shift', '').strip()
     officer_filter = request.GET.get('officer', '').strip()
 
-    qs = AttendanceSession.objects.select_related('officer').all().order_by('-work_date', '-departure_at')
+    attendances, total_count = _build_recap_rows(
+        start_date=start_date,
+        end_date=end_date,
+        date_filter=date_filter,
+        shift_filter=shift_filter,
+        officer_filter=officer_filter,
+        tolerance_minutes=recap_setting.late_tolerance_minutes,
+        limit=300,
+    )
 
-    # Filter periode tanggal
-    if start_date and end_date:
-        qs = qs.filter(work_date__gte=start_date, work_date__lte=end_date)
-    elif start_date:
-        qs = qs.filter(work_date__gte=start_date)
-    elif end_date:
-        qs = qs.filter(work_date__lte=end_date)
-    elif date_filter:
-        qs = qs.filter(work_date=date_filter)
-
-    # Filter shift
-    if shift_filter:
-        qs = qs.filter(shift=shift_filter)
-
-    # Filter petugas
-    if officer_filter:
-        qs = qs.filter(
-            Q(officer__username__icontains=officer_filter) | Q(officer__full_name__icontains=officer_filter)
-        )
-
-    total_count = qs.count()
-    attendances = qs[:300]
+    late_count = sum(1 for a in attendances if a.status_info.get('is_late'))
+    missing_count = sum(
+        1 for a in attendances
+        if a.status_info.get('departure_missing') or a.status_info.get('return_missing')
+    )
 
     can_delete = bool(
-        request.user.is_superuser or
-        str(getattr(request.user, 'role', '')).lower() == 'admin' or
-        getattr(request.user, 'is_admin', False) or
+        is_recap_admin or
         can_do(request.user, 'tbl_attendance_recap', 'delete')
     )
     can_recall_drive = _can_recall_attendance_drive(request.user)
@@ -406,6 +683,10 @@ def attendance_recap_view(request):
     return render(request, 'attendance/recap.html', {
         'attendances': attendances,
         'total_count': total_count,
+        'late_count': late_count,
+        'missing_count': missing_count,
+        'recap_setting': recap_setting,
+        'is_recap_admin': is_recap_admin,
         'start_date': start_date,
         'end_date': end_date,
         'date_filter': date_filter,
@@ -445,8 +726,6 @@ def attendance_export_view(request):
         except ValueError:
             selected_ids = []
 
-    qs = AttendanceSession.objects.select_related('officer').all().order_by('-work_date', '-departure_at')
-
     # Ambil parameter filter baik dari GET maupun POST
     start_date = (request.GET.get('start_date') or request.POST.get('start_date') or '').strip()
     end_date = (request.GET.get('end_date') or request.POST.get('end_date') or '').strip()
@@ -454,28 +733,20 @@ def attendance_export_view(request):
     shift_filter = (request.GET.get('shift') or request.POST.get('shift') or '').strip()
     officer_filter = (request.GET.get('officer') or request.POST.get('officer') or '').strip()
 
-    # Jika pengguna memilih baris secara spesifik lewat checkbox
-    if selected_ids:
-        qs = qs.filter(id__in=selected_ids)
-    else:
-        if start_date and end_date:
-            qs = qs.filter(work_date__gte=start_date, work_date__lte=end_date)
-        elif start_date:
-            qs = qs.filter(work_date__gte=start_date)
-        elif end_date:
-            qs = qs.filter(work_date__lte=end_date)
-        elif date_filter:
-            qs = qs.filter(work_date=date_filter)
-
-        if shift_filter:
-            qs = qs.filter(shift=shift_filter)
-
-        if officer_filter:
-            qs = qs.filter(
-                Q(officer__username__icontains=officer_filter) | Q(officer__full_name__icontains=officer_filter)
-            )
-
-    attendances_data = [prepare_attendance_dict(s) for s in qs]
+    recap_setting = AttendanceRecapSetting.get_solo()
+    recap_rows, _ = _build_recap_rows(
+        start_date=start_date,
+        end_date=end_date,
+        date_filter=date_filter,
+        shift_filter=shift_filter,
+        officer_filter=officer_filter,
+        tolerance_minutes=recap_setting.late_tolerance_minutes,
+        selected_ids=selected_ids or None,
+    )
+    attendances_data = [
+        prepare_attendance_dict(s, tolerance_minutes=recap_setting.late_tolerance_minutes)
+        for s in recap_rows
+    ]
 
     if start_date and end_date:
         period_str = f"{start_date} s.d {end_date}"

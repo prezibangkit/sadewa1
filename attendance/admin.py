@@ -1,11 +1,23 @@
 from django.contrib import admin
 from .models import (
     AttendanceSession,
+    AttendanceGeofenceSetting,
+    AttendanceRecapSetting,
     DutySchedulePlan,
     DutySchedulePersonnel,
     DutyScheduleEntry,
     DutyHoliday,
 )
+
+
+@admin.register(AttendanceGeofenceSetting)
+class AttendanceGeofenceSettingAdmin(admin.ModelAdmin):
+    list_display = ('location_name', 'latitude', 'longitude', 'radius_meters', 'is_active', 'updated_by', 'updated_at')
+
+
+@admin.register(AttendanceRecapSetting)
+class AttendanceRecapSettingAdmin(admin.ModelAdmin):
+    list_display = ('late_tolerance_minutes', 'updated_by', 'updated_at')
 
 
 @admin.register(AttendanceSession)

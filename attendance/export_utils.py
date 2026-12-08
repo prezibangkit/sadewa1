@@ -51,12 +51,12 @@ def decode_base64_signature(sig_data):
         return None
 
 
-def format_duration(departure_at, return_at):
+def format_duration(departure_at, return_at, shift_ended=False):
     """Menghitung dan memformat durasi jam kerja dari waktu masuk dan pulang."""
     if not departure_at:
-        return '-'
+        return 'Tidak Melakukan Presensi' if shift_ended else '-'
     if not return_at:
-        return 'Sedang Bertugas'
+        return 'Tidak Melakukan Presensi' if shift_ended else 'Sedang Bertugas'
     diff = return_at - departure_at
     total_seconds = int(diff.total_seconds())
     if total_seconds < 0:
@@ -68,39 +68,68 @@ def format_duration(departure_at, return_at):
     return f"{minutes} Menit"
 
 
-def prepare_attendance_dict(session):
+def prepare_attendance_dict(session, tolerance_minutes=None, now=None):
     """
     Format data sesi kehadiran menjadi dictionary siap pakai untuk export.
+    Mendukung objek AttendanceSession maupun objek jadwal piket tanpa presensi.
     """
-    officer = session.officer
+    from .models import AttendanceRecapSetting, evaluate_attendance_status
+
+    if tolerance_minutes is None:
+        try:
+            tolerance_minutes = AttendanceRecapSetting.get_solo().late_tolerance_minutes
+        except Exception:
+            tolerance_minutes = 15
+
+    officer = getattr(session, 'officer', None)
     officer_name = (officer.full_name or officer.username) if officer else 'Petugas'
     username = officer.username if officer else '-'
 
     work_date_str = session.work_date.strftime('%d/%m/%Y') if session.work_date else '-'
 
-    dep_time = timezone.localtime(session.departure_at).strftime('%H:%M:%S WIB') if session.departure_at else '-'
-    dep_status = 'Hadir' if session.departure_at else 'Belum Presensi'
-    dep_loc = (session.departure_location or '').strip() or '-'
-    dep_gps = (session.departure_gps or '').strip() or '-'
+    status_info = getattr(session, 'status_info', None)
+    if not status_info and session.work_date:
+        status_info = evaluate_attendance_status(
+            session.work_date,
+            session.shift,
+            session.departure_at,
+            session.return_at,
+            tolerance_minutes=tolerance_minutes,
+            now=now,
+        )
+    status_info = status_info or {}
+    shift_ended = bool(status_info.get('shift_ended'))
+
+    if session.departure_at:
+        dep_time = timezone.localtime(session.departure_at).strftime('%H:%M:%S WIB')
+    elif shift_ended:
+        dep_time = 'Tidak Melakukan Presensi'
+    else:
+        dep_time = '-'
+
+    dep_status = status_info.get('departure_status') or ('Tepat Waktu' if session.departure_at else 'Belum Presensi')
+    dep_loc = (getattr(session, 'departure_location', '') or '').strip() or '-'
+    dep_gps = (getattr(session, 'departure_gps', '') or '').strip() or '-'
 
     if session.return_at:
         ret_time = timezone.localtime(session.return_at).strftime('%H:%M:%S WIB')
-        ret_status = 'Selesai'
+    elif shift_ended:
+        ret_time = 'Tidak Melakukan Presensi'
     elif session.departure_at:
         ret_time = 'Sedang Bertugas'
-        ret_status = 'Sedang Bertugas'
     else:
         ret_time = '-'
-        ret_status = 'Belum Masuk'
 
-    ret_loc = (session.return_location or '').strip() or '-'
-    ret_gps = (session.return_gps or '').strip() or '-'
+    ret_status = status_info.get('return_status') or ('Selesai' if session.return_at else ('Sedang Bertugas' if session.departure_at else 'Belum Presensi'))
 
-    duration_str = format_duration(session.departure_at, session.return_at)
-    notes_str = (session.notes or '').strip() or '-'
+    ret_loc = (getattr(session, 'return_location', '') or '').strip() or '-'
+    ret_gps = (getattr(session, 'return_gps', '') or '').strip() or '-'
+
+    duration_str = format_duration(session.departure_at, session.return_at, shift_ended=shift_ended)
+    notes_str = (getattr(session, 'notes', '') or '').strip() or '-'
 
     return {
-        'id': session.id,
+        'id': getattr(session, 'id', None),
         'officer_name': officer_name,
         'officer_username': f"@{username}" if username != '-' else '-',
         'work_date': work_date_str,
@@ -147,8 +176,8 @@ def get_attendance_column_definitions(selected_columns=None, include_ttd=False):
         # Default pilihan kolom standar jika tidak ditentukan
         default_keys = {
             'no', 'officer_name', 'work_date', 'shift',
-            'departure_time', 'departure_location',
-            'return_time', 'return_location', 'work_duration', 'notes'
+            'departure_time', 'departure_status', 'departure_location',
+            'return_time', 'return_status', 'return_location', 'work_duration', 'notes'
         }
         cols = [c for c in all_cols if c[0] in default_keys]
 

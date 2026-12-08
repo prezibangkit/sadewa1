@@ -1,3 +1,6 @@
+import datetime
+import math
+import re
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
@@ -383,4 +386,307 @@ class DutyHoliday(models.Model):
 
     def __str__(self):
         return f"{self.holiday_date} - {self.name}"
+
+
+class AttendanceGeofenceSetting(models.Model):
+    """
+    Pengaturan Titik Lokasi Pusat & Radius Area Presensi Petugas Jaga Asrama (Geofence).
+    Dikelola oleh Admin langsung pada halaman Presensi Petugas Jaga Asrama.
+    """
+    is_active = models.BooleanField(
+        default=False,
+        verbose_name="Aktifkan Pembatasan Radius Area Presensi"
+    )
+    location_name = models.CharField(
+        max_length=150,
+        default="Asrama BP3 Curug",
+        verbose_name="Nama Titik Lokasi"
+    )
+    latitude = models.FloatField(
+        null=True,
+        blank=True,
+        verbose_name="Latitude Titik Pusat"
+    )
+    longitude = models.FloatField(
+        null=True,
+        blank=True,
+        verbose_name="Longitude Titik Pusat"
+    )
+    radius_meters = models.PositiveIntegerField(
+        default=100,
+        verbose_name="Radius Area Presensi (Meter)"
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_attendance_geofences',
+        verbose_name="Diperbarui Oleh"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Pengaturan Lokasi & Radius Presensi"
+        verbose_name_plural = "Pengaturan Lokasi & Radius Presensi"
+
+    def __str__(self):
+        status = "Aktif" if self.is_enforced() else "Nonaktif"
+        return f"{self.location_name} (Radius {self.radius_meters}m - {status})"
+
+    @classmethod
+    def get_solo(cls):
+        obj = cls.objects.order_by('id').first()
+        if obj is None:
+            obj = cls.objects.create(
+                is_active=False,
+                location_name="Asrama BP3 Curug",
+                radius_meters=100,
+            )
+        return obj
+
+    def has_coordinates(self):
+        return self.latitude is not None and self.longitude is not None
+
+    def is_enforced(self):
+        return bool(self.is_active and self.has_coordinates() and (self.radius_meters or 0) > 0)
+
+    @staticmethod
+    def parse_gps_coords(gps_str):
+        """
+        Mem-parsing koordinat GPS dari format 'lat,lon' atau URL Google Maps.
+        Mengembalikan (lat, lon) sebagai float, atau (None, None) jika tidak valid.
+        """
+        if not gps_str:
+            return None, None
+        text = str(gps_str).strip()
+        # Coba format umum: @lat,lon atau q=lat,lon atau lat,lon
+        match = re.search(r'(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)', text)
+        if not match:
+            return None, None
+        try:
+            lat = float(match.group(1))
+            lon = float(match.group(2))
+        except (TypeError, ValueError):
+            return None, None
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            return None, None
+        return lat, lon
+
+    @staticmethod
+    def haversine_meters(lat1, lon1, lat2, lon2):
+        """Menghitung jarak permukaan bumi (meter) antara 2 titik koordinat (Haversine)."""
+        earth_radius = 6371000.0
+        phi1 = math.radians(lat1)
+        phi2 = math.radians(lat2)
+        d_phi = math.radians(lat2 - lat1)
+        d_lam = math.radians(lon2 - lon1)
+        a = (
+            math.sin(d_phi / 2.0) ** 2
+            + math.cos(phi1) * math.cos(phi2) * math.sin(d_lam / 2.0) ** 2
+        )
+        c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+        return earth_radius * c
+
+    def calculate_distance_meters(self, lat, lon):
+        if not self.has_coordinates() or lat is None or lon is None:
+            return None
+        return self.haversine_meters(self.latitude, self.longitude, lat, lon)
+
+    def check_gps_within_radius(self, gps_str):
+        """
+        Memvalidasi apakah titik GPS petugas berada dalam radius area presensi.
+        Mengembalikan tuple (allowed: bool, distance_m: float|None, error_message: str).
+        """
+        lat, lon = self.parse_gps_coords(gps_str)
+        dist = self.calculate_distance_meters(lat, lon) if (lat is not None and lon is not None) else None
+
+        if not self.is_enforced():
+            return True, dist, ''
+
+        if lat is None or lon is None:
+            return (
+                False,
+                None,
+                f"Presensi ditolak: Titik lokasi GPS belum terdeteksi. Aktifkan GPS perangkat dan klik Refresh GPS agar berada dalam radius {self.radius_meters} meter dari {self.location_name}."
+            )
+
+        if dist is not None and dist > float(self.radius_meters):
+            dist_rounded = int(round(dist))
+            return (
+                False,
+                dist,
+                f"Presensi ditolak: Posisi Anda berjarak {dist_rounded} meter dari titik lokasi '{self.location_name}' "
+                f"(di luar batas radius maksimal {self.radius_meters} meter). Silakan menuju area tugas dan klik Refresh GPS."
+            )
+
+        return True, dist, ''
+
+
+SHIFT_TIME_WINDOWS = {
+    AttendanceSession.SHIFT_PAGI: (datetime.time(7, 0), datetime.time(15, 0), False),
+    AttendanceSession.SHIFT_SIANG: (datetime.time(15, 0), datetime.time(23, 0), False),
+    AttendanceSession.SHIFT_MALAM: (datetime.time(23, 0), datetime.time(7, 0), True),
+    AttendanceSession.SHIFT_FULL_1: (datetime.time(7, 0), datetime.time(23, 0), False),
+    AttendanceSession.SHIFT_FULL_2: (datetime.time(15, 0), datetime.time(7, 0), True),
+}
+
+SHIFT_CODE_TO_ATTENDANCE_SHIFT = {
+    'P': AttendanceSession.SHIFT_PAGI,
+    'S': AttendanceSession.SHIFT_SIANG,
+    'M': AttendanceSession.SHIFT_MALAM,
+    'F1': AttendanceSession.SHIFT_FULL_1,
+    'F2': AttendanceSession.SHIFT_FULL_2,
+}
+
+
+def get_shift_window(work_date, shift_name):
+    """
+    Mengembalikan tuple (shift_start_dt, shift_end_dt) timezone-aware dalam zona waktu lokal
+    berdasarkan tanggal tugas dan nama shift.
+    """
+    start_t, end_t, next_day_end = SHIFT_TIME_WINDOWS.get(
+        shift_name,
+        (datetime.time(7, 0), datetime.time(15, 0), False),
+    )
+    tz = timezone.get_current_timezone()
+    start_dt = timezone.make_aware(datetime.datetime.combine(work_date, start_t), tz)
+    end_date = work_date + datetime.timedelta(days=1) if next_day_end else work_date
+    end_dt = timezone.make_aware(datetime.datetime.combine(end_date, end_t), tz)
+    return start_dt, end_dt
+
+
+def format_late_duration(total_seconds):
+    """Memformat durasi keterlambatan ke teks 'X Jam Y Menit' / 'Y Menit'."""
+    total_minutes = max(1, int(total_seconds // 60))
+    hours, minutes = divmod(total_minutes, 60)
+    if hours > 0 and minutes > 0:
+        return f"{hours} Jam {minutes} Menit"
+    if hours > 0:
+        return f"{hours} Jam"
+    return f"{minutes} Menit"
+
+
+def evaluate_attendance_status(work_date, shift_name, departure_at, return_at, tolerance_minutes=15, now=None):
+    """
+    Mengevaluasi status keterlambatan dan ketidakhadiran presensi untuk satu sesi shift:
+    - Jika presensi masuk melebihi (jam mulai shift + toleransi), dianggap Terlambat (X Jam Y Menit).
+    - Jika presensi masuk atau pulang kosong dan masa shift sudah berakhir, status: 'Tidak Melakukan Presensi'.
+    """
+    tolerance_minutes = max(0, int(tolerance_minutes or 0))
+    now_local = timezone.localtime(now) if now is not None else timezone.localtime()
+
+    shift_start, shift_end = get_shift_window(work_date, shift_name)
+    shift_ended = now_local >= shift_end
+
+    is_late = False
+    late_minutes = 0
+    late_duration_label = ''
+    departure_missing = False
+    return_missing = False
+
+    if departure_at is not None:
+        dep_local = timezone.localtime(departure_at)
+        deadline = shift_start + datetime.timedelta(minutes=tolerance_minutes)
+        if dep_local > deadline:
+            is_late = True
+            diff_secs = max(60, int((dep_local - shift_start).total_seconds()))
+            late_minutes = diff_secs // 60
+            late_duration_label = format_late_duration(diff_secs)
+            departure_status = f"Terlambat {late_duration_label}"
+        else:
+            departure_status = "Tepat Waktu"
+    else:
+        if shift_ended:
+            departure_missing = True
+            departure_status = "Tidak Melakukan Presensi"
+        else:
+            departure_status = "Belum Presensi"
+
+    if return_at is not None:
+        return_status = "Selesai"
+    else:
+        if shift_ended:
+            return_missing = True
+            return_status = "Tidak Melakukan Presensi"
+        elif departure_at is not None:
+            return_status = "Sedang Bertugas"
+        else:
+            return_status = "Belum Presensi"
+
+    if departure_missing and return_missing:
+        summary_status = "Tidak Melakukan Presensi"
+        summary_kind = "absent"
+    elif departure_missing:
+        summary_status = "Tidak Melakukan Presensi (Berangkat)"
+        summary_kind = "absent"
+    elif return_missing and is_late:
+        summary_status = f"Terlambat {late_duration_label} • Tidak Melakukan Presensi (Pulang)"
+        summary_kind = "absent"
+    elif return_missing:
+        summary_status = "Tidak Melakukan Presensi (Pulang)"
+        summary_kind = "absent"
+    elif is_late:
+        summary_status = f"Terlambat {late_duration_label}"
+        summary_kind = "late"
+    elif departure_at is not None and return_at is not None:
+        summary_status = "Tepat Waktu"
+        summary_kind = "ontime"
+    elif departure_at is not None:
+        summary_status = "Sedang Bertugas"
+        summary_kind = "active"
+    else:
+        summary_status = "Belum Presensi"
+        summary_kind = "pending"
+
+    return {
+        'shift_start': shift_start,
+        'shift_end': shift_end,
+        'shift_ended': shift_ended,
+        'tolerance_minutes': tolerance_minutes,
+        'is_late': is_late,
+        'late_minutes': late_minutes,
+        'late_duration_label': late_duration_label,
+        'departure_missing': departure_missing,
+        'return_missing': return_missing,
+        'departure_status': departure_status,
+        'return_status': return_status,
+        'summary_status': summary_status,
+        'summary_kind': summary_kind,
+    }
+
+
+class AttendanceRecapSetting(models.Model):
+    """
+    Pengaturan Rekap Kehadiran oleh Admin, termasuk batas toleransi keterlambatan (dalam menit).
+    """
+    late_tolerance_minutes = models.PositiveIntegerField(
+        default=15,
+        verbose_name="Toleransi Keterlambatan (Menit)"
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_attendance_recap_settings',
+        verbose_name="Diperbarui Oleh"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Pengaturan Rekap Kehadiran"
+        verbose_name_plural = "Pengaturan Rekap Kehadiran"
+
+    def __str__(self):
+        return f"Toleransi Keterlambatan: {self.late_tolerance_minutes} Menit"
+
+    @classmethod
+    def get_solo(cls):
+        obj = cls.objects.order_by('id').first()
+        if obj is None:
+            obj = cls.objects.create(late_tolerance_minutes=15)
+        return obj
+
+
 

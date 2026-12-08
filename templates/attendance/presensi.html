@@ -4,6 +4,50 @@
 {% block header_title %}Presensi Petugas Jaga Asrama {% endblock %}
 
 {% block content %}
+{% if is_attendance_admin %}
+<!-- Banner Pengaturan Titik Lokasi & Radius Presensi (Khusus Admin) -->
+<div class="mb-5 bg-white p-4 rounded-xl border {% if geofence.is_enforced %}border-emerald-200{% else %}border-slate-200{% endif %} shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex items-start sm:items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center text-base shrink-0 {% if geofence.is_enforced %}bg-emerald-100 text-emerald-700{% else %}bg-slate-100 text-slate-500{% endif %}">
+            <i class="fa-solid fa-map-location-dot"></i>
+        </div>
+        <div class="text-xs space-y-0.5">
+            <div class="flex flex-wrap items-center gap-2">
+                <h3 class="font-bold text-slate-800">Area &amp; Radius Presensi Petugas</h3>
+                {% if geofence.is_enforced %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                    <i class="fa-solid fa-shield-halved text-[9px] mr-0.5"></i> Aktif &bull; Radius {{ geofence.radius_meters }} m
+                </span>
+                {% else %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                    Nonaktif (Bebas Lokasi)
+                </span>
+                {% endif %}
+            </div>
+            {% if geofence.has_coordinates %}
+            <p class="text-[11px] text-slate-500">
+                Titik Pusat: <strong class="text-slate-700">{{ geofence.location_name }}</strong>
+                (<span class="font-mono">{{ geofence.latitude|floatformat:6 }}, {{ geofence.longitude|floatformat:6 }}</span>)
+                &bull;
+                <a href="https://www.google.com/maps?q={{ geofence.latitude }},{{ geofence.longitude }}" target="_blank" class="text-blue-600 hover:underline font-semibold">
+                    Lihat di Google Maps
+                </a>
+            </p>
+            {% else %}
+            <p class="text-[11px] text-slate-500">
+                Titik koordinat lokasi belum diatur. Klik tombol di samping untuk menentukan lokasi &amp; radius area presensi.
+            </p>
+            {% endif %}
+        </div>
+    </div>
+    <button type="button" onclick="openGeofenceModal()"
+        class="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer">
+        <i class="fa-solid fa-sliders"></i>
+        <span>Atur Lokasi &amp; Radius</span>
+    </button>
+</div>
+{% endif %}
+
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
     <!-- Card Form Presensi Hari Ini (Live Camera & GPS) -->
@@ -224,6 +268,22 @@
                     <p id="gpsCoordsText" class="font-bold text-slate-800">Mencari koordinat presisi...</p>
                     <p id="gpsAreaText" class="text-slate-500 text-[10px] leading-snug">Mendeteksi area keberadaan...</p>
                 </div>
+                {% if geofence.is_enforced %}
+                <div id="geofenceLiveBox" class="p-2.5 rounded-lg border border-blue-200 bg-blue-50/70 text-[10px] space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-slate-700">
+                            <i class="fa-solid fa-bullseye text-blue-600 mr-1"></i>
+                            Target: {{ geofence.location_name }} (Maks. {{ geofence.radius_meters }} m)
+                        </span>
+                        <a href="https://www.google.com/maps?q={{ geofence.latitude }},{{ geofence.longitude }}" target="_blank" class="text-blue-600 hover:underline font-semibold whitespace-nowrap">
+                            Titik Pusat
+                        </a>
+                    </div>
+                    <p id="geofenceLiveStatus" class="font-semibold text-blue-700">
+                        <i class="fa-solid fa-spinner fa-spin mr-1"></i>Menghitung jarak ke area presensi...
+                    </p>
+                </div>
+                {% endif %}
                 <div class="flex items-center justify-between pt-1.5 border-t border-slate-200/60 gap-2">
                     <a id="gpsMapLink" href="#" target="_blank" class="hidden text-[10px] text-blue-600 font-bold hover:underline inline-flex items-center gap-1">
                         <i class="fa-solid fa-map-location-dot"></i> Buka Peta Google
@@ -368,6 +428,22 @@
                     <p id="gpsCoordsText" class="font-bold text-slate-800">Mencari koordinat presisi...</p>
                     <p id="gpsAreaText" class="text-slate-500 text-[10px] leading-snug">Mendeteksi area keberadaan...</p>
                 </div>
+                {% if geofence.is_enforced %}
+                <div id="geofenceLiveBox" class="p-2.5 rounded-lg border border-blue-200 bg-blue-50/70 text-[10px] space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-slate-700">
+                            <i class="fa-solid fa-bullseye text-blue-600 mr-1"></i>
+                            Target: {{ geofence.location_name }} (Maks. {{ geofence.radius_meters }} m)
+                        </span>
+                        <a href="https://www.google.com/maps?q={{ geofence.latitude }},{{ geofence.longitude }}" target="_blank" class="text-blue-600 hover:underline font-semibold whitespace-nowrap">
+                            Titik Pusat
+                        </a>
+                    </div>
+                    <p id="geofenceLiveStatus" class="font-semibold text-blue-700">
+                        <i class="fa-solid fa-spinner fa-spin mr-1"></i>Menghitung jarak ke area presensi...
+                    </p>
+                </div>
+                {% endif %}
                 <div class="flex items-center justify-between pt-1.5 border-t border-slate-200/60 gap-2">
                     <a id="gpsMapLink" href="#" target="_blank" class="hidden text-[10px] text-blue-600 font-bold hover:underline inline-flex items-center gap-1">
                         <i class="fa-solid fa-map-location-dot"></i> Buka Peta Google
@@ -570,6 +646,133 @@
         </div>
     </div>
 </div>
+
+{% if is_attendance_admin %}
+<!-- Modal Pengaturan Titik Lokasi & Radius Presensi (Khusus Admin) -->
+<div id="geofenceModal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-6">
+        <div class="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-map-location-dot"></i>
+                </span>
+                <div>
+                    <h4 class="font-bold text-sm text-slate-800">Pengaturan Titik Lokasi &amp; Radius Presensi</h4>
+                    <p class="text-[11px] text-slate-500">Tentukan titik pusat asrama dan jarak maksimal petugas untuk melakukan presensi</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeGeofenceModal()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <form method="POST" action="{% url 'attendance' %}" class="p-5 space-y-4 text-xs" id="geofenceSettingForm">
+            {% csrf_token %}
+            <input type="hidden" name="action_type" value="update_geofence">
+
+            <!-- Toggle Aktifkan Pembatasan Radius -->
+            <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+                <div>
+                    <span class="font-bold text-slate-800 block">Aktifkan Pembatasan Radius Presensi</span>
+                    <span class="text-[11px] text-slate-500">Petugas hanya dapat melakukan presensi masuk &amp; pulang jika berada di dalam radius area yang ditentukan.</span>
+                </div>
+                <input type="checkbox" id="geofenceActiveToggle" name="is_active" value="1" {% if geofence.is_active %}checked{% endif %}
+                    class="w-5 h-5 rounded accent-emerald-600 cursor-pointer shrink-0">
+            </label>
+
+            <!-- Nama Lokasi & Tombol Ambil GPS Saat Ini -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div class="sm:col-span-7">
+                    <label for="geofenceLocationName" class="block font-bold text-slate-700 mb-1">Nama Titik Lokasi</label>
+                    <input type="text" id="geofenceLocationName" name="location_name" value="{{ geofence.location_name }}" required
+                        placeholder="Misal: Asrama BP3 Curug"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="sm:col-span-5">
+                    <button type="button" id="btnUseCurrentAdminGPS" onclick="fillGeofenceWithCurrentGPS()"
+                        class="w-full px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-location-crosshairs"></i>
+                        <span>Gunakan GPS Saya Saat Ini</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Peta Interaktif Pilih Titik & Pratinjau Radius -->
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <label class="font-bold text-slate-700">Pilih Titik di Peta (Klik peta atau geser pin biru)</label>
+                    <span id="geofenceMapStatus" class="text-[10px] text-slate-500">Pratinjau area lingkaran radius</span>
+                </div>
+                <div id="geofenceMapCanvas" class="w-full h-56 rounded-xl border border-slate-300 bg-slate-100 overflow-hidden relative z-0 flex items-center justify-center text-slate-400 text-xs">
+                    <span>Memuat peta interaktif...</span>
+                </div>
+            </div>
+
+            <!-- Tempel Koordinat / Tautan Google Maps -->
+            <div>
+                <label for="geofenceCoordsPaste" class="block font-bold text-slate-700 mb-1">
+                    Tempel Koordinat atau Link Google Maps <span class="font-normal text-slate-400">(Opsional / Cara Cepat)</span>
+                </label>
+                <div class="flex gap-2">
+                    <input type="text" id="geofenceCoordsPaste" name="coords_paste"
+                        placeholder="Contoh: -6.265432, 106.567890 atau link https://maps.google.com/..."
+                        class="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button type="button" onclick="applyPastedGeofenceCoords()"
+                        class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold text-xs transition cursor-pointer whitespace-nowrap">
+                        Terapkan
+                    </button>
+                </div>
+            </div>
+
+            <!-- Latitude, Longitude & Radius (Meter) -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label for="geofenceLatInput" class="block font-bold text-slate-700 mb-1">Latitude</label>
+                    <input type="text" id="geofenceLatInput" name="latitude"
+                        value="{% if geofence.latitude is not None %}{{ geofence.latitude }}{% endif %}"
+                        placeholder="-6.265432" oninput="syncMapFromInputs()"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="geofenceLonInput" class="block font-bold text-slate-700 mb-1">Longitude</label>
+                    <input type="text" id="geofenceLonInput" name="longitude"
+                        value="{% if geofence.longitude is not None %}{{ geofence.longitude }}{% endif %}"
+                        placeholder="106.567890" oninput="syncMapFromInputs()"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="geofenceRadiusInput" class="block font-bold text-slate-700 mb-1">Radius Area (Meter)</label>
+                    <input type="number" id="geofenceRadiusInput" name="radius_meters" min="10" max="50000" step="5"
+                        value="{{ geofence.radius_meters|default:100 }}" required oninput="syncMapFromInputs()"
+                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+
+            <!-- Preset Cepat Radius -->
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] text-slate-500 font-medium mr-1">Preset radius:</span>
+                <button type="button" onclick="setGeofenceRadiusPreset(25)" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 font-bold text-[11px] transition cursor-pointer">25 m</button>
+                <button type="button" onclick="setGeofenceRadiusPreset(50)" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 font-bold text-[11px] transition cursor-pointer">50 m</button>
+                <button type="button" onclick="setGeofenceRadiusPreset(100)" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 font-bold text-[11px] transition cursor-pointer">100 m</button>
+                <button type="button" onclick="setGeofenceRadiusPreset(200)" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 font-bold text-[11px] transition cursor-pointer">200 m</button>
+                <button type="button" onclick="setGeofenceRadiusPreset(500)" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-slate-700 font-bold text-[11px] transition cursor-pointer">500 m</button>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeGeofenceModal()"
+                    class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit"
+                    class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Pengaturan Lokasi</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}
@@ -584,6 +787,53 @@ let gpsWatchId = null;
 let currentBestAccuracy = Infinity;
 
 const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+const GEOFENCE_CONFIG = {{ geofence_config_json|safe }};
+let lastDetectedLat = null;
+let lastDetectedLon = null;
+let lastGeofenceDistance = null;
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+    return R * c;
+}
+
+function updateGeofenceLiveIndicator(lat, lon) {
+    if (!GEOFENCE_CONFIG || !GEOFENCE_CONFIG.is_enforced) return;
+    const box = document.getElementById('geofenceLiveBox');
+    const statusEl = document.getElementById('geofenceLiveStatus');
+    if (!box || !statusEl) return;
+
+    if (lat === null || lon === null || isNaN(lat) || isNaN(lon)) {
+        lastGeofenceDistance = null;
+        box.className = 'p-2.5 rounded-lg border border-rose-200 bg-rose-50 text-[10px] space-y-1';
+        statusEl.className = 'font-bold text-rose-700';
+        statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i>GPS wajib aktif untuk memverifikasi radius ${GEOFENCE_CONFIG.radius_meters} m.`;
+        return;
+    }
+
+    const dist = haversineMeters(GEOFENCE_CONFIG.latitude, GEOFENCE_CONFIG.longitude, lat, lon);
+    lastGeofenceDistance = dist;
+    const distRounded = Math.round(dist);
+    const within = dist <= GEOFENCE_CONFIG.radius_meters;
+
+    if (within) {
+        box.className = 'p-2.5 rounded-lg border border-emerald-200 bg-emerald-50 text-[10px] space-y-1';
+        statusEl.className = 'font-bold text-emerald-700';
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i>Di Dalam Radius Presensi (${distRounded} m dari batas ${GEOFENCE_CONFIG.radius_meters} m) — Siap Presensi!`;
+    } else {
+        box.className = 'p-2.5 rounded-lg border border-rose-200 bg-rose-50 text-[10px] space-y-1';
+        statusEl.className = 'font-bold text-rose-700';
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1"></i>Di Luar Radius Presensi (${distRounded} m / maks. ${GEOFENCE_CONFIG.radius_meters} m). Mendekat ke ${GEOFENCE_CONFIG.location_name} lalu klik Refresh GPS.`;
+    }
+}
 
 // ==============================================================
 // 1. Eksekusi Kamera Langsung Terhubung (Dual Engine)
@@ -936,6 +1186,10 @@ function applyGPSSuccess(lat, lon, accuracy, sourceLabel, prefilledArea = '') {
     const numLon = parseFloat(lon);
     if (isNaN(numLat) || isNaN(numLon)) return;
 
+    lastDetectedLat = numLat;
+    lastDetectedLon = numLon;
+    updateGeofenceLiveIndicator(numLat, numLon);
+
     const formattedCoords = `${numLat.toFixed(6)},${numLon.toFixed(6)}`;
     if (geoInput) geoInput.value = formattedCoords;
 
@@ -1011,6 +1265,7 @@ function handleGPSError(err) {
     if (areaText) {
         areaText.innerHTML = `<span class="text-slate-500 text-[10px]">Aktifkan GPS perangkat dan klik <strong>Refresh GPS</strong> agar presensi valid.</span>`;
     }
+    updateGeofenceLiveIndicator(null, null);
 }
 
 function getGPSLocation() {
@@ -1122,7 +1377,23 @@ function validateAttendanceSubmit() {
         return false;
     }
 
-    if (!geoInput || !geoInput.value) {
+    if (GEOFENCE_CONFIG && GEOFENCE_CONFIG.is_enforced) {
+        if (!geoInput || !geoInput.value || lastDetectedLat === null || lastDetectedLon === null) {
+            alert(`Titik lokasi GPS wajib aktif karena pembatasan radius presensi (${GEOFENCE_CONFIG.radius_meters} meter dari ${GEOFENCE_CONFIG.location_name}) sedang aktif. Silakan aktifkan GPS dan klik Refresh GPS.`);
+            getGPSLocation();
+            return false;
+        }
+        const dist = haversineMeters(
+            GEOFENCE_CONFIG.latitude,
+            GEOFENCE_CONFIG.longitude,
+            lastDetectedLat,
+            lastDetectedLon
+        );
+        if (dist > GEOFENCE_CONFIG.radius_meters) {
+            alert(`Presensi ditolak: Posisi Anda berjarak ${Math.round(dist)} meter dari ${GEOFENCE_CONFIG.location_name} (batas maksimal ${GEOFENCE_CONFIG.radius_meters} meter). Silakan menuju area tugas lalu klik Refresh GPS.`);
+            return false;
+        }
+    } else if (!geoInput || !geoInput.value) {
         const proceedWithoutGps = confirm('Titik GPS belum terkunci dengan akurat. Apakah Anda ingin tetap mengirim presensi? (Disarankan klik Refresh GPS)');
         if (!proceedWithoutGps) {
             getGPSLocation();
@@ -1131,6 +1402,193 @@ function validateAttendanceSubmit() {
     }
 
     return true;
+}
+
+// ==============================================================
+// 6. Modal Admin: Pengaturan Titik Lokasi & Radius Presensi (Peta Leaflet)
+// ==============================================================
+let geofenceMap = null;
+let geofenceMarker = null;
+let geofenceCircle = null;
+let leafletLoadPromise = null;
+
+function ensureLeafletLoaded() {
+    if (window.L) return Promise.resolve(window.L);
+    if (leafletLoadPromise) return leafletLoadPromise;
+
+    leafletLoadPromise = new Promise((resolve, reject) => {
+        if (!document.getElementById('leaflet-css-cdn')) {
+            const link = document.createElement('link');
+            link.id = 'leaflet-css-cdn';
+            link.rel = 'stylesheet';
+            link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+            document.head.appendChild(link);
+        }
+        const script = document.createElement('script');
+        script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.onload = () => resolve(window.L);
+        script.onerror = () => reject(new Error('Gagal memuat peta'));
+        document.head.appendChild(script);
+    });
+    return leafletLoadPromise;
+}
+
+function initOrUpdateGeofenceMap() {
+    const mapContainer = document.getElementById('geofenceMapCanvas');
+    const statusEl = document.getElementById('geofenceMapStatus');
+    if (!mapContainer) return;
+
+    const latInput = document.getElementById('geofenceLatInput');
+    const lonInput = document.getElementById('geofenceLonInput');
+    const radInput = document.getElementById('geofenceRadiusInput');
+
+    let lat = parseFloat((latInput?.value || '').replace(',', '.'));
+    let lon = parseFloat((lonInput?.value || '').replace(',', '.'));
+    let radius = parseInt(radInput?.value || '100', 10);
+    if (isNaN(radius) || radius < 10) radius = 100;
+
+    // Default tampilan peta ke kawasan BP3 Curug Tangerang bila koordinat belum diisi
+    const hasCustomCoords = !isNaN(lat) && !isNaN(lon);
+    const mapLat = hasCustomCoords ? lat : (lastDetectedLat !== null ? lastDetectedLat : -6.265400);
+    const mapLon = hasCustomCoords ? lon : (lastDetectedLon !== null ? lastDetectedLon : 106.567800);
+
+    ensureLeafletLoaded().then(L => {
+        if (!geofenceMap) {
+            mapContainer.innerHTML = '';
+            geofenceMap = L.map(mapContainer, { zoomControl: true }).setView([mapLat, mapLon], 17);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(geofenceMap);
+
+            geofenceMarker = L.marker([mapLat, mapLon], { draggable: true }).addTo(geofenceMap);
+            geofenceCircle = L.circle([mapLat, mapLon], {
+                radius: radius,
+                color: '#2563eb',
+                fillColor: '#3b82f6',
+                fillOpacity: 0.22,
+                weight: 2
+            }).addTo(geofenceMap);
+
+            geofenceMarker.on('dragend', function(ev) {
+                const pos = ev.target.getLatLng();
+                setGeofenceInputs(pos.lat, pos.lng);
+            });
+
+            geofenceMap.on('click', function(ev) {
+                setGeofenceInputs(ev.latlng.lat, ev.latlng.lng);
+            });
+        } else {
+            geofenceMarker.setLatLng([mapLat, mapLon]);
+            geofenceCircle.setLatLng([mapLat, mapLon]);
+            geofenceCircle.setRadius(radius);
+            geofenceMap.panTo([mapLat, mapLon]);
+        }
+        setTimeout(() => {
+            if (geofenceMap) geofenceMap.invalidateSize();
+        }, 120);
+        if (statusEl) statusEl.textContent = `Radius ${radius} meter di sekitar titik pin`;
+    }).catch(() => {
+        mapContainer.innerHTML = '<div class="p-4 text-center text-slate-500 text-xs">Peta tidak dapat dimuat (offline). Anda tetap dapat mengisi Latitude, Longitude, atau klik "Gunakan GPS Saya Saat Ini".</div>';
+    });
+}
+
+function setGeofenceInputs(lat, lon) {
+    const latInput = document.getElementById('geofenceLatInput');
+    const lonInput = document.getElementById('geofenceLonInput');
+    if (latInput) latInput.value = Number(lat).toFixed(6);
+    if (lonInput) lonInput.value = Number(lon).toFixed(6);
+    syncMapFromInputs();
+}
+
+function syncMapFromInputs() {
+    const latInput = document.getElementById('geofenceLatInput');
+    const lonInput = document.getElementById('geofenceLonInput');
+    const radInput = document.getElementById('geofenceRadiusInput');
+    const statusEl = document.getElementById('geofenceMapStatus');
+
+    const lat = parseFloat((latInput?.value || '').replace(',', '.'));
+    const lon = parseFloat((lonInput?.value || '').replace(',', '.'));
+    let radius = parseInt(radInput?.value || '100', 10);
+    if (isNaN(radius) || radius < 10) radius = 10;
+
+    if (statusEl) statusEl.textContent = `Radius ${radius} meter di sekitar titik pin`;
+
+    if (geofenceMap && geofenceMarker && geofenceCircle) {
+        geofenceCircle.setRadius(radius);
+        if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+            geofenceMarker.setLatLng([lat, lon]);
+            geofenceCircle.setLatLng([lat, lon]);
+            geofenceMap.panTo([lat, lon]);
+        }
+    }
+}
+
+function setGeofenceRadiusPreset(meters) {
+    const radInput = document.getElementById('geofenceRadiusInput');
+    if (radInput) {
+        radInput.value = meters;
+        syncMapFromInputs();
+    }
+}
+
+function applyPastedGeofenceCoords() {
+    const pasteEl = document.getElementById('geofenceCoordsPaste');
+    if (!pasteEl || !pasteEl.value.trim()) return;
+    const match = pasteEl.value.match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
+    if (!match) {
+        alert('Format koordinat tidak dikenali. Contoh: -6.265432, 106.567890 atau tautan Google Maps.');
+        return;
+    }
+    const lat = parseFloat(match[1]);
+    const lon = parseFloat(match[2]);
+    if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        alert('Nilai koordinat di luar rentang valid.');
+        return;
+    }
+    setGeofenceInputs(lat, lon);
+    pasteEl.value = '';
+}
+
+function fillGeofenceWithCurrentGPS() {
+    const btn = document.getElementById('btnUseCurrentAdminGPS');
+    if (!('geolocation' in navigator)) {
+        alert('Browser tidak mendukung deteksi GPS.');
+        return;
+    }
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Mengambil GPS...</span>';
+    }
+    navigator.geolocation.getCurrentPosition(
+        pos => {
+            setGeofenceInputs(pos.coords.latitude, pos.coords.longitude);
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> <span>Gunakan GPS Saya Saat Ini</span>';
+            }
+        },
+        err => {
+            alert('Gagal mengambil lokasi GPS perangkat. Pastikan izin lokasi diaktifkan pada browser.');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i> <span>Gunakan GPS Saya Saat Ini</span>';
+            }
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+}
+
+function openGeofenceModal() {
+    const modal = document.getElementById('geofenceModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    initOrUpdateGeofenceMap();
+}
+
+function closeGeofenceModal() {
+    const modal = document.getElementById('geofenceModal');
+    if (modal) modal.classList.add('hidden');
 }
 
 function openImageModal(imgUrl, caption) {
