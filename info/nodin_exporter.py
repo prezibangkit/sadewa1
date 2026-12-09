@@ -24,6 +24,7 @@ from docx.shared import Cm, Pt, RGBColor
 
 from .handover_doc_generator import get_default_kanit_signature_path, make_image_transparent_io
 from .models import NotaDinasSetting
+from .nodin_service import DEFAULT_NODIN_PLACE, format_nodin_place_date
 
 
 def get_default_unit_asrama_logo_path():
@@ -56,6 +57,24 @@ def _get_field(obj, name, default=''):
     else:
         val = getattr(obj, name, default)
     return default if val is None else val
+
+
+def _resolve_place_date_line(nodin):
+    """Menentukan baris Tempat, Tanggal dan Tahun Surat Terbit (mis. 'Curug, 02 Desember 2026')."""
+    explicit = str(_get_field(nodin, 'letter_place_date', '')).strip()
+    if explicit:
+        return explicit
+    place = str(_get_field(nodin, 'letter_place', '')).strip()
+    if not place:
+        try:
+            setting = NotaDinasSetting.get_settings()
+            place = (setting.default_letter_place or '').strip()
+        except Exception:
+            place = ''
+    if not place:
+        place = DEFAULT_NODIN_PLACE
+    letter_date = _get_field(nodin, 'letter_date', None)
+    return format_nodin_place_date(place, letter_date)
 
 
 def _resolve_kop_logo_bytes(nodin):
@@ -481,11 +500,14 @@ def generate_nodin_pdf_bytes(nodin):
         story.append(Spacer(1, 0.35 * cm))
 
     # 7. Blok Tanda Tangan Kepala Unit (rata kanan)
+    place_date_line = _resolve_place_date_line(nodin)
     head_title = str(_get_field(nodin, 'head_unit_title', 'Kanit asrama')).strip()
     head_name = str(_get_field(nodin, 'head_unit_name', 'ADE SUGANDI, S.Ap')).strip()
     head_nip = str(_get_field(nodin, 'head_unit_nip', 'NIP. 197112021991031001')).strip()
 
     sig_elements = []
+    if place_date_line:
+        sig_elements.append(Paragraph(xml_escape(place_date_line), style_sig_center))
     if head_title:
         sig_elements.append(Paragraph(xml_escape(head_title).replace('\n', '<br/>'), style_sig_center))
     sig_elements.append(Spacer(1, 0.15 * cm))
@@ -819,6 +841,7 @@ def generate_nodin_docx_bytes(nodin):
                 p.paragraph_format.space_after = Pt(10)
 
     # 7. Blok Tanda Tangan Kepala Unit (rata kanan)
+    place_date_line = _resolve_place_date_line(nodin)
     head_title = str(_get_field(nodin, 'head_unit_title', 'Kanit asrama')).strip()
     head_name = str(_get_field(nodin, 'head_unit_name', 'ADE SUGANDI, S.Ap')).strip()
     head_nip = str(_get_field(nodin, 'head_unit_nip', 'NIP. 197112021991031001')).strip()
@@ -833,11 +856,20 @@ def generate_nodin_docx_bytes(nodin):
     sig_left.width = Cm(usable_w_cm - 7.0)
     sig_right.width = Cm(7.0)
 
-    p_st = sig_right.paragraphs[0]
-    p_st.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p_st.paragraph_format.space_before = Pt(6)
-    p_st.paragraph_format.space_after = Pt(4)
-    p_st.add_run(head_title).font.size = Pt(11)
+    p_first = sig_right.paragraphs[0]
+    p_first.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_first.paragraph_format.space_before = Pt(6)
+    if place_date_line:
+        p_first.paragraph_format.space_after = Pt(1)
+        p_first.add_run(place_date_line).font.size = Pt(11)
+        p_st = sig_right.add_paragraph()
+        p_st.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_st.paragraph_format.space_before = Pt(0)
+        p_st.paragraph_format.space_after = Pt(4)
+        p_st.add_run(head_title).font.size = Pt(11)
+    else:
+        p_first.paragraph_format.space_after = Pt(4)
+        p_first.add_run(head_title).font.size = Pt(11)
 
     sig_bytes = _resolve_signature_bytes(nodin)
     p_img = sig_right.add_paragraph()

@@ -21,6 +21,13 @@ ROMAN_MONTHS = {
     9: 'IX', 10: 'X', 11: 'XI', 12: 'XII',
 }
 
+INDONESIAN_MONTHS = {
+    1: 'Januari', 2: 'Februari', 3: 'Maret', 4: 'April',
+    5: 'Mei', 6: 'Juni', 7: 'Juli', 8: 'Agustus',
+    9: 'September', 10: 'Oktober', 11: 'November', 12: 'Desember',
+}
+
+DEFAULT_NODIN_PLACE = 'Curug'
 DEFAULT_NODIN_PATTERN = 'ND.{seq:03d}/UA/{roman_month}/{year}'
 
 DEFAULT_SAMPLE_HEADERS = ['NO', 'NAMA BARANG', 'JUMLAH', 'SATUAN']
@@ -250,6 +257,32 @@ def parse_date_safe(date_val, default=None):
         return datetime.strptime(str(date_val).strip()[:10], '%Y-%m-%d').date()
     except (ValueError, TypeError):
         return default
+
+
+def format_indo_date(letter_date):
+    """Format tanggal surat ke format Indonesia: '02 Desember 2026'."""
+    d = parse_date_safe(letter_date)
+    month_name = INDONESIAN_MONTHS.get(d.month, '')
+    return f"{d.day:02d} {month_name} {d.year}".strip()
+
+
+def format_nodin_place_date(place, letter_date):
+    """Format Tempat, Tanggal dan Tahun Surat Terbit: 'Curug, 02 Desember 2026'."""
+    date_str = format_indo_date(letter_date)
+    place_clean = (place or '').strip().rstrip(',').strip()
+    if place_clean:
+        return f"{place_clean}, {date_str}"
+    return date_str
+
+
+def extract_place_from_place_date(place_date_text, fallback=DEFAULT_NODIN_PLACE):
+    """Ekstrak nama tempat dari teks 'Curug, 02 Desember 2026' -> 'Curug'."""
+    text = (place_date_text or '').strip()
+    if text and ',' in text:
+        part = text.rsplit(',', 1)[0].strip()
+        if part:
+            return part
+    return (fallback or DEFAULT_NODIN_PLACE).strip()
 
 
 def format_nodin_number(pattern, seq, letter_date):

@@ -3580,6 +3580,199 @@ class NotaDinasWorkflowTests(TestCase):
         self.assertEqual(d_sum['total'], 1)
         self.assertEqual(d_sum['items'][0]['cells'][1:5], ['Budi Petugas Asrama', '2', '1', '1'])
 
+    def test_place_date_above_kanit_auto_filled_and_rendered_in_exports(self):
+        """Tempat, Tanggal dan Tahun Surat Terbit (contoh: Curug, 02 Desember 2026) terisi otomatis di atas Kanit Asrama pada editor, PDF, dan DOCX."""
+        import io
+        import json
+        from docx import Document as DocxDocument
+        from django.utils import timezone
+        from .models import NotaDinas
+        from .nodin_service import format_nodin_place_date
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        # 1. Halaman editor NODIN otomatis mengisi Tempat, Tanggal dan Tahun hari ini di atas Kanit Asrama
+        today = timezone.localdate()
+        expected_today_line = format_nodin_place_date('Curug', today)
+        page_res = self.client.get(reverse('nodin_list'))
+        self.assertEqual(page_res.status_code, 200)
+        html = page_res.content.decode('utf-8')
+        self.assertIn('id="nodinPlaceDateInput"', html)
+        self.assertIn(expected_today_line, html)
+        # Pastikan input tempat & tanggal berada SEBELUM input jabatan Kanit Asrama
+        self.assertLess(html.index('id="nodinPlaceDateInput"'), html.index('id="nodinHeadTitleInput"'))
+
+        # 2. Simpan surat bertanggal 2026-12-02 tanpa mengisi manual -> otomatis 'Curug, 02 Desember 2026'
+        post_data = {
+            'letter_date': '2026-12-02',
+            'letter_title': 'N  O  T  A    –    D  I  N  A  S',
+            'nomor_label': 'Nomor',
+            'nomor_surat': 'ND.015/UA/XII/2026',
+            'kepada_label': 'Kepada Yth.',
+            'kepada': 'Kepala Seksi Sarana dan Prasarana BP3 Curug',
+            'dari_label': 'Dari',
+            'dari': 'Kepala Unit Asrama, Kelas, & Tata Boga',
+            'perihal_label': 'Perihal',
+            'perihal': 'Uji Tempat dan Tanggal Surat',
+            'opening_text': 'Pengujian tempat dan tanggal surat di atas Kanit Asrama.',
+            'table_headers_json': json.dumps(['NO', 'NAMA BARANG', 'JUMLAH', 'SATUAN']),
+            'table_rows_json': json.dumps([['1', 'Sabun Cuci', '4', 'Botol']]),
+            'closing_text': 'Terima kasih.',
+            'show_kop_logo_present': '1',
+            'show_kop_logo': '1',
+            'head_unit_title': 'Kanit Asrama',
+            'head_unit_name': 'ADE SUGANDI, S.Ap',
+            'head_unit_nip': 'NIP. 197112021991031001',
+            'head_signature_type': 'official',
+            'tembusan_label': 'Tembusan :',
+            'tembusan': 'Yth. Pejabat Pembuat Komitmen BP3 Curug',
+        }
+        save_res = self.client.post(reverse('nodin_save'), post_data, follow=True)
+        self.assertEqual(save_res.status_code, 200)
+
+        nodin = NotaDinas.objects.get(nomor_surat='ND.015/UA/XII/2026')
+        self.assertEqual(nodin.letter_place, 'Curug')
+        self.assertEqual(nodin.letter_place_date, 'Curug, 02 Desember 2026')
+
+        # 3. Verifikasi DOCX menampilkan 'Curug, 02 Desember 2026' tepat di atas 'Kanit Asrama'
+        docx_res = self.client.get(reverse('nodin_docx', args=[nodin.id]))
+        self.assertEqual(docx_res.status_code, 200)
+        parsed_doc = DocxDocument(io.BytesIO(docx_res.content))
+        sig_table = parsed_doc.tables[-1]
+        sig_paragraphs = [p.text.strip() for p in sig_table.rows[0].cells[1].paragraphs if p.text.strip()]
+        self.assertGreaterEqual(len(sig_paragraphs), 2)
+        self.assertEqual(sig_paragraphs[0], 'Curug, 02 Desember 2026')
+        self.assertEqual(sig_paragraphs[1], 'Kanit Asrama')
+
+        # 4. Verifikasi PDF sukses dibuat
+        pdf_res = self.client.get(reverse('nodin_pdf', args=[nodin.id]))
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertTrue(pdf_res.content.startswith(b'%PDF'))
+
+    def test_last_modified_nodin_template_persists_across_new_drafts(self):
+        """Perubahan terakhir pada template NODIN tetap tersimpan pada Draft Baru berikutnya, sedangkan tanggal & nomor tetap otomatis."""
+        import json
+        from django.utils import timezone
+        from .models import NotaDinasSetting
+        from .nodin_service import format_nodin_place_date
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        custom_headers = ['NO', 'URAIAN KEGIATAN', 'VOLUME', 'KETERANGAN']
+        custom_rows = [
+            ['1', 'Perawatan AC Gedung Janoko', '6 Unit', 'Prioritas'],
+        ]
+        template_payload = {
+            'letter_date': '2026-12-02',
+            'letter_place_date': 'Tangerang, 02 Desember 2026',
+            'letter_title': 'NOTA DINAS RESMI ASRAMA',
+            'nomor_label': 'No.',
+            'nomor_surat': 'ND.001/UA/XII/2026',
+            'kepada_label': 'Yth.',
+            'kepada': 'Kepala Bagian Tata Usaha BP3 Curug',
+            'dari_label': 'Pengirim',
+            'dari': 'Kepala Unit Asrama BP3 Curug',
+            'perihal_label': 'Hal',
+            'perihal': 'Permohonan Dukungan Pemeliharaan Rutin',
+            'opening_text': 'Dengan hormat, bersama ini kami sampaikan usulan pemeliharaan rutin:',
+            'table_headers_json': json.dumps(custom_headers),
+            'table_rows_json': json.dumps(custom_rows),
+            'closing_text': 'Demikian kami sampaikan, atas perhatian Bapak/Ibu diucapkan terima kasih.',
+            'show_kop_logo_present': '1',
+            'show_kop_logo': '1',
+            'kop_logo_width': '430',
+            'kop_logo_offset_x': '-15',
+            'kop_logo_offset_y': '10',
+            'head_unit_title': 'Kepala Unit Asrama',
+            'head_unit_name': 'BUDI SANTOSO, S.T.',
+            'head_unit_nip': 'NIP. 198001012005011002',
+            'head_signature_type': 'official',
+            'sig_width': '195',
+            'sig_offset_x': '-12',
+            'sig_offset_y': '8',
+            'tembusan_label': 'Tembusan Yth.:',
+            'tembusan': '1. Kepala BP3 Curug\n2. Arsip',
+        }
+
+        # 1. Simpan template via endpoint auto-save / manual save template
+        api_res = self.client.post(
+            reverse('nodin_api_save_template'),
+            template_payload,
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(api_res.status_code, 200)
+        self.assertEqual(api_res.json().get('status'), 'ok')
+        self.assertEqual(api_res.json().get('default_letter_place'), 'Tangerang')
+
+        # 2. Buka Draft Baru -> seluruh perubahan template terakhir tetap tampil, tanggal otomatis hari ini
+        today = timezone.localdate()
+        expected_today_place_date = format_nodin_place_date('Tangerang', today)
+        draft_res = self.client.get(reverse('nodin_list'))
+        self.assertEqual(draft_res.status_code, 200)
+        draft = draft_res.context['draft']
+        self.assertEqual(draft['letter_title'], 'NOTA DINAS RESMI ASRAMA')
+        self.assertEqual(draft['nomor_label'], 'No.')
+        self.assertEqual(draft['kepada_label'], 'Yth.')
+        self.assertEqual(draft['kepada'], 'Kepala Bagian Tata Usaha BP3 Curug')
+        self.assertEqual(draft['dari_label'], 'Pengirim')
+        self.assertEqual(draft['dari'], 'Kepala Unit Asrama BP3 Curug')
+        self.assertEqual(draft['perihal_label'], 'Hal')
+        self.assertEqual(draft['perihal'], 'Permohonan Dukungan Pemeliharaan Rutin')
+        self.assertEqual(draft['opening_text'], 'Dengan hormat, bersama ini kami sampaikan usulan pemeliharaan rutin:')
+        self.assertEqual(draft['table_headers'], custom_headers)
+        self.assertEqual(draft['table_rows'], custom_rows)
+        self.assertEqual(draft['closing_text'], 'Demikian kami sampaikan, atas perhatian Bapak/Ibu diucapkan terima kasih.')
+        self.assertEqual(draft['letter_place'], 'Tangerang')
+        self.assertEqual(draft['letter_place_date'], expected_today_place_date)
+        self.assertEqual(draft['kop_logo_width'], 430)
+        self.assertEqual(draft['kop_logo_offset_x'], -15)
+        self.assertEqual(draft['kop_logo_offset_y'], 10)
+        self.assertEqual(draft['head_unit_title'], 'Kepala Unit Asrama')
+        self.assertEqual(draft['head_unit_name'], 'BUDI SANTOSO, S.T.')
+        self.assertEqual(draft['head_unit_nip'], 'NIP. 198001012005011002')
+        self.assertEqual(draft['sig_width'], 195)
+        self.assertEqual(draft['sig_offset_x'], -12)
+        self.assertEqual(draft['sig_offset_y'], 8)
+        self.assertEqual(draft['tembusan_label'], 'Tembusan Yth.:')
+        self.assertEqual(draft['tembusan'], '1. Kepala BP3 Curug\n2. Arsip')
+
+        # 3. Export draft langsung juga memperbarui template terakhir bagi pengelola
+        export_payload = dict(template_payload)
+        export_payload['export_format'] = 'docx'
+        export_payload['closing_text'] = 'Kalimat penutup versi terbaru setelah export.'
+        export_payload['letter_place_date'] = 'Curug, 02 Desember 2026'
+        exp_res = self.client.post(reverse('nodin_export_draft'), export_payload)
+        self.assertEqual(exp_res.status_code, 200)
+
+        setting = NotaDinasSetting.get_settings()
+        self.assertEqual(setting.default_closing_text, 'Kalimat penutup versi terbaru setelah export.')
+        self.assertEqual(setting.default_letter_place, 'Curug')
+
+        # 4. Viewer tanpa izin kelola ditolak saat mencoba menyimpan template
+        self.client.logout()
+        self.client.login(username='viewer_nodin', password='password123')
+        blocked = self.client.post(
+            reverse('nodin_api_save_template'),
+            {'letter_title': 'HACK'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(blocked.status_code, 403)
+        setting.refresh_from_db()
+        self.assertEqual(setting.default_letter_title, 'NOTA DINAS RESMI ASRAMA')
+
+        # 5. Reset template ke bawaan sistem melalui pengaturan
+        self.client.logout()
+        self.client.login(username='admin_nodin', password='password123')
+        reset_res = self.client.post(reverse('nodin_settings_save'), {
+            'number_pattern': setting.number_pattern,
+            'default_letter_place': 'Curug',
+            'reset_template_default': '1',
+        })
+        self.assertEqual(reset_res.status_code, 302)
+        setting.refresh_from_db()
+        self.assertFalse(setting.has_custom_template)
+        self.assertEqual(setting.default_letter_title, 'N  O  T  A    –    D  I  N  A  S')
+
 
 class NeedReportExportAndBulkDeleteTests(TestCase):
     def setUp(self):

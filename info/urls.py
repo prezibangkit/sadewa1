@@ -15,6 +15,7 @@ urlpatterns = [
     path('informasi/dokumen/nodin/<int:pk>/hapus/', nodin_views.nodin_delete_view, name='nodin_delete'),
     path('informasi/dokumen/nodin/api/next-number/', nodin_views.nodin_api_next_number, name='nodin_api_next_number'),
     path('informasi/dokumen/nodin/api/source-data/', nodin_views.nodin_api_source_data, name='nodin_api_source_data'),
+    path('informasi/dokumen/nodin/api/save-template/', nodin_views.nodin_api_save_template, name='nodin_api_save_template'),
     path('informasi/inventaris/', views.inventory_rooms_view, name='inventory'),
     path('informasi/inventaris/ruangan/', views.inventory_rooms_view, name='inventory_rooms'),
     path('informasi/inventaris/ruangan/export-pdf/', views.inventory_rooms_export_pdf_view, name='inventory_rooms_export_pdf'),

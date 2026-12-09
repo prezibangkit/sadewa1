@@ -180,9 +180,20 @@
                     </label>
                     {% endif %}
                 </div>
-                <span id="nodinSourceBadge" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
-                    Sumber data: {{ draft.source_module|default:"manual" }}
-                </span>
+                <div class="flex flex-wrap items-center gap-2">
+                    {% if can_manage_nodin %}
+                    <button type="button" onclick="saveLastNodinTemplate(true)"
+                        id="nodinSaveTemplateBtn"
+                        class="px-2.5 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold transition inline-flex items-center gap-1 cursor-pointer"
+                        title="Simpan format & isi template NODIN saat ini agar tetap digunakan pada surat berikutnya">
+                        <i class="fa-solid fa-bookmark text-[10px]"></i>
+                        <span id="nodinTemplateSaveStatus">{% if setting.has_custom_template %}Template terakhir tersimpan{% else %}Simpan Template{% endif %}</span>
+                    </button>
+                    {% endif %}
+                    <span id="nodinSourceBadge" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                        Sumber data: {{ draft.source_module|default:"manual" }}
+                    </span>
+                </div>
             </div>
         </div>
 
@@ -360,9 +371,17 @@
                 <!-- 7. BLOK TANDA TANGAN KEPALA UNIT (RATA KANAN - DAPAT DIUBAH) -->
                 <div class="pt-2 flex justify-end">
                     <div class="w-72 text-center space-y-1.5">
-                        <input type="text" name="head_unit_title" id="nodinHeadTitleInput"
-                            value="{{ draft.head_unit_title }}"
-                            class="w-full text-center text-sm font-medium text-slate-900 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-2 py-0.5 focus:outline-none">
+                        <div class="space-y-0.5">
+                            <input type="text" name="letter_place_date" id="nodinPlaceDateInput"
+                                value="{{ draft.letter_place_date }}"
+                                placeholder="Curug, 02 Desember 2026"
+                                title="Tempat, Tanggal dan Tahun Surat Terbit (otomatis terisi sesuai Tgl Surat, klik untuk ubah)"
+                                class="w-full text-center text-sm font-medium text-slate-900 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-2 py-0.5 focus:outline-none">
+
+                            <input type="text" name="head_unit_title" id="nodinHeadTitleInput"
+                                value="{{ draft.head_unit_title }}"
+                                class="w-full text-center text-sm font-medium text-slate-900 bg-transparent border border-transparent hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/30 rounded px-2 py-0.5 focus:outline-none">
+                        </div>
 
                         <!-- Pratinjau Tanda Tangan Kepala Unit (DRAG & DROP + RESIZE) -->
                         <div class="min-h-[90px] flex items-center justify-center relative overflow-visible rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-2 py-1">
@@ -739,6 +758,16 @@
                     </div>
                 </div>
 
+                <div class="space-y-1">
+                    <label class="font-bold text-slate-700 block uppercase text-[11px]">Tempat Surat Terbit (Default)</label>
+                    <input type="text" name="default_letter_place" value="{{ setting.default_letter_place|default:'Curug' }}"
+                        placeholder="Curug"
+                        class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                    <p class="text-[10px] text-slate-500">
+                        Tampil otomatis di atas jabatan penandatangan bersama tanggal &amp; tahun surat (contoh: <strong>Curug, 02 Desember 2026</strong>).
+                    </p>
+                </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div class="space-y-1">
                         <label class="font-bold text-slate-700 block uppercase text-[11px]">Jabatan Kepala Unit</label>
@@ -779,6 +808,13 @@
                     <textarea name="default_tembusan" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl">{{ setting.default_tembusan }}</textarea>
                 </div>
 
+                <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                    <label class="inline-flex items-center gap-2 text-[11px] font-semibold text-amber-900 cursor-pointer">
+                        <input type="checkbox" name="reset_template_default" value="1" class="rounded text-amber-600">
+                        <span>Kembalikan template surat (judul, pembuka, tabel, penutup, posisi logo/TTD) ke bawaan sistem</span>
+                    </label>
+                </div>
+
                 <div class="pt-2 flex items-center justify-end gap-2">
                     <button type="button" onclick="closeNodinSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold cursor-pointer">Batal</button>
                     <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md cursor-pointer">Simpan Pengaturan</button>
@@ -795,14 +831,25 @@
     const NODIN_EXPORT_DRAFT_URL = "{% url 'nodin_export_draft' %}";
     const NODIN_API_NEXT_NUMBER_URL = "{% url 'nodin_api_next_number' %}";
     const NODIN_API_SOURCE_DATA_URL = "{% url 'nodin_api_source_data' %}";
+    const NODIN_API_SAVE_TEMPLATE_URL = "{% url 'nodin_api_save_template' %}";
+    const STATIC_KOP_LOGO_URL = "{% static 'image/logo_unit_asrama.png' %}";
     const DEFAULT_KOP_LOGO_URL = "{% if setting.default_kop_logo %}{{ setting.default_kop_logo }}{% else %}{% static 'image/logo_unit_asrama.png' %}{% endif %}";
     const DEFAULT_OFFICIAL_SIG_URL = "{% if setting.default_head_signature %}{{ setting.default_head_signature }}{% else %}{% static 'image/ttd_kepala_asrama_transparent.png' %}{% endif %}";
+    const DEFAULT_LETTER_PLACE = "{{ setting.default_letter_place|default:'Curug'|escapejs }}";
+    const CAN_MANAGE_NODIN = {% if can_manage_nodin %}true{% else %}false{% endif %};
     const NODIN_DATA_SOURCES = {{ data_sources_json|safe }};
+
+    const INDONESIAN_MONTHS = [
+        'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
 
     let nodinHeaders = {{ draft_headers_json|safe }};
     let nodinRows = {{ draft_rows_json|safe }};
     let currentSourcePayload = null;
     const isEditingExisting = Boolean("{{ editing_nodin.id|default:'' }}");
+    let nodinTemplateSaveTimer = null;
+    let isSavingNodinTemplate = false;
 
     // =========================================================================
     // 1. RENDER & EDIT TABEL NOTA DINAS (SETIAP HEADER & SEL BISA DIEDIT)
@@ -835,7 +882,7 @@
                 <th class="border border-slate-700 p-1 align-middle ${widthClass}">
                     <div class="flex items-center gap-0.5">
                         <input type="text" value="${escapeAttr(h)}"
-                            oninput="nodinHeaders[${cIdx}] = this.value"
+                            oninput="nodinHeaders[${cIdx}] = this.value; syncTableJsonFields(); scheduleAutoSaveNodinTemplate();"
                             class="w-full text-center font-extrabold text-xs uppercase text-slate-900 bg-transparent focus:bg-white rounded px-1 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500">
                         ${nodinHeaders.length > 1 ? `
                         <button type="button" onclick="removeNodinColumn(${cIdx})"
@@ -870,7 +917,7 @@
                 bodyHtml += `
                     <td class="border border-slate-700 p-1 align-middle">
                         <input type="text" value="${escapeAttr(row[cIdx] ?? '')}"
-                            oninput="nodinRows[${rIdx}][${cIdx}] = this.value"
+                            oninput="nodinRows[${rIdx}][${cIdx}] = this.value; syncTableJsonFields(); scheduleAutoSaveNodinTemplate();"
                             class="w-full text-xs sm:text-sm ${isCentered ? 'text-center' : 'text-left'} text-slate-900 bg-transparent focus:bg-blue-50/40 rounded px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500">
                     </td>`;
             });
@@ -900,12 +947,14 @@
         });
         nodinRows.push(newRow);
         renderNodinTable();
+        scheduleAutoSaveNodinTemplate();
     }
 
     function removeNodinRow(rIdx) {
         nodinRows.splice(rIdx, 1);
         renumberNodinRows(false);
         renderNodinTable();
+        scheduleAutoSaveNodinTemplate();
     }
 
     function moveNodinRow(rIdx, delta) {
@@ -915,6 +964,7 @@
         nodinRows[rIdx] = nodinRows[target];
         nodinRows[target] = tmp;
         renderNodinTable();
+        scheduleAutoSaveNodinTemplate();
     }
 
     function addNodinColumn() {
@@ -923,6 +973,7 @@
         nodinHeaders.push((colName || 'KOLOM BARU').trim().toUpperCase());
         nodinRows.forEach(r => r.push(''));
         renderNodinTable();
+        scheduleAutoSaveNodinTemplate();
     }
 
     function removeNodinColumn(cIdx) {
@@ -931,6 +982,7 @@
         nodinHeaders.splice(cIdx, 1);
         nodinRows.forEach(r => r.splice(cIdx, 1));
         renderNodinTable();
+        scheduleAutoSaveNodinTemplate();
     }
 
     function renumberNodinRows(shouldRender = true) {
@@ -939,21 +991,125 @@
         if (firstH === 'no' || firstH === 'no.' || firstH === '#') {
             nodinRows.forEach((r, idx) => { r[0] = String(idx + 1); });
         }
-        if (shouldRender) renderNodinTable();
+        if (shouldRender) {
+            renderNodinTable();
+            scheduleAutoSaveNodinTemplate();
+        }
     }
 
     function clearNodinTableRows() {
         if (!confirm('Kosongkan seluruh baris data pada tabel?')) return;
         nodinRows = [];
         renderNodinTable();
+        scheduleAutoSaveNodinTemplate();
     }
 
     // =========================================================================
-    // 2. PENOMORAN OTOMATIS SESUAI POLA & TANGGAL SURAT
+    // 2. PENOMORAN OTOMATIS & TEMPAT/TANGGAL SURAT TERBIT OTOMATIS
     // =========================================================================
+    function formatIndoDateFromIso(isoDateStr) {
+        if (!isoDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoDateStr)) return '';
+        const [yStr, mStr, dStr] = isoDateStr.split('-');
+        const mIdx = parseInt(mStr, 10) - 1;
+        const monthName = INDONESIAN_MONTHS[mIdx] || '';
+        if (!monthName) return '';
+        return `${dStr.padStart(2, '0')} ${monthName} ${yStr}`;
+    }
+
+    function extractPlaceFromPlaceDate(val, fallback) {
+        const txt = String(val || '').trim();
+        const idx = txt.lastIndexOf(',');
+        if (idx > 0) {
+            const p = txt.slice(0, idx).trim();
+            if (p) return p;
+        }
+        return (fallback || 'Curug').trim();
+    }
+
+    function updatePlaceDateFromLetterDate() {
+        const dateVal = document.getElementById('nodinLetterDate')?.value || '';
+        const placeDateInput = document.getElementById('nodinPlaceDateInput');
+        if (!placeDateInput || !dateVal) return;
+        const formattedDate = formatIndoDateFromIso(dateVal);
+        if (!formattedDate) return;
+        const currentPlace = extractPlaceFromPlaceDate(placeDateInput.value, DEFAULT_LETTER_PLACE);
+        placeDateInput.value = currentPlace ? `${currentPlace}, ${formattedDate}` : formattedDate;
+    }
+
     function onLetterDateChanged() {
+        updatePlaceDateFromLetterDate();
         if (!isEditingExisting) {
             fetchNextAutoNumber(false);
+        }
+    }
+
+    // =========================================================================
+    // 2B. SIMPAN TEMPLATE NODIN TERAKHIR (OTOMATIS & MANUAL)
+    // =========================================================================
+    function setTemplateSaveStatus(text, tone = 'saved') {
+        const statusEl = document.getElementById('nodinTemplateSaveStatus');
+        const btnEl = document.getElementById('nodinSaveTemplateBtn');
+        if (statusEl) statusEl.textContent = text;
+        if (!btnEl) return;
+        btnEl.classList.remove(
+            'bg-emerald-50', 'hover:bg-emerald-100', 'text-emerald-700', 'border-emerald-200',
+            'bg-amber-50', 'hover:bg-amber-100', 'text-amber-700', 'border-amber-200',
+            'bg-rose-50', 'hover:bg-rose-100', 'text-rose-700', 'border-rose-200'
+        );
+        if (tone === 'saving') {
+            btnEl.classList.add('bg-amber-50', 'hover:bg-amber-100', 'text-amber-700', 'border-amber-200');
+        } else if (tone === 'error') {
+            btnEl.classList.add('bg-rose-50', 'hover:bg-rose-100', 'text-rose-700', 'border-rose-200');
+        } else {
+            btnEl.classList.add('bg-emerald-50', 'hover:bg-emerald-100', 'text-emerald-700', 'border-emerald-200');
+        }
+    }
+
+    function scheduleAutoSaveNodinTemplate() {
+        if (!CAN_MANAGE_NODIN || isEditingExisting) return;
+        setTemplateSaveStatus('Menyimpan template...', 'saving');
+        if (nodinTemplateSaveTimer) clearTimeout(nodinTemplateSaveTimer);
+        nodinTemplateSaveTimer = setTimeout(() => {
+            saveLastNodinTemplate(false);
+        }, 700);
+    }
+
+    async function saveLastNodinTemplate(isManual = false) {
+        if (!CAN_MANAGE_NODIN) return;
+        if (nodinTemplateSaveTimer) {
+            clearTimeout(nodinTemplateSaveTimer);
+            nodinTemplateSaveTimer = null;
+        }
+        if (isSavingNodinTemplate && !isManual) return;
+
+        const form = document.getElementById('nodinEditorForm');
+        if (!form) return;
+        syncTableJsonFields();
+        isSavingNodinTemplate = true;
+        setTemplateSaveStatus('Menyimpan template...', 'saving');
+
+        try {
+            const fd = new FormData(form);
+            fd.delete('custom_kop_logo_file');
+            fd.delete('head_signature_file');
+            const resp = await fetch(NODIN_API_SAVE_TEMPLATE_URL, {
+                method: 'POST',
+                body: fd,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const data = await resp.json();
+            if (data && data.status === 'ok') {
+                const suffix = data.updated_at ? ` (${data.updated_at})` : '';
+                setTemplateSaveStatus(`Template tersimpan${suffix}`, 'saved');
+            } else {
+                setTemplateSaveStatus('Gagal simpan template', 'error');
+            }
+        } catch (err) {
+            console.error('Gagal menyimpan template NODIN:', err);
+            setTemplateSaveStatus('Gagal simpan template', 'error');
+        } finally {
+            isSavingNodinTemplate = false;
         }
     }
 
@@ -1125,6 +1281,7 @@
         if (badge) badge.textContent = `Sumber data: ${currentSourcePayload.label}`;
 
         closeNodinSourceModal();
+        scheduleAutoSaveNodinTemplate();
     }
 
     // =========================================================================
@@ -1133,6 +1290,7 @@
     function toggleKopLogoPreview() {
         const checked = document.getElementById('showKopLogoCheck').checked;
         document.getElementById('kopLogoWrapper').classList.toggle('hidden', !checked);
+        scheduleAutoSaveNodinTemplate();
     }
 
     function handleKopLogoUpload(event) {
@@ -1145,16 +1303,18 @@
             document.getElementById('nodinClearCustomKop').value = '0';
             document.getElementById('showKopLogoCheck').checked = true;
             toggleKopLogoPreview();
+            scheduleAutoSaveNodinTemplate();
         };
         reader.readAsDataURL(file);
     }
 
     function resetKopLogoToDefault() {
-        document.getElementById('kopLogoPreview').src = DEFAULT_KOP_LOGO_URL;
+        document.getElementById('kopLogoPreview').src = STATIC_KOP_LOGO_URL;
         document.getElementById('nodinCustomKopData').value = '';
         document.getElementById('nodinClearCustomKop').value = '1';
         const fileInput = document.getElementById('customKopFileInput');
         if (fileInput) fileInput.value = '';
+        scheduleAutoSaveNodinTemplate();
     }
 
     function onSignatureTypeChange() {
@@ -1162,20 +1322,25 @@
         const dragWrap = document.getElementById('nodinSigDraggable');
         const previewImg = document.getElementById('nodinSigPreviewImg');
         const emptyHint = document.getElementById('nodinSigEmptyHint');
-        const sigData = document.getElementById('nodinHeadSigData').value;
+        const sigDataInput = document.getElementById('nodinHeadSigData');
+        const sigData = sigDataInput.value;
 
         if (sigType === 'none') {
             if (dragWrap) dragWrap.classList.add('hidden');
             emptyHint.classList.remove('hidden');
+            scheduleAutoSaveNodinTemplate();
         } else if (sigType === 'official') {
+            sigDataInput.value = '';
             previewImg.src = DEFAULT_OFFICIAL_SIG_URL;
             if (dragWrap) dragWrap.classList.remove('hidden');
             emptyHint.classList.add('hidden');
+            scheduleAutoSaveNodinTemplate();
         } else {
             if (sigData) {
                 previewImg.src = sigData;
                 if (dragWrap) dragWrap.classList.remove('hidden');
                 emptyHint.classList.add('hidden');
+                scheduleAutoSaveNodinTemplate();
             } else if (sigType === 'direct') {
                 openNodinSigPadModal();
             }
@@ -1194,6 +1359,7 @@
             previewImg.src = e.target.result;
             if (dragWrap) dragWrap.classList.remove('hidden');
             document.getElementById('nodinSigEmptyHint').classList.add('hidden');
+            scheduleAutoSaveNodinTemplate();
         };
         reader.readAsDataURL(file);
     }
@@ -1273,6 +1439,7 @@
         if (dragWrap) dragWrap.classList.remove('hidden');
         document.getElementById('nodinSigEmptyHint').classList.add('hidden');
         closeNodinSigPadModal();
+        scheduleAutoSaveNodinTemplate();
     }
 
     // =========================================================================
@@ -1322,6 +1489,7 @@
         if (patch.x !== undefined && !isNaN(patch.x)) kopGeo.x = patch.x;
         if (patch.y !== undefined && !isNaN(patch.y)) kopGeo.y = patch.y;
         applyKopGeometry();
+        scheduleAutoSaveNodinTemplate();
     }
 
     function resetKopGeometry() {
@@ -1329,6 +1497,7 @@
         kopGeo.x = 0;
         kopGeo.y = 0;
         applyKopGeometry();
+        scheduleAutoSaveNodinTemplate();
     }
 
     function applySigGeometry() {
@@ -1359,6 +1528,7 @@
         if (patch.x !== undefined && !isNaN(patch.x)) sigGeo.x = patch.x;
         if (patch.y !== undefined && !isNaN(patch.y)) sigGeo.y = patch.y;
         applySigGeometry();
+        scheduleAutoSaveNodinTemplate();
     }
 
     function resetSigGeometry() {
@@ -1366,6 +1536,7 @@
         sigGeo.x = 0;
         sigGeo.y = 0;
         applySigGeometry();
+        scheduleAutoSaveNodinTemplate();
     }
 
     function bindDragAndResize(elementId, stateObj, applyFn, resetFn, activeBorderClass) {
@@ -1422,6 +1593,7 @@
             mode = null;
             el.classList.remove(activeBorderClass);
             try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+            scheduleAutoSaveNodinTemplate();
         };
 
         el.addEventListener('pointerup', endInteract);
@@ -1461,6 +1633,26 @@
         applySigGeometry();
         bindDragAndResize('kopLogoDraggable', kopGeo, applyKopGeometry, resetKopGeometry, 'border-blue-600');
         bindDragAndResize('nodinSigDraggable', sigGeo, applySigGeometry, resetSigGeometry, 'border-indigo-600');
+
+        // Pastikan Tempat, Tanggal dan Tahun Surat Terbit terisi otomatis jika masih kosong
+        const placeDateEl = document.getElementById('nodinPlaceDateInput');
+        if (placeDateEl && !placeDateEl.value.trim()) {
+            updatePlaceDateFromLetterDate();
+        }
+
+        // Otomatis simpan perubahan template terakhir saat field pada kanvas surat diedit
+        const editorForm = document.getElementById('nodinEditorForm');
+        if (editorForm && CAN_MANAGE_NODIN) {
+            const ignoredNames = new Set([
+                'nomor_surat', 'letter_date', 'sync_pattern', 'save_before_export',
+                'custom_kop_logo_file', 'head_signature_file'
+            ]);
+            editorForm.addEventListener('input', (e) => {
+                const target = e.target;
+                if (!target || !target.name || ignoredNames.has(target.name)) return;
+                scheduleAutoSaveNodinTemplate();
+            });
+        }
     });
 </script>
 {% endblock %}

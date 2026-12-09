@@ -976,9 +976,11 @@ class ItemHandover(models.Model):
 
 class NotaDinasSetting(models.Model):
     """
-    Pengaturan bawaan Nota Dinas (NODIN) Unit Asrama:
+    Pengaturan bawaan & template terakhir Nota Dinas (NODIN) Unit Asrama:
     - Pola penomoran otomatis (mis. ND.{seq:03d}/UA/{roman_month}/{year})
-    - Nilai default Kepada, Dari, Tembusan, serta Jabatan/Nama/NIP & TTD Kepala Unit
+    - Nilai default & template terakhir yang diubah (Judul, Label, Kepada, Dari, Perihal,
+      Pembuka, Tabel, Penutup, Tempat Surat Terbit, Jabatan/Nama/NIP & TTD Kepala Unit,
+      posisi/ukuran Logo Kop & TTD, serta Tembusan)
     - Logo Kop kustom opsional (fallback ke static/image/logo_unit_asrama.png)
     """
     number_pattern = models.CharField(
@@ -987,15 +989,74 @@ class NotaDinasSetting(models.Model):
         verbose_name="Pola Nomor NODIN"
     )
     default_kop_logo = models.TextField(blank=True, default='', verbose_name="Logo Kop Bawaan (Base64)")
+    default_show_kop_logo = models.BooleanField(default=True, verbose_name="Tampilkan Logo Kop (Default)")
+    default_kop_logo_width = models.PositiveIntegerField(default=380, verbose_name="Lebar Logo Kop Default (px)")
+    default_kop_logo_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal Logo Kop Default (px)")
+    default_kop_logo_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal Logo Kop Default (px)")
+
+    default_letter_title = models.CharField(
+        max_length=150,
+        blank=True,
+        default='N  O  T  A    –    D  I  N  A  S',
+        verbose_name="Judul Surat (Default)"
+    )
+    default_nomor_label = models.CharField(
+        max_length=50,
+        blank=True,
+        default='Nomor',
+        verbose_name="Label Nomor (Default)"
+    )
+    default_kepada_label = models.CharField(
+        max_length=80,
+        blank=True,
+        default='Kepada Yth.',
+        verbose_name="Label Kepada (Default)"
+    )
     default_kepada = models.CharField(
         max_length=255,
         default='Kepala Seksi Sarana dan Prasarana BP3 Curug',
         verbose_name="Kepada Yth. (Default)"
     )
+    default_dari_label = models.CharField(
+        max_length=80,
+        blank=True,
+        default='Dari',
+        verbose_name="Label Dari (Default)"
+    )
     default_dari = models.CharField(
         max_length=255,
         default='Kepala Unit Asrama, Kelas, & Tata Boga',
         verbose_name="Dari (Default)"
+    )
+    default_perihal_label = models.CharField(
+        max_length=80,
+        blank=True,
+        default='Perihal',
+        verbose_name="Label Perihal (Default)"
+    )
+    default_perihal = models.CharField(
+        max_length=255,
+        blank=True,
+        default='Laporan Kebutuhan',
+        verbose_name="Perihal (Default)"
+    )
+    default_opening_text = models.TextField(
+        blank=True,
+        default='Dalam rangka mendukung lancarnya pelaksanaan diklat, adapun kebutuhan Asrama yang harus segera dipenuhi sebagai berikut:',
+        verbose_name="Kalimat Pembuka (Default)"
+    )
+    default_table_headers = models.JSONField(default=list, blank=True, verbose_name="Header Kolom Tabel (Default)")
+    default_table_rows = models.JSONField(default=list, blank=True, verbose_name="Baris Data Tabel (Default)")
+    default_closing_text = models.TextField(
+        blank=True,
+        default='Terimakasih atas bantuan dan dukungannya.',
+        verbose_name="Kalimat Penutup (Default)"
+    )
+    default_letter_place = models.CharField(
+        max_length=100,
+        blank=True,
+        default='Curug',
+        verbose_name="Tempat Surat Terbit (Default)"
     )
     default_head_title = models.CharField(
         max_length=150,
@@ -1024,11 +1085,22 @@ class NotaDinasSetting(models.Model):
         verbose_name="Jenis TTD Default"
     )
     default_head_signature = models.TextField(blank=True, default='', verbose_name="TTD Kepala Unit Default (Base64)")
+    default_template_signature = models.TextField(blank=True, default='', verbose_name="TTD Template Terakhir (Base64)")
+    default_sig_width = models.PositiveIntegerField(default=165, verbose_name="Lebar TTD Default (px)")
+    default_sig_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal TTD Default (px)")
+    default_sig_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal TTD Default (px)")
+    default_tembusan_label = models.CharField(
+        max_length=80,
+        blank=True,
+        default='Tembusan  :',
+        verbose_name="Label Tembusan (Default)"
+    )
     default_tembusan = models.TextField(
         blank=True,
         default='Yth. Pejabat Pembuat Komitmen BP3 Curug',
         verbose_name="Tembusan (Default)"
     )
+    has_custom_template = models.BooleanField(default=False, verbose_name="Template Pernah Disimpan")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -1062,6 +1134,8 @@ class NotaDinas(models.Model):
     nomor_surat = models.CharField(max_length=150, unique=True, verbose_name="Nomor Surat")
     sequence_number = models.PositiveIntegerField(default=1, verbose_name="Nomor Urut")
     letter_date = models.DateField(default=timezone.localdate, verbose_name="Tanggal Surat")
+    letter_place = models.CharField(max_length=100, blank=True, default='Curug', verbose_name="Tempat Surat Terbit")
+    letter_place_date = models.CharField(max_length=150, blank=True, default='', verbose_name="Tempat & Tanggal Surat Terbit")
 
     # Header & Metadata Surat (Semua dapat diedit)
     letter_title = models.CharField(max_length=150, default='N  O  T  A    –    D  I  N  A  S', verbose_name="Judul Surat")

@@ -14,11 +14,14 @@ from .models import NotaDinas, NotaDinasSetting
 from .nodin_exporter import generate_nodin_docx_bytes, generate_nodin_pdf_bytes
 from .nodin_service import (
     DEFAULT_NODIN_PATTERN,
+    DEFAULT_NODIN_PLACE,
     DEFAULT_SAMPLE_HEADERS,
     DEFAULT_SAMPLE_ROWS,
     NODIN_DATA_SOURCES,
+    extract_place_from_place_date,
     extract_sequence_from_number,
     fetch_nodin_source_data,
+    format_nodin_place_date,
     generate_next_nodin_number,
     infer_pattern_from_existing_number,
     parse_date_safe,
@@ -145,10 +148,23 @@ def _parse_nodin_payload(request, existing=None):
     elif not custom_kop_logo and existing:
         custom_kop_logo = existing.custom_kop_logo
 
+    # Tempat & Tanggal Surat Terbit (tampil di atas Kanit Asrama, otomatis mengikuti Tgl Surat)
+    default_place = (existing.letter_place if existing else setting.default_letter_place) or DEFAULT_NODIN_PLACE
+    raw_place_date = (request.POST.get('letter_place_date') or '').strip()
+    raw_place = (request.POST.get('letter_place') or '').strip()
+    if raw_place_date:
+        letter_place = extract_place_from_place_date(raw_place_date, fallback=raw_place or default_place)
+        letter_place_date = raw_place_date
+    else:
+        letter_place = raw_place or default_place
+        letter_place_date = format_nodin_place_date(letter_place, letter_date)
+
     return {
         'nomor_surat': nomor_surat,
         'sequence_number': int(seq_num or 1),
         'letter_date': letter_date,
+        'letter_place': letter_place[:100],
+        'letter_place_date': letter_place_date[:150],
         'letter_title': request.POST.get('letter_title', 'N  O  T  A    –    D  I  N  A  S').strip(),
         'nomor_label': request.POST.get('nomor_label', 'Nomor').strip(),
         'kepada_label': request.POST.get('kepada_label', 'Kepada Yth.').strip(),
@@ -164,20 +180,74 @@ def _parse_nodin_payload(request, existing=None):
         'source_module': (request.POST.get('source_module') or 'manual').strip()[:60],
         'show_kop_logo': show_kop_logo,
         'custom_kop_logo': custom_kop_logo,
-        'kop_logo_width': _safe_int(request.POST.get('kop_logo_width'), existing.kop_logo_width if existing else 380, 60, 680),
-        'kop_logo_offset_x': _safe_int(request.POST.get('kop_logo_offset_x'), existing.kop_logo_offset_x if existing else 0, -350, 350),
-        'kop_logo_offset_y': _safe_int(request.POST.get('kop_logo_offset_y'), existing.kop_logo_offset_y if existing else 0, -150, 350),
-        'head_unit_title': request.POST.get('head_unit_title', 'Kanit asrama').strip(),
+        'kop_logo_width': _safe_int(request.POST.get('kop_logo_width'), existing.kop_logo_width if existing else setting.default_kop_logo_width, 60, 680),
+        'kop_logo_offset_x': _safe_int(request.POST.get('kop_logo_offset_x'), existing.kop_logo_offset_x if existing else setting.default_kop_logo_offset_x, -350, 350),
+        'kop_logo_offset_y': _safe_int(request.POST.get('kop_logo_offset_y'), existing.kop_logo_offset_y if existing else setting.default_kop_logo_offset_y, -150, 350),
+        'head_unit_title': request.POST.get('head_unit_title', 'Kanit Asrama').strip(),
         'head_unit_name': request.POST.get('head_unit_name', 'ADE SUGANDI, S.Ap').strip(),
         'head_unit_nip': request.POST.get('head_unit_nip', 'NIP. 197112021991031001').strip(),
         'head_signature_type': sig_type,
         'head_unit_signature': sig_data,
-        'sig_width': _safe_int(request.POST.get('sig_width'), existing.sig_width if existing else 165, 50, 420),
-        'sig_offset_x': _safe_int(request.POST.get('sig_offset_x'), existing.sig_offset_x if existing else 0, -450, 260),
-        'sig_offset_y': _safe_int(request.POST.get('sig_offset_y'), existing.sig_offset_y if existing else 0, -220, 220),
+        'sig_width': _safe_int(request.POST.get('sig_width'), existing.sig_width if existing else setting.default_sig_width, 50, 420),
+        'sig_offset_x': _safe_int(request.POST.get('sig_offset_x'), existing.sig_offset_x if existing else setting.default_sig_offset_x, -450, 260),
+        'sig_offset_y': _safe_int(request.POST.get('sig_offset_y'), existing.sig_offset_y if existing else setting.default_sig_offset_y, -220, 220),
         'tembusan_label': request.POST.get('tembusan_label', 'Tembusan  :').strip(),
         'tembusan': request.POST.get('tembusan', '').strip(),
     }
+
+
+def _save_last_nodin_template(payload, clear_custom_kop=False):
+    """
+    Menyimpan perubahan terakhir dari editor NODIN sebagai template bawaan
+    sehingga perubahan template tetap tersimpan saat membuat surat baru berikutnya,
+    sementara tanggal surat & nomor surat tetap terisi otomatis.
+    """
+    setting = NotaDinasSetting.get_settings()
+    setting.default_letter_title = payload.get('letter_title', setting.default_letter_title)
+    setting.default_nomor_label = payload.get('nomor_label', setting.default_nomor_label)
+    setting.default_kepada_label = payload.get('kepada_label', setting.default_kepada_label)
+    setting.default_kepada = payload.get('kepada', setting.default_kepada)
+    setting.default_dari_label = payload.get('dari_label', setting.default_dari_label)
+    setting.default_dari = payload.get('dari', setting.default_dari)
+    setting.default_perihal_label = payload.get('perihal_label', setting.default_perihal_label)
+    setting.default_perihal = payload.get('perihal', setting.default_perihal)
+    setting.default_opening_text = payload.get('opening_text', '')
+    setting.default_table_headers = list(payload.get('table_headers') or [])
+    setting.default_table_rows = [list(r) for r in (payload.get('table_rows') or [])]
+    setting.default_closing_text = payload.get('closing_text', '')
+
+    setting.default_show_kop_logo = bool(payload.get('show_kop_logo', True))
+    custom_kop = (payload.get('custom_kop_logo') or '').strip()
+    if custom_kop:
+        setting.default_kop_logo = custom_kop
+    elif clear_custom_kop:
+        setting.default_kop_logo = ''
+    setting.default_kop_logo_width = payload.get('kop_logo_width', setting.default_kop_logo_width)
+    setting.default_kop_logo_offset_x = payload.get('kop_logo_offset_x', setting.default_kop_logo_offset_x)
+    setting.default_kop_logo_offset_y = payload.get('kop_logo_offset_y', setting.default_kop_logo_offset_y)
+
+    letter_place = (payload.get('letter_place') or '').strip()
+    if letter_place:
+        setting.default_letter_place = letter_place[:100]
+
+    setting.default_head_title = payload.get('head_unit_title', setting.default_head_title)
+    setting.default_head_name = payload.get('head_unit_name', setting.default_head_name)
+    setting.default_head_nip = payload.get('head_unit_nip', setting.default_head_nip)
+
+    sig_type = payload.get('head_signature_type', 'official')
+    setting.default_head_signature_type = sig_type
+    sig_data = (payload.get('head_unit_signature') or '').strip()
+    if sig_type in ('direct', 'upload') and sig_data:
+        setting.default_template_signature = sig_data
+    setting.default_sig_width = payload.get('sig_width', setting.default_sig_width)
+    setting.default_sig_offset_x = payload.get('sig_offset_x', setting.default_sig_offset_x)
+    setting.default_sig_offset_y = payload.get('sig_offset_y', setting.default_sig_offset_y)
+
+    setting.default_tembusan_label = payload.get('tembusan_label', setting.default_tembusan_label)
+    setting.default_tembusan = payload.get('tembusan', '')
+    setting.has_custom_template = True
+    setting.save()
+    return setting
 
 
 @login_required
@@ -205,10 +275,14 @@ def nodin_list_view(request):
 
     if edit_id:
         editing_nodin = get_object_or_404(NotaDinas, pk=edit_id)
+        edit_place = (editing_nodin.letter_place or setting.default_letter_place or DEFAULT_NODIN_PLACE).strip()
+        edit_place_date = (editing_nodin.letter_place_date or '').strip() or format_nodin_place_date(edit_place, editing_nodin.letter_date)
         draft = {
             'id': editing_nodin.id,
             'nomor_surat': editing_nodin.nomor_surat,
             'letter_date': editing_nodin.letter_date.strftime('%Y-%m-%d'),
+            'letter_place': edit_place,
+            'letter_place_date': edit_place_date,
             'letter_title': editing_nodin.letter_title,
             'nomor_label': editing_nodin.nomor_label,
             'kepada_label': editing_nodin.kepada_label,
@@ -240,10 +314,13 @@ def nodin_list_view(request):
         }
     elif duplicate_id:
         src = get_object_or_404(NotaDinas, pk=duplicate_id)
+        dup_place = (src.letter_place or setting.default_letter_place or DEFAULT_NODIN_PLACE).strip()
         draft = {
             'id': '',
             'nomor_surat': next_number,
             'letter_date': today.strftime('%Y-%m-%d'),
+            'letter_place': dup_place,
+            'letter_place_date': format_nodin_place_date(dup_place, today),
             'letter_title': src.letter_title,
             'nomor_label': src.nomor_label,
             'kepada_label': src.kepada_label,
@@ -274,37 +351,56 @@ def nodin_list_view(request):
             'tembusan': src.tembusan,
         }
     else:
+        draft_place = (setting.default_letter_place or DEFAULT_NODIN_PLACE).strip()
+        draft_sig_type = setting.default_head_signature_type or 'official'
+        draft_sig_data = (
+            (setting.default_template_signature or setting.default_head_signature or '')
+            if draft_sig_type in ('direct', 'upload')
+            else ''
+        )
+        draft_headers = (
+            list(setting.default_table_headers)
+            if setting.default_table_headers
+            else list(DEFAULT_SAMPLE_HEADERS)
+        )
+        draft_rows = (
+            [list(r) for r in setting.default_table_rows]
+            if setting.has_custom_template
+            else [list(r) for r in DEFAULT_SAMPLE_ROWS]
+        )
         draft = {
             'id': '',
             'nomor_surat': next_number,
             'letter_date': today.strftime('%Y-%m-%d'),
-            'letter_title': 'N  O  T  A    –    D  I  N  A  S',
-            'nomor_label': 'Nomor',
-            'kepada_label': 'Kepada Yth.',
+            'letter_place': draft_place,
+            'letter_place_date': format_nodin_place_date(draft_place, today),
+            'letter_title': setting.default_letter_title if setting.has_custom_template else (setting.default_letter_title or 'N  O  T  A    –    D  I  N  A  S'),
+            'nomor_label': setting.default_nomor_label if setting.has_custom_template else (setting.default_nomor_label or 'Nomor'),
+            'kepada_label': setting.default_kepada_label if setting.has_custom_template else (setting.default_kepada_label or 'Kepada Yth.'),
             'kepada': setting.default_kepada,
-            'dari_label': 'Dari',
+            'dari_label': setting.default_dari_label if setting.has_custom_template else (setting.default_dari_label or 'Dari'),
             'dari': setting.default_dari,
-            'perihal_label': 'Perihal',
-            'perihal': 'Laporan Kebutuhan',
-            'opening_text': 'Dalam rangka mendukung lancarnya pelaksanaan diklat, adapun kebutuhan Asrama yang harus segera dipenuhi sebagai berikut:',
-            'table_headers': list(DEFAULT_SAMPLE_HEADERS),
-            'table_rows': [list(r) for r in DEFAULT_SAMPLE_ROWS],
-            'closing_text': 'Terimakasih atas bantuan dan dukungannya.',
+            'perihal_label': setting.default_perihal_label if setting.has_custom_template else (setting.default_perihal_label or 'Perihal'),
+            'perihal': setting.default_perihal if setting.has_custom_template else (setting.default_perihal or 'Laporan Kebutuhan'),
+            'opening_text': setting.default_opening_text if setting.has_custom_template else (setting.default_opening_text or 'Dalam rangka mendukung lancarnya pelaksanaan diklat, adapun kebutuhan Asrama yang harus segera dipenuhi sebagai berikut:'),
+            'table_headers': draft_headers,
+            'table_rows': draft_rows,
+            'closing_text': setting.default_closing_text if setting.has_custom_template else (setting.default_closing_text or 'Terimakasih atas bantuan dan dukungannya.'),
             'source_module': 'manual',
-            'show_kop_logo': True,
+            'show_kop_logo': setting.default_show_kop_logo,
             'custom_kop_logo': '',
-            'kop_logo_width': 380,
-            'kop_logo_offset_x': 0,
-            'kop_logo_offset_y': 0,
+            'kop_logo_width': setting.default_kop_logo_width or 380,
+            'kop_logo_offset_x': setting.default_kop_logo_offset_x or 0,
+            'kop_logo_offset_y': setting.default_kop_logo_offset_y or 0,
             'head_unit_title': setting.default_head_title,
             'head_unit_name': setting.default_head_name,
             'head_unit_nip': setting.default_head_nip,
-            'head_signature_type': setting.default_head_signature_type or 'official',
-            'head_unit_signature': setting.default_head_signature or '',
-            'sig_width': 165,
-            'sig_offset_x': 0,
-            'sig_offset_y': 0,
-            'tembusan_label': 'Tembusan  :',
+            'head_signature_type': draft_sig_type,
+            'head_unit_signature': draft_sig_data,
+            'sig_width': setting.default_sig_width or 165,
+            'sig_offset_x': setting.default_sig_offset_x or 0,
+            'sig_offset_y': setting.default_sig_offset_y or 0,
+            'tembusan_label': setting.default_tembusan_label if setting.has_custom_template else (setting.default_tembusan_label or 'Tembusan  :'),
             'tembusan': setting.default_tembusan,
         }
 
@@ -360,6 +456,12 @@ def nodin_save_view(request):
         saved_obj = NotaDinas.objects.create(created_by=request.user, **payload)
         messages.success(request, f"Nota Dinas '{saved_obj.nomor_surat}' berhasil disimpan ke arsip!")
 
+    # Simpan perubahan terakhir sebagai template bawaan agar tetap tersimpan
+    _save_last_nodin_template(
+        payload,
+        clear_custom_kop=(request.POST.get('clear_custom_kop_logo') == '1'),
+    )
+
     # Jika pengguna memilih simpan pola nomor dari surat ini sebagai pola default berikutnya
     if request.POST.get('sync_pattern') == '1':
         setting = NotaDinasSetting.get_settings()
@@ -389,6 +491,13 @@ def nodin_export_draft_view(request):
     nodin_id = (request.POST.get('nodin_id') or '').strip()
     existing = NotaDinas.objects.filter(pk=nodin_id).first() if nodin_id else None
     payload = _parse_nodin_payload(request, existing=existing)
+
+    # Simpan perubahan template terakhir bagi pengelola NODIN agar tetap tersimpan saat export
+    if _can_manage_nodin(request.user):
+        _save_last_nodin_template(
+            payload,
+            clear_custom_kop=(request.POST.get('clear_custom_kop_logo') == '1'),
+        )
 
     # Opsional simpan sebelum export jika user mencentang & punya izin
     if request.POST.get('save_before_export') == '1' and _can_manage_nodin(request.user):
@@ -477,6 +586,7 @@ def nodin_settings_save_view(request):
         else:
             setting.number_pattern = DEFAULT_NODIN_PATTERN
 
+        setting.default_letter_place = (request.POST.get('default_letter_place') or setting.default_letter_place or DEFAULT_NODIN_PLACE).strip()[:100]
         setting.default_kepada = (request.POST.get('default_kepada') or setting.default_kepada).strip()
         setting.default_dari = (request.POST.get('default_dari') or setting.default_dari).strip()
         setting.default_head_title = (request.POST.get('default_head_title') or setting.default_head_title).strip()
@@ -495,6 +605,8 @@ def nodin_settings_save_view(request):
                 setting.default_head_signature = uri
         elif request.POST.get('reset_default_signature') == '1':
             setting.default_head_signature = ''
+            setting.default_template_signature = ''
+            setting.default_head_signature_type = 'official'
 
         kop_upload = request.FILES.get('default_kop_logo_file')
         if kop_upload:
@@ -504,9 +616,54 @@ def nodin_settings_save_view(request):
         elif request.POST.get('reset_default_kop_logo') == '1':
             setting.default_kop_logo = ''
 
+        if request.POST.get('reset_template_default') == '1':
+            setting.default_show_kop_logo = True
+            setting.default_kop_logo_width = 380
+            setting.default_kop_logo_offset_x = 0
+            setting.default_kop_logo_offset_y = 0
+            setting.default_letter_title = 'N  O  T  A    –    D  I  N  A  S'
+            setting.default_nomor_label = 'Nomor'
+            setting.default_kepada_label = 'Kepada Yth.'
+            setting.default_dari_label = 'Dari'
+            setting.default_perihal_label = 'Perihal'
+            setting.default_perihal = 'Laporan Kebutuhan'
+            setting.default_opening_text = 'Dalam rangka mendukung lancarnya pelaksanaan diklat, adapun kebutuhan Asrama yang harus segera dipenuhi sebagai berikut:'
+            setting.default_table_headers = []
+            setting.default_table_rows = []
+            setting.default_closing_text = 'Terimakasih atas bantuan dan dukungannya.'
+            setting.default_sig_width = 165
+            setting.default_sig_offset_x = 0
+            setting.default_sig_offset_y = 0
+            setting.default_tembusan_label = 'Tembusan  :'
+            setting.default_template_signature = ''
+            setting.default_head_signature_type = 'official'
+            setting.has_custom_template = False
+
         setting.save()
         messages.success(request, 'Pengaturan pola nomor & default Nota Dinas berhasil disimpan!')
     return redirect('nodin_list')
+
+
+@login_required
+def nodin_api_save_template(request):
+    """API JSON untuk menyimpan perubahan template NODIN terakhir secara otomatis / manual."""
+    if not _can_manage_nodin(request.user):
+        return JsonResponse({'error': 'Forbidden'}, status=403)
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed'}, status=405)
+
+    nodin_id = (request.POST.get('nodin_id') or '').strip()
+    existing = NotaDinas.objects.filter(pk=nodin_id).first() if nodin_id else None
+    payload = _parse_nodin_payload(request, existing=existing)
+    setting = _save_last_nodin_template(
+        payload,
+        clear_custom_kop=(request.POST.get('clear_custom_kop_logo') == '1'),
+    )
+    return JsonResponse({
+        'status': 'ok',
+        'default_letter_place': setting.default_letter_place,
+        'updated_at': timezone.localtime(setting.updated_at).strftime('%H:%M:%S'),
+    })
 
 
 @login_required
