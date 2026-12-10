@@ -452,3 +452,81 @@ class GDriveBackupAndRecallTests(TestCase):
             for pl in captured_payloads:
                 self.assertEqual(pl.get("webhook_secret"), webhook_secret)
 
+    def test_run_django_migrations_recovers_multiple_already_exists_tables(self):
+        """
+        Memastikan run_django_migrations() menyelaraskan beberapa tabel eksisting (Error 1050)
+        secara berurutan tanpa salah mengambil migrasi sebelumnya yang sudah OK,
+        hingga seluruh migrasi berikutnya (misal info.0018..0022) benar-benar diterapkan.
+        """
+        from types import SimpleNamespace
+
+        # Pastikan helper memilih migrasi gagal terakhir (bukan yang sudah OK)
+        sample_stdout = (
+            "Running migrations:\n"
+            "  Applying info.0018_householditem_photo... OK\n"
+            "  Applying info.0019_householditem_stock_adjustment... OK\n"
+            "  Applying info.0020_householdreportsetting..."
+        )
+        sample_stderr = 'django.db.utils.OperationalError: (1050, "Table \'info_householdreportsetting\' already exists")'
+        self.assertEqual(
+            backup_database._extract_failing_migration(sample_stdout, sample_stderr),
+            ("info", "0020_householdreportsetting"),
+        )
+
+        call_log = []
+        migrate_runs = {"count": 0}
+
+        def fake_subprocess_run(cmd, **kwargs):
+            call_log.append(cmd)
+            if "--fake" in cmd:
+                return SimpleNamespace(returncode=0, stdout="Faked OK\n", stderr="")
+
+            migrate_runs["count"] += 1
+            step = migrate_runs["count"]
+            if step == 1:
+                return SimpleNamespace(
+                    returncode=1,
+                    stdout="Running migrations:\n  Applying attendance.0008_attendancegeofencesetting...",
+                    stderr='OperationalError: (1050, "Table \'attendance_attendancegeofencesetting\' already exists")',
+                )
+            if step == 2:
+                return SimpleNamespace(
+                    returncode=1,
+                    stdout="Running migrations:\n  Applying attendance.0009_attendancerecapsetting...",
+                    stderr='OperationalError: (1050, "Table \'attendance_attendancerecapsetting\' already exists")',
+                )
+            if step == 3:
+                return SimpleNamespace(
+                    returncode=1,
+                    stdout=sample_stdout,
+                    stderr=sample_stderr,
+                )
+            return SimpleNamespace(
+                returncode=0,
+                stdout=(
+                    "Running migrations:\n"
+                    "  Applying info.0021_notadinas_letter_place... OK\n"
+                    "  Applying info.0022_relax_legacy_nodin_columns... OK\n"
+                ),
+                stderr="",
+            )
+
+        with patch("backup_database.subprocess.run", side_effect=fake_subprocess_run):
+            ok = backup_database.run_django_migrations(max_retries=10)
+
+        self.assertTrue(ok)
+        faked_targets = [
+            (cmd[-4], cmd[-3])
+            for cmd in call_log
+            if "--fake" in cmd
+        ]
+        self.assertEqual(
+            faked_targets,
+            [
+                ("attendance", "0008_attendancegeofencesetting"),
+                ("attendance", "0009_attendancerecapsetting"),
+                ("info", "0020_householdreportsetting"),
+            ],
+        )
+
+

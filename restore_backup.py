@@ -212,6 +212,11 @@ def restore_database_archive(db_zip, apply_changes=False):
                 res = subprocess.run(cmd, stdin=f_in, stderr=subprocess.PIPE, env=sub_env)
             if res.returncode == 0:
                 print(f"[SUKSES] Database '{db_name}' berhasil dipulihkan dari {db_zip.name}!")
+                print("  Menjalankan sinkronisasi migrasi Django pasca-restore...")
+                if backup_database.run_django_migrations():
+                    print("[SUKSES] Migrasi Django pasca-restore selesai sinkron.")
+                else:
+                    print("[PERINGATAN] Migrasi Django pasca-restore memerlukan perhatian. Jalankan manage.py migrate.")
                 return True
             print(f"[ERROR] Gagal mengimpor SQL: {res.stderr.decode('utf-8', errors='ignore')}")
             return False

@@ -460,9 +460,19 @@ def find_mysql_client():
 
 
 def find_python_executable():
-    venv_py = BASE_DIR / "venv" / "Scripts" / "python.exe"
-    if venv_py.exists():
-        return str(venv_py)
+    for candidate in (
+        BASE_DIR / "venv" / "Scripts" / "python.exe",
+        BASE_DIR / "venv" / "bin" / "python",
+        BASE_DIR / "venv" / "bin" / "python3",
+    ):
+        if candidate.exists():
+            return str(candidate)
+    if sys.executable and Path(sys.executable).name.lower().startswith("python"):
+        return sys.executable
+    for cmd_name in ("python3", "python"):
+        found = shutil.which(cmd_name)
+        if found:
+            return found
     return sys.executable
 
 
@@ -590,57 +600,100 @@ def import_mariadb_sql(sql_path):
         return False
 
 
-def run_django_migrations():
-    """Menjalankan `manage.py migrate --noinput` pasca-restore agar skema tabel selalu sinkron."""
+def _extract_failing_migration(stdout_text, stderr_text=""):
+    """
+    Mengambil pasangan (app_label, migration_name) terakhir yang sedang diterapkan
+    saat `manage.py migrate` gagal. Memprioritaskan baris `Applying app.mig...`
+    yang belum diikuti `OK` agar tidak salah memilih migrasi sebelumnya yang sukses.
+    """
+    combined = (stdout_text or "") + "\n" + (stderr_text or "")
+    pending_matches = re.findall(
+        r"Applying\s+([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]+)\.\.\.(?![ \t]*OK\b)",
+        combined,
+    )
+    if pending_matches:
+        return pending_matches[-1]
+    all_matches = re.findall(r"Applying\s+([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]+)\.\.\.", combined)
+    if all_matches:
+        return all_matches[-1]
+    return None
+
+
+def _is_existing_schema_migration_error(err_out):
+    """Mendeteksi error skema yang menandakan tabel/kolom/indeks migrasi sudah ada di DB."""
+    err_lower = (err_out or "").lower()
+    return (
+        "1050" in err_out
+        or "already exists" in err_lower
+        or "1060" in err_out
+        or "duplicate column" in err_lower
+        or "1061" in err_out
+        or "duplicate key name" in err_lower
+    )
+
+
+def run_django_migrations(max_retries=50):
+    """
+    Menjalankan `manage.py migrate --noinput` pasca-restore agar skema tabel selalu sinkron.
+    Mendukung pemulihan berulang apabila beberapa tabel migrasi baru sudah lebih dulu ada
+    di database sebelum SQL backup versi lama diimpor (Error 1050 / 1060 / 1061).
+    """
     py_exe = find_python_executable()
     manage_py = BASE_DIR / "manage.py"
     if not manage_py.exists():
         return True
     logger.info("Menjalankan migrasi Django pasca-recall agar seluruh tabel aplikasi sinkron...")
+    faked_migrations = set()
     try:
-        res = subprocess.run(
-            [py_exe, str(manage_py), "migrate", "--noinput"],
-            cwd=str(BASE_DIR),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=120,
-        )
-        if res.returncode == 0:
-            logger.info("Migrasi Django pasca-recall selesai dengan sukses.")
-            return True
+        for _attempt in range(max(1, int(max_retries))):
+            res = subprocess.run(
+                [py_exe, str(manage_py), "migrate", "--noinput"],
+                cwd=str(BASE_DIR),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=120,
+            )
+            if res.returncode == 0:
+                if faked_migrations:
+                    logger.info(
+                        f"Migrasi Django pasca-recall selesai sinkron "
+                        f"({len(faked_migrations)} migrasi eksisting diselaraskan via --fake)."
+                    )
+                else:
+                    logger.info("Migrasi Django pasca-recall selesai dengan sukses.")
+                return True
 
-        err_out = (res.stderr or "") + "\n" + (res.stdout or "")
-        # Jika tabel migrasi baru sudah ada di DB sebelum SQL lama diimpor (Error 1050: already exists),
-        # sinkronkan catatan django_migrations secara aman dengan --fake untuk migrasi terkait.
-        if "1050" in err_out or "already exists" in err_out.lower():
-            m = re.search(r"Applying\s+([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]+)\.\.\.", err_out)
-            if m:
-                app_lbl, mig_name = m.group(1), m.group(2)
-                logger.warning(
-                    f"Tabel untuk {app_lbl}.{mig_name} sudah ada di DB; menyinkronkan catatan migrasi (--fake)..."
-                )
-                subprocess.run(
-                    [py_exe, str(manage_py), "migrate", app_lbl, mig_name, "--fake", "--noinput"],
-                    cwd=str(BASE_DIR),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    timeout=120,
-                )
-                res2 = subprocess.run(
-                    [py_exe, str(manage_py), "migrate", "--noinput"],
-                    cwd=str(BASE_DIR),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    timeout=120,
-                )
-                if res2.returncode == 0:
-                    logger.info("Migrasi Django pasca-recall selesai sinkron.")
-                    return True
+            err_out = (res.stdout or "") + "\n" + (res.stderr or "")
+            if _is_existing_schema_migration_error(err_out):
+                failing = _extract_failing_migration(res.stdout, res.stderr)
+                if failing and failing not in faked_migrations:
+                    app_lbl, mig_name = failing
+                    faked_migrations.add(failing)
+                    logger.warning(
+                        f"Skema untuk {app_lbl}.{mig_name} sudah ada di DB; "
+                        f"menyinkronkan catatan migrasi (--fake) dan melanjutkan migrasi tersisa..."
+                    )
+                    fake_res = subprocess.run(
+                        [py_exe, str(manage_py), "migrate", app_lbl, mig_name, "--fake", "--noinput"],
+                        cwd=str(BASE_DIR),
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        timeout=120,
+                    )
+                    if fake_res.returncode == 0:
+                        continue
+                    logger.warning(
+                        f"Gagal menyelaraskan migrasi {app_lbl}.{mig_name} (--fake): "
+                        f"{(fake_res.stderr or fake_res.stdout or '').strip()}"
+                    )
+                    return False
 
-        logger.warning(f"Migrasi Django mengembalikan peringatan: {res.stderr.strip() or res.stdout.strip()}")
+            logger.warning(f"Migrasi Django mengembalikan peringatan: {(res.stderr or '').strip() or (res.stdout or '').strip()}")
+            return False
+
+        logger.warning(f"Migrasi Django pasca-recall melebihi batas maksimum {max_retries} percobaan.")
         return False
     except Exception as e:
         logger.warning(f"Gagal menjalankan migrasi pasca-recall: {e}")
@@ -2039,6 +2092,21 @@ def restore_from_gdrive(
                 append_log="Menjalankan migrasi database Django agar seluruh tabel tetap terbaru...",
             )
             result_summary["migrations_ok"] = run_django_migrations()
+            if result_summary["migrations_ok"]:
+                update_job_status(append_log="Sinkronisasi migrasi Django pasca-recall berhasil.")
+            else:
+                update_job_status(
+                    append_log="[PERINGATAN] Sinkronisasi migrasi Django belum sepenuhnya selesai. Periksa backup.log."
+                )
+
+        if result_summary["db_restored"]:
+            try:
+                from django.db import connections
+                for conn in connections.all():
+                    if not getattr(conn, "in_atomic_block", False):
+                        conn.close()
+            except Exception:
+                pass
 
     # =========================================================================
     # TAHAP 2: RESTORE SELURUH MEDIA (PDF, FOTO/GAMBAR, DOKUMEN)
@@ -2209,8 +2277,10 @@ def restore_from_gdrive(
     except Exception:
         pass
 
+    migration_warn = bool(result_summary["db_restored"] and run_migrations and not result_summary["migrations_ok"])
     final_msg = (
-        f"Recall Google Drive selesai! Database: {'OK' if result_summary['db_restored'] else 'Dilewati'} | "
+        f"Recall Google Drive selesai! Database: {'OK' if result_summary['db_restored'] else 'Dilewati'}"
+        f"{' (PERINGATAN: migrasi belum sinkron)' if migration_warn else ''} | "
         f"Media dipulihkan: +{result_summary['media_extracted_files']} file baru "
         f"({result_summary['media_pdf_extracted']} PDF, {result_summary['media_image_extracted']} Foto), "
         f"{result_summary['media_skipped_identical']} identik | "
@@ -2222,9 +2292,9 @@ def restore_from_gdrive(
     logger.info("=" * 65)
 
     update_job_status(
-        status="success" if result_summary["media_errors"] == 0 else "warning",
+        status="success" if (result_summary["media_errors"] == 0 and not migration_warn) else "warning",
         progress=100,
-        step="Selesai",
+        step="Selesai" if not migration_warn else "Selesai dengan Peringatan",
         message=final_msg,
         details=result_summary,
         append_log=final_msg,
