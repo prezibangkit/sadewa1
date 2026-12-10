@@ -78,6 +78,51 @@ def load_env():
 
 
 ENV = load_env()
+_ENV_FILE_PATH = BASE_DIR / ".env"
+_ENV_FILE_MTIME = _ENV_FILE_PATH.stat().st_mtime if _ENV_FILE_PATH.exists() else None
+_LAST_UPLOAD_ERROR = ""
+
+
+def reload_env_if_changed():
+    """Muat ulang konfigurasi Backup/Google Drive dari .env otomatis jika file .env berubah di disk."""
+    global ENV, _ENV_FILE_MTIME
+    global GDRIVE_FOLDER_ID, CREDENTIALS_FILE, SERVICE_ACCOUNT_FILE
+    global GDRIVE_WEBHOOK_URL, GDRIVE_WEBHOOK_SECRET, GDRIVE_LOCAL_SYNC_PATH, GDRIVE_ALLOW_PUBLIC_FALLBACK
+    global BACKUP_ENCRYPTION_KEY, LOCAL_RETENTION_DAYS, GDRIVE_RETENTION_COUNT
+    global AUTO_BACKUP_INTERVAL_HOURS, MEDIA_CHUNK_MAX_MB, MEDIA_CHUNK_MAX_BYTES, BACKUP_INCLUDE_MEDIA
+    global FONNTE_TOKEN, OPERATOR_WA, BACKUP_NOTIFY_WA
+
+    if not _ENV_FILE_PATH.exists():
+        return False
+    try:
+        current_mtime = _ENV_FILE_PATH.stat().st_mtime
+    except Exception:
+        return False
+    if _ENV_FILE_MTIME is not None and current_mtime == _ENV_FILE_MTIME:
+        return False
+
+    _ENV_FILE_MTIME = current_mtime
+    ENV = load_env()
+    GDRIVE_FOLDER_ID = (ENV.get("GDRIVE_BACKUP_FOLDER_ID") or os.getenv("GDRIVE_BACKUP_FOLDER_ID", "")).strip()
+    CREDENTIALS_FILE = BASE_DIR / ENV.get("GDRIVE_CREDENTIALS_FILE", "credentials.json")
+    SERVICE_ACCOUNT_FILE = BASE_DIR / ENV.get("GDRIVE_SERVICE_ACCOUNT_FILE", "service_account.json")
+    GDRIVE_WEBHOOK_URL = (ENV.get("GDRIVE_WEBHOOK_URL") or os.getenv("GDRIVE_WEBHOOK_URL", "")).strip()
+    GDRIVE_WEBHOOK_SECRET = (ENV.get("GDRIVE_WEBHOOK_SECRET") or os.getenv("GDRIVE_WEBHOOK_SECRET", "")).strip()
+    GDRIVE_LOCAL_SYNC_PATH = (ENV.get("GDRIVE_LOCAL_SYNC_PATH") or os.getenv("GDRIVE_LOCAL_SYNC_PATH", "")).strip()
+    GDRIVE_ALLOW_PUBLIC_FALLBACK = (
+        ENV.get("GDRIVE_ALLOW_PUBLIC_FALLBACK") or os.getenv("GDRIVE_ALLOW_PUBLIC_FALLBACK", "False")
+    ).lower() in ("true", "1", "yes")
+    BACKUP_ENCRYPTION_KEY = (ENV.get("BACKUP_ENCRYPTION_KEY") or os.getenv("BACKUP_ENCRYPTION_KEY", "")).strip()
+    LOCAL_RETENTION_DAYS = int(ENV.get("BACKUP_RETENTION_DAYS", "7") or "7")
+    GDRIVE_RETENTION_COUNT = int(ENV.get("BACKUP_DRIVE_RETENTION_COUNT", "30") or "30")
+    AUTO_BACKUP_INTERVAL_HOURS = float(ENV.get("AUTO_BACKUP_INTERVAL_HOURS", "6") or "6")
+    MEDIA_CHUNK_MAX_MB = float(ENV.get("BACKUP_MEDIA_CHUNK_MB") or ENV.get("MEDIA_CHUNK_MAX_MB") or "12")
+    MEDIA_CHUNK_MAX_BYTES = int(MEDIA_CHUNK_MAX_MB * 1024 * 1024)
+    BACKUP_INCLUDE_MEDIA = ENV.get("BACKUP_INCLUDE_MEDIA", "True").lower() in ("true", "1", "yes")
+    FONNTE_TOKEN = ENV.get("FONNTE_TOKEN", "")
+    OPERATOR_WA = ENV.get("OPERATOR_WA", "")
+    BACKUP_NOTIFY_WA = ENV.get("BACKUP_NOTIFY_WA", "False").lower() in ("true", "1", "yes")
+    return True
 
 # Konfigurasi Database (tanpa hardcoded password di kode sumber)
 DB_NAME = ENV.get("DB_NAME", os.getenv("DB_NAME", "sadewa_db"))
@@ -248,6 +293,7 @@ def is_valid_backup_archive(archive_path, secret_key=None):
 
 def get_gdrive_security_status():
     """Mengembalikan ringkasan status keamanan & autentikasi Backup Google Drive."""
+    reload_env_if_changed()
     has_sa = SERVICE_ACCOUNT_FILE.exists()
     has_token = TOKEN_FILE.exists()
     has_creds = CREDENTIALS_FILE.exists()
@@ -785,15 +831,20 @@ def upload_via_apps_script_webhook(webhook_url, zip_path):
                     )
                     logger.info(f"[SUKSES] {zip_path.name} terunggah via Webhook! ID: {file_id}")
                     return {"id": file_id, "webViewLink": file_url}
-                logger.error(f"Gagal upload via Webhook: {res_data.get('message', res_data)}")
+                err_detail = str(res_data.get("message", res_data))
+                globals()["_LAST_UPLOAD_ERROR"] = f"Webhook menolak unggahan: {err_detail}"
+                logger.error(f"Gagal upload via Webhook: {err_detail}")
                 return None
             except Exception:
-                logger.error("Webhook Apps Script mengembalikan respons non-JSON (pastikan deployment Apps Script v3 aktif).")
+                globals()["_LAST_UPLOAD_ERROR"] = "Webhook Apps Script mengembalikan respons non-JSON (pastikan deployment Apps Script v3 aktif)."
+                logger.error(globals()["_LAST_UPLOAD_ERROR"])
                 return None
-        logger.error(f"Webhook Google Apps Script mengembalikan status HTTP {response.status_code}")
+        globals()["_LAST_UPLOAD_ERROR"] = f"Webhook Google Apps Script mengembalikan status HTTP {response.status_code}"
+        logger.error(globals()["_LAST_UPLOAD_ERROR"])
         return None
     except Exception as e:
-        logger.error(f"Error saat mengunggah via Webhook: {e}")
+        globals()["_LAST_UPLOAD_ERROR"] = f"Error saat mengunggah via Webhook: {e}"
+        logger.error(globals()["_LAST_UPLOAD_ERROR"])
         return None
 
 
@@ -938,6 +989,10 @@ def upload_archive_any_channel(zip_path, service=None):
     3. Google Drive for Desktop Local Sync
     4. gdrive CLI
     """
+    global _LAST_UPLOAD_ERROR
+    reload_env_if_changed()
+    _LAST_UPLOAD_ERROR = ""
+
     svc = service or get_gdrive_service(allow_interactive_oauth=False)
     if svc:
         resp = upload_to_gdrive(svc, zip_path)
@@ -958,6 +1013,12 @@ def upload_archive_any_channel(zip_path, service=None):
     if resp:
         return resp
 
+    if not _LAST_UPLOAD_ERROR:
+        _LAST_UPLOAD_ERROR = (
+            "Tidak ada jalur unggah Google Drive yang aktif (periksa GDRIVE_WEBHOOK_URL & "
+            "GDRIVE_WEBHOOK_SECRET di .env, atau pasang service_account.json / token.json)."
+        )
+        logger.error(_LAST_UPLOAD_ERROR)
     return None
 
 
@@ -2330,6 +2391,7 @@ def is_backup_due(max_age_hours=None):
 
 def run_backup(include_media=True, force_full_media=False):
     """Menjalankan backup lengkap (Database + Media PDF/Foto) dan unggah ke Google Drive."""
+    reload_env_if_changed()
     if LOCK_FILE.exists():
         try:
             lock_age = datetime.datetime.now().timestamp() - LOCK_FILE.stat().st_mtime
@@ -2435,7 +2497,8 @@ def run_backup(include_media=True, force_full_media=False):
                 append_log=done_msg,
             )
         else:
-            warn_msg = f"Backup lokal sukses ({zip_path.name}), namun gagal mengunggah ke Google Drive."
+            reason = f" Penyebab: {_LAST_UPLOAD_ERROR}" if _LAST_UPLOAD_ERROR else ""
+            warn_msg = f"Backup lokal sukses ({zip_path.name}), namun gagal mengunggah ke Google Drive.{reason}"
             logger.info("   " + warn_msg)
             update_job_status(status="warning", progress=100, step="Peringatan", message=warn_msg, append_log=warn_msg)
         logger.info("=" * 65)
