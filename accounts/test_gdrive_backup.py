@@ -529,4 +529,84 @@ class GDriveBackupAndRecallTests(TestCase):
             ],
         )
 
+    def test_in_process_migrations_and_auto_sync_middleware(self):
+        """
+        Memastikan:
+        1. run_django_migrations(prefer_in_process=True) mampu menyelaraskan beberapa Error 1050
+           langsung via call_command (andal di cPanel Passenger tanpa subprocess).
+        2. AutoSyncMigrationMiddleware menyinkronkan migrasi otomatis saat Error 1054 (Unknown column)
+           muncul dengan migrasi tertunda lalu mengarahkan ulang GET agar langsung 200 OK,
+           dan tidak mengintervensi jika tidak ada migrasi tertunda.
+        """
+        from django.db import OperationalError
+        from django.test import RequestFactory
+        import accounts.middleware as mw_mod
+
+        fake_calls = []
+        state = {"step": 0}
+
+        def fake_call_command(cmd, *args, **kwargs):
+            stdout = kwargs.get("stdout")
+            if kwargs.get("fake"):
+                fake_calls.append(args)
+                return
+            state["step"] += 1
+            if state["step"] == 1:
+                if stdout:
+                    stdout.write("Running migrations:\n  Applying attendance.0008_attendancegeofencesetting...")
+                raise OperationalError(1050, "Table 'attendance_attendancegeofencesetting' already exists")
+            if state["step"] == 2:
+                if stdout:
+                    stdout.write(
+                        "Running migrations:\n"
+                        "  Applying info.0018_householditem_photo... OK\n"
+                        "  Applying info.0020_householdreportsetting..."
+                    )
+                raise OperationalError(1050, "Table 'info_householdreportsetting' already exists")
+            if stdout:
+                stdout.write("Running migrations:\n  Applying info.0021_notadinas... OK\n")
+
+        with patch("django.core.management.call_command", side_effect=fake_call_command):
+            ok = backup_database.run_django_migrations(prefer_in_process=True, max_retries=10)
+
+        self.assertTrue(ok)
+        self.assertEqual(
+            fake_calls,
+            [
+                ("attendance", "0008_attendancegeofencesetting"),
+                ("info", "0020_householdreportsetting"),
+            ],
+        )
+
+        # Uji AutoSyncMigrationMiddleware
+        rf = RequestFactory()
+        req = rf.get("/informasi/inventaris/rumah-tangga/?status=all")
+        mw = mw_mod.AutoSyncMigrationMiddleware(lambda r: None)
+        err_1054 = OperationalError(1054, "Unknown column 'info_householditem.photo' in 'SELECT'")
+
+        # Kasus A: Ada migrasi tertunda -> sinkronisasi dijalankan & GET di-redirect ulang
+        mw_mod._LAST_AUTO_MIGRATE_ATTEMPT = 0.0
+        with (
+            patch.object(backup_database, "has_pending_django_migrations", side_effect=[True, False]),
+            patch.object(backup_database, "run_django_migrations", return_value=True) as mock_sync,
+        ):
+            resp = mw.process_exception(req, err_1054)
+
+        self.assertIsNotNone(resp)
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp["Location"], "/informasi/inventaris/rumah-tangga/?status=all")
+        mock_sync.assert_called_once_with(prefer_in_process=True)
+
+        # Kasus B: Tidak ada migrasi tertunda -> tidak memanggil migrate dan tidak redirect
+        mw_mod._LAST_AUTO_MIGRATE_ATTEMPT = 0.0
+        with (
+            patch.object(backup_database, "has_pending_django_migrations", return_value=False),
+            patch.object(backup_database, "run_django_migrations") as mock_sync_none,
+        ):
+            resp_none = mw.process_exception(req, err_1054)
+
+        self.assertIsNone(resp_none)
+        mock_sync_none.assert_not_called()
+
+
 

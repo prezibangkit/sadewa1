@@ -104,6 +104,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'access.middleware.RoleAccessControlMiddleware',
     'accounts.middleware.ActiveUserTrackingMiddleware',
+    'accounts.middleware.AutoSyncMigrationMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 

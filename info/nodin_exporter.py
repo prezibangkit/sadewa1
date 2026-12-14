@@ -470,10 +470,7 @@ def generate_nodin_pdf_bytes(nodin):
         for r in rows:
             row_cells = []
             for c_idx, cell_val in enumerate(r):
-                hl = headers[c_idx].strip().lower() if c_idx < len(headers) else ''
-                is_centered = (c_idx == 0 and hl in ('no', 'no.', '#')) or hl in ('jumlah', 'qty', 'jml', 'satuan', 'unit', 'tanggal')
-                cell_style = style_td_center if is_centered else style_td
-                row_cells.append(Paragraph(xml_escape(cell_val).replace('\n', '<br/>'), cell_style))
+                row_cells.append(Paragraph(xml_escape(cell_val).replace('\n', '<br/>'), style_td_center))
             t_data.append(row_cells)
 
         data_table = Table(t_data, colWidths=col_widths, repeatRows=1)
@@ -481,6 +478,7 @@ def generate_nodin_pdf_bytes(nodin):
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#F1F5F9')),
             ('GRID', (0, 0), (-1, -1), 0.75, colors.HexColor('#334155')),
             ('BOX', (0, 0), (-1, -1), 1.0, colors.HexColor('#0F172A')),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('TOPPADDING', (0, 0), (-1, -1), 5),
             ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
@@ -819,9 +817,7 @@ def generate_nodin_docx_bytes(nodin):
                 cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
                 _set_docx_cell_margins(cell, top=70, bottom=70, left=100, right=100)
                 p = cell.paragraphs[0]
-                hl = headers[c_idx].strip().lower() if c_idx < len(headers) else ''
-                is_centered = (c_idx == 0 and hl in ('no', 'no.', '#')) or hl in ('jumlah', 'qty', 'jml', 'satuan', 'unit', 'tanggal')
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER if is_centered else WD_ALIGN_PARAGRAPH.LEFT
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 p.paragraph_format.space_before = Pt(0)
                 p.paragraph_format.space_after = Pt(0)
                 run = p.add_run(val)

@@ -506,11 +506,19 @@ def find_mysql_client():
 
 
 def find_python_executable():
-    for candidate in (
+    candidates = [
         BASE_DIR / "venv" / "Scripts" / "python.exe",
         BASE_DIR / "venv" / "bin" / "python",
         BASE_DIR / "venv" / "bin" / "python3",
-    ):
+    ]
+    if sys.prefix:
+        prefix_path = Path(sys.prefix)
+        candidates.extend([
+            prefix_path / "Scripts" / "python.exe",
+            prefix_path / "bin" / "python",
+            prefix_path / "bin" / "python3",
+        ])
+    for candidate in candidates:
         if candidate.exists():
             return str(candidate)
     if sys.executable and Path(sys.executable).name.lower().startswith("python"):
@@ -678,12 +686,103 @@ def _is_existing_schema_migration_error(err_out):
     )
 
 
-def run_django_migrations(max_retries=50):
+def has_pending_django_migrations():
+    """Mengecek apakah masih ada migrasi Django yang belum diterapkan di database aktif."""
+    try:
+        from django.apps import apps
+        if not apps.ready:
+            return False
+        from django.db import connections
+        from django.db.migrations.executor import MigrationExecutor
+
+        conn = connections["default"]
+        executor = MigrationExecutor(conn)
+        targets = executor.loader.graph.leaf_nodes()
+        return bool(executor.migration_plan(targets))
+    except Exception:
+        return False
+
+
+def _run_django_migrations_in_process(max_retries=50):
+    """
+    Menjalankan migrasi Django langsung di dalam proses Python aktif menggunakan `call_command`.
+    Sangat andal di lingkungan cPanel / Phusion Passenger di mana subprocess Python sering
+    mengarah ke binary sistem atau dibatasi batas proses (NPROC).
+    """
+    try:
+        from django.apps import apps
+        if not apps.ready:
+            os.environ.setdefault("DJANGO_SETTINGS_MODULE", "sadewa.settings")
+            import django
+            django.setup()
+        from django.core.management import call_command
+        from django.db import connections
+    except Exception as e:
+        logger.warning(f"Tidak dapat memuat Django in-process untuk migrasi: {e}")
+        return False
+
+    logger.info("Menjalankan migrasi Django (in-process) agar seluruh tabel aplikasi sinkron...")
+    faked_migrations = set()
+    try:
+        for _attempt in range(max(1, int(max_retries))):
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            try:
+                call_command("migrate", interactive=False, stdout=out_buf, stderr=err_buf)
+                if faked_migrations:
+                    logger.info(
+                        f"Migrasi Django (in-process) selesai sinkron "
+                        f"({len(faked_migrations)} migrasi eksisting diselaraskan via --fake)."
+                    )
+                else:
+                    logger.info("Migrasi Django (in-process) selesai dengan sukses.")
+                for conn in connections.all():
+                    if not getattr(conn, "in_atomic_block", False):
+                        conn.close()
+                return True
+            except Exception as exc:
+                stdout_text = out_buf.getvalue()
+                stderr_text = (err_buf.getvalue() + "\n" + str(exc)).strip()
+                err_out = stdout_text + "\n" + stderr_text
+                if _is_existing_schema_migration_error(err_out):
+                    failing = _extract_failing_migration(stdout_text, stderr_text)
+                    if failing and failing not in faked_migrations:
+                        app_lbl, mig_name = failing
+                        faked_migrations.add(failing)
+                        logger.warning(
+                            f"Skema untuk {app_lbl}.{mig_name} sudah ada di DB; "
+                            f"menyinkronkan catatan migrasi (--fake, in-process) dan melanjutkan..."
+                        )
+                        call_command(
+                            "migrate",
+                            app_lbl,
+                            mig_name,
+                            fake=True,
+                            interactive=False,
+                            stdout=io.StringIO(),
+                            stderr=io.StringIO(),
+                        )
+                        continue
+                logger.warning(f"Migrasi Django (in-process) mengembalikan peringatan: {stderr_text or stdout_text}")
+                return False
+
+        logger.warning(f"Migrasi Django (in-process) melebihi batas maksimum {max_retries} percobaan.")
+        return False
+    except Exception as e:
+        logger.warning(f"Gagal menjalankan migrasi Django in-process: {e}")
+        return False
+
+
+def run_django_migrations(max_retries=50, prefer_in_process=False):
     """
     Menjalankan `manage.py migrate --noinput` pasca-restore agar skema tabel selalu sinkron.
     Mendukung pemulihan berulang apabila beberapa tabel migrasi baru sudah lebih dulu ada
-    di database sebelum SQL backup versi lama diimpor (Error 1050 / 1060 / 1061).
+    di database sebelum SQL backup versi lama diimpor (Error 1050 / 1060 / 1061),
+    serta mendukung eksekusi in-process agar andal di cPanel / Phusion Passenger.
     """
+    if prefer_in_process:
+        return _run_django_migrations_in_process(max_retries=max_retries)
+
     py_exe = find_python_executable()
     manage_py = BASE_DIR / "manage.py"
     if not manage_py.exists():
@@ -736,14 +835,19 @@ def run_django_migrations(max_retries=50):
                     )
                     return False
 
+            # Fallback ke in-process bila subprocess menggunakan binary Python sistem (misal di cPanel Passenger)
+            if "modulenotfounderror" in err_out.lower() or "no module named" in err_out.lower():
+                logger.warning("Subprocess Python tidak menemukan modul Django; beralih ke migrasi in-process...")
+                return _run_django_migrations_in_process(max_retries=max_retries)
+
             logger.warning(f"Migrasi Django mengembalikan peringatan: {(res.stderr or '').strip() or (res.stdout or '').strip()}")
             return False
 
         logger.warning(f"Migrasi Django pasca-recall melebihi batas maksimum {max_retries} percobaan.")
         return False
     except Exception as e:
-        logger.warning(f"Gagal menjalankan migrasi pasca-recall: {e}")
-        return False
+        logger.warning(f"Gagal menjalankan migrasi pasca-recall via subprocess ({e}); mencoba in-process...")
+        return _run_django_migrations_in_process(max_retries=max_retries)
 
 
 # =============================================================================
@@ -1979,6 +2083,7 @@ def restore_from_gdrive(
     create_safety_backup=True,
     run_migrations=True,
     target_media_dir=None,
+    in_process_migrations=False,
 ):
     """
     Recall / Restore otomatis & lengkap dari Google Drive:
@@ -2152,7 +2257,10 @@ def restore_from_gdrive(
                 step="Sinkronisasi Migrasi Django",
                 append_log="Menjalankan migrasi database Django agar seluruh tabel tetap terbaru...",
             )
-            result_summary["migrations_ok"] = run_django_migrations()
+            if in_process_migrations:
+                result_summary["migrations_ok"] = run_django_migrations(prefer_in_process=True)
+            else:
+                result_summary["migrations_ok"] = run_django_migrations()
             if result_summary["migrations_ok"]:
                 update_job_status(append_log="Sinkronisasi migrasi Django pasca-recall berhasil.")
             else:

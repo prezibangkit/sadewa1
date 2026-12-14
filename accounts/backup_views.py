@@ -134,8 +134,8 @@ def backup_gdrive_run_api(request):
         payload = request.POST
 
     mode = str(payload.get('mode') or '').strip().lower()
-    if mode not in ('backup', 'restore', 'restore_attendance'):
-        return JsonResponse({'error': 'Mode tidak valid. Gunakan "backup", "restore", atau "restore_attendance".'}, status=400)
+    if mode not in ('backup', 'restore', 'restore_attendance', 'sync_migrations'):
+        return JsonResponse({'error': 'Mode tidak valid. Gunakan "backup", "restore", "restore_attendance", atau "sync_migrations".'}, status=400)
 
     with _JOB_THREAD_LOCK:
         if _is_job_running():
@@ -220,6 +220,51 @@ def backup_gdrive_run_api(request):
             _ACTIVE_JOB_THREAD.start()
             return JsonResponse({'success': True, 'message': 'Proses Recall Rekap Presensi dari Google Drive dimulai.'})
 
+        elif mode == 'sync_migrations':
+            def _run_sync_migrations_job():
+                try:
+                    ok = backup_database.run_django_migrations(prefer_in_process=True)
+                    if ok:
+                        backup_database.update_job_status(
+                            status='success',
+                            progress=100,
+                            step='Selesai',
+                            message='Sinkronisasi skema & migrasi database selesai. Seluruh modul siap diakses.',
+                            append_log='[SUKSES] Sinkronisasi migrasi database selesai tanpa error.',
+                        )
+                    else:
+                        backup_database.update_job_status(
+                            status='warning',
+                            progress=100,
+                            step='Peringatan',
+                            message='Sinkronisasi migrasi selesai dengan peringatan. Periksa backups/backup.log.',
+                            append_log='[PERINGATAN] Sinkronisasi migrasi belum sepenuhnya selesai.',
+                        )
+                except Exception as exc:
+                    backup_database.update_job_status(
+                        status='error',
+                        progress=100,
+                        step='Error',
+                        message=str(exc),
+                        append_log=f'[ERROR] {exc}',
+                    )
+
+            backup_database.update_job_status(
+                job_type='sync_migrations',
+                status='running',
+                progress=15,
+                step='Sinkronisasi Migrasi Database',
+                message='Menyelaraskan tabel & kolom database agar sesuai versi aplikasi terbaru...',
+                append_log='Permintaan Sinkronisasi Migrasi Database dimulai dari panel Admin Web.',
+            )
+            _ACTIVE_JOB_THREAD = threading.Thread(
+                target=_run_sync_migrations_job,
+                name='SadewaWebSyncMigrationsJob',
+                daemon=True,
+            )
+            _ACTIVE_JOB_THREAD.start()
+            return JsonResponse({'success': True, 'message': 'Proses Sinkronisasi Migrasi Database dimulai.'})
+
         else:
             file_id = (payload.get('file_id') or '').strip() or None
             include_db = str(payload.get('include_db', '1')).lower() not in ('0', 'false', 'no')
@@ -240,6 +285,7 @@ def backup_gdrive_run_api(request):
                         prefer_complete=prefer_complete,
                         create_safety_backup=create_safety,
                         run_migrations=run_migrations,
+                        in_process_migrations=True,
                     )
                 except Exception as exc:
                     backup_database.update_job_status(

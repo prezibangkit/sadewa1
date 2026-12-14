@@ -1,7 +1,17 @@
 import datetime
+import logging
+import threading
+import time
+from django.db import OperationalError, ProgrammingError, connections
+from django.http import HttpResponseRedirect
 from django.utils import timezone
 from .models import UserLiveSession
 from .utils import parse_user_agent, get_client_ip, get_friendly_page_name
+
+_MIGRATION_LOGGER = logging.getLogger(__name__)
+_AUTO_MIGRATE_LOCK = threading.Lock()
+_LAST_AUTO_MIGRATE_ATTEMPT = 0.0
+_AUTO_MIGRATE_COOLDOWN_SECONDS = 30.0
 
 EXCLUDED_PREFIXES = (
     '/static/',
@@ -91,3 +101,71 @@ class ActiveUserTrackingMiddleware:
                         pass
 
         return response
+
+
+def _is_missing_schema_db_error(exc):
+    """Mendeteksi error DB akibat kolom/tabel migrasi baru belum diterapkan pasca-recall."""
+    if not isinstance(exc, (OperationalError, ProgrammingError)):
+        return False
+    msg = str(exc).lower()
+    return (
+        '1054' in msg
+        or 'unknown column' in msg
+        or '1146' in msg
+        or "doesn't exist" in msg
+        or 'no such column' in msg
+        or 'no such table' in msg
+    )
+
+
+class AutoSyncMigrationMiddleware:
+    """
+    Middleware pengaman (self-healing) tanpa overhead pada request normal:
+    Jika terjadi OperationalError/ProgrammingError akibat kolom/tabel belum bermigrasi
+    (misal setelah Recall backup SQL lama di server cPanel tanpa akses SSH/Terminal),
+    middleware mengecek apakah benar-benar ada migrasi tertunda lalu menyinkronkannya
+    secara in-process dan memuat ulang halaman GET agar pengguna langsung mendapat 200 OK.
+    """
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_exception(self, request, exception):
+        global _LAST_AUTO_MIGRATE_ATTEMPT
+
+        if not _is_missing_schema_db_error(exception):
+            return None
+
+        now_mono = time.monotonic()
+        with _AUTO_MIGRATE_LOCK:
+            if (now_mono - _LAST_AUTO_MIGRATE_ATTEMPT) < _AUTO_MIGRATE_COOLDOWN_SECONDS:
+                return None
+            try:
+                import backup_database
+            except Exception:
+                return None
+
+            if not backup_database.has_pending_django_migrations():
+                return None
+
+            _LAST_AUTO_MIGRATE_ATTEMPT = now_mono
+            _MIGRATION_LOGGER.warning(
+                'Terdeteksi error skema database (%s) dengan migrasi tertunda; '
+                'menjalankan sinkronisasi migrasi otomatis...',
+                exception,
+            )
+            synced = backup_database.run_django_migrations(prefer_in_process=True)
+            for conn in connections.all():
+                if not getattr(conn, 'in_atomic_block', False):
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+            if synced and not backup_database.has_pending_django_migrations():
+                if request.method in ('GET', 'HEAD'):
+                    return HttpResponseRedirect(request.get_full_path())
+
+        return None

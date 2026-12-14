@@ -184,6 +184,12 @@
                         <i class="fa-solid fa-clipboard-user"></i>
                         <span>Recall Rekap Presensi Saja</span>
                     </button>
+                    <button type="button" onclick="startSyncMigrationsJob()"
+                        class="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold transition flex items-center gap-1.5 cursor-pointer"
+                        title="Sinkronkan tabel & kolom database (Django migrate) bila muncul error 500 setelah recall backup versi lama">
+                        <i class="fa-solid fa-database"></i>
+                        <span>Sinkronkan Migrasi DB</span>
+                    </button>
                     <a href="{% url 'attendance_recap' %}"
                         class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold transition flex items-center gap-1.5">
                         <i class="fa-solid fa-arrow-up-right-from-square text-[11px]"></i>
@@ -431,6 +437,15 @@ async function startBackupJob() {
         mode: 'backup',
         include_media: includeMedia,
         force_full_media: forceFullMedia,
+    });
+}
+
+async function startSyncMigrationsJob() {
+    if (!confirm('Sinkronkan seluruh skema tabel & migrasi database sekarang?\n\nProses ini aman, tidak menghapus data, dan memperbaiki Error 500 akibat kolom/tabel yang tertinggal pasca-recall.')) {
+        return;
+    }
+    await triggerJob({
+        mode: 'sync_migrations',
     });
 }
 
