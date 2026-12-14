@@ -493,9 +493,14 @@
                                         id="table-cond-slider-{{ item.id }}"
                                         data-item-id="{{ item.id }}"
                                         class="condition-range-slider w-full"
+                                        {% if can_edit_condition %}
                                         oninput="handleTableConditionSliderInput(this, '{{ item.id }}')"
                                         onchange="handleTableConditionSliderChange(this, '{{ item.id }}')"
                                         title="Tarik titik sumbu (0 - 100%) untuk mengubah persentase kondisi barang"
+                                        {% else %}
+                                        disabled
+                                        title="Hanya Super Admin dan Admin Asrama yang dapat mengubah Persentase &amp; Kondisi Barang"
+                                        {% endif %}
                                     >
                                 </div>
                                 <div class="flex items-center justify-between text-[9px] text-slate-400 font-semibold px-0.5 select-none">
@@ -1040,8 +1045,19 @@
                     step="1"
                     value="100"
                     class="condition-range-slider w-full"
+                    {% if can_edit_condition %}
                     oninput="handleEditModalSliderInput(this)"
+                    {% else %}
+                    disabled
+                    title="Hanya Super Admin dan Admin Asrama yang dapat mengubah Persentase &amp; Kondisi Barang"
+                    {% endif %}
                 >
+                {% if not can_edit_condition %}
+                <p class="text-[10px] text-amber-700 font-semibold flex items-center gap-1">
+                    <i class="fa-solid fa-lock text-[9px]"></i>
+                    <span>Hanya Super Admin dan Admin Asrama yang dapat mengubah Persentase &amp; Kondisi Barang.</span>
+                </p>
+                {% endif %}
                 <input type="hidden" name="condition" id="edit_condition" value="Baik">
                 <div class="grid grid-cols-2 gap-1 text-[9px] text-slate-500 font-medium pt-0.5">
                     <span class="text-emerald-700 font-semibold">&bull; 91 – 100% (Kondisi Prima / Sangat Baik)</span>
@@ -1440,6 +1456,18 @@
 .condition-range-slider::-moz-range-thumb:active {
     cursor: grabbing;
     transform: scale(1.22);
+}
+.condition-range-slider:disabled {
+    cursor: not-allowed;
+    opacity: 0.78;
+}
+.condition-range-slider:disabled::-webkit-slider-thumb {
+    cursor: not-allowed;
+    transform: none;
+}
+.condition-range-slider:disabled::-moz-range-thumb {
+    cursor: not-allowed;
+    transform: none;
 }
 </style>
 
@@ -1932,7 +1960,10 @@ function recalculateClientKpisFromTable() {
     updateInventoryAnalyticsCharts();
 }
 
+const CAN_EDIT_INVENTORY_CONDITION = {% if can_edit_condition %}true{% else %}false{% endif %};
+
 function handleTableConditionSliderInput(sliderElem, itemId) {
+    if (!CAN_EDIT_INVENTORY_CONDITION) return;
     const pct = parseInt(sliderElem.value, 10) || 0;
     applySliderTrackStyle(sliderElem, pct);
     const badgeElem = document.getElementById(`table-cond-badge-${itemId}`);
@@ -1948,6 +1979,10 @@ function handleTableConditionSliderInput(sliderElem, itemId) {
 }
 
 function handleTableConditionSliderChange(sliderElem, itemId) {
+    if (!CAN_EDIT_INVENTORY_CONDITION) {
+        showToastNotification('Hanya Super Admin dan Admin Asrama yang dapat mengubah Persentase & Kondisi Barang.', 'error');
+        return;
+    }
     const pct = Math.max(0, Math.min(100, parseInt(sliderElem.value, 10) || 0));
     handleTableConditionSliderInput(sliderElem, itemId);
 

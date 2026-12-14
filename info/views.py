@@ -803,6 +803,25 @@ def _redirect_inventory_rooms_preserving_filters(request):
     return redirect(base_url)
 
 
+def _can_edit_inventory_condition(user):
+    """
+    Hanya Super Admin (role='Admin' / is_superuser) dan Admin Asrama
+    (code='admin_asrama' / nama tampilan 'Admin Asrama') yang berhak
+    mengubah Persentase & Kondisi Barang Inventaris Ruangan.
+    """
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    if getattr(user, 'is_superuser', False):
+        return True
+    role_code = str(getattr(user, 'role', '') or '').strip().lower()
+    role_name = str(getattr(user, 'role_display_name', '') or '').strip().lower()
+    if role_code in {'admin', 'super_admin', 'super admin', 'admin_asrama', 'admin asrama'}:
+        return True
+    if role_name in {'super admin', 'admin asrama'}:
+        return True
+    return False
+
+
 @login_required
 def inventory_rooms_view(request):
     """
@@ -813,6 +832,7 @@ def inventory_rooms_view(request):
     """
     is_admin = bool(request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin' or getattr(request.user, 'is_admin', False))
     can_delete_inventory = bool(is_admin or can_do(request.user, 'tbl_inventory_rooms', 'delete'))
+    can_edit_condition = _can_edit_inventory_condition(request.user)
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -989,17 +1009,18 @@ def inventory_rooms_view(request):
                 pass
             raw_pct = request.POST.get('condition_percentage', '').strip()
             raw_cond = request.POST.get('condition', '').strip()
-            if raw_pct != '':
-                try:
-                    pct = max(0, min(100, int(float(raw_pct))))
-                except (ValueError, TypeError):
-                    pct = item.condition_percentage
-                item.condition_percentage = pct
-                item.condition = InventoryItem.condition_from_percentage(pct)
-            elif raw_cond != '':
-                pct = InventoryItem.default_percentage_from_condition(raw_cond)
-                item.condition_percentage = pct
-                item.condition = InventoryItem.condition_from_percentage(pct)
+            if can_edit_condition:
+                if raw_pct != '':
+                    try:
+                        pct = max(0, min(100, int(float(raw_pct))))
+                    except (ValueError, TypeError):
+                        pct = item.condition_percentage
+                    item.condition_percentage = pct
+                    item.condition = InventoryItem.condition_from_percentage(pct)
+                elif raw_cond != '':
+                    pct = InventoryItem.default_percentage_from_condition(raw_cond)
+                    item.condition_percentage = pct
+                    item.condition = InventoryItem.condition_from_percentage(pct)
             item.notes = request.POST.get('notes', '').strip()
             item.save()
             messages.success(request, f'Inventaris "{item.item_name}" berhasil diperbarui.')
@@ -1008,6 +1029,12 @@ def inventory_rooms_view(request):
         # 3b. Update Persentase Kondisi Langsung via Drag Slider (Titik Sumbu 0 - 100%)
         elif action == 'update_condition_percentage':
             is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('is_ajax') == '1'
+            if not can_edit_condition:
+                err_msg = 'Akses ditolak: Hanya Super Admin dan Admin Asrama yang dapat mengubah Persentase & Kondisi Barang.'
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': err_msg}, status=403)
+                messages.error(request, err_msg)
+                return _redirect_inventory_rooms_preserving_filters(request)
             item_id = request.POST.get('item_id')
             if not item_id or not str(item_id).isdigit():
                 if is_ajax:
@@ -1590,6 +1617,7 @@ def inventory_rooms_view(request):
         'all_item_types': all_item_types,
         'is_admin': is_admin,
         'can_delete': can_delete_inventory,
+        'can_edit_condition': can_edit_condition,
         'selected_building': building_id,
         'selected_room': room_id,
         'selected_condition': condition,

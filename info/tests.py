@@ -652,6 +652,133 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertContains(page_res, '85%')
         self.assertContains(page_res, '40%')
 
+    def test_only_super_admin_and_admin_asrama_can_change_condition_percentage(self):
+        """
+        Memastikan hanya Super Admin (role='Admin') dan Admin Asrama (code='admin_asrama')
+        yang dapat mengubah Persentase & Kondisi Barang Inventaris Ruangan.
+        """
+        from accounts.models import RoleDefinition
+        from access.models import MenuPermission, ActionPermission
+
+        RoleDefinition.ensure_default_roles()
+        RoleDefinition.objects.get_or_create(
+            code='admin_asrama',
+            defaults={'name': 'Admin Asrama', 'badge_color': 'indigo', 'is_system': False},
+        )
+        # Beri izin view & edit menu inventaris ruangan untuk admin_asrama dan Petugas
+        for role_code in ('admin_asrama', User.PETUGAS):
+            for key, lvl in (
+                ('menubar_informasi', 1),
+                ('inventory_rooms', 2),
+                ('tbl_inventory_rooms', 3),
+            ):
+                MenuPermission.objects.update_or_create(
+                    role=role_code, menu_key=key,
+                    defaults={'level': lvl, 'custom_allowed': True},
+                )
+                ActionPermission.objects.update_or_create(
+                    role=role_code, menu_key=key, action='edit',
+                    defaults={'allowed': True},
+                )
+
+        admin_asrama = User.objects.create_user(
+            username='admin_asrama_u',
+            password='password123',
+            role='admin_asrama',
+            status=User.STATUS_ACTIVE,
+        )
+        petugas = User.objects.create_user(
+            username='petugas_cond_u',
+            password='password123',
+            role=User.PETUGAS,
+            status=User.STATUS_ACTIVE,
+        )
+
+        item = InventoryItem.objects.create(
+            room=self.room,
+            item_name='AC Kamar',
+            quantity=1,
+            condition_percentage=90,
+            condition='Baik',
+            notes='Normal',
+        )
+
+        # 1. Petugas (bukan Super Admin / Admin Asrama) ditolak ubah via slider AJAX (403)
+        self.client.force_login(petugas)
+        res_petugas_get = self.client.get(reverse('inventory_rooms'))
+        self.assertEqual(res_petugas_get.status_code, 200)
+        self.assertFalse(res_petugas_get.context['can_edit_condition'])
+        self.assertContains(res_petugas_get, 'Hanya Super Admin dan Admin Asrama yang dapat mengubah Persentase')
+
+        res_petugas_drag = self.client.post(reverse('inventory_rooms'), {
+            'action': 'update_condition_percentage',
+            'item_id': item.id,
+            'condition_percentage': '50',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_petugas_drag.status_code, 403)
+        item.refresh_from_db()
+        self.assertEqual(item.condition_percentage, 90)
+        self.assertEqual(item.condition, 'Baik')
+
+        # Petugas yang mencoba kirim condition_percentage lewat action='edit' tetap tidak mengubah kondisi
+        res_petugas_edit = self.client.post(reverse('inventory_rooms'), {
+            'action': 'edit',
+            'item_id': item.id,
+            'item_name': 'AC Kamar',
+            'room_id': str(self.room.id),
+            'quantity': '1',
+            'condition_percentage': '40',
+            'condition': 'Rusak',
+            'notes': 'Cek rutin',
+        })
+        self.assertEqual(res_petugas_edit.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.condition_percentage, 90)
+        self.assertEqual(item.condition, 'Baik')
+        self.assertEqual(item.notes, 'Cek rutin')
+
+        # 2. Admin Asrama diperbolehkan mengubah via slider & modal edit
+        self.client.force_login(admin_asrama)
+        res_aa_get = self.client.get(reverse('inventory_rooms'))
+        self.assertEqual(res_aa_get.status_code, 200)
+        self.assertTrue(res_aa_get.context['can_edit_condition'])
+
+        res_aa_drag = self.client.post(reverse('inventory_rooms'), {
+            'action': 'update_condition_percentage',
+            'item_id': item.id,
+            'condition_percentage': '75',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_aa_drag.status_code, 200)
+        item.refresh_from_db()
+        self.assertEqual(item.condition_percentage, 75)
+        self.assertEqual(item.condition, 'Rusak Ringan')
+
+        res_aa_edit = self.client.post(reverse('inventory_rooms'), {
+            'action': 'edit',
+            'item_id': item.id,
+            'item_name': 'AC Kamar',
+            'room_id': str(self.room.id),
+            'quantity': '1',
+            'condition_percentage': '60',
+            'notes': 'Perlu servis',
+        })
+        self.assertEqual(res_aa_edit.status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.condition_percentage, 60)
+        self.assertEqual(item.condition, 'Rusak')
+
+        # 3. Super Admin diperbolehkan mengubah via slider
+        self.client.force_login(self.user)
+        res_sa_drag = self.client.post(reverse('inventory_rooms'), {
+            'action': 'update_condition_percentage',
+            'item_id': item.id,
+            'condition_percentage': '98',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_sa_drag.status_code, 200)
+        item.refresh_from_db()
+        self.assertEqual(item.condition_percentage, 98)
+        self.assertEqual(item.condition, 'Baik')
+
     def test_inventory_kpi_cards_adjust_to_applied_filters(self):
         """
         Memastikan isi kartu KPI (Total Item, Total Kuantitas, Kondisi Baik,
