@@ -1153,6 +1153,54 @@ class DynamicRoleManagementTests(TestCase):
         )
         self.assertTrue(can_view(sec_user, 'damage_report'))
 
+    def test_account_management_search_by_name_and_role(self):
+        """Memastikan halaman Manajemen Akun mendukung filter pencarian berdasarkan nama dan role."""
+        User.objects.create_user(
+            username='budi_tek',
+            password='password123',
+            full_name='Budi Santoso',
+            role=User.TEKNISI,
+            status=User.STATUS_ACTIVE,
+        )
+        User.objects.create_user(
+            username='siti_cs',
+            password='password123',
+            full_name='Siti Rahmawati',
+            role=User.CS,
+            status=User.STATUS_ACTIVE,
+        )
+        User.objects.create_user(
+            username='budi_cs',
+            password='password123',
+            full_name='Budi Pratama',
+            role=User.CS,
+            status=User.STATUS_ACTIVE,
+        )
+
+        self.client.login(username='admin_role_mgr', password='password123')
+        url = reverse('account_management')
+
+        # 1. Filter berdasarkan nama
+        res_name = self.client.get(url, {'q': 'Budi'})
+        self.assertEqual(res_name.status_code, 200)
+        usernames_name = [u.username for u in res_name.context['users']]
+        self.assertIn('budi_tek', usernames_name)
+        self.assertIn('budi_cs', usernames_name)
+        self.assertNotIn('siti_cs', usernames_name)
+
+        # 2. Filter berdasarkan role
+        res_role = self.client.get(url, {'role': User.TEKNISI})
+        self.assertEqual(res_role.status_code, 200)
+        usernames_role = [u.username for u in res_role.context['users']]
+        self.assertEqual(usernames_role, ['budi_tek'])
+
+        # 3. Kombinasi filter nama + role
+        res_combo = self.client.get(url, {'q': 'Budi', 'role': User.CS})
+        self.assertEqual(res_combo.status_code, 200)
+        usernames_combo = [u.username for u in res_combo.context['users']]
+        self.assertEqual(usernames_combo, ['budi_cs'])
+        self.assertEqual(res_combo.context['filtered_count'], 1)
+
 
 
 

@@ -64,26 +64,84 @@
         </a>
     </div>
 
-    <!-- Filter Tab Akun -->
-    <div class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs w-fit">
-        <a href="?filter=all" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'all' or not current_filter %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
-            Semua Akun ({{ total_all_count }})
-        </a>
-        <a href="?filter=live" class="px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 {% if current_filter == 'live' %}bg-emerald-600 text-white shadow-xs{% else %}text-emerald-700 hover:bg-emerald-50{% endif %}">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-            <span>Sedang Live ({{ total_live_count }})</span>
-        </a>
-        {% if total_idle_count %}
-        <a href="?filter=idle" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'idle' %}bg-amber-600 text-white shadow-xs{% else %}text-amber-700 hover:bg-amber-50{% endif %}">
-            Idle / Baru Saja ({{ total_idle_count }})
-        </a>
-        {% endif %}
-        <a href="?filter=pending" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'pending' %}bg-amber-600 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
-            Menunggu Persetujuan ({{ total_pending_count }})
-        </a>
-        <a href="?filter=active" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'active' %}bg-blue-600 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
-            Aktif
-        </a>
+    <!-- Filter Tab Akun & Bar Pencarian Nama + Role -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <!-- Filter Tab Akun -->
+            <div class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs w-fit">
+                <a href="?filter=all{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_role %}&role={{ selected_role|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'all' or not current_filter %}bg-white text-slate-900 shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+                    Semua Akun ({{ total_all_count }})
+                </a>
+                <a href="?filter=live{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_role %}&role={{ selected_role|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 {% if current_filter == 'live' %}bg-emerald-600 text-white shadow-xs{% else %}text-emerald-700 hover:bg-emerald-50{% endif %}">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    <span>Sedang Live ({{ total_live_count }})</span>
+                </a>
+                {% if total_idle_count %}
+                <a href="?filter=idle{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_role %}&role={{ selected_role|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'idle' %}bg-amber-600 text-white shadow-xs{% else %}text-amber-700 hover:bg-amber-50{% endif %}">
+                    Idle / Baru Saja ({{ total_idle_count }})
+                </a>
+                {% endif %}
+                <a href="?filter=pending{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_role %}&role={{ selected_role|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'pending' %}bg-amber-600 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+                    Menunggu Persetujuan ({{ total_pending_count }})
+                </a>
+                <a href="?filter=active{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_role %}&role={{ selected_role|urlencode }}{% endif %}" class="px-3 py-1.5 rounded-lg font-bold transition {% if current_filter == 'active' %}bg-blue-600 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+                    Aktif
+                </a>
+            </div>
+
+            <!-- Counter Hasil -->
+            <div class="text-xs text-slate-500 font-semibold">
+                Menampilkan <span id="accountFilteredCount" class="font-extrabold text-slate-800">{{ filtered_count }}</span> akun
+            </div>
+        </div>
+
+        <!-- Form Filter Pencarian Nama & Role -->
+        <form method="GET" id="accountFilterForm" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 text-xs">
+            <input type="hidden" name="filter" value="{{ current_filter|default:'all' }}">
+
+            <div class="relative flex-1">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+                <input
+                    type="text"
+                    name="q"
+                    id="accountSearchInput"
+                    value="{{ search_query }}"
+                    oninput="applyAccountInstantFilter()"
+                    placeholder="Cari berdasarkan nama lengkap, username, NIK, atau WhatsApp..."
+                    class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition"
+                >
+            </div>
+
+            <div class="sm:w-64 relative">
+                <i class="fa-solid fa-user-tag absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
+                <select
+                    name="role"
+                    id="accountRoleFilter"
+                    onchange="this.form.submit()"
+                    class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition cursor-pointer"
+                >
+                    <option value="">Semua Role</option>
+                    {% for code, name in role_choices %}
+                        <option value="{{ code }}" {% if selected_role == code %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button type="submit"
+                    class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-filter text-[10px]"></i>
+                    <span>Cari</span>
+                </button>
+                {% if search_query or selected_role %}
+                <a href="?filter={{ current_filter|default:'all' }}"
+                    class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-200 transition inline-flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-rotate-left text-[10px]"></i>
+                    <span>Reset</span>
+                </a>
+                {% endif %}
+            </div>
+        </form>
     </div>
 
     <!-- Tabel Daftar Pengguna -->
@@ -101,9 +159,11 @@
                         <th class="py-3 px-4 text-center">Aksi &amp; Kontrol Admin</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-slate-100" id="accountTableBody">
                     {% for u in users %}
-                    <tr class="hover:bg-slate-50 transition">
+                    <tr class="account-user-row hover:bg-slate-50 transition"
+                        data-search="{{ u.full_name|default:''|lower }} {{ u.username|lower }} {{ u.nik|default:''|lower }} {{ u.phone_wa|default:''|lower }} {{ u.role_display_name|lower }}"
+                        data-role="{{ u.role }}">
                         <td class="py-3 px-4">
                             <div class="flex items-center gap-3">
                                 <!-- Avatar Foto Profil -->
@@ -259,7 +319,20 @@
                             </div>
                         </td>
                     </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="py-10 px-4 text-center text-slate-400 text-xs">
+                            <i class="fa-solid fa-user-slash text-2xl mb-2 block text-slate-300"></i>
+                            Tidak ada akun yang cocok dengan filter pencarian.
+                        </td>
+                    </tr>
                     {% endfor %}
+                    <tr id="accountInstantEmptyRow" class="hidden">
+                        <td colspan="7" class="py-10 px-4 text-center text-slate-400 text-xs">
+                            <i class="fa-solid fa-magnifying-glass text-2xl mb-2 block text-slate-300"></i>
+                            Tidak ada akun yang cocok dengan kata kunci pencarian.
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -715,6 +788,26 @@
     }
     function closePhotoPreview() {
         document.getElementById('photoPreviewModal').classList.add('hidden');
+    }
+
+    const HAS_SERVER_ACCOUNT_QUERY = {% if search_query %}true{% else %}false{% endif %};
+    function applyAccountInstantFilter() {
+        // Jika halaman sedang memuat hasil pencarian server, tetap gunakan submit form agar tidak kehilangan data di luar query awal
+        if (HAS_SERVER_ACCOUNT_QUERY) return;
+        const inputEl = document.getElementById('accountSearchInput');
+        const query = (inputEl ? inputEl.value : '').trim().toLowerCase();
+        const rows = document.querySelectorAll('#accountTableBody tr.account-user-row');
+        let visibleCount = 0;
+        rows.forEach(row => {
+            const hay = (row.getAttribute('data-search') || '').toLowerCase();
+            const match = !query || hay.includes(query);
+            row.classList.toggle('hidden', !match);
+            if (match) visibleCount += 1;
+        });
+        const countEl = document.getElementById('accountFilteredCount');
+        if (countEl) countEl.textContent = String(visibleCount);
+        const emptyRow = document.getElementById('accountInstantEmptyRow');
+        if (emptyRow) emptyRow.classList.toggle('hidden', visibleCount > 0 || rows.length === 0);
     }
 </script>
 {% endblock %}

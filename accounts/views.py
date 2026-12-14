@@ -906,6 +906,8 @@ def account_management_view(request):
 
     # Filter tab pengguna: all, live, idle, pending, active, inactive
     current_filter = request.GET.get('filter', 'all').strip().lower()
+    search_query = (request.GET.get('q') or '').strip()
+    selected_role = (request.GET.get('role') or '').strip()
     users_qs = User.objects.all().order_by('-created_at')
 
     total_all_count = users_qs.count()
@@ -923,6 +925,16 @@ def account_management_view(request):
         users_qs = users_qs.filter(status=User.STATUS_ACTIVE)
     elif current_filter == 'inactive':
         users_qs = users_qs.filter(status=User.STATUS_INACTIVE)
+
+    if search_query:
+        users_qs = users_qs.filter(
+            Q(full_name__icontains=search_query)
+            | Q(username__icontains=search_query)
+            | Q(nik__icontains=search_query)
+            | Q(phone_wa__icontains=search_query)
+        )
+    if selected_role:
+        users_qs = users_qs.filter(role=selected_role)
 
     # Suntikkan atribut status live ke masing-masing objek pengguna
     users_list = []
@@ -944,6 +956,9 @@ def account_management_view(request):
         'role_choices': User.get_role_choices(),
         'all_roles': RoleDefinition.objects.all().order_by('-is_system', 'name'),
         'current_filter': current_filter,
+        'search_query': search_query,
+        'selected_role': selected_role,
+        'filtered_count': len(users_list),
         'total_all_count': total_all_count,
         'total_live_count': total_live_count,
         'total_idle_count': total_idle_count,
