@@ -21,7 +21,7 @@ class User(AbstractUser):
     TO = 'TO'
 
     ROLE_CHOICES = [
-        (ADMIN, 'Admin'),
+        (ADMIN, 'Super Admin'),
         (PETUGAS, 'Petugas'),
         (KEUANGAN, 'Keuangan'),
         (MONITORING, 'Monitoring'),
@@ -229,7 +229,7 @@ class RoleDefinition(models.Model):
     @classmethod
     def ensure_default_roles(cls):
         defaults = [
-            ('Admin', 'Admin', 'Super Admin dengan kendali penuh atas sistem dan seluruh modul SADEWA.', 'purple'),
+            ('Admin', 'Super Admin', 'Super Admin dengan kendali penuh atas sistem dan seluruh modul SADEWA.', 'purple'),
             ('Petugas', 'Petugas', 'Petugas operasional asrama dan pelayanan hunian kamar.', 'blue'),
             ('Keuangan', 'Keuangan', 'Pengelolaan tagihan, invoice, pengaturan tarif, dan rekapitulasi sewa.', 'emerald'),
             ('Monitoring', 'Monitoring', 'Pemantau operasional, okupansi, presensi, dan pemantau akun live.', 'cyan'),

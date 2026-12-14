@@ -65,7 +65,7 @@
                         Ubah
                     </button>
                 </div>
-                <span class="text-[10px] text-slate-400 block">{{ request.user.role|default:"Teknisi Asrama" }}</span>
+                <span class="text-[10px] text-slate-400 block">{{ request.user.role_display_name|default:"Teknisi Asrama" }}</span>
             </div>
         </div>
     </div>

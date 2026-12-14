@@ -178,7 +178,7 @@
                                 {% for da in role_access_list %}
                                 <tr class="hover:bg-slate-50 transition">
                                     <td class="py-2.5 px-4 font-bold text-slate-800">
-                                        {{ da.role }}
+                                        {% if da.role == 'Admin' %}Super Admin{% else %}{{ da.role }}{% endif %}
                                         {% if da.role == 'Admin' %}
                                         <span class="ml-1 text-[10px] font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">Super Control</span>
                                         {% endif %}

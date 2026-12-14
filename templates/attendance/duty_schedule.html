@@ -604,7 +604,7 @@
                                     {% endfor %}
                                 </span>
                             </div>
-                            <div class="text-[10px] text-slate-500">@{{ wr.username }} &bull; {{ wr.role }}</div>
+                            <div class="text-[10px] text-slate-500">@{{ wr.username }} &bull; {% if wr.role == 'Admin' %}Super Admin{% else %}{{ wr.role }}{% endif %}</div>
                         </td>
                         {% for cnt in wr.work_counts_list %}
                         <td class="py-2.5 px-2.5 border-r border-slate-200 font-bold text-slate-700">{{ cnt }}</td>
@@ -996,13 +996,13 @@
                 {% if available_users %}
                 <div id="availableUsersGrid" class="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto p-2 bg-white rounded-xl border border-blue-100">
                     {% for u in available_users %}
-                    <div data-user-search="{{ u.full_name|lower }} {{ u.username|lower }} {{ u.role|lower }}"
+                    <div data-user-search="{{ u.full_name|lower }} {{ u.username|lower }} {{ u.role|lower }} {{ u.role_display_name|lower }}"
                         class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded-lg hover:bg-blue-50/70 border border-slate-100 hover:border-blue-200 transition">
                         <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
                             <input type="checkbox" id="avail_user_{{ u.id }}" name="officer_ids" value="{{ u.id }}" class="rounded border-slate-300 text-blue-600">
                             <div class="truncate">
                                 <span class="font-bold text-slate-800 block truncate">{{ u.full_name|default:u.username }}</span>
-                                <span class="text-[10px] text-slate-500">@{{ u.username }} &bull; <span class="font-semibold text-blue-700">{{ u.role }}</span></span>
+                                <span class="text-[10px] text-slate-500">@{{ u.username }} &bull; <span class="font-semibold text-blue-700">{{ u.role_display_name }}</span></span>
                             </div>
                         </label>
                         <div class="flex items-center gap-1 flex-wrap pl-6 sm:pl-0">
@@ -1072,7 +1072,7 @@
                                         <select name="officer_id" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
                                             {% for u in all_active_users %}
                                             <option value="{{ u.id }}" {% if u.id == p.officer_id %}selected{% endif %}>
-                                                {{ u.full_name|default:u.username }} (@{{ u.username }} - {{ u.role }})
+                                                {{ u.full_name|default:u.username }} (@{{ u.username }} - {{ u.role_display_name }})
                                             </option>
                                             {% endfor %}
                                         </select>

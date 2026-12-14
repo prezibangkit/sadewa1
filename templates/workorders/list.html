@@ -621,7 +621,7 @@
                         <p class="text-xs font-bold text-slate-900 uppercase tracking-wide mt-1">
                             <u>{{ request.user.full_name|default:request.user.username }}</u>
                         </p>
-                        <p class="text-[11px] text-slate-500 mt-0.5">{{ request.user.role|default:"Petugas Asrama" }}</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5">{{ request.user.role_display_name|default:"Petugas Asrama" }}</p>
                     </div>
                 </div>
             </div>

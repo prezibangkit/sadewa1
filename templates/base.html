@@ -477,7 +477,7 @@
                 <div class="truncate text-left">
                     <p class="font-semibold text-white truncate group-hover:text-blue-300 transition">{{ request.user.full_name|default:request.user.username }}</p>
                     <span class="inline-block px-1.5 py-0.5 rounded text-[10px] bg-blue-900/60 text-blue-300 font-medium">
-                        {{ request.user.get_role_display|default:request.user.role }}
+                        {{ request.user.role_display_name|default:request.user.role }}
                     </span>
                 </div>
             </a>
@@ -499,7 +499,7 @@
                 <span>
                     <strong>Mode Terobos Admin:</strong> Anda sedang masuk sebagai
                     <strong class="underline decoration-white/60">{{ request.user.full_name|default:request.user.username }} (@{{ request.user.username }})</strong>
-                    <span class="px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-bold uppercase ml-1">{{ request.user.get_role_display|default:request.user.role }}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-bold uppercase ml-1">{{ request.user.role_display_name|default:request.user.role }}</span>
                 </span>
             </div>
             <div class="flex items-center gap-2">
