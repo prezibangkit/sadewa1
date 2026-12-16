@@ -2064,6 +2064,111 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertIsNotNone(rec)
         self.assertEqual(rec.recipient_name, 'Andi Wijaya')
 
+    def test_household_export_pdf_and_excel_signature_not_orphaned(self):
+        """
+        Memastikan pada Export PDF & Excel Laporan Inventaris Barang Rumah Tangga:
+        - PDF: Bagian tanda tangan (Mengetahui / Kepala Unit Asrama) TIDAK PERNAH berdiri sendiri
+          di halaman terakhir; jika halaman tidak muat, baris tabel di atasnya ikut turun bersama TTD.
+        - Excel: Setiap sheet mengulang header tabel (print_title_rows = '$4:$4') saat cetak,
+          tidak menambahkan page break untuk data singkat, dan menyisipkan horizontal page break
+          sebelum akhir tabel ketika blok TTD tidak muat di sisa halaman sehingga baris tabel
+          di atasnya ikut turun bersama blok TTD.
+        """
+        import base64
+        import io
+        import re
+        import zlib
+        import openpyxl
+
+        def _extract_pdf_pages_text(pdf_bytes):
+            pages = []
+            for m in re.finditer(rb'stream\r?\n(.*?)endstream', pdf_bytes, re.S):
+                raw = m.group(1).strip()
+                decoded = ''
+                for decoder in (
+                    lambda b: zlib.decompress(base64.a85decode(b, adobe=True)),
+                    lambda b: zlib.decompress(b),
+                ):
+                    try:
+                        decoded = decoder(raw).decode('latin1', errors='ignore')
+                        break
+                    except Exception:
+                        continue
+                if 'Halaman ' in decoded and 'Portal SADEWA' in decoded:
+                    pages.append(decoded)
+            return pages
+
+        item = HouseholdItem.objects.create(
+            name='Deterjen Cair Asrama',
+            category='Kebersihan',
+            unit='Botol',
+            min_stock=5,
+        )
+
+        # 1. Excel dengan data sedikit (1 item, 1 transaksi): muat 1 halaman -> tidak perlu row break, print_title_rows aktif
+        HouseholdStockIn.objects.create(item=item, quantity=5, source_origin='Vendor Pengadaan Ke-1', recorded_by=self.user)
+        HouseholdStockOut.objects.create(item=item, quantity=1, allocation='Gedung A', recipient_name='Budi', recorded_by=self.user)
+        res_xls_small = self.client.get(reverse('household_export_excel'))
+        self.assertEqual(res_xls_small.status_code, 200)
+        wb_small = openpyxl.load_workbook(io.BytesIO(res_xls_small.content))
+        for sheet_name in ('Stok Barang Rumah Tangga', 'Riwayat Pengambilan', 'Riwayat Barang Masuk'):
+            ws = wb_small[sheet_name]
+            self.assertEqual(ws.print_title_rows, '$4:$4')
+            self.assertEqual(len(ws.row_breaks.brk), 0)
+
+        # 2. PDF sweeping berbagai jumlah baris Tabel 3 (termasuk zona kritis batas halaman):
+        #    halaman terakhir HARUS selalu memuat baris/header tabel di atasnya BERSAMA blok TTD
+        for target_in_count in (1, 3, 5, 8, 11, 13, 15, 16, 17, 18, 19, 20, 22, 26):
+            current_count = HouseholdStockIn.objects.count()
+            for idx in range(current_count + 1, target_in_count + 1):
+                HouseholdStockIn.objects.create(
+                    item=item,
+                    quantity=2,
+                    source_origin=f'Vendor Pengadaan Ke-{idx}',
+                    recorded_by=self.user,
+                )
+            res_pdf = self.client.get(reverse('household_export_pdf'))
+            self.assertEqual(res_pdf.status_code, 200)
+            pages = _extract_pdf_pages_text(res_pdf.content)
+            self.assertGreaterEqual(len(pages), 1)
+            last_page = pages[-1]
+            self.assertIn('Mengetahui,', last_page, f'Blok TTD hilang pada halaman terakhir (count={target_in_count})')
+            self.assertIn(
+                'TANGGAL MASUK',
+                last_page,
+                f'Blok TTD berdiri sendiri tanpa header/baris tabel di atasnya (count={target_in_count}, pages={len(pages)})',
+            )
+            self.assertIn(
+                'Vendor Pengadaan',
+                last_page,
+                f'Blok TTD tidak ditemani baris data tabel di halaman terakhir (count={target_in_count}, pages={len(pages)})',
+            )
+
+        # 3. Excel dengan 22 transaksi masuk (zona batas halaman 1 di A4 Landscape):
+        #    harus menyisipkan horizontal page break SEBELUM baris TOTAL agar baris data akhir + TOTAL + TTD pindah bersama
+        HouseholdStockIn.objects.all().delete()
+        for idx in range(1, 23):
+            HouseholdStockIn.objects.create(
+                item=item,
+                quantity=3,
+                source_origin=f'Vendor Pengadaan {idx}',
+                recorded_by=self.user,
+            )
+        res_xls_boundary = self.client.get(reverse('household_export_excel'))
+        self.assertEqual(res_xls_boundary.status_code, 200)
+        wb_boundary = openpyxl.load_workbook(io.BytesIO(res_xls_boundary.content))
+        ws_in = wb_boundary['Riwayat Barang Masuk']
+        self.assertEqual(ws_in.print_title_rows, '$4:$4')
+        total_row_idx = 5 + 22  # baris 27 adalah baris TOTAL
+        self.assertIn('TOTAL (22 Transaksi)', str(ws_in.cell(row=total_row_idx, column=3).value))
+        breaks = [b.id for b in ws_in.row_breaks.brk]
+        self.assertTrue(len(breaks) >= 1, 'Sheet di batas halaman seharusnya menyisipkan page break agar TTD tidak berdiri sendiri')
+        last_break = breaks[-1]
+        # Page break diletakkan sebelum baris data terakhir + TOTAL (sehingga minimal 2 baris data + TOTAL ikut turun bersama TTD)
+        self.assertGreaterEqual(last_break, 5)
+        self.assertLessEqual(last_break, total_row_idx - 2)
+
+
     def test_inventory_rooms_export_pdf_and_excel(self):
         """
         Uji fitur Export PDF & Excel pada Daftar Inventaris Ruangan:
