@@ -1,17 +1,25 @@
 import base64
 import json
+import mimetypes
+import os
 import re
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from access.permissions import can_do, can_view
 
 from .models import NotaDinas, NotaDinasSetting
-from .nodin_exporter import generate_nodin_docx_bytes, generate_nodin_pdf_bytes
+from .nodin_exporter import (
+    generate_nodin_docx_bytes,
+    generate_nodin_pdf_bytes,
+    get_default_unit_asrama_logo_path,
+    get_default_unit_asrama_logo_version,
+)
 from .nodin_service import (
     DEFAULT_NODIN_PATTERN,
     DEFAULT_NODIN_PLACE,
@@ -250,6 +258,31 @@ def _save_last_nodin_template(payload, clear_custom_kop=False):
     return setting
 
 
+def _get_default_static_kop_logo_url():
+    version = get_default_unit_asrama_logo_version()
+    return f"{reverse('nodin_default_kop_logo')}?v={version}"
+
+
+@login_required
+def nodin_default_kop_logo_view(request):
+    """
+    Menyajikan file logo kop default langsung dari static/image/logo_unit_asrama.png
+    dengan header no-cache agar penggantian file logo langsung tampil tanpa tertahan
+    cache WhiteNoise (max-age 1 tahun) maupun folder staticfiles lama.
+    """
+    if not _can_access_nodin(request.user):
+        return HttpResponseForbidden('Anda tidak memiliki hak akses ke dokumen Nota Dinas.')
+    path = get_default_unit_asrama_logo_path()
+    if not path or not os.path.exists(path):
+        return HttpResponse(status=404)
+    content_type, _ = mimetypes.guess_type(path)
+    with open(path, 'rb') as f:
+        data = f.read()
+    response = HttpResponse(data, content_type=content_type or 'image/png')
+    response['Cache-Control'] = 'no-cache, must-revalidate'
+    return response
+
+
 @login_required
 def nodin_list_view(request):
     """
@@ -419,6 +452,7 @@ def nodin_list_view(request):
         'data_sources': NODIN_DATA_SOURCES,
         'data_sources_json': json.dumps(NODIN_DATA_SOURCES),
         'can_manage_nodin': can_manage,
+        'default_static_kop_logo_url': _get_default_static_kop_logo_url(),
         'today': today,
     })
 
@@ -617,6 +651,8 @@ def nodin_settings_save_view(request):
             setting.default_kop_logo = ''
 
         if request.POST.get('reset_template_default') == '1':
+            if not kop_upload:
+                setting.default_kop_logo = ''
             setting.default_show_kop_logo = True
             setting.default_kop_logo_width = 380
             setting.default_kop_logo_offset_x = 0

@@ -1862,6 +1862,119 @@ class InventoryAndHouseholdTests(TestCase):
                 wb_nosig = openpyxl.load_workbook(io.BytesIO(res_xls_nosig.content))
                 self.assertEqual(len(wb_nosig['Stok Barang Rumah Tangga']._images), 0)
 
+    def test_super_admin_can_hide_and_show_household_cards_and_banner(self):
+        """
+        Memastikan Super Admin dapat menyembunyikan/menampilkan:
+        - Kartu Katalog Barang
+        - Kartu Stok Aktual
+        - Kartu Stok Menipis
+        - Kartu Stok Habis
+        - Baner Katalog Input & Pengambilan Barang Rumah Tangga
+        serta role non-Super Admin tidak dapat mengakses modal maupun mengubah pengaturannya.
+        """
+        from .models import HouseholdReportSetting
+
+        petugas = User.objects.create_user(
+            username='petugas_display_rt',
+            password='password123',
+            role='Petugas',
+            status='active',
+        )
+
+        # 1. Default: seluruh 4 kartu & baner tampil untuk Super Admin, tombol & modal Atur Tampilan tersedia
+        res_default = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_default.status_code, 200)
+        self.assertContains(res_default, 'openHouseholdDisplayModal()')
+        self.assertContains(res_default, 'id="householdDisplayModal"')
+        self.assertContains(res_default, 'id="householdCardKatalog"')
+        self.assertContains(res_default, 'id="householdCardStokAktual"')
+        self.assertContains(res_default, 'id="householdCardStokMenipis"')
+        self.assertContains(res_default, 'id="householdCardStokHabis"')
+        self.assertContains(res_default, 'id="householdMarketplaceBanner"')
+
+        # 2. Super Admin menyembunyikan sebagian kartu (Katalog & Stok Menipis) serta Baner
+        res_partial = self.client.post(reverse('inventory_household'), {
+            'action': 'update_display_setting',
+            'show_card_stok_aktual': '1',
+            'show_card_stok_habis': '1',
+        })
+        self.assertEqual(res_partial.status_code, 302)
+        setting = HouseholdReportSetting.get_solo()
+        self.assertFalse(setting.show_card_katalog)
+        self.assertTrue(setting.show_card_stok_aktual)
+        self.assertFalse(setting.show_card_stok_menipis)
+        self.assertTrue(setting.show_card_stok_habis)
+        self.assertFalse(setting.show_marketplace_banner)
+        self.assertEqual(setting.hidden_display_count, 3)
+
+        res_after_partial = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_after_partial.status_code, 200)
+        self.assertNotContains(res_after_partial, 'id="householdCardKatalog"')
+        self.assertContains(res_after_partial, 'id="householdCardStokAktual"')
+        self.assertNotContains(res_after_partial, 'id="householdCardStokMenipis"')
+        self.assertContains(res_after_partial, 'id="householdCardStokHabis"')
+        self.assertNotContains(res_after_partial, 'id="householdMarketplaceBanner"')
+        # Meskipun baner disembunyikan, tombol Export PDF & Excel tetap tersedia di bilah atas
+        self.assertContains(res_after_partial, "openHouseholdExportModal('pdf')")
+        self.assertContains(res_after_partial, "openHouseholdExportModal('excel')")
+
+        # 3. Super Admin menyembunyikan seluruh 4 kartu + baner sekaligus -> grid KPI tidak dirender
+        res_hide_all = self.client.post(reverse('inventory_household'), {
+            'action': 'update_display_setting',
+        })
+        self.assertEqual(res_hide_all.status_code, 302)
+        setting.refresh_from_db()
+        self.assertFalse(setting.has_any_kpi_card)
+        self.assertEqual(setting.hidden_display_count, 5)
+
+        res_all_hidden = self.client.get(reverse('inventory_household'))
+        self.assertNotContains(res_all_hidden, 'id="householdKpiCardsGrid"')
+        self.assertNotContains(res_all_hidden, 'id="householdMarketplaceBanner"')
+
+        # 4. Login sebagai Petugas -> melihat halaman tanpa kartu & baner yang disembunyikan,
+        # tidak melihat tombol/modal Atur Tampilan, dan ditolak jika mencoba POST update_display_setting
+        self.client.logout()
+        self.client.login(username='petugas_display_rt', password='password123')
+        res_petugas = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_petugas.status_code, 200)
+        self.assertNotContains(res_petugas, 'openHouseholdDisplayModal()')
+        self.assertNotContains(res_petugas, 'id="householdDisplayModal"')
+        self.assertNotContains(res_petugas, 'id="householdKpiCardsGrid"')
+        self.assertNotContains(res_petugas, 'id="householdMarketplaceBanner"')
+
+        res_petugas_post = self.client.post(reverse('inventory_household'), {
+            'action': 'update_display_setting',
+            'show_card_katalog': '1',
+            'show_card_stok_aktual': '1',
+            'show_card_stok_menipis': '1',
+            'show_card_stok_habis': '1',
+            'show_marketplace_banner': '1',
+        })
+        self.assertIn(res_petugas_post.status_code, (302, 403))
+        setting.refresh_from_db()
+        self.assertEqual(setting.hidden_display_count, 5)
+
+        # 5. Super Admin mengembalikan seluruh kartu & baner menjadi tampil kembali
+        self.client.logout()
+        self.client.login(username='admin_test', password='password123')
+        res_restore = self.client.post(reverse('inventory_household'), {
+            'action': 'update_display_setting',
+            'show_card_katalog': '1',
+            'show_card_stok_aktual': '1',
+            'show_card_stok_menipis': '1',
+            'show_card_stok_habis': '1',
+            'show_marketplace_banner': '1',
+        })
+        self.assertEqual(res_restore.status_code, 302)
+        setting.refresh_from_db()
+        self.assertEqual(setting.hidden_display_count, 0)
+        res_restored = self.client.get(reverse('inventory_household'))
+        self.assertContains(res_restored, 'id="householdCardKatalog"')
+        self.assertContains(res_restored, 'id="householdCardStokAktual"')
+        self.assertContains(res_restored, 'id="householdCardStokMenipis"')
+        self.assertContains(res_restored, 'id="householdCardStokHabis"')
+        self.assertContains(res_restored, 'id="householdMarketplaceBanner"')
+
     def test_inventory_rooms_export_pdf_and_excel(self):
         """
         Uji fitur Export PDF & Excel pada Daftar Inventaris Ruangan:
@@ -3899,6 +4012,93 @@ class NotaDinasWorkflowTests(TestCase):
         setting.refresh_from_db()
         self.assertFalse(setting.has_custom_template)
         self.assertEqual(setting.default_letter_title, 'N  O  T  A    –    D  I  N  A  S')
+
+    def test_default_kop_logo_serves_live_logo_unit_asrama_without_stale_cache(self):
+        """
+        Logo kop default NODIN selalu membaca langsung static/image/logo_unit_asrama.png
+        dengan cache-buster versi file (tanpa tertahan cache WhiteNoise 1 tahun / staticfiles lama)
+        dan reset template/pengaturan membersihkan override default_kop_logo di database.
+        """
+        import base64
+        import io
+        import os
+        import tempfile
+        from pathlib import Path
+        from PIL import Image as PILImage
+        from django.test import override_settings
+        from .models import NotaDinasSetting
+        from .nodin_exporter import _resolve_kop_logo_bytes
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        # Buat 2 gambar PNG berbeda untuk simulasi penggantian file static/image/logo_unit_asrama.png
+        def _make_png(color):
+            im = PILImage.new('RGBA', (64, 24), color)
+            buf = io.BytesIO()
+            im.save(buf, format='PNG')
+            return buf.getvalue()
+
+        logo_v1 = _make_png((20, 60, 140, 255))
+        logo_v2 = _make_png((180, 30, 30, 255))
+        custom_db_logo = _make_png((10, 150, 80, 255))
+        custom_db_b64 = 'data:image/png;base64,' + base64.b64encode(custom_db_logo).decode('ascii')
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            static_img_dir = Path(tmpdir) / 'static' / 'image'
+            static_img_dir.mkdir(parents=True, exist_ok=True)
+            logo_file = static_img_dir / 'logo_unit_asrama.png'
+            logo_file.write_bytes(logo_v1)
+
+            with override_settings(BASE_DIR=Path(tmpdir)):
+                # 1. Halaman NODIN memuat URL endpoint live dengan parameter ?v=...
+                res1 = self.client.get(reverse('nodin_list'))
+                self.assertEqual(res1.status_code, 200)
+                url_v1 = res1.context['default_static_kop_logo_url']
+                self.assertTrue(url_v1.startswith(reverse('nodin_default_kop_logo') + '?v='))
+                self.assertContains(res1, url_v1)
+
+                # Endpoint menyajikan bytes logo_v1 secara langsung dengan Cache-Control no-cache
+                img_res1 = self.client.get(reverse('nodin_default_kop_logo'))
+                self.assertEqual(img_res1.status_code, 200)
+                self.assertEqual(img_res1['Content-Type'], 'image/png')
+                self.assertIn('no-cache', img_res1.get('Cache-Control', ''))
+                self.assertEqual(img_res1.content, logo_v1)
+                self.assertEqual(_resolve_kop_logo_bytes({'show_kop_logo': True}), logo_v1)
+
+                # 2. Ganti file static/image/logo_unit_asrama.png dengan logo_v2 -> URL versi & bytes langsung berubah
+                logo_file.write_bytes(logo_v2)
+                os.utime(logo_file, (logo_file.stat().st_atime, logo_file.stat().st_mtime + 5))
+
+                res2 = self.client.get(reverse('nodin_list'))
+                url_v2 = res2.context['default_static_kop_logo_url']
+                self.assertNotEqual(url_v1, url_v2)
+                img_res2 = self.client.get(reverse('nodin_default_kop_logo'))
+                self.assertEqual(img_res2.status_code, 200)
+                self.assertEqual(img_res2.content, logo_v2)
+                self.assertEqual(_resolve_kop_logo_bytes({'show_kop_logo': True}), logo_v2)
+
+                # 3. Jika setting.default_kop_logo sempat terisi Base64 di DB, reset template membersihkannya kembali ke logo_unit_asrama.png
+                setting = NotaDinasSetting.get_settings()
+                setting.default_kop_logo = custom_db_b64
+                setting.save()
+                self.assertEqual(_resolve_kop_logo_bytes({'show_kop_logo': True}), custom_db_logo)
+
+                reset_res = self.client.post(reverse('nodin_settings_save'), {
+                    'number_pattern': setting.number_pattern,
+                    'default_letter_place': 'Curug',
+                    'reset_template_default': '1',
+                })
+                self.assertEqual(reset_res.status_code, 302)
+                setting.refresh_from_db()
+                self.assertEqual(setting.default_kop_logo, '')
+                self.assertEqual(_resolve_kop_logo_bytes({'show_kop_logo': True}), logo_v2)
+
+        # 4. Viewer tanpa izin akses documents ditolak pada endpoint logo kop default
+        self.client.logout()
+        self.client.login(username='viewer_nodin', password='password123')
+        denied = self.client.get(reverse('nodin_default_kop_logo'))
+        self.assertIn(denied.status_code, (302, 403))
+
 
 
 class NeedReportExportAndBulkDeleteTests(TestCase):

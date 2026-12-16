@@ -214,7 +214,7 @@
                                 <i class="fa-solid fa-up-down-left-right mr-1"></i>Geser / Tarik Sudut
                             </span>
                             <img id="kopLogoPreview"
-                                 src="{% if draft.custom_kop_logo %}{{ draft.custom_kop_logo }}{% elif setting.default_kop_logo %}{{ setting.default_kop_logo }}{% else %}{% static 'image/logo_unit_asrama.png' %}{% endif %}"
+                                 src="{% if draft.custom_kop_logo %}{{ draft.custom_kop_logo }}{% elif setting.default_kop_logo %}{{ setting.default_kop_logo }}{% else %}{{ default_static_kop_logo_url }}{% endif %}"
                                  alt="Logo Unit Asrama BP3 Curug"
                                  draggable="false"
                                  class="w-full h-auto block pointer-events-none select-none">
@@ -797,8 +797,13 @@
                     <div class="space-y-1">
                         <label class="font-bold text-slate-700 block uppercase text-[11px]">Ganti Logo Kop Default (PNG/JPG)</label>
                         <input type="file" name="default_kop_logo_file" accept="image/*" class="w-full text-[11px]">
+                        {% if setting.default_kop_logo %}
+                        <p class="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mt-1">
+                            Saat ini aktif logo kustom tersimpan di database (menimpa file <code>static/image/logo_unit_asrama.png</code>). Centang reset di bawah untuk kembali memakai <code>logo_unit_asrama.png</code>.
+                        </p>
+                        {% endif %}
                         <label class="inline-flex items-center gap-1 text-[10px] text-slate-500 mt-1">
-                            <input type="checkbox" name="reset_default_kop_logo" value="1"> Reset ke Logo Unit Asrama bawaan
+                            <input type="checkbox" name="reset_default_kop_logo" value="1"> Reset ke Logo Unit Asrama bawaan (<code>logo_unit_asrama.png</code>)
                         </label>
                     </div>
                 </div>
@@ -832,8 +837,8 @@
     const NODIN_API_NEXT_NUMBER_URL = "{% url 'nodin_api_next_number' %}";
     const NODIN_API_SOURCE_DATA_URL = "{% url 'nodin_api_source_data' %}";
     const NODIN_API_SAVE_TEMPLATE_URL = "{% url 'nodin_api_save_template' %}";
-    const STATIC_KOP_LOGO_URL = "{% static 'image/logo_unit_asrama.png' %}";
-    const DEFAULT_KOP_LOGO_URL = "{% if setting.default_kop_logo %}{{ setting.default_kop_logo }}{% else %}{% static 'image/logo_unit_asrama.png' %}{% endif %}";
+    const STATIC_KOP_LOGO_URL = "{{ default_static_kop_logo_url|escapejs }}";
+    const DEFAULT_KOP_LOGO_URL = "{% if setting.default_kop_logo %}{{ setting.default_kop_logo }}{% else %}{{ default_static_kop_logo_url|escapejs }}{% endif %}";
     const DEFAULT_OFFICIAL_SIG_URL = "{% if setting.default_head_signature %}{{ setting.default_head_signature }}{% else %}{% static 'image/ttd_kepala_asrama_transparent.png' %}{% endif %}";
     const DEFAULT_LETTER_PLACE = "{{ setting.default_letter_place|default:'Curug'|escapejs }}";
     const CAN_MANAGE_NODIN = {% if can_manage_nodin %}true{% else %}false{% endif %};
@@ -1312,7 +1317,11 @@
         document.getElementById('nodinClearCustomKop').value = '1';
         const fileInput = document.getElementById('customKopFileInput');
         if (fileInput) fileInput.value = '';
-        scheduleAutoSaveNodinTemplate();
+        if (CAN_MANAGE_NODIN && !isEditingExisting) {
+            saveLastNodinTemplate(true);
+        } else {
+            scheduleAutoSaveNodinTemplate();
+        }
     }
 
     function onSignatureTypeChange() {

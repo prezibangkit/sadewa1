@@ -7,6 +7,7 @@ urlpatterns = [
     path('informasi/dokumentasi/', views.documentation_view, name='documentation'),
     path('informasi/dokumen/', views.documents_view, name='documents'),
     path('informasi/dokumen/nodin/', nodin_views.nodin_list_view, name='nodin_list'),
+    path('informasi/dokumen/nodin/default-kop-logo/', nodin_views.nodin_default_kop_logo_view, name='nodin_default_kop_logo'),
     path('informasi/dokumen/nodin/simpan/', nodin_views.nodin_save_view, name='nodin_save'),
     path('informasi/dokumen/nodin/export-draft/', nodin_views.nodin_export_draft_view, name='nodin_export_draft'),
     path('informasi/dokumen/nodin/pengaturan/', nodin_views.nodin_settings_save_view, name='nodin_settings_save'),

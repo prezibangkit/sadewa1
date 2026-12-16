@@ -2820,6 +2820,42 @@ def inventory_household_view(request):
         )
         return redirect('inventory_household')
 
+    if request.method == 'POST' and request.POST.get('action') == 'update_display_setting':
+        if not is_household_admin:
+            messages.error(request, 'Akses ditolak: Hanya Super Admin yang dapat mengatur tampilan kartu & baner Barang Rumah Tangga.')
+            return _redirect_inventory_household_preserving_filters(request)
+
+        def _post_flag(name):
+            return str(request.POST.get(name, '')).strip().lower() in ('1', 'true', 'yes', 'on')
+
+        setting = HouseholdReportSetting.get_solo()
+        setting.show_card_katalog = _post_flag('show_card_katalog')
+        setting.show_card_stok_aktual = _post_flag('show_card_stok_aktual')
+        setting.show_card_stok_menipis = _post_flag('show_card_stok_menipis')
+        setting.show_card_stok_habis = _post_flag('show_card_stok_habis')
+        setting.show_marketplace_banner = _post_flag('show_marketplace_banner')
+        setting.save(update_fields=[
+            'show_card_katalog',
+            'show_card_stok_aktual',
+            'show_card_stok_menipis',
+            'show_card_stok_habis',
+            'show_marketplace_banner',
+            'updated_at',
+        ])
+        try:
+            ChangeStamp.bump('sync')
+        except Exception:
+            pass
+        hidden_cnt = setting.hidden_display_count
+        if hidden_cnt == 0:
+            messages.success(request, 'Pengaturan tampilan berhasil disimpan: seluruh kartu & baner ditampilkan.')
+        else:
+            messages.success(
+                request,
+                f'Pengaturan tampilan berhasil disimpan ({hidden_cnt} bagian disembunyikan).'
+            )
+        return _redirect_inventory_household_preserving_filters(request)
+
     can_manage_stock_in = _can_manage_household_stock_in(request.user, cache=perm_cache)
     stock_in_role_access = []
     if is_household_admin:

@@ -46,6 +46,7 @@ class ActiveUserTrackingMiddleware:
             if (
                 request.headers.get('x-requested-with') == 'XMLHttpRequest'
                 or 'application/json' in request.headers.get('Accept', '')
+                or (response.get('Content-Type') or '').startswith('image/')
             ):
                 return response
 

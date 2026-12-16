@@ -24,9 +24,26 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             {% if is_household_admin %}
-            <button type="button" onclick="openHouseholdAccessModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg shadow-sm transition" title="Kontrol Hak Akses Tambah Barang Baru & Input Barang Masuk">
+            <button type="button" onclick="openHouseholdDisplayModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer" title="Atur Tampilan Kartu Ringkasan & Baner (Khusus Super Admin)">
+                <i class="fa-solid fa-eye-slash text-indigo-200"></i>
+                <span>Atur Tampilan</span>
+                {% if report_setting.hidden_display_count %}
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-slate-900">{{ report_setting.hidden_display_count }}</span>
+                {% endif %}
+            </button>
+            <button type="button" onclick="openHouseholdAccessModal()" class="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer" title="Kontrol Hak Akses Tambah Barang Baru & Input Barang Masuk">
                 <i class="fa-solid fa-user-shield text-amber-400"></i>
                 <span>Kontrol Akses Input</span>
+            </button>
+            {% endif %}
+            {% if not report_setting.show_marketplace_banner %}
+            <button type="button" data-rbac-ignore="1" onclick="openHouseholdExportModal('pdf')" class="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer" title="Export PDF Barang Rumah Tangga">
+                <i class="fa-solid fa-file-pdf"></i>
+                <span>Export PDF</span>
+            </button>
+            <button type="button" data-rbac-ignore="1" onclick="openHouseholdExportModal('excel')" class="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold rounded-lg shadow-sm transition cursor-pointer" title="Export Excel Barang Rumah Tangga">
+                <i class="fa-solid fa-file-excel"></i>
+                <span>Export Excel</span>
             </button>
             {% endif %}
             {% if can_manage_stock_in %}
@@ -42,10 +59,12 @@
         </div>
     </div>
 
-    <!-- KPI Summary Cards (Stok Aktual, Menipis, Habis) -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+    {% if report_setting.has_any_kpi_card %}
+    <!-- KPI Summary Cards (Katalog Barang, Stok Aktual, Menipis, Habis) -->
+    <div id="householdKpiCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 {% if report_setting.visible_kpi_card_count == 1 %}md:grid-cols-1{% elif report_setting.visible_kpi_card_count == 2 %}md:grid-cols-2{% elif report_setting.visible_kpi_card_count == 3 %}md:grid-cols-3{% else %}md:grid-cols-4{% endif %} gap-3">
+        {% if report_setting.show_card_katalog %}
         <!-- Total Jenis Barang -->
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <div id="householdCardKatalog" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Katalog Barang</p>
                 <p class="text-2xl font-bold text-slate-800 mt-0.5">{{ total_items }} <span class="text-xs font-normal text-slate-500">jenis</span></p>
@@ -54,9 +73,11 @@
                 <i class="fa-solid fa-boxes-stacked"></i>
             </div>
         </div>
+        {% endif %}
 
+        {% if report_setting.show_card_stok_aktual %}
         <!-- Stok Aktual -->
-        <div class="bg-white p-4 rounded-xl border border-emerald-200 bg-gradient-to-br from-white to-emerald-50/40 shadow-sm flex items-center justify-between">
+        <div id="householdCardStokAktual" class="bg-white p-4 rounded-xl border border-emerald-200 bg-gradient-to-br from-white to-emerald-50/40 shadow-sm flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider flex items-center gap-1.5">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -69,9 +90,11 @@
                 <i class="fa-solid fa-cubes-stacked"></i>
             </div>
         </div>
+        {% endif %}
 
+        {% if report_setting.show_card_stok_menipis %}
         <!-- Stok Menipis -->
-        <div class="bg-white p-4 rounded-xl border border-amber-200 bg-gradient-to-br from-white to-amber-50/40 shadow-sm flex items-center justify-between">
+        <div id="householdCardStokMenipis" class="bg-white p-4 rounded-xl border border-amber-200 bg-gradient-to-br from-white to-amber-50/40 shadow-sm flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
                     <i class="fa-solid fa-triangle-exclamation text-amber-500 text-xs"></i>
@@ -84,9 +107,11 @@
                 <i class="fa-solid fa-battery-quarter"></i>
             </div>
         </div>
+        {% endif %}
 
+        {% if report_setting.show_card_stok_habis %}
         <!-- Stok Habis -->
-        <div class="bg-white p-4 rounded-xl border border-rose-200 bg-gradient-to-br from-white to-rose-50/40 shadow-sm flex items-center justify-between">
+        <div id="householdCardStokHabis" class="bg-white p-4 rounded-xl border border-rose-200 bg-gradient-to-br from-white to-rose-50/40 shadow-sm flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
                     <i class="fa-solid fa-circle-xmark text-rose-500 text-xs"></i>
@@ -99,10 +124,13 @@
                 <i class="fa-solid fa-battery-empty"></i>
             </div>
         </div>
+        {% endif %}
     </div>
+    {% endif %}
 
+    {% if report_setting.show_marketplace_banner %}
     <!-- Marketplace Hero Banner & Export PDF / Excel -->
-    <div class="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white rounded-2xl shadow-md p-5 border border-emerald-800/80 relative overflow-hidden">
+    <div id="householdMarketplaceBanner" class="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white rounded-2xl shadow-md p-5 border border-emerald-800/80 relative overflow-hidden">
         <div class="absolute -right-6 -bottom-8 opacity-10 text-8xl pointer-events-none">
             <i class="fa-solid fa-store"></i>
         </div>
@@ -137,6 +165,7 @@
             </div>
         </div>
     </div>
+    {% endif %}
 
     {% if is_household_admin %}
     <!-- ===================================================================== -->
@@ -1263,6 +1292,158 @@
         </form>
     </div>
 </div>
+
+<!-- ============================================================== -->
+<!-- MODAL SUPER ADMIN: ATUR TAMPILAN KARTU & BANER RUMAH TANGGA    -->
+<!-- ============================================================== -->
+<div id="householdDisplayModal" onclick="if (event.target === this) closeHouseholdDisplayModal();" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-indigo-950 text-white flex-shrink-0">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-eye-slash"></i>
+                </div>
+                <div>
+                    <h4 class="font-bold text-sm text-white">Atur Tampilan Barang Rumah Tangga</h4>
+                    <p class="text-[11px] text-indigo-200">Tampilkan atau sembunyikan kartu ringkasan dan baner katalog (Khusus Super Admin)</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeHouseholdDisplayModal()" class="text-indigo-200 hover:text-white transition cursor-pointer">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form method="post" action="{% url 'inventory_household' %}" class="flex-1 overflow-y-auto p-5 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_display_setting">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="category" value="{{ category_filter }}">
+            <input type="hidden" name="q" value="{{ search_query }}">
+
+            <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 text-xs">
+                <span class="font-semibold text-slate-700">Centang bagian yang ingin ditampilkan:</span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="toggleAllHouseholdDisplay(true)" class="px-2 py-1 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-bold transition cursor-pointer">
+                        Tampilkan Semua
+                    </button>
+                    <button type="button" onclick="toggleAllHouseholdDisplay(false)" class="px-2 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-bold transition cursor-pointer">
+                        Sembunyikan Semua
+                    </button>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <!-- 1. Kartu Katalog Barang -->
+                <label class="flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/30 cursor-pointer transition text-xs select-none">
+                    <div class="flex items-center gap-2.5">
+                        <input type="checkbox" name="show_card_katalog" value="1"
+                               {% if report_setting.show_card_katalog %}checked{% endif %}
+                               onchange="syncHouseholdDisplayBadge(this)"
+                               class="household-display-checkbox w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                        <div class="w-7 h-7 rounded-md bg-slate-100 text-slate-700 flex items-center justify-center text-xs flex-shrink-0">
+                            <i class="fa-solid fa-boxes-stacked"></i>
+                        </div>
+                        <div>
+                            <span class="font-bold text-slate-800 block">Kartu Katalog Barang</span>
+                            <span class="text-[10px] text-slate-500">Ringkasan total jenis barang rumah tangga</span>
+                        </div>
+                    </div>
+                    <span class="display-status-badge text-[10px] font-semibold {% if report_setting.show_card_katalog %}text-emerald-600{% else %}text-rose-500{% endif %}">
+                        {% if report_setting.show_card_katalog %}Tampil{% else %}Disembunyikan{% endif %}
+                    </span>
+                </label>
+
+                <!-- 2. Kartu Stok Aktual -->
+                <label class="flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/30 cursor-pointer transition text-xs select-none">
+                    <div class="flex items-center gap-2.5">
+                        <input type="checkbox" name="show_card_stok_aktual" value="1"
+                               {% if report_setting.show_card_stok_aktual %}checked{% endif %}
+                               onchange="syncHouseholdDisplayBadge(this)"
+                               class="household-display-checkbox w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                        <div class="w-7 h-7 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs flex-shrink-0">
+                            <i class="fa-solid fa-cubes-stacked"></i>
+                        </div>
+                        <div>
+                            <span class="font-bold text-slate-800 block">Kartu Stok Aktual</span>
+                            <span class="text-[10px] text-slate-500">Ringkasan total unit stok aktual &amp; stok aman</span>
+                        </div>
+                    </div>
+                    <span class="display-status-badge text-[10px] font-semibold {% if report_setting.show_card_stok_aktual %}text-emerald-600{% else %}text-rose-500{% endif %}">
+                        {% if report_setting.show_card_stok_aktual %}Tampil{% else %}Disembunyikan{% endif %}
+                    </span>
+                </label>
+
+                <!-- 3. Kartu Stok Menipis -->
+                <label class="flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/30 cursor-pointer transition text-xs select-none">
+                    <div class="flex items-center gap-2.5">
+                        <input type="checkbox" name="show_card_stok_menipis" value="1"
+                               {% if report_setting.show_card_stok_menipis %}checked{% endif %}
+                               onchange="syncHouseholdDisplayBadge(this)"
+                               class="household-display-checkbox w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                        <div class="w-7 h-7 rounded-md bg-amber-100 text-amber-700 flex items-center justify-center text-xs flex-shrink-0">
+                            <i class="fa-solid fa-battery-quarter"></i>
+                        </div>
+                        <div>
+                            <span class="font-bold text-slate-800 block">Kartu Stok Menipis</span>
+                            <span class="text-[10px] text-slate-500">Ringkasan item yang mendekati batas minimum stok</span>
+                        </div>
+                    </div>
+                    <span class="display-status-badge text-[10px] font-semibold {% if report_setting.show_card_stok_menipis %}text-emerald-600{% else %}text-rose-500{% endif %}">
+                        {% if report_setting.show_card_stok_menipis %}Tampil{% else %}Disembunyikan{% endif %}
+                    </span>
+                </label>
+
+                <!-- 4. Kartu Stok Habis -->
+                <label class="flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/30 cursor-pointer transition text-xs select-none">
+                    <div class="flex items-center gap-2.5">
+                        <input type="checkbox" name="show_card_stok_habis" value="1"
+                               {% if report_setting.show_card_stok_habis %}checked{% endif %}
+                               onchange="syncHouseholdDisplayBadge(this)"
+                               class="household-display-checkbox w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                        <div class="w-7 h-7 rounded-md bg-rose-100 text-rose-700 flex items-center justify-center text-xs flex-shrink-0">
+                            <i class="fa-solid fa-battery-empty"></i>
+                        </div>
+                        <div>
+                            <span class="font-bold text-slate-800 block">Kartu Stok Habis</span>
+                            <span class="text-[10px] text-slate-500">Ringkasan item dengan stok kosong / perlu restock</span>
+                        </div>
+                    </div>
+                    <span class="display-status-badge text-[10px] font-semibold {% if report_setting.show_card_stok_habis %}text-emerald-600{% else %}text-rose-500{% endif %}">
+                        {% if report_setting.show_card_stok_habis %}Tampil{% else %}Disembunyikan{% endif %}
+                    </span>
+                </label>
+
+                <!-- 5. Baner Katalog Input & Pengambilan Rumah Tangga -->
+                <label class="flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/30 cursor-pointer transition text-xs select-none">
+                    <div class="flex items-center gap-2.5">
+                        <input type="checkbox" name="show_marketplace_banner" value="1"
+                               {% if report_setting.show_marketplace_banner %}checked{% endif %}
+                               onchange="syncHouseholdDisplayBadge(this)"
+                               class="household-display-checkbox w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                        <div class="w-7 h-7 rounded-md bg-teal-100 text-teal-700 flex items-center justify-center text-xs flex-shrink-0">
+                            <i class="fa-solid fa-store"></i>
+                        </div>
+                        <div>
+                            <span class="font-bold text-slate-800 block">Baner Katalog Input &amp; Pengambilan Rumah Tangga</span>
+                            <span class="text-[10px] text-slate-500">Jika disembunyikan, tombol Export PDF/Excel tetap tersedia di bilah atas</span>
+                        </div>
+                    </div>
+                    <span class="display-status-badge text-[10px] font-semibold {% if report_setting.show_marketplace_banner %}text-emerald-600{% else %}text-rose-500{% endif %}">
+                        {% if report_setting.show_marketplace_banner %}Tampil{% else %}Disembunyikan{% endif %}
+                    </span>
+                </label>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2 flex-shrink-0">
+                <button type="button" onclick="closeHouseholdDisplayModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg transition cursor-pointer">Batal</button>
+                <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Tampilan</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 {% endif %}
 
 <!-- ============================================================== -->
@@ -2374,6 +2555,39 @@ function quickStockOut(itemId) {
 // ==============================================================
 // 2. Input Barang Masuk & Tambah Barang Baru (Multi-Input)
 // ==============================================================
+{% if is_household_admin %}
+function openHouseholdDisplayModal() {
+    const modal = document.getElementById('householdDisplayModal');
+    if (modal) modal.classList.remove('hidden');
+}
+
+function closeHouseholdDisplayModal() {
+    const modal = document.getElementById('householdDisplayModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function syncHouseholdDisplayBadge(cb) {
+    const label = cb ? cb.closest('label') : null;
+    const badge = label ? label.querySelector('.display-status-badge') : null;
+    if (!badge) return;
+    if (cb.checked) {
+        badge.textContent = 'Tampil';
+        badge.classList.remove('text-rose-500');
+        badge.classList.add('text-emerald-600');
+    } else {
+        badge.textContent = 'Disembunyikan';
+        badge.classList.remove('text-emerald-600');
+        badge.classList.add('text-rose-500');
+    }
+}
+
+function toggleAllHouseholdDisplay(checked) {
+    document.querySelectorAll('.household-display-checkbox').forEach(cb => {
+        cb.checked = checked;
+        syncHouseholdDisplayBadge(cb);
+    });
+}
+
 function openHouseholdAccessModal() {
     const modal = document.getElementById('householdAccessModal');
     if (modal) modal.classList.remove('hidden');
@@ -2389,6 +2603,7 @@ function toggleAllStockInRoles(checked) {
         cb.checked = checked;
     });
 }
+{% endif %}
 
 {% if can_manage_stock_in %}
 function openNewItemModal() {
@@ -3399,6 +3614,8 @@ document.addEventListener('keydown', function(e) {
         closeHouseholdImagePreview();
         closeHouseholdExportModal();
         {% if is_household_admin %}
+        closeHouseholdDisplayModal();
+        closeHouseholdAccessModal();
         closeBulkDeleteHistoryModal();
         {% endif %}
         {% if is_household_admin or can_manage_stock_in %}
