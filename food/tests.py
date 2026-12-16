@@ -474,6 +474,67 @@ class PaidFoodStoreAndSubmenuSearchTests(TestCase):
         self.assertIn(b'/Subtype /Image', pdf_bytes)
         self.assertLess(len(pdf_bytes), 150 * 1024)
 
+    def test_food_qc_form_and_pdf_include_kanit_asrama_signature_bottom_left(self):
+        """Halaman & PDF QC Permakanan memuat blok Mengetahui, Kepala Unit Asrama, ( ADE SUGANDI ) beserta TTD di kiri bawah."""
+        import zlib
+        import re
+
+        self.client.login(username='admin_kantin', password='password123')
+        url = reverse('food_qc')
+
+        # 1. Verifikasi halaman form QC menampilkan blok Kanit Asrama di sisi kiri sebelum blok Petugas QC
+        get_res = self.client.get(url)
+        self.assertEqual(get_res.status_code, 200)
+        html = get_res.content.decode('utf-8')
+        self.assertIn('id="qcKanitSignatureBlock"', html)
+        self.assertIn('Mengetahui,', html)
+        self.assertIn('Kepala Unit Asrama', html)
+        self.assertIn('( ADE SUGANDI )', html)
+        self.assertIn('ttd_kepala_asrama_transparent.png', html)
+        self.assertLess(html.index('id="qcKanitSignatureBlock"'), html.index('id="sig_display_box"'))
+
+        # 2. Simpan inspeksi QC tanpa foto -> PDF tetap memuat gambar TTD Kanit Asrama & teks pengesahan
+        today_str = timezone.localdate().strftime('%Y-%m-%d')
+        post_res = self.client.post(url, {
+            'date': today_str,
+            'meal_time': 'Pagi',
+            'inspection_time': '07:00',
+            'menu_name': 'Nasi Uduk, Telur Balado, Tempe Orek',
+            'sample_count': 1,
+        }, follow=True)
+        self.assertEqual(post_res.status_code, 200)
+
+        qc = FoodQCInspection.objects.filter(date=timezone.localdate(), meal_time='Pagi').first()
+        self.assertIsNotNone(qc)
+
+        pdf_res = self.client.get(reverse('food_qc_pdf', args=[qc.id]))
+        self.assertEqual(pdf_res.status_code, 200)
+        pdf_bytes = b''.join(pdf_res.streaming_content) if hasattr(pdf_res, 'streaming_content') else pdf_res.content
+        self.assertTrue(pdf_bytes.startswith(b'%PDF'))
+        # Gambar TTD Kanit tersemat pada PDF
+        self.assertIn(b'/Subtype /Image', pdf_bytes)
+        self.assertLess(len(pdf_bytes), 150 * 1024)
+
+        # Ekstrak seluruh stream teks PDF (ReportLab memakai ASCII85Decode + FlateDecode)
+        import base64
+        decoded_chunks = []
+        for match in re.finditer(rb'stream[\r\n]+(.*?)[\r\n]*endstream', pdf_bytes, re.DOTALL):
+            raw_stream = match.group(1).strip()
+            candidates = [raw_stream]
+            try:
+                candidates.append(base64.a85decode(raw_stream, adobe=True))
+            except Exception:
+                pass
+            for cand in candidates:
+                try:
+                    decoded_chunks.append(zlib.decompress(cand).decode('latin-1', errors='ignore'))
+                except Exception:
+                    decoded_chunks.append(cand.decode('latin-1', errors='ignore'))
+        pdf_text = '\n'.join(decoded_chunks)
+        self.assertIn('Mengetahui,', pdf_text)
+        self.assertIn('Kepala Unit Asrama', pdf_text)
+        self.assertIn('ADE SUGANDI', pdf_text)
+
 
 class FoodQCDynamicMasterTests(TestCase):
     def setUp(self):

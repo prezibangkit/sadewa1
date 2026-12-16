@@ -520,9 +520,30 @@
                     </div>
                 </div>
 
-                <!-- 4. PENGESAHAN & TANDA TANGAN PETUGAS QC (SISI KANAN SESUAI FORMAT) -->
-                <div class="pt-4 border-t border-slate-100 flex justify-end">
-                    <div class="w-full sm:w-80 text-center p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center">
+                <!-- 4. PENGESAHAN & TANDA TANGAN (KIRI: KEPALA UNIT ASRAMA, KANAN: PETUGAS QC) -->
+                <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-stretch justify-between gap-4">
+                    <!-- Sisi Kiri: Mengetahui, Kepala Unit Asrama (ADE SUGANDI) -->
+                    <div id="qcKanitSignatureBlock" class="w-full sm:w-80 text-center p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-between">
+                        <div>
+                            <p class="text-xs text-slate-600">Mengetahui,</p>
+                            <p class="text-xs font-bold text-slate-800">Kepala Unit Asrama</p>
+                        </div>
+
+                        <!-- Area Tanda Tangan Resmi Kepala Unit Asrama -->
+                        <div class="my-3 flex items-center justify-center h-24 w-full border border-dashed border-slate-300 rounded-xl bg-white p-2 overflow-hidden">
+                            <img src="{% static 'image/ttd_kepala_asrama_transparent.png' %}"
+                                alt="Tanda Tangan Kepala Unit Asrama (ADE SUGANDI)"
+                                class="max-h-20 max-w-[200px] object-contain drop-shadow-sm"
+                                onerror="this.onerror=null; this.src='{% static 'image/ttd_kepala_asrama.png' %}';">
+                        </div>
+
+                        <p class="text-xs font-bold text-slate-900 uppercase tracking-wide mt-1">
+                            ( ADE SUGANDI )
+                        </p>
+                    </div>
+
+                    <!-- Sisi Kanan: Petugas Quality Control -->
+                    <div class="w-full sm:w-80 text-center p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-between">
                         <p class="text-xs font-bold text-slate-800">Petugas Quality Control</p>
 
                         <!-- Area Tanda Tangan -->
