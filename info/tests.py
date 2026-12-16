@@ -2067,12 +2067,17 @@ class InventoryAndHouseholdTests(TestCase):
     def test_household_export_pdf_and_excel_signature_not_orphaned(self):
         """
         Memastikan pada Export PDF & Excel Laporan Inventaris Barang Rumah Tangga:
-        - PDF: Bagian tanda tangan (Mengetahui / Kepala Unit Asrama) TIDAK PERNAH berdiri sendiri
-          di halaman terakhir; jika halaman tidak muat, baris tabel di atasnya ikut turun bersama TTD.
-        - Excel: Setiap sheet mengulang header tabel (print_title_rows = '$4:$4') saat cetak,
-          tidak menambahkan page break untuk data singkat, dan menyisipkan horizontal page break
-          sebelum akhir tabel ketika blok TTD tidak muat di sisa halaman sehingga baris tabel
-          di atasnya ikut turun bersama blok TTD.
+        - PDF:
+          * Judul utama laporan (halaman 1) TIDAK PERNAH berdiri sendiri tanpa Tabel 1 di bawahnya
+            (termasuk saat Tabel 1 memiliki 18–25 baris yang sebelumnya memicu page break setelah judul).
+          * Judul Seksi 2 & Seksi 3 TIDAK PERNAH berdiri sendiri di suatu halaman tanpa header & baris tabelnya.
+          * Bagian tanda tangan (Mengetahui / Kepala Unit Asrama) TIDAK PERNAH berdiri sendiri
+            di halaman terakhir; jika halaman tidak muat, baris tabel di atasnya ikut turun bersama TTD.
+        - Excel:
+          * Setiap sheet mengulang header tabel (print_title_rows = '$4:$4') saat cetak.
+          * Tidak pernah menyisipkan page break di baris judul (<= 4) sehingga judul tidak berdiri sendiri.
+          * Menyisipkan horizontal page break sebelum akhir tabel ketika blok TTD tidak muat di sisa halaman
+            sehingga baris data terakhir + baris TOTAL ikut turun bersama blok TTD.
         """
         import base64
         import io
@@ -2098,6 +2103,27 @@ class InventoryAndHouseholdTests(TestCase):
                     pages.append(decoded)
             return pages
 
+        def _assert_pdf_no_orphan_titles_or_signature(pdf_bytes, label):
+            pages = _extract_pdf_pages_text(pdf_bytes)
+            self.assertGreaterEqual(len(pages), 1, f'PDF kosong ({label})')
+            # Halaman 1: Judul Utama harus bersama Seksi 1 + Header Tabel 1 + minimal 1 baris barang
+            p1 = pages[0]
+            self.assertIn('LAPORAN INVENTARIS BARANG RUMAH TANGGA ASRAMA', p1, f'Judul utama hilang di P1 ({label})')
+            self.assertIn('1. Daftar Stok Barang Rumah Tangga', p1, f'Judul utama berdiri sendiri tanpa Seksi 1 di P1 ({label})')
+            self.assertIn('STOK AKTUAL', p1, f'Judul utama berdiri sendiri tanpa header Tabel 1 di P1 ({label})')
+            self.assertIn('Deterjen Cair Asrama', p1, f'Judul utama berdiri sendiri tanpa baris data Tabel 1 di P1 ({label})')
+            # Setiap halaman yang memuat judul Seksi 2 atau Seksi 3 harus memuat header tabelnya
+            for p_idx, p_txt in enumerate(pages, start=1):
+                if '2. Riwayat Pengambilan Barang' in p_txt:
+                    self.assertIn('JUMLAH KELUAR', p_txt, f'Judul Seksi 2 berdiri sendiri di halaman {p_idx} ({label})')
+                if '3. Riwayat Barang Masuk' in p_txt:
+                    self.assertIn('TANGGAL MASUK', p_txt, f'Judul Seksi 3 berdiri sendiri di halaman {p_idx} ({label})')
+            # Halaman terakhir: Blok TTD harus bersama header & data Tabel 3
+            last_page = pages[-1]
+            self.assertIn('Mengetahui,', last_page, f'Blok TTD hilang pada halaman terakhir ({label})')
+            self.assertIn('TANGGAL MASUK', last_page, f'Blok TTD berdiri sendiri tanpa header/baris tabel di atasnya ({label}, pages={len(pages)})')
+            self.assertIn('Vendor Pengadaan', last_page, f'Blok TTD tidak ditemani baris data tabel di halaman terakhir ({label}, pages={len(pages)})')
+
         item = HouseholdItem.objects.create(
             name='Deterjen Cair Asrama',
             category='Kebersihan',
@@ -2116,8 +2142,7 @@ class InventoryAndHouseholdTests(TestCase):
             self.assertEqual(ws.print_title_rows, '$4:$4')
             self.assertEqual(len(ws.row_breaks.brk), 0)
 
-        # 2. PDF sweeping berbagai jumlah baris Tabel 3 (termasuk zona kritis batas halaman):
-        #    halaman terakhir HARUS selalu memuat baris/header tabel di atasnya BERSAMA blok TTD
+        # 2. PDF sweeping berbagai jumlah baris Tabel 3 (termasuk zona kritis batas halaman)
         for target_in_count in (1, 3, 5, 8, 11, 13, 15, 16, 17, 18, 19, 20, 22, 26):
             current_count = HouseholdStockIn.objects.count()
             for idx in range(current_count + 1, target_in_count + 1):
@@ -2129,23 +2154,24 @@ class InventoryAndHouseholdTests(TestCase):
                 )
             res_pdf = self.client.get(reverse('household_export_pdf'))
             self.assertEqual(res_pdf.status_code, 200)
-            pages = _extract_pdf_pages_text(res_pdf.content)
-            self.assertGreaterEqual(len(pages), 1)
-            last_page = pages[-1]
-            self.assertIn('Mengetahui,', last_page, f'Blok TTD hilang pada halaman terakhir (count={target_in_count})')
-            self.assertIn(
-                'TANGGAL MASUK',
-                last_page,
-                f'Blok TTD berdiri sendiri tanpa header/baris tabel di atasnya (count={target_in_count}, pages={len(pages)})',
-            )
-            self.assertIn(
-                'Vendor Pengadaan',
-                last_page,
-                f'Blok TTD tidak ditemani baris data tabel di halaman terakhir (count={target_in_count}, pages={len(pages)})',
-            )
+            _assert_pdf_no_orphan_titles_or_signature(res_pdf.content, f'stock_in={target_in_count}')
 
-        # 3. Excel dengan 22 transaksi masuk (zona batas halaman 1 di A4 Landscape):
-        #    harus menyisipkan horizontal page break SEBELUM baris TOTAL agar baris data akhir + TOTAL + TTD pindah bersama
+        # 3. PDF dengan Tabel 1 berjumlah 18, 20, 22, 25 item (zona kritis yang sebelumnya membuat Judul Utama berdiri sendiri di P1)
+        for target_items in (18, 20, 22, 25):
+            cur_items = HouseholdItem.objects.count()
+            for idx in range(cur_items + 1, target_items + 1):
+                HouseholdItem.objects.create(
+                    name=f'Perlengkapan Asrama {idx:02d}',
+                    category='Kebersihan',
+                    unit='pcs',
+                    min_stock=3,
+                )
+            res_pdf_many = self.client.get(reverse('household_export_pdf'))
+            self.assertEqual(res_pdf_many.status_code, 200)
+            _assert_pdf_no_orphan_titles_or_signature(res_pdf_many.content, f'items={target_items}')
+
+        # 4. Excel dengan 22 transaksi masuk & 25 item (zona batas halaman 1 di A4 Landscape):
+        #    harus menyisipkan horizontal page break SEBELUM baris TOTAL dan TIDAK PERNAH di baris judul (<= 4)
         HouseholdStockIn.objects.all().delete()
         for idx in range(1, 23):
             HouseholdStockIn.objects.create(
@@ -2157,14 +2183,18 @@ class InventoryAndHouseholdTests(TestCase):
         res_xls_boundary = self.client.get(reverse('household_export_excel'))
         self.assertEqual(res_xls_boundary.status_code, 200)
         wb_boundary = openpyxl.load_workbook(io.BytesIO(res_xls_boundary.content))
+        for sheet_name in ('Stok Barang Rumah Tangga', 'Riwayat Pengambilan', 'Riwayat Barang Masuk'):
+            ws = wb_boundary[sheet_name]
+            self.assertEqual(ws.print_title_rows, '$4:$4')
+            for brk in ws.row_breaks.brk:
+                self.assertGreaterEqual(brk.id, 5, f'Page break pada {sheet_name} memisahkan judul dari data tabel')
+
         ws_in = wb_boundary['Riwayat Barang Masuk']
-        self.assertEqual(ws_in.print_title_rows, '$4:$4')
         total_row_idx = 5 + 22  # baris 27 adalah baris TOTAL
         self.assertIn('TOTAL (22 Transaksi)', str(ws_in.cell(row=total_row_idx, column=3).value))
         breaks = [b.id for b in ws_in.row_breaks.brk]
         self.assertTrue(len(breaks) >= 1, 'Sheet di batas halaman seharusnya menyisipkan page break agar TTD tidak berdiri sendiri')
         last_break = breaks[-1]
-        # Page break diletakkan sebelum baris data terakhir + TOTAL (sehingga minimal 2 baris data + TOTAL ikut turun bersama TTD)
         self.assertGreaterEqual(last_break, 5)
         self.assertLessEqual(last_break, total_row_idx - 2)
 

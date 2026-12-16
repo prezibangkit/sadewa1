@@ -3178,111 +3178,204 @@ def household_export_pdf_view(request):
     from reportlab.pdfgen import canvas as rl_canvas
     from reportlab.platypus import Flowable, Image as RLImage, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    class _TableWithKeepTrailing(Flowable):
+    class _TitledTableFlowable(Flowable):
         """
-        Membungkus Table bersama blok penutup (Spacer + TTD) agar blok TTD tidak pernah
-        berdiri sendiri di halaman terakhir: jika halaman tidak muat, minimal `min_tail_rows`
-        baris terakhir tabel (lengkap dengan header tabel ulang) ikut turun bersama TTD.
+        Membungkus blok judul (judul laporan/seksi + spacer) bersama ReportLab Table
+        dan opsional blok penutup (Spacer + blok TTD) agar:
+        1. Judul TIDAK PERNAH berdiri sendiri pada 1 halaman atau tertinggal di bawah halaman
+           tanpa diikuti minimal header + `min_head_rows` baris data tabel di bawahnya.
+        2. Bila sisa halaman cukup untuk judul + minimal `min_head_rows` baris, tabel langsung
+           dimulai di halaman yang sama dan memecah (split) secara normal ke halaman berikutnya.
+        3. Bila `trailing_flowables` (blok TTD) disertakan, blok TTD TIDAK PERNAH berdiri
+           sendiri di halaman terakhir: minimal `min_tail_rows` baris terakhir tabel (lengkap
+           dengan header tabel ulang) ikut turun bersama blok TTD.
         """
-        def __init__(self, table, trailing_flowables, min_tail_rows=2, max_frame_h=None):
+        def __init__(self, title_flowables, table, trailing_flowables=None, min_head_rows=1, min_tail_rows=2, max_frame_h=None):
             super().__init__()
+            self.title_flowables = list(title_flowables or [])
             self.table = table
-            self.trailing = list(trailing_flowables)
+            self.trailing = list(trailing_flowables or [])
+            self.min_head_rows = max(1, int(min_head_rows))
             self.min_tail_rows = max(1, int(min_tail_rows))
             self.max_frame_h = max_frame_h
+            self._title_sizes = []
+            self._title_h = 0.0
             self._table_h = 0.0
             self._trailing_sizes = []
+            self._trailing_h = 0.0
 
-        def wrap(self, availWidth, availHeight):
+        def _measure(self, availWidth, availHeight):
+            title_sizes = []
+            title_h = 0.0
+            max_w = 0.0
+            for fl in self.title_flowables:
+                fw, fh = fl.wrap(availWidth, availHeight)
+                title_sizes.append((fl, fw, fh))
+                title_h += fh
+                if fw > max_w:
+                    max_w = fw
             tw, th = self.table.wrap(availWidth, availHeight)
+            if tw > max_w:
+                max_w = tw
             trailing_sizes = []
             trailing_h = 0.0
             for fl in self.trailing:
                 fw, fh = fl.wrap(availWidth, availHeight)
                 trailing_sizes.append((fl, fw, fh))
                 trailing_h += fh
-            self._table_h = th
-            self._trailing_sizes = trailing_sizes
-            max_w = tw
-            for _, fw, _ in trailing_sizes:
                 if fw > max_w:
                     max_w = fw
+            return title_sizes, title_h, tw, th, trailing_sizes, trailing_h, max_w
+
+        def wrap(self, availWidth, availHeight):
+            (
+                self._title_sizes,
+                self._title_h,
+                _,
+                self._table_h,
+                self._trailing_sizes,
+                self._trailing_h,
+                max_w,
+            ) = self._measure(availWidth, availHeight)
             self.width = max_w
-            self.height = th + trailing_h
+            self.height = self._title_h + self._table_h + self._trailing_h
             return self.width, self.height
 
         def draw(self):
-            y = self.height - self._table_h
+            y = self.height
+            for fl, _, fh in self._title_sizes:
+                y -= fh
+                fl.drawOn(self.canv, 0, y)
+            y -= self._table_h
             self.table.drawOn(self.canv, 0, y)
             for fl, _, fh in self._trailing_sizes:
                 y -= fh
                 fl.drawOn(self.canv, 0, y)
 
         def split(self, availWidth, availHeight):
-            _, th = self.table.wrap(availWidth, availHeight)
-            trailing_h = sum(fl.wrap(availWidth, availHeight)[1] for fl in self.trailing)
-            if th + trailing_h <= availHeight:
+            _, title_h, _, th, _, trailing_h, _ = self._measure(availWidth, availHeight)
+            if title_h + th + trailing_h <= availHeight:
                 return [self]
 
             repeat_rows = getattr(self.table, 'repeatRows', 0) or 0
             total_rows = len(getattr(self.table, '_cellvalues', []))
             data_rows = max(0, total_rows - repeat_rows)
+            row_heights = getattr(self.table, '_rowHeights', None) or []
 
-            def _split_leaving_tail(tail_count):
-                split_idx = total_rows - tail_count
-                row_heights = getattr(self.table, '_rowHeights', None)
-                if split_idx <= repeat_rows or not row_heights:
+            avail_for_table = availHeight - title_h
+            min_first_rows = min(total_rows, repeat_rows + self.min_head_rows)
+            min_first_h = sum(row_heights[:min_first_rows]) if row_heights else 0.0
+
+            def _is_fresh_full_page():
+                return bool(self.max_frame_h and availHeight >= self.max_frame_h - 1.0)
+
+            # Jika ruang tersisa tidak cukup untuk judul + header + minimal min_head_rows baris data,
+            # pindahkan seluruh blok ke halaman berikutnya agar judul tidak pernah berdiri sendiri.
+            if avail_for_table < min_first_h:
+                if _is_fresh_full_page():
+                    return self.title_flowables + [self.table] + self.trailing
+                return []
+
+            def _split_table_at_row_count(first_total_rows):
+                if first_total_rows < min_first_rows or first_total_rows >= total_rows or not row_heights:
                     return None
-                target_h = sum(row_heights[:split_idx]) + 0.01
-                if target_h > availHeight:
+                target_h = sum(row_heights[:first_total_rows]) + 0.01
+                if target_h > avail_for_table:
                     return None
                 parts = self.table.split(availWidth, target_h)
                 if len(parts) >= 2:
                     return parts[0], parts[1]
                 return None
 
-            # Kasus 1: Tabel sendiri muat di halaman ini, namun blok TTD tidak muat
-            if th <= availHeight:
+            # Kasus A: Tidak ada trailing (Seksi 1 & Seksi 2)
+            if not self.trailing:
+                parts = self.table.split(availWidth, avail_for_table)
+                if len(parts) >= 2:
+                    p1, p2 = parts[0], parts[1]
+                    return [
+                        _TitledTableFlowable(
+                            self.title_flowables,
+                            p1,
+                            trailing_flowables=[],
+                            min_head_rows=self.min_head_rows,
+                            min_tail_rows=self.min_tail_rows,
+                            max_frame_h=self.max_frame_h,
+                        ),
+                        p2,
+                    ]
+                if _is_fresh_full_page():
+                    return self.title_flowables + [self.table]
+                return []
+
+            # Kasus B: Ada trailing (Seksi 3 + Blok TTD)
+            # Jika Seksi 3 ringkas (<= 4 baris data) dan muat 1 halaman penuh bersama judul + TTD,
+            # pindahkan seluruh Seksi 3 + TTD utuh ke halaman berikutnya daripada memecahnya.
+            if (
+                self.title_flowables
+                and data_rows <= 4
+                and self.max_frame_h
+                and (title_h + th + trailing_h) <= self.max_frame_h
+                and not _is_fresh_full_page()
+            ):
+                return []
+
+            # Subkasus B1: Tabel sendiri muat di sisa halaman, TETAPI blok TTD tidak muat
+            if th <= avail_for_table:
                 if data_rows > self.min_tail_rows:
-                    res = _split_leaving_tail(self.min_tail_rows)
+                    res = _split_table_at_row_count(total_rows - self.min_tail_rows)
                     if res:
                         p1, p2 = res
                         return [
-                            p1,
-                            _TableWithKeepTrailing(
+                            _TitledTableFlowable(
+                                self.title_flowables,
+                                p1,
+                                trailing_flowables=[],
+                                min_head_rows=self.min_head_rows,
+                                min_tail_rows=self.min_tail_rows,
+                                max_frame_h=self.max_frame_h,
+                            ),
+                            _TitledTableFlowable(
+                                [],
                                 p2,
-                                self.trailing,
+                                trailing_flowables=self.trailing,
+                                min_head_rows=1,
                                 min_tail_rows=self.min_tail_rows,
                                 max_frame_h=self.max_frame_h,
                             ),
                         ]
-                # Baris data sedikit: pindahkan seluruh tabel + TTD ke halaman berikutnya
-                if self.max_frame_h and (th + trailing_h > self.max_frame_h) and (availHeight >= self.max_frame_h - 1.0):
-                    return [self.table, KeepTogether(self.trailing)]
+                if _is_fresh_full_page() and (title_h + th + trailing_h > self.max_frame_h):
+                    return self.title_flowables + [self.table, KeepTogether(self.trailing)]
                 return []
 
-            # Kasus 2: Tabel sendiri lebih tinggi dari sisa halaman ini
-            parts = self.table.split(availWidth, availHeight)
-            if not parts:
-                return []
-            if len(parts) == 1:
-                if self.max_frame_h and (availHeight >= self.max_frame_h - 1.0):
-                    return [self.table, KeepTogether(self.trailing)]
+            # Subkasus B2: Tabel sendiri lebih tinggi dari sisa halaman ini
+            parts = self.table.split(availWidth, avail_for_table)
+            if not parts or len(parts) == 1:
+                if _is_fresh_full_page():
+                    return self.title_flowables + [self.table, KeepTogether(self.trailing)]
                 return []
 
             p1, p2 = parts[0], parts[1]
             p2_repeat = getattr(p2, 'repeatRows', 0) or 0
             p2_data_rows = max(0, len(getattr(p2, '_cellvalues', [])) - p2_repeat)
             if p2_data_rows < self.min_tail_rows and data_rows > self.min_tail_rows:
-                res = _split_leaving_tail(self.min_tail_rows)
+                res = _split_table_at_row_count(total_rows - self.min_tail_rows)
                 if res:
                     p1, p2 = res
 
             return [
-                p1,
-                _TableWithKeepTrailing(
+                _TitledTableFlowable(
+                    self.title_flowables,
+                    p1,
+                    trailing_flowables=[],
+                    min_head_rows=self.min_head_rows,
+                    min_tail_rows=self.min_tail_rows,
+                    max_frame_h=self.max_frame_h,
+                ),
+                _TitledTableFlowable(
+                    [],
                     p2,
-                    self.trailing,
+                    trailing_flowables=self.trailing,
+                    min_head_rows=1,
                     min_tail_rows=self.min_tail_rows,
                     max_frame_h=self.max_frame_h,
                 ),
@@ -3334,13 +3427,13 @@ def household_export_pdf_view(request):
         bottomMargin=1.7 * cm,
         title='Laporan Inventaris Barang Rumah Tangga',
     )
-    usable_w = page_size[0] - 2.8 * cm
-    usable_h = page_size[1] - doc.topMargin - doc.bottomMargin - 12
+    usable_w = doc.width - 12
+    usable_h = doc.height - 12
 
     styles = getSampleStyleSheet()
     st_title = ParagraphStyle('HHTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=14, leading=18, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
     st_sub = ParagraphStyle('HHSub', parent=styles['Normal'], fontName='Helvetica', fontSize=9, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#475569'))
-    st_sec = ParagraphStyle('HHSec', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10.5, leading=14, alignment=TA_LEFT, textColor=colors.HexColor('#065F46'), spaceAfter=0.15 * cm, keepWithNext=True)
+    st_sec = ParagraphStyle('HHSec', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10.5, leading=14, alignment=TA_LEFT, textColor=colors.HexColor('#065F46'))
     st_th = ParagraphStyle('HHTH', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, leading=10.5, alignment=TA_CENTER, textColor=colors.white)
     st_td_c = ParagraphStyle('HHTDC', parent=styles['Normal'], fontName='Helvetica', fontSize=8, leading=11, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
     st_sign = ParagraphStyle('HHSign', parent=styles['Normal'], fontName='Helvetica', fontSize=9, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
@@ -3358,13 +3451,15 @@ def household_export_pdf_view(request):
     in_col_label = 'MASUK (PERIODE)' if (data['has_date_filter'] or data['allocation_filter']) else 'TOTAL MASUK'
     out_col_label = 'KELUAR (PERIODE)' if (data['has_date_filter'] or data['allocation_filter']) else 'TOTAL KELUAR'
 
-    story = [
+    story = []
+    sec1_header_flowables = [
         Paragraph('LAPORAN INVENTARIS BARANG RUMAH TANGGA ASRAMA', st_title),
         Paragraph('Unit Asrama, Kelas, &amp; Tata Boga — Balai Pendidikan dan Pelatihan Penerbangan (BP3) Curug', st_sub),
         Spacer(1, 0.15 * cm),
         Paragraph(' &nbsp;|&nbsp; '.join(meta_parts), st_sub),
         Spacer(1, 0.35 * cm),
         Paragraph('1. Daftar Stok Barang Rumah Tangga', st_sec),
+        Spacer(1, 0.15 * cm),
     ]
 
     # Cek apakah ada kolom KETERANGAN yang terisi di Tabel 1
@@ -3450,11 +3545,19 @@ def household_export_pdf_view(request):
     if items:
         tbl1_style.append(('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#ECFDF5')))
     tbl1.setStyle(TableStyle(tbl1_style))
-    story.append(tbl1)
+    story.append(_TitledTableFlowable(
+        sec1_header_flowables,
+        tbl1,
+        min_head_rows=1,
+        max_frame_h=usable_h,
+    ))
 
     # Tabel 2: Riwayat Pengambilan Barang (Keluar)
     story.append(Spacer(1, 0.45 * cm))
-    story.append(Paragraph(f'2. Riwayat Pengambilan Barang (Keluar) — {len(stock_out_list)} Transaksi', st_sec))
+    sec2_header_flowables = [
+        Paragraph(f'2. Riwayat Pengambilan Barang (Keluar) — {len(stock_out_list)} Transaksi', st_sec),
+        Spacer(1, 0.15 * cm),
+    ]
 
     has_out_notes = any((rec.notes or '').strip() for rec in stock_out_list)
     out_hdr = [
@@ -3508,11 +3611,19 @@ def household_export_pdf_view(request):
         ('LEFTPADDING', (0, 0), (-1, -1), 4),
         ('RIGHTPADDING', (0, 0), (-1, -1), 4),
     ]))
-    story.append(tbl2)
+    story.append(_TitledTableFlowable(
+        sec2_header_flowables,
+        tbl2,
+        min_head_rows=1,
+        max_frame_h=usable_h,
+    ))
 
     # Tabel 3: Riwayat Barang Masuk
     story.append(Spacer(1, 0.45 * cm))
-    sec3_title = Paragraph(f'3. Riwayat Barang Masuk (Restock) — {len(stock_in_list)} Transaksi', st_sec)
+    sec3_header_flowables = [
+        Paragraph(f'3. Riwayat Barang Masuk (Restock) — {len(stock_in_list)} Transaksi', st_sec),
+        Spacer(1, 0.15 * cm),
+    ]
 
     has_in_notes = any((rec.notes or '').strip() for rec in stock_in_list)
     in_hdr = [
@@ -3608,25 +3719,16 @@ def household_export_pdf_view(request):
         ('RIGHTPADDING', (0, 0), (-1, -1), 6),
     ]))
 
-    # Pastikan blok TTD tidak pernah berdiri sendiri di halaman terakhir:
-    # - Jika Tabel 3 ringkas (<= 4 baris data) dan muat 1 halaman bersama TTD, ikat utuh seluruh Seksi 3 + TTD.
-    # - Jika Tabel 3 panjang, gunakan _TableWithKeepTrailing agar minimal 2 baris terakhir Tabel 3
-    #   (lengkap dengan header tabel ulang) ikut turun ke halaman terakhir bersama blok TTD.
-    _, sec3_h = sec3_title.wrap(usable_w, usable_h)
-    _, tbl3_h = tbl3.wrap(usable_w, usable_h)
-    _, sp_h = sig_spacer.wrap(usable_w, usable_h)
-    _, sign_h = sign_wrapper.wrap(usable_w, usable_h)
-    sec3_data_rows = max(0, len(in_rows) - 1)
-    if sec3_data_rows <= 4 and (sec3_h + 0.15 * cm + tbl3_h + sp_h + sign_h) <= usable_h:
-        story.append(KeepTogether([sec3_title, tbl3, sig_spacer, sign_wrapper]))
-    else:
-        story.append(sec3_title)
-        story.append(_TableWithKeepTrailing(
-            tbl3,
-            [sig_spacer, sign_wrapper],
-            min_tail_rows=2,
-            max_frame_h=usable_h,
-        ))
+    # Pastikan judul Seksi 3 tidak pernah berdiri sendiri di bawah halaman
+    # dan blok TTD tidak pernah berdiri sendiri di halaman terakhir.
+    story.append(_TitledTableFlowable(
+        sec3_header_flowables,
+        tbl3,
+        trailing_flowables=[sig_spacer, sign_wrapper],
+        min_head_rows=1,
+        min_tail_rows=2,
+        max_frame_h=usable_h,
+    ))
 
     doc.build(story, canvasmaker=HouseholdNumberedCanvas)
     pdf_bytes = buf.getvalue()
