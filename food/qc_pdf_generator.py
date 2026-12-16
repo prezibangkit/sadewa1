@@ -166,6 +166,26 @@ def get_scaled_flowable_image(image_field_or_path, max_width=250, max_height=110
     return None
 
 
+def get_kanit_signature_image_path():
+    """Mencari path file tanda tangan resmi Kepala Unit Asrama (ADE SUGANDI)."""
+    base_dir = str(settings.BASE_DIR)
+    candidates = [
+        os.path.join(base_dir, 'static', 'image', 'ttd_kepala_asrama_transparent.png'),
+        os.path.join(base_dir, 'staticfiles', 'image', 'ttd_kepala_asrama_transparent.png'),
+        os.path.join(base_dir, 'static', 'image', 'ttd_kepala_asrama.png'),
+        os.path.join(base_dir, 'staticfiles', 'image', 'ttd_kepala_asrama.png'),
+    ]
+    static_root = getattr(settings, 'STATIC_ROOT', None)
+    if static_root:
+        candidates.append(os.path.join(str(static_root), 'image', 'ttd_kepala_asrama_transparent.png'))
+        candidates.append(os.path.join(str(static_root), 'image', 'ttd_kepala_asrama.png'))
+
+    for c in candidates:
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
 def generate_food_qc_pdf_bytes(inspection):
     """
     Menghasilkan berkas PDF Quality Control (QC) Permakanan Peserta Diklat:
@@ -468,7 +488,16 @@ def generate_food_qc_pdf_bytes(inspection):
     story.append(photo_table)
     story.append(Spacer(1, 4))
 
-    # 5. Kolom Tanda Tangan Petugas QC (Sisi Kanan)
+    # 5. Kolom Tanda Tangan: Kiri (Mengetahui, Kepala Unit Asrama - ADE SUGANDI) & Kanan (Petugas QC)
+    kanit_sig_path = get_kanit_signature_image_path()
+    kanit_sig_flowable = (
+        get_scaled_flowable_image(kanit_sig_path, max_width=95, max_height=40)
+        if kanit_sig_path
+        else None
+    )
+    if not kanit_sig_flowable:
+        kanit_sig_flowable = Spacer(1, 40)
+
     sig_flowable = None
     if inspection.signature_data:
         try:
@@ -489,24 +518,36 @@ def generate_food_qc_pdf_bytes(inspection):
         inspection.inspector.full_name if inspection.inspector else "Petugas QC"
     )
 
-    sign_block = [
-        Paragraph("<b>Petugas Quality Control,</b>", style_sign_center),
+    left_sign_block = [
+        Paragraph("Mengetahui,<br/><b>Kepala Unit Asrama,</b>", style_sign_center),
+        Spacer(1, 1),
+        kanit_sig_flowable,
+        Spacer(1, 1),
+        Paragraph("<b>( ADE SUGANDI )</b>", style_sign_center),
+    ]
+
+    right_sign_block = [
+        Paragraph("<br/><b>Petugas Quality Control,</b>", style_sign_center),
         Spacer(1, 1),
         sig_flowable,
         Spacer(1, 1),
-        Paragraph(f"<b>( {inspector_name_display.upper()} )</b>", style_sign_center),
+        Paragraph(f"<b>( {xml_escape(inspector_name_display.upper())} )</b>", style_sign_center),
     ]
 
-    sign_table = Table([[Paragraph("", style_cell), sign_block]], colWidths=[340, 205])
+    sign_table = Table(
+        [[left_sign_block, Paragraph("", style_cell), right_sign_block]],
+        colWidths=[215, 115, 215],
+    )
     sign_table.setStyle(TableStyle([
         ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-        ('ALIGN', (1, 0), (1, 0), 'CENTER'),
+        ('ALIGN', (0, 0), (0, 0), 'CENTER'),
+        ('ALIGN', (2, 0), (2, 0), 'CENTER'),
         ('LEFTPADDING', (0, 0), (-1, -1), 0),
         ('RIGHTPADDING', (0, 0), (-1, -1), 0),
         ('TOPPADDING', (0, 0), (-1, -1), 0),
         ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
     ]))
-    story.append(sign_table)
+    story.append(KeepTogether([sign_table]))
 
     # Build PDF
     doc.build(story, canvasmaker=QCNumberedCanvas)
