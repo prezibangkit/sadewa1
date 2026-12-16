@@ -2064,6 +2064,145 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertIsNotNone(rec)
         self.assertEqual(rec.recipient_name, 'Andi Wijaya')
 
+    def test_household_cart_persistence_and_stock_mutation_role_visibility(self):
+        """
+        Memastikan pada halaman Barang Rumah Tangga:
+        1. Keterangan '+ masuk' dan '- keluar' pada kartu Stok Aktual (serta kolom Total Masuk/Keluar tabel)
+           HANYA terlihat oleh Super Admin dan Admin Asrama; role lain (Petugas, Viewer, dll.) hanya melihat
+           Sisa Stok Aktual saja.
+        2. Persistensi keranjang (localStorage per akun + katalog lengkap pada HOUSEHOLD_CATALOG) aktif
+           agar barang di keranjang tidak hilang saat mencari nama barang baru, dan flag pembersihan keranjang
+           hanya aktif setelah checkout berhasil.
+        """
+        from access.models import MenuPermission
+        from accounts.models import RoleDefinition
+        from .models import HouseholdItem, HouseholdStockIn, HouseholdStockOut
+
+        RoleDefinition.objects.get_or_create(
+            code='admin_asrama',
+            defaults={'name': 'Admin Asrama', 'is_system': False},
+        )
+        MenuPermission.objects.update_or_create(
+            role='Viewer',
+            menu_key='inventory_household',
+            defaults={'level': 1, 'custom_allowed': True},
+        )
+        admin_asrama = User.objects.create_user(
+            username='admin_asrama_hh',
+            password='password123',
+            role='admin_asrama',
+            full_name='Admin Asrama Uji',
+            status='active',
+        )
+        petugas = User.objects.create_user(
+            username='petugas_hh_vis',
+            password='password123',
+            role='Petugas',
+            full_name='Petugas Uji',
+            status='active',
+        )
+        viewer = User.objects.create_user(
+            username='viewer_hh_vis',
+            password='password123',
+            role='Viewer',
+            full_name='Viewer Uji',
+            status='active',
+        )
+
+        item1 = HouseholdItem.objects.create(name='Sabun Cuci Piring', category='Kebersihan', unit='botol', min_stock=3)
+        item2 = HouseholdItem.objects.create(name='Handuk Kamar Executive', category='Linen', unit='pcs', min_stock=2)
+        HouseholdStockIn.objects.create(item=item1, quantity=15, recorded_by=self.user)
+        HouseholdStockOut.objects.create(item=item1, quantity=4, allocation='Dapur', recipient_name='Staf', recorded_by=self.user)
+        HouseholdStockIn.objects.create(item=item2, quantity=8, recorded_by=self.user)
+
+        # 1. Super Admin -> melihat '+15 masuk', '-4 keluar', Total Masuk, Total Keluar
+        res_super = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_super.status_code, 200)
+        self.assertTrue(res_super.context['can_view_stock_mutation'])
+        self.assertContains(res_super, '+15 masuk')
+        self.assertContains(res_super, '-4 keluar')
+        self.assertContains(res_super, 'Total Masuk')
+        self.assertContains(res_super, 'Total Keluar')
+
+        # 2. Admin Asrama -> melihat '+15 masuk', '-4 keluar', Total Masuk, Total Keluar
+        self.client.logout()
+        self.client.login(username='admin_asrama_hh', password='password123')
+        res_aa = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_aa.status_code, 200)
+        self.assertTrue(res_aa.context['can_view_stock_mutation'])
+        self.assertContains(res_aa, '+15 masuk')
+        self.assertContains(res_aa, '-4 keluar')
+        self.assertContains(res_aa, 'Total Masuk')
+        self.assertContains(res_aa, 'Total Keluar')
+
+        # 3. Petugas -> TIDAK melihat '+15 masuk', '-4 keluar', kolom Total Masuk/Keluar; hanya Sisa Stok Aktual (11 botol)
+        self.client.logout()
+        self.client.login(username='petugas_hh_vis', password='password123')
+        res_pet = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_pet.status_code, 200)
+        self.assertFalse(res_pet.context['can_view_stock_mutation'])
+        self.assertNotContains(res_pet, '+15 masuk')
+        self.assertNotContains(res_pet, '-4 keluar')
+        self.assertNotContains(res_pet, '>Total Masuk</th>')
+        self.assertNotContains(res_pet, '>Total Keluar</th>')
+        self.assertContains(res_pet, 'Stok Aktual')
+        self.assertContains(res_pet, '11')
+
+        # 4. Viewer -> juga TIDAK melihat '+15 masuk' / '-4 keluar'
+        self.client.logout()
+        self.client.login(username='viewer_hh_vis', password='password123')
+        res_vw = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res_vw.status_code, 200)
+        self.assertFalse(res_vw.context['can_view_stock_mutation'])
+        self.assertNotContains(res_vw, '+15 masuk')
+        self.assertNotContains(res_vw, '-4 keluar')
+
+        # 5. Persistensi keranjang saat pencarian nama barang baru (?q=Handuk):
+        #    HOUSEHOLD_CATALOG tetap memuat item1 & item2, helper localStorage aktif, dan CLEAR_TAKE_CART_ON_LOAD = false
+        self.client.logout()
+        self.client.login(username='petugas_hh_vis', password='password123')
+        res_search = self.client.get(reverse('inventory_household'), {'q': 'Handuk'})
+        self.assertEqual(res_search.status_code, 200)
+        self.assertFalse(res_search.context['clear_take_cart_after_submit'])
+        self.assertFalse(res_search.context['clear_restock_cart_after_submit'])
+        self.assertContains(res_search, f"sadewa_household_take_cart_u{petugas.id}")
+        self.assertContains(res_search, 'saveMarketplaceCartsToStorage()')
+        self.assertContains(res_search, 'restoreMarketplaceCartsFromStorage()')
+        self.assertContains(res_search, 'const CLEAR_TAKE_CART_ON_LOAD = false;')
+        # Meskipun hasil pencarian hanya menampilkan Handuk, HOUSEHOLD_CATALOG tetap memuat Sabun Cuci Piring agar item di keranjang bertahan
+        self.assertContains(res_search, 'Sabun Cuci Piring')
+        self.assertContains(res_search, 'Handuk Kamar Executive')
+
+        # 6. Setelah checkout pengambilan berhasil, reload berikutnya mengirim CLEAR_TAKE_CART_ON_LOAD = true (sekali pakai)
+        res_checkout = self.client.post(reverse('household_stock_out'), {
+            'allocation': 'Gedung Arjuna',
+            'recipient_name': 'Petugas Uji',
+            'item_id[]': [str(item1.id)],
+            'quantity[]': ['2'],
+        })
+        self.assertEqual(res_checkout.status_code, 302)
+        res_after = self.client.get(reverse('inventory_household'))
+        self.assertTrue(res_after.context['clear_take_cart_after_submit'])
+        self.assertContains(res_after, 'const CLEAR_TAKE_CART_ON_LOAD = true;')
+        # Reload selanjutnya (misal mencari barang lagi) flag kembali false agar keranjang baru bertahan
+        res_next = self.client.get(reverse('inventory_household'), {'q': 'Sabun'})
+        self.assertFalse(res_next.context['clear_take_cart_after_submit'])
+        self.assertContains(res_next, 'const CLEAR_TAKE_CART_ON_LOAD = false;')
+
+        # 7. Setelah restock masuk berhasil (oleh Admin), reload berikutnya mengirim CLEAR_RESTOCK_CART_ON_LOAD = true
+        self.client.logout()
+        self.client.login(username=self.user.username, password='password123')
+        res_restock = self.client.post(reverse('household_stock_in'), {
+            'mode': 'existing',
+            'restock_item_id[]': [str(item2.id)],
+            'restock_quantity[]': ['5'],
+            'source_origin': 'Pengadaan Rutin',
+        })
+        self.assertEqual(res_restock.status_code, 302)
+        res_after_in = self.client.get(reverse('inventory_household'))
+        self.assertTrue(res_after_in.context['clear_restock_cart_after_submit'])
+        self.assertContains(res_after_in, 'const CLEAR_RESTOCK_CART_ON_LOAD = true;')
+
     def test_household_export_pdf_and_excel_signature_not_orphaned(self):
         """
         Memastikan pada Export PDF & Excel Laporan Inventaris Barang Rumah Tangga:
