@@ -2958,12 +2958,18 @@ def inventory_household_view(request):
     )
 
     report_setting = HouseholdReportSetting.get_solo()
+    default_recipient_name = (
+        (getattr(request.user, 'full_name', '') or '').strip()
+        or (request.user.get_full_name() or '').strip()
+        or (getattr(request.user, 'username', '') or '').strip()
+    )
 
     context = {
         'items': filtered_items,
         'dropdown_items': dropdown_items,
         'allocation_options': allocation_options,
         'report_setting': report_setting,
+        'default_recipient_name': default_recipient_name,
         'total_items': total_items,
         'total_actual_stock': total_actual_stock,
         'count_habis': count_habis,
@@ -4004,6 +4010,12 @@ def household_stock_out_view(request):
     if request.method == 'POST':
         allocation = request.POST.get('allocation', '').strip()
         recipient_name = request.POST.get('recipient_name', '').strip()
+        if not recipient_name:
+            recipient_name = (
+                (getattr(request.user, 'full_name', '') or '').strip()
+                or (request.user.get_full_name() or '').strip()
+                or (getattr(request.user, 'username', '') or '').strip()
+            )
         date = request.POST.get('date') or timezone.localdate()
         notes = request.POST.get('notes', '').strip()
 
