@@ -545,6 +545,14 @@ class HouseholdReportSetting(models.Model):
         default=True,
         verbose_name="Tampilkan Baner Katalog Input & Pengambilan"
     )
+    show_export_buttons = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Tombol Export PDF & Excel"
+    )
+    show_stock_out_button = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Tombol Form Pengambilan Barang"
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -575,6 +583,8 @@ class HouseholdReportSetting(models.Model):
             0 if self.show_card_stok_menipis else 1,
             0 if self.show_card_stok_habis else 1,
             0 if self.show_marketplace_banner else 1,
+            0 if self.show_export_buttons else 1,
+            0 if self.show_stock_out_button else 1,
         ])
 
     @classmethod
