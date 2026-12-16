@@ -525,14 +525,57 @@ class HouseholdReportSetting(models.Model):
         default=True,
         verbose_name="Gunakan TTD Resmi Default jika Belum Upload"
     )
+    show_card_katalog = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Kartu Katalog Barang"
+    )
+    show_card_stok_aktual = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Kartu Stok Aktual"
+    )
+    show_card_stok_menipis = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Kartu Stok Menipis"
+    )
+    show_card_stok_habis = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Kartu Stok Habis"
+    )
+    show_marketplace_banner = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Baner Katalog Input & Pengambilan"
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "Pengaturan TTD Laporan Barang Rumah Tangga"
-        verbose_name_plural = "Pengaturan TTD Laporan Barang Rumah Tangga"
+        verbose_name = "Pengaturan TTD & Tampilan Barang Rumah Tangga"
+        verbose_name_plural = "Pengaturan TTD & Tampilan Barang Rumah Tangga"
 
     def __str__(self):
         return f"{self.head_title} - {self.head_name}"
+
+    @property
+    def visible_kpi_card_count(self):
+        return sum([
+            1 if self.show_card_katalog else 0,
+            1 if self.show_card_stok_aktual else 0,
+            1 if self.show_card_stok_menipis else 0,
+            1 if self.show_card_stok_habis else 0,
+        ])
+
+    @property
+    def has_any_kpi_card(self):
+        return self.visible_kpi_card_count > 0
+
+    @property
+    def hidden_display_count(self):
+        return sum([
+            0 if self.show_card_katalog else 1,
+            0 if self.show_card_stok_aktual else 1,
+            0 if self.show_card_stok_menipis else 1,
+            0 if self.show_card_stok_habis else 1,
+            0 if self.show_marketplace_banner else 1,
+        ])
 
     @classmethod
     def get_solo(cls):
