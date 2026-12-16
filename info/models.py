@@ -1153,6 +1153,9 @@ class NotaDinasSetting(models.Model):
         default='Yth. Pejabat Pembuat Komitmen BP3 Curug',
         verbose_name="Tembusan (Default)"
     )
+    default_tembusan_width = models.PositiveIntegerField(default=420, verbose_name="Lebar Kolom Tembusan Default (px)")
+    default_tembusan_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal Tembusan Default (px)")
+    default_tembusan_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal Tembusan Default (px)")
     has_custom_template = models.BooleanField(default=False, verbose_name="Template Pernah Disimpan")
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1244,6 +1247,9 @@ class NotaDinas(models.Model):
         default='Yth. Pejabat Pembuat Komitmen BP3 Curug',
         verbose_name="Daftar Tembusan"
     )
+    tembusan_width = models.PositiveIntegerField(default=420, verbose_name="Lebar Kolom Tembusan (px)")
+    tembusan_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal Tembusan (px)")
+    tembusan_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal Tembusan (px)")
 
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

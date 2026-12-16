@@ -201,6 +201,9 @@ def _parse_nodin_payload(request, existing=None):
         'sig_offset_y': _safe_int(request.POST.get('sig_offset_y'), existing.sig_offset_y if existing else setting.default_sig_offset_y, -220, 220),
         'tembusan_label': request.POST.get('tembusan_label', 'Tembusan  :').strip(),
         'tembusan': request.POST.get('tembusan', '').strip(),
+        'tembusan_width': _safe_int(request.POST.get('tembusan_width'), existing.tembusan_width if existing else setting.default_tembusan_width, 180, 708),
+        'tembusan_offset_x': _safe_int(request.POST.get('tembusan_offset_x'), existing.tembusan_offset_x if existing else setting.default_tembusan_offset_x, -80, 520),
+        'tembusan_offset_y': _safe_int(request.POST.get('tembusan_offset_y'), existing.tembusan_offset_y if existing else setting.default_tembusan_offset_y, -450, 350),
     }
 
 
@@ -253,6 +256,9 @@ def _save_last_nodin_template(payload, clear_custom_kop=False):
 
     setting.default_tembusan_label = payload.get('tembusan_label', setting.default_tembusan_label)
     setting.default_tembusan = payload.get('tembusan', '')
+    setting.default_tembusan_width = payload.get('tembusan_width', setting.default_tembusan_width)
+    setting.default_tembusan_offset_x = payload.get('tembusan_offset_x', setting.default_tembusan_offset_x)
+    setting.default_tembusan_offset_y = payload.get('tembusan_offset_y', setting.default_tembusan_offset_y)
     setting.has_custom_template = True
     setting.save()
     return setting
@@ -344,6 +350,9 @@ def nodin_list_view(request):
             'sig_offset_y': editing_nodin.sig_offset_y,
             'tembusan_label': editing_nodin.tembusan_label,
             'tembusan': editing_nodin.tembusan,
+            'tembusan_width': editing_nodin.tembusan_width,
+            'tembusan_offset_x': editing_nodin.tembusan_offset_x,
+            'tembusan_offset_y': editing_nodin.tembusan_offset_y,
         }
     elif duplicate_id:
         src = get_object_or_404(NotaDinas, pk=duplicate_id)
@@ -382,6 +391,9 @@ def nodin_list_view(request):
             'sig_offset_y': src.sig_offset_y,
             'tembusan_label': src.tembusan_label,
             'tembusan': src.tembusan,
+            'tembusan_width': src.tembusan_width,
+            'tembusan_offset_x': src.tembusan_offset_x,
+            'tembusan_offset_y': src.tembusan_offset_y,
         }
     else:
         draft_place = (setting.default_letter_place or DEFAULT_NODIN_PLACE).strip()
@@ -435,6 +447,9 @@ def nodin_list_view(request):
             'sig_offset_y': setting.default_sig_offset_y or 0,
             'tembusan_label': setting.default_tembusan_label if setting.has_custom_template else (setting.default_tembusan_label or 'Tembusan  :'),
             'tembusan': setting.default_tembusan,
+            'tembusan_width': setting.default_tembusan_width or 420,
+            'tembusan_offset_x': setting.default_tembusan_offset_x or 0,
+            'tembusan_offset_y': setting.default_tembusan_offset_y or 0,
         }
 
     nodin_records = NotaDinas.objects.select_related('created_by').all()[:100]
@@ -671,6 +686,9 @@ def nodin_settings_save_view(request):
             setting.default_sig_offset_x = 0
             setting.default_sig_offset_y = 0
             setting.default_tembusan_label = 'Tembusan  :'
+            setting.default_tembusan_width = 420
+            setting.default_tembusan_offset_x = 0
+            setting.default_tembusan_offset_y = 0
             setting.default_template_signature = ''
             setting.default_head_signature_type = 'official'
             setting.has_custom_template = False

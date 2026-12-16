@@ -262,6 +262,53 @@ class PositionedImageFlowable(Flowable):
         )
 
 
+class PositionedFlowableBlock(Flowable):
+    """
+    Flowable blok teks/paragraf PDF (mis. blok Tembusan) yang menghormati lebar serta
+    offset X/Y hasil drag-and-drop dari editor NODIN.
+    - offset_x positif menggeser ke kanan; negatif ke kiri.
+    - offset_y positif menggeser ke bawah; negatif menggeser ke atas (mis. sejajar blok TTD)
+      tanpa memaksa halaman kosong ekstra.
+    """
+    def __init__(self, flowables, block_w_pt, offset_x_pt=0.0, offset_y_pt=0.0):
+        super().__init__()
+        self.flowables = list(flowables or [])
+        self.block_w = float(block_w_pt)
+        self.offset_x = float(offset_x_pt)
+        self.offset_y = float(offset_y_pt)
+        self._measured = []
+        self._total_h = 0.0
+        self._eff_h = 0.0
+        self._avail_w = float(block_w_pt)
+
+    def wrap(self, availWidth, availHeight):
+        avail_w = float(availWidth) if availWidth else self.block_w
+        inner_w = max(2.0 * cm, min(self.block_w, avail_w))
+        measured = []
+        total_h = 0.0
+        for fl in self.flowables:
+            fw, fh = fl.wrap(inner_w, availHeight)
+            measured.append((fl, fw, fh))
+            total_h += fh
+        self._measured = measured
+        self._total_h = total_h
+        self._avail_w = avail_w
+        if self.offset_y < 0:
+            self._eff_h = max(0.0, total_h + self.offset_y)
+        else:
+            self._eff_h = total_h + self.offset_y
+        self.width = avail_w
+        self.height = self._eff_h
+        return avail_w, self._eff_h
+
+    def draw(self):
+        x = max(-1.8 * cm, min(self._avail_w - 2.0 * cm, self.offset_x))
+        y = self._eff_h - self.offset_y
+        for fl, _, fh in self._measured:
+            y -= fh
+            fl.drawOn(self.canv, x, y)
+
+
 def _get_image_aspect_size(img_bytes, max_width_cm, max_height_cm):
     try:
         with PILImage.open(io.BytesIO(img_bytes)) as im:
@@ -562,20 +609,41 @@ def generate_nodin_pdf_bytes(nodin):
         ('TOPPADDING', (0, 0), (-1, -1), 0),
         ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
     ]))
-    story.append(KeepTogether([sig_table]))
-
-    # 8. Tembusan (kiri bawah)
+    # 8. Tembusan (mendukung posisi & lebar hasil drag-and-drop dari editor)
     tembusan_label = str(_get_field(nodin, 'tembusan_label', 'Tembusan  :')).strip()
     tembusan_text = str(_get_field(nodin, 'tembusan', '')).strip()
+    temb_w_px = _get_int_field(nodin, 'tembusan_width', 420, 180, 708)
+    temb_x_px = _get_int_field(nodin, 'tembusan_offset_x', 0, -80, 520)
+    temb_y_px = _get_int_field(nodin, 'tembusan_offset_y', 0, -450, 350)
+
     if tembusan_text:
-        story.append(Spacer(1, 0.65 * cm))
         temb_block = []
         if tembusan_label:
             temb_block.append(Paragraph(f"<b>{xml_escape(tembusan_label)}</b>", style_tembusan))
         for line in tembusan_text.split('\n'):
             if line.strip():
                 temb_block.append(Paragraph(xml_escape(line.strip()), style_tembusan))
-        story.append(KeepTogether(temb_block))
+
+        if temb_x_px != 0 or temb_y_px != 0 or temb_w_px < 700:
+            temb_flowable = PositionedFlowableBlock(
+                temb_block,
+                block_w_pt=temb_w_px * EDITOR_PX_TO_CM * cm,
+                offset_x_pt=temb_x_px * EDITOR_PX_TO_CM * cm,
+                offset_y_pt=temb_y_px * EDITOR_PX_TO_CM * cm,
+            )
+            if temb_y_px < 0:
+                # Digeser ke atas (mis. sejajar blok TTD): ikat bersama sig_table agar 1 halaman
+                story.append(KeepTogether([sig_table, Spacer(1, 0.65 * cm), temb_flowable]))
+            else:
+                story.append(KeepTogether([sig_table]))
+                story.append(Spacer(1, 0.65 * cm))
+                story.append(KeepTogether([temb_flowable]))
+        else:
+            story.append(KeepTogether([sig_table]))
+            story.append(Spacer(1, 0.65 * cm))
+            story.append(KeepTogether(temb_block))
+    else:
+        story.append(KeepTogether([sig_table]))
 
     doc.build(story, canvasmaker=NodinNumberedCanvas)
     return buf.getvalue()
@@ -925,13 +993,38 @@ def generate_nodin_docx_bytes(nodin):
         r_nip = p_nip.add_run(head_nip)
         r_nip.font.size = Pt(10.5)
 
-    # 8. Tembusan
+    # 8. Tembusan (mendukung posisi & lebar hasil drag-and-drop dari editor)
     tembusan_label = str(_get_field(nodin, 'tembusan_label', 'Tembusan  :')).strip()
     tembusan_text = str(_get_field(nodin, 'tembusan', '')).strip()
+    temb_w_px = _get_int_field(nodin, 'tembusan_width', 420, 180, 708)
+    temb_x_px = _get_int_field(nodin, 'tembusan_offset_x', 0, -80, 520)
+    temb_y_px = _get_int_field(nodin, 'tembusan_offset_y', 0, -450, 350)
+
+    def _apply_tembusan_frame(paragraph, width_cm, pos_x_cm, pos_y_cm):
+        twips_per_cm = 566.93
+        w_twips = max(2800, min(int(round(usable_w_cm * twips_per_cm)), int(round(width_cm * twips_per_cm))))
+        x_twips = int(round(pos_x_cm * twips_per_cm))
+        y_twips = int(round(pos_y_cm * twips_per_cm))
+        p_pr = paragraph._p.get_or_add_pPr()
+        frame_pr = parse_xml(
+            f'<w:framePr {nsdecls("w")} w:w="{w_twips}" w:hRule="auto" '
+            f'w:hSpace="0" w:vSpace="0" w:wrap="none" '
+            f'w:hAnchor="margin" w:vAnchor="text" '
+            f'w:x="{x_twips}" w:y="{y_twips}" w:dropCap="none"/>'
+        )
+        p_pr.insert(0, frame_pr)
+
     if tembusan_text:
+        is_positioned = (temb_x_px != 0 or temb_y_px != 0)
+        temb_w_cm = max(5.0, min(usable_w_cm, temb_w_px * EDITOR_PX_TO_CM))
+        temb_x_cm = temb_x_px * EDITOR_PX_TO_CM
+        temb_y_cm = 0.5 + (temb_y_px * EDITOR_PX_TO_CM)
+
         p_t_lbl = doc.add_paragraph()
-        p_t_lbl.paragraph_format.space_before = Pt(14)
+        p_t_lbl.paragraph_format.space_before = Pt(0 if is_positioned else 14)
         p_t_lbl.paragraph_format.space_after = Pt(2)
+        if is_positioned:
+            _apply_tembusan_frame(p_t_lbl, temb_w_cm, temb_x_cm, temb_y_cm)
         r_tl = p_t_lbl.add_run(tembusan_label or 'Tembusan :')
         r_tl.bold = True
         r_tl.font.size = Pt(10)
@@ -941,6 +1034,8 @@ def generate_nodin_docx_bytes(nodin):
                 p_tl = doc.add_paragraph()
                 p_tl.paragraph_format.space_before = Pt(0)
                 p_tl.paragraph_format.space_after = Pt(1)
+                if is_positioned:
+                    _apply_tembusan_frame(p_tl, temb_w_cm, temb_x_cm, temb_y_cm)
                 r_line = p_tl.add_run(line.strip())
                 r_line.font.size = Pt(10)
 
