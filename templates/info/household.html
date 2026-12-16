@@ -872,7 +872,7 @@
                     <label class="block text-xs font-bold text-slate-800 mb-1">
                         Nama Pengambil Barang <span class="text-rose-500">*</span>
                     </label>
-                    <input type="text" name="recipient_name" required placeholder="Nama lengkap petugas penerima..." class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                    <input type="text" name="recipient_name" id="stockOutRecipient" value="{{ default_recipient_name }}" required placeholder="Nama lengkap petugas penerima..." class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-800 mb-1">
@@ -1596,7 +1596,7 @@
                         <label class="block text-xs font-bold text-slate-800 mb-1">
                             Nama Pengambil Barang <span class="text-rose-500">*</span>
                         </label>
-                        <input type="text" name="recipient_name" id="takeCartRecipient" required placeholder="Nama lengkap petugas penerima..." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                        <input type="text" name="recipient_name" id="takeCartRecipient" value="{{ default_recipient_name }}" required placeholder="Nama lengkap petugas penerima..." class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-800 mb-1">
@@ -2266,6 +2266,10 @@
 // 1. Form Pengambilan Barang (Multi-Input Stock Out)
 // ==============================================================
 function openStockOutModal() {
+    const recipientInput = document.getElementById('stockOutRecipient');
+    if (recipientInput && !recipientInput.value.trim()) {
+        recipientInput.value = "{{ default_recipient_name|escapejs }}";
+    }
     document.getElementById('stockOutModal').classList.remove('hidden');
 }
 
@@ -3287,6 +3291,10 @@ function openMarketplaceTakeCartModal() {
     const modal = document.getElementById('marketplaceTakeCartModal');
     if (!modal) return;
     renderTakeCartModal();
+    const recipientInput = document.getElementById('takeCartRecipient');
+    if (recipientInput && !recipientInput.value.trim()) {
+        recipientInput.value = "{{ default_recipient_name|escapejs }}";
+    }
     modal.classList.remove('hidden');
 }
 

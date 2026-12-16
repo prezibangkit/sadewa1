@@ -2016,6 +2016,54 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertContains(res_restored, 'id="householdBannerExportButtons"')
         self.assertContains(res_restored, 'id="btnHouseholdStockOut"')
 
+    def test_take_cart_recipient_name_autofilled_from_account_owner(self):
+        """
+        Memastikan pada Keranjang Pengambilan Barang & Form Pengambilan Barang,
+        kolom Nama Pengambil Barang terisi otomatis sesuai nama pemilik akun yang login,
+        dan tetap fallback ke nama pemilik akun jika dikirim kosong pada POST.
+        """
+        from .models import HouseholdItem, HouseholdStockIn, HouseholdStockOut
+
+        petugas = User.objects.create_user(
+            username='petugas_keranjang',
+            password='password123',
+            role='Petugas',
+            full_name='Andi Wijaya',
+            status='active',
+        )
+        item = HouseholdItem.objects.create(
+            name='Tisu Kotak',
+            category='Amenities',
+            unit='Box',
+            min_stock=2,
+        )
+        HouseholdStockIn.objects.create(
+            item=item,
+            quantity=10,
+            recorded_by=self.user,
+        )
+
+        # 1. Login sebagai petugas bernama lengkap "Andi Wijaya" -> input takeCartRecipient & stockOutRecipient otomatis terisi
+        self.client.logout()
+        self.client.login(username='petugas_keranjang', password='password123')
+        res = self.client.get(reverse('inventory_household'))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['default_recipient_name'], 'Andi Wijaya')
+        self.assertContains(res, 'id="takeCartRecipient" value="Andi Wijaya"')
+        self.assertContains(res, 'id="stockOutRecipient" value="Andi Wijaya"')
+
+        # 2. Submit checkout keranjang tanpa mengisi recipient_name -> backend otomatis memakai nama pemilik akun
+        res_post = self.client.post(reverse('household_stock_out'), {
+            'allocation': 'Gedung Sadewa Lt. 2',
+            'recipient_name': '',
+            'item_id[]': [str(item.id)],
+            'quantity[]': ['2'],
+        })
+        self.assertEqual(res_post.status_code, 302)
+        rec = HouseholdStockOut.objects.filter(item=item, allocation='Gedung Sadewa Lt. 2').first()
+        self.assertIsNotNone(rec)
+        self.assertEqual(rec.recipient_name, 'Andi Wijaya')
+
     def test_inventory_rooms_export_pdf_and_excel(self):
         """
         Uji fitur Export PDF & Excel pada Daftar Inventaris Ruangan:
