@@ -2,6 +2,42 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 
+from info.models import optimize_uploaded_image
+
+
+FACILITYCARE_PHOTO_MAX_PX = 1280
+FACILITYCARE_PHOTO_QUALITY = 78
+
+
+def _is_facilitycare_photo_referenced(photo_name, exclude_model=None, exclude_pk=None):
+    """Periksa apakah berkas foto masih direferensikan oleh FacilityMaintenanceReport atau CareReport lain."""
+    if not photo_name:
+        return False
+    qs_maint = FacilityMaintenanceReport.objects.filter(photo=photo_name)
+    if exclude_model is FacilityMaintenanceReport and exclude_pk is not None:
+        qs_maint = qs_maint.exclude(pk=exclude_pk)
+    if qs_maint.exists():
+        return True
+
+    qs_care = CareReport.objects.filter(photo=photo_name)
+    if exclude_model is CareReport and exclude_pk is not None:
+        qs_care = qs_care.exclude(pk=exclude_pk)
+    return qs_care.exists()
+
+
+def _safe_delete_unreferenced_photo(photo_field, exclude_model=None, exclude_pk=None):
+    """Hapus berkas fisik foto hanya jika tidak lagi direferensikan laporan lain."""
+    if not photo_field:
+        return
+    photo_name = getattr(photo_field, 'name', '') or ''
+    if not photo_name:
+        return
+    try:
+        if not _is_facilitycare_photo_referenced(photo_name, exclude_model=exclude_model, exclude_pk=exclude_pk):
+            photo_field.delete(save=False)
+    except Exception:
+        pass
+
 
 class CareTemplate(models.Model):
     category = models.CharField(max_length=100, verbose_name="Kategori (AC, Sanitasi, Kelistrikan, dll)")
@@ -51,6 +87,43 @@ class CareReport(models.Model):
 
     def __str__(self):
         return f"{self.care_state} - {self.status} ({self.check_date})"
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get('update_fields')
+        photo_touched = update_fields is None or 'photo' in update_fields
+        old_photo = None
+
+        if photo_touched and self.pk:
+            try:
+                old_instance = CareReport.objects.filter(pk=self.pk).only('photo').first()
+                if old_instance and old_instance.photo and (
+                    not self.photo or old_instance.photo.name != getattr(self.photo, 'name', '')
+                ):
+                    old_photo = old_instance.photo
+            except Exception:
+                old_photo = None
+
+        if photo_touched and self.photo and not getattr(self.photo, '_committed', True):
+            optimized = optimize_uploaded_image(
+                self.photo,
+                max_px=FACILITYCARE_PHOTO_MAX_PX,
+                quality=FACILITYCARE_PHOTO_QUALITY,
+            )
+            if optimized and hasattr(optimized, 'read'):
+                new_filename = getattr(optimized, 'name', 'perawatan.jpg')
+                self.photo.save(new_filename, optimized, save=False)
+
+        super().save(*args, **kwargs)
+
+        if old_photo:
+            _safe_delete_unreferenced_photo(old_photo, exclude_model=CareReport, exclude_pk=self.pk)
+
+    def delete(self, *args, **kwargs):
+        photo_field = self.photo
+        pk = self.pk
+        result = super().delete(*args, **kwargs)
+        _safe_delete_unreferenced_photo(photo_field, exclude_model=CareReport, exclude_pk=pk)
+        return result
 
 
 class CarePdf(models.Model):
@@ -192,6 +265,49 @@ class FacilityMaintenanceReport(models.Model):
         if self.is_install:
             count += 1
         return count
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get('update_fields')
+        photo_touched = update_fields is None or 'photo' in update_fields
+        old_photo = None
+
+        if photo_touched and self.pk:
+            try:
+                old_instance = FacilityMaintenanceReport.objects.filter(pk=self.pk).only('photo').first()
+                if old_instance and old_instance.photo and (
+                    not self.photo or old_instance.photo.name != getattr(self.photo, 'name', '')
+                ):
+                    old_photo = old_instance.photo
+            except Exception:
+                old_photo = None
+
+        if photo_touched and self.photo and not getattr(self.photo, '_committed', True):
+            optimized = optimize_uploaded_image(
+                self.photo,
+                max_px=FACILITYCARE_PHOTO_MAX_PX,
+                quality=FACILITYCARE_PHOTO_QUALITY,
+            )
+            if optimized and hasattr(optimized, 'read'):
+                new_filename = getattr(optimized, 'name', 'perawatan.jpg')
+                self.photo.save(new_filename, optimized, save=False)
+
+        super().save(*args, **kwargs)
+
+        if old_photo:
+            _safe_delete_unreferenced_photo(old_photo, exclude_model=FacilityMaintenanceReport, exclude_pk=self.pk)
+
+    def delete(self, *args, **kwargs):
+        photo_field = self.photo
+        pdf_field = self.pdf_file
+        pk = self.pk
+        result = super().delete(*args, **kwargs)
+        _safe_delete_unreferenced_photo(photo_field, exclude_model=FacilityMaintenanceReport, exclude_pk=pk)
+        if pdf_field:
+            try:
+                pdf_field.delete(save=False)
+            except Exception:
+                pass
+        return result
 
 
 class FacilityCareActivityItem(models.Model):
