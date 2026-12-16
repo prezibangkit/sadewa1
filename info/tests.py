@@ -3900,6 +3900,93 @@ class NotaDinasWorkflowTests(TestCase):
         self.assertFalse(setting.has_custom_template)
         self.assertEqual(setting.default_letter_title, 'N  O  T  A    –    D  I  N  A  S')
 
+    def test_default_kop_logo_serves_live_logo_unit_asrama_without_stale_cache(self):
+        """
+        Logo kop default NODIN selalu membaca langsung static/image/logo_unit_asrama.png
+        dengan cache-buster versi file (tanpa tertahan cache WhiteNoise 1 tahun / staticfiles lama)
+        dan reset template/pengaturan membersihkan override default_kop_logo di database.
+        """
+        import base64
+        import io
+        import os
+        import tempfile
+        from pathlib import Path
+        from PIL import Image as PILImage
+        from django.test import override_settings
+        from .models import NotaDinasSetting
+        from .nodin_exporter import _resolve_kop_logo_bytes
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        # Buat 2 gambar PNG berbeda untuk simulasi penggantian file static/image/logo_unit_asrama.png
+        def _make_png(color):
+            im = PILImage.new('RGBA', (64, 24), color)
+            buf = io.BytesIO()
+            im.save(buf, format='PNG')
+            return buf.getvalue()
+
+        logo_v1 = _make_png((20, 60, 140, 255))
+        logo_v2 = _make_png((180, 30, 30, 255))
+        custom_db_logo = _make_png((10, 150, 80, 255))
+        custom_db_b64 = 'data:image/png;base64,' + base64.b64encode(custom_db_logo).decode('ascii')
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            static_img_dir = Path(tmpdir) / 'static' / 'image'
+            static_img_dir.mkdir(parents=True, exist_ok=True)
+            logo_file = static_img_dir / 'logo_unit_asrama.png'
+            logo_file.write_bytes(logo_v1)
+
+            with override_settings(BASE_DIR=Path(tmpdir)):
+                # 1. Halaman NODIN memuat URL endpoint live dengan parameter ?v=...
+                res1 = self.client.get(reverse('nodin_list'))
+                self.assertEqual(res1.status_code, 200)
+                url_v1 = res1.context['default_static_kop_logo_url']
+                self.assertTrue(url_v1.startswith(reverse('nodin_default_kop_logo') + '?v='))
+                self.assertContains(res1, url_v1)
+
+                # Endpoint menyajikan bytes logo_v1 secara langsung dengan Cache-Control no-cache
+                img_res1 = self.client.get(reverse('nodin_default_kop_logo'))
+                self.assertEqual(img_res1.status_code, 200)
+                self.assertEqual(img_res1['Content-Type'], 'image/png')
+                self.assertIn('no-cache', img_res1.get('Cache-Control', ''))
+                self.assertEqual(img_res1.content, logo_v1)
+                self.assertEqual(_resolve_kop_logo_bytes({'show_kop_logo': True}), logo_v1)
+
+                # 2. Ganti file static/image/logo_unit_asrama.png dengan logo_v2 -> URL versi & bytes langsung berubah
+                logo_file.write_bytes(logo_v2)
+                os.utime(logo_file, (logo_file.stat().st_atime, logo_file.stat().st_mtime + 5))
+
+                res2 = self.client.get(reverse('nodin_list'))
+                url_v2 = res2.context['default_static_kop_logo_url']
+                self.assertNotEqual(url_v1, url_v2)
+                img_res2 = self.client.get(reverse('nodin_default_kop_logo'))
+                self.assertEqual(img_res2.status_code, 200)
+                self.assertEqual(img_res2.content, logo_v2)
+                self.assertEqual(_resolve_kop_logo_bytes({'show_kop_logo': True}), logo_v2)
+
+                # 3. Jika setting.default_kop_logo sempat terisi Base64 di DB, reset template membersihkannya kembali ke logo_unit_asrama.png
+                setting = NotaDinasSetting.get_settings()
+                setting.default_kop_logo = custom_db_b64
+                setting.save()
+                self.assertEqual(_resolve_kop_logo_bytes({'show_kop_logo': True}), custom_db_logo)
+
+                reset_res = self.client.post(reverse('nodin_settings_save'), {
+                    'number_pattern': setting.number_pattern,
+                    'default_letter_place': 'Curug',
+                    'reset_template_default': '1',
+                })
+                self.assertEqual(reset_res.status_code, 302)
+                setting.refresh_from_db()
+                self.assertEqual(setting.default_kop_logo, '')
+                self.assertEqual(_resolve_kop_logo_bytes({'show_kop_logo': True}), logo_v2)
+
+        # 4. Viewer tanpa izin akses documents ditolak pada endpoint logo kop default
+        self.client.logout()
+        self.client.login(username='viewer_nodin', password='password123')
+        denied = self.client.get(reverse('nodin_default_kop_logo'))
+        self.assertIn(denied.status_code, (302, 403))
+
+
 
 class NeedReportExportAndBulkDeleteTests(TestCase):
     def setUp(self):

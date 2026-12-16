@@ -28,15 +28,34 @@ from .nodin_service import DEFAULT_NODIN_PLACE, format_nodin_place_date
 
 
 def get_default_unit_asrama_logo_path():
+    base_dir = str(settings.BASE_DIR)
     candidates = [
-        os.path.join(str(settings.BASE_DIR), 'static', 'image', 'logo_unit_asrama.png'),
-        os.path.join(str(settings.BASE_DIR), 'staticfiles', 'image', 'logo_unit_asrama.png'),
-        os.path.join(str(settings.BASE_DIR), 'static', 'image', 'logo1.png'),
+        os.path.join(base_dir, 'static', 'image', 'logo_unit_asrama.png'),
+        os.path.join(base_dir, 'static', 'image', 'logo_unit_asrama.PNG'),
+        os.path.join(base_dir, 'static', 'logo_unit_asrama.png'),
+        os.path.join(base_dir, 'staticfiles', 'image', 'logo_unit_asrama.png'),
     ]
+    static_root = getattr(settings, 'STATIC_ROOT', None)
+    if static_root:
+        candidates.append(os.path.join(str(static_root), 'image', 'logo_unit_asrama.png'))
+    candidates.append(os.path.join(base_dir, 'static', 'image', 'logo1.png'))
+
     for c in candidates:
         if c and os.path.exists(c):
             return c
     return None
+
+
+def get_default_unit_asrama_logo_version():
+    """Token versi berbasis mtime & ukuran file logo_unit_asrama.png agar browser selalu memuat logo terbaru."""
+    path = get_default_unit_asrama_logo_path()
+    if not path:
+        return '0'
+    try:
+        st = os.stat(path)
+        return f"{st.st_mtime_ns}-{st.st_size}"
+    except OSError:
+        return '0'
 
 
 def _decode_b64_bytes(b64_str):
