@@ -556,3 +556,151 @@ class FacilityCareActivityManagementTests(TestCase):
         )
         self.assertEqual(res_reorder.status_code, 403)
 
+
+class FacilityCarePhotoCompressionTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='teknisi_compress',
+            password='password123',
+            full_name='Teknisi Kompresi',
+            role='Admin',
+        )
+        self.building = Building.objects.create(name='Nakula', room_type='Standard', order=1)
+        self.room = Room.objects.create(building=self.building, number='201', key='Nakula-201')
+        self.client = Client()
+        self.client.force_login(self.user)
+
+    def _make_large_png_bytes(self, width=2400, height=1600):
+        import io
+        from PIL import Image as PILImage
+
+        # Buat gambar beresolusi tinggi dengan tekstur noise halus (menyerupai foto kamera HP)
+        base = PILImage.effect_noise((width // 2, height // 2), 35).convert('RGB')
+        img = base.resize((width, height), getattr(PILImage, 'Resampling', PILImage).BILINEAR)
+        buf = io.BytesIO()
+        img.save(buf, format='PNG')
+        return buf.getvalue()
+
+    def test_auto_compress_facilitycare_photo_on_upload_and_no_duplicate_file(self):
+        """
+        Upload foto dokumentasi hasil kerja pada Laporan Perawatan Fasilitas:
+        - Otomatis dikompresi ke JPEG (<= 1280px) dengan ukuran jauh lebih kecil dari file asli
+        - Sinkronisasi CareReport memakai path foto yang sama tanpa menggandakan file di disk
+        - Penghapusan laporan membersihkan berkas foto bila sudah tidak direferensikan
+        """
+        import os
+        import tempfile
+        from PIL import Image as PILImage
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from facilitycare.models import CareReport, FACILITYCARE_PHOTO_MAX_PX
+
+        raw_bytes = self._make_large_png_bytes(2400, 1600)
+        raw_size = len(raw_bytes)
+        uploaded = SimpleUploadedFile('hasil_kerja_ac.png', raw_bytes, content_type='image/png')
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                res = self.client.post(
+                    '/pemeliharaan/perawatan-fasilitas/',
+                    {
+                        'category': 'AC',
+                        'building_id': str(self.building.id),
+                        'rooms': ['201'],
+                        'check_date': date.today().strftime('%Y-%m-%d'),
+                        'is_routine_maintenance': '1',
+                        'routine_checklist': ['bersihkan_filter_evaporator'],
+                        'status': 'Baik',
+                        'notes': 'Filter AC dibersihkan & dingin normal',
+                        'photo': uploaded,
+                    },
+                    follow=True,
+                )
+                self.assertEqual(res.status_code, 200)
+
+                report = FacilityMaintenanceReport.objects.filter(officer=self.user, category='AC').first()
+                self.assertIsNotNone(report)
+                self.assertTrue(bool(report.photo))
+                self.assertTrue(report.photo.name.lower().endswith('.jpg'))
+                self.assertTrue(os.path.exists(report.photo.path))
+
+                compressed_size = os.path.getsize(report.photo.path)
+                self.assertLess(compressed_size, raw_size)
+                with PILImage.open(report.photo.path) as saved_img:
+                    w, h = saved_img.size
+                    self.assertLessEqual(w, FACILITYCARE_PHOTO_MAX_PX)
+                    self.assertLessEqual(h, FACILITYCARE_PHOTO_MAX_PX)
+                    self.assertEqual(saved_img.format, 'JPEG')
+
+                # Pastikan CareReport berbagi path foto terkompresi yang sama (hanya 1 file foto di disk)
+                care_report = CareReport.objects.filter(officer=self.user).first()
+                self.assertIsNotNone(care_report)
+                self.assertEqual(care_report.photo.name, report.photo.name)
+
+                photos_dir = os.path.join(tmp_media, 'facilitycare', 'photos')
+                saved_files = os.listdir(photos_dir)
+                self.assertEqual(len(saved_files), 1)
+
+                # PDF tetap berhasil dibuat bersama foto terkompresi
+                self.assertTrue(bool(report.pdf_file))
+                self.assertGreater(report.pdf_file.size, 1000)
+
+                # Hapus FacilityMaintenanceReport -> file masih dipakai CareReport sehingga belum terhapus
+                photo_disk_path = report.photo.path
+                report.delete()
+                self.assertTrue(os.path.exists(photo_disk_path))
+
+                # Hapus CareReport -> tidak ada referensi tersisa sehingga file foto ikut dibersihkan dari disk
+                care_report.delete()
+                self.assertFalse(os.path.exists(photo_disk_path))
+
+    def test_compress_facilitycare_photos_management_command(self):
+        """Management command compress_facilitycare_photos mengompresi foto lama & membersihkan foto yatim."""
+        import io
+        import os
+        import tempfile
+        from PIL import Image as PILImage
+        from django.core.management import call_command
+        from django.test import override_settings
+
+        raw_png = self._make_large_png_bytes(2200, 1500)
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                photos_dir = os.path.join(tmp_media, 'facilitycare', 'photos')
+                os.makedirs(photos_dir, exist_ok=True)
+
+                # Simulasi foto lama yang belum terkompresi (PNG besar) & 1 file yatim
+                legacy_rel = 'facilitycare/photos/legacy_besar.png'
+                legacy_path = os.path.join(tmp_media, legacy_rel)
+                with open(legacy_path, 'wb') as f:
+                    f.write(raw_png)
+
+                orphan_path = os.path.join(photos_dir, 'orphan_lama.jpg')
+                with open(orphan_path, 'wb') as f:
+                    f.write(b'orphan-dummy-bytes')
+
+                report = FacilityMaintenanceReport.objects.create(
+                    officer=self.user,
+                    category='Pompa Air',
+                    check_date=date.today(),
+                    location_manual='Ruang Pompa',
+                    status='Baik',
+                )
+                # Simpan langsung path legacy via update() agar melewati save() (simulasi data lama sebelum fitur aktif)
+                FacilityMaintenanceReport.objects.filter(pk=report.pk).update(photo=legacy_rel)
+
+                out = io.StringIO()
+                call_command('compress_facilitycare_photos', '--force', '--clean-orphans', stdout=out)
+
+                report.refresh_from_db()
+                self.assertTrue(report.photo.name.endswith('.jpg'))
+                self.assertTrue(os.path.exists(report.photo.path))
+                self.assertFalse(os.path.exists(legacy_path))
+                self.assertFalse(os.path.exists(orphan_path))
+                self.assertLess(os.path.getsize(report.photo.path), len(raw_png))
+                with PILImage.open(report.photo.path) as im:
+                    self.assertLessEqual(max(im.size), 1280)
+                    self.assertEqual(im.format, 'JPEG')
+
+

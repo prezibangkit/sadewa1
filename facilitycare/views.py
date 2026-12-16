@@ -356,7 +356,7 @@ def facilitycare_view(request):
                     check_date=check_date,
                     status=status,
                     notes=notes or f"Perawatan {category} di {report.location_summary}",
-                    photo=photo
+                    photo=(report.photo.name if report.photo else None),
                 )
         except Exception as e:
             print("Notice: sinkronisasi CareReport display:", e)
