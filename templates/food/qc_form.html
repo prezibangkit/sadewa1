@@ -521,75 +521,131 @@
                 </div>
 
                 <!-- 4. PENGESAHAN & TANDA TANGAN (KIRI: KEPALA UNIT ASRAMA, KANAN: PETUGAS QC) -->
-                <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-stretch justify-between gap-4">
-                    <!-- Sisi Kiri: Mengetahui, Kepala Unit Asrama (ADE SUGANDI) -->
-                    <div id="qcKanitSignatureBlock" class="w-full sm:w-80 text-center p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-between">
-                        <div>
-                            <p class="text-xs text-slate-600">Mengetahui,</p>
-                            <p class="text-xs font-bold text-slate-800">Kepala Unit Asrama</p>
+                <div class="pt-4 border-t border-slate-100 space-y-3">
+                    {% if is_qc_admin %}
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 text-xs text-slate-600">
+                            <i class="fa-solid fa-file-signature text-indigo-600"></i>
+                            <span class="font-bold text-slate-800">Pengesahan &amp; Tanda Tangan</span>
+                            {% if not qc_setting.show_kanit_block or not qc_setting.show_inspector_block %}
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                Sebagian kolom disembunyikan
+                            </span>
+                            {% endif %}
                         </div>
-
-                        <!-- Area Tanda Tangan Resmi Kepala Unit Asrama -->
-                        <div class="my-3 flex items-center justify-center h-24 w-full border border-dashed border-slate-300 rounded-xl bg-white p-2 overflow-hidden">
-                            <img src="{% static 'image/ttd_kepala_asrama_transparent.png' %}"
-                                alt="Tanda Tangan Kepala Unit Asrama (ADE SUGANDI)"
-                                class="max-h-20 max-w-[200px] object-contain drop-shadow-sm"
-                                onerror="this.onerror=null; this.src='{% static 'image/ttd_kepala_asrama.png' %}';">
-                        </div>
-
-                        <p class="text-xs font-bold text-slate-900 uppercase tracking-wide mt-1">
-                            ( ADE SUGANDI )
-                        </p>
+                        <button type="button" id="btnOpenQCSigSettingModal" onclick="openQCSignatureSettingModal()"
+                            class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer"
+                            title="Kelola kolom TTD dan Nama di bawah TTD (Khusus Super Admin)">
+                            <i class="fa-solid fa-pen-to-square text-amber-400"></i>
+                            <span>Kelola TTD &amp; Nama</span>
+                        </button>
                     </div>
+                    {% endif %}
 
-                    <!-- Sisi Kanan: Petugas Quality Control -->
-                    <div class="w-full sm:w-80 text-center p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-between">
-                        <p class="text-xs font-bold text-slate-800">Petugas Quality Control</p>
-
-                        <!-- Area Tanda Tangan -->
-                        <div id="sig_display_box" class="my-3 flex items-center justify-center h-24 w-full border border-dashed border-slate-300 rounded-xl bg-white p-2 overflow-hidden relative">
-                            {% with sig_src=inspection.signature_data|default:last_sig %}
-                            <img id="sig_preview_img" src="{{ sig_src }}"
-                                alt="Tanda Tangan Petugas QC"
-                                class="{% if not sig_src %}hidden{% endif %} max-h-20 max-w-[200px] object-contain drop-shadow-sm">
-                            <div id="sig_empty_hint" class="{% if sig_src %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center px-2">
-                                <i class="fa-solid fa-signature text-slate-300 text-lg mb-1"></i>
-                                <span>Klik tombol di bawah untuk tanda tangan langsung</span>
+                    {% if qc_setting.show_kanit_block or qc_setting.show_inspector_block %}
+                    <div class="flex flex-col sm:flex-row sm:items-stretch {% if qc_setting.show_kanit_block and qc_setting.show_inspector_block %}justify-between{% elif qc_setting.show_kanit_block %}justify-start{% else %}justify-end{% endif %} gap-4">
+                        {% if qc_setting.show_kanit_block %}
+                        <!-- Sisi Kiri: Mengetahui, Kepala Unit Asrama -->
+                        <div id="qcKanitSignatureBlock" class="w-full sm:w-80 text-center p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-between">
+                            <div>
+                                {% if qc_setting.kanit_prefix %}
+                                <p class="text-xs text-slate-600">{{ qc_setting.kanit_prefix }}</p>
+                                {% endif %}
+                                <p class="text-xs font-bold text-slate-800">{{ qc_setting.kanit_title|default:"Kepala Unit Asrama" }}</p>
                             </div>
-                            {% endwith %}
+
+                            <!-- Area Tanda Tangan Resmi Kolom Kiri -->
+                            <div class="my-3 flex items-center justify-center h-24 w-full border border-dashed border-slate-300 rounded-xl bg-white p-2 overflow-hidden">
+                                {% if qc_setting.kanit_signature_preview_url %}
+                                <img src="{{ qc_setting.kanit_signature_preview_url }}"
+                                    alt="Tanda Tangan {{ qc_setting.kanit_title|default:'Kepala Unit Asrama' }} ({{ qc_setting.kanit_name|default:'ADE SUGANDI' }})"
+                                    class="max-h-20 max-w-[200px] object-contain drop-shadow-sm"
+                                    onerror="this.onerror=null; this.src='{% static 'image/ttd_kepala_asrama.png' %}';">
+                                {% else %}
+                                <div class="flex flex-col items-center justify-center text-slate-400 text-xs text-center px-2">
+                                    <i class="fa-solid fa-signature text-slate-300 text-lg mb-1"></i>
+                                    <span>Tanpa TTD gambar (ruang tanda tangan basah)</span>
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            <div>
+                                <p class="text-xs font-bold text-slate-900 uppercase tracking-wide mt-1">
+                                    ( {{ qc_setting.kanit_name|default:"ADE SUGANDI" }} )
+                                </p>
+                                {% if qc_setting.formatted_kanit_nip %}
+                                <p class="text-[11px] text-slate-500 mt-0.5">{{ qc_setting.formatted_kanit_nip }}</p>
+                                {% endif %}
+                            </div>
                         </div>
+                        {% endif %}
 
-                        <!-- Tombol Aksi TTD -->
-                        <div class="flex flex-wrap items-center justify-center gap-2 mb-2">
-                            <button type="button" onclick="openSignatureModal()"
-                                class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
-                                <i class="fa-solid fa-pen-nib"></i>
-                                <span>Tanda Tangan Langsung</span>
-                            </button>
+                        {% if qc_setting.show_inspector_block %}
+                        <!-- Sisi Kanan: Petugas Quality Control -->
+                        <div id="qcInspectorSignatureBlock" class="w-full sm:w-80 text-center p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-between">
+                            <p class="text-xs font-bold text-slate-800">{{ qc_setting.inspector_title|default:"Petugas Quality Control" }}</p>
 
-                            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
-                                <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
-                                <span>Unggah TTD</span>
-                                <input type="file" accept="image/png,image/jpeg" class="hidden" onchange="handleSigFileUpload(event)">
-                            </label>
+                            <!-- Area Tanda Tangan -->
+                            <div id="sig_display_box" class="my-3 flex items-center justify-center h-24 w-full border border-dashed border-slate-300 rounded-xl bg-white p-2 overflow-hidden relative">
+                                {% with sig_src=inspection.signature_data|default:last_sig %}
+                                <img id="sig_preview_img" src="{{ sig_src }}"
+                                    alt="Tanda Tangan Petugas QC"
+                                    class="{% if not sig_src %}hidden{% endif %} max-h-20 max-w-[200px] object-contain drop-shadow-sm">
+                                <div id="sig_empty_hint" class="{% if sig_src %}hidden{% endif %} flex flex-col items-center justify-center text-slate-400 text-xs text-center px-2">
+                                    <i class="fa-solid fa-signature text-slate-300 text-lg mb-1"></i>
+                                    <span>Klik tombol di bawah untuk tanda tangan langsung</span>
+                                </div>
+                                {% endwith %}
+                            </div>
 
-                            {% with sig_src=inspection.signature_data|default:last_sig %}
-                            <button type="button" id="btn_clear_sig" onclick="clearSignature()"
-                                class="px-2 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition {% if not sig_src %}hidden{% endif %}"
-                                title="Hapus tanda tangan">
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
-                            {% endwith %}
+                            <!-- Tombol Aksi TTD -->
+                            <div class="flex flex-wrap items-center justify-center gap-2 mb-2">
+                                <button type="button" onclick="openSignatureModal()"
+                                    class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                    <i class="fa-solid fa-pen-nib"></i>
+                                    <span>Tanda Tangan Langsung</span>
+                                </button>
+
+                                <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                                    <i class="fa-solid fa-cloud-arrow-up text-slate-500"></i>
+                                    <span>Unggah TTD</span>
+                                    <input type="file" accept="image/png,image/jpeg" class="hidden" onchange="handleSigFileUpload(event)">
+                                </label>
+
+                                {% with sig_src=inspection.signature_data|default:last_sig %}
+                                <button type="button" id="btn_clear_sig" onclick="clearSignature()"
+                                    class="px-2 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition {% if not sig_src %}hidden{% endif %}"
+                                    title="Hapus tanda tangan">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                                {% endwith %}
+                            </div>
+
+                            <!-- Hidden fields -->
+                            <input type="hidden" name="signature_data" id="sig_data_field" value="{{ inspection.signature_data|default:last_sig }}">
+                            <input type="hidden" name="clear_signature" id="clear_sig_flag" value="0">
+
+                            {% if is_qc_admin %}
+                            <div class="w-full mt-1">
+                                <input type="text" name="inspector_name" id="qcInspectorNameInput"
+                                    value="{{ display_inspector_name }}"
+                                    placeholder="Nama di bawah TTD Petugas QC"
+                                    class="w-full px-2.5 py-1 text-center text-xs font-bold text-slate-900 uppercase tracking-wide bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <span class="text-[10px] text-slate-400 block mt-0.5">Super Admin dapat mengubah nama di bawah TTD</span>
+                            </div>
+                            {% else %}
+                            <p class="text-xs font-bold text-slate-900 uppercase tracking-wide mt-1">
+                                ( {{ display_inspector_name }} )
+                            </p>
+                            {% endif %}
                         </div>
-
-                        <!-- Hidden fields -->
-                        <input type="hidden" name="signature_data" id="sig_data_field" value="{{ inspection.signature_data|default:last_sig }}">
-                        <input type="hidden" name="clear_signature" id="clear_sig_flag" value="0">
-
-                        <p class="text-xs font-bold text-slate-900 uppercase tracking-wide mt-1">
-                            ( {{ request.user.full_name|default:request.user.username }} )
-                        </p>
+                        {% endif %}
                     </div>
+                    {% else %}
+                    <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 text-center">
+                        Seluruh kolom tanda tangan saat ini disembunyikan oleh Super Admin.
+                    </div>
+                    {% endif %}
                 </div>
 
             </div>
@@ -946,6 +1002,176 @@
                     <button type="submit" id="qcItemSubmitBtn"
                         class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition cursor-pointer">
                         Simpan Poin Inspeksi
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL SUPER ADMIN: KELOLA KOLOM TTD & NAMA DI BAWAH TTD QC PERMAKANAN     -->
+    <!-- ========================================================================= -->
+    <div id="qcSignatureSettingModal" onclick="if (event.target === this) closeQCSignatureSettingModal();"
+        class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-900 text-white flex items-center justify-between flex-shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-400/30 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-file-signature"></i>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-sm text-white">Kelola Kolom TTD &amp; Nama di Bawah TTD</h4>
+                        <p class="text-[11px] text-slate-300">Pengaturan pengesahan untuk formulir &amp; PDF QC Permakanan (Khusus Super Admin)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeQCSignatureSettingModal()"
+                    class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-xs transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form method="POST" action="{% url 'food_qc_signature_setting_update' %}" enctype="multipart/form-data"
+                onsubmit="prepareKanitSignatureSubmit()"
+                class="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="tanggal" value="{{ selected_date|date:'Y-m-d' }}">
+                <input type="hidden" name="sesi" value="{{ selected_sesi }}">
+                <input type="hidden" name="kanit_signature_data" id="kanitSigDataInput" value="">
+
+                <!-- Bagian A: Kolom Kiri (Mengetahui / Kepala Unit Asrama) -->
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3.5">
+                    <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                        <span class="font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-user-tie text-indigo-600"></i>
+                            <span>Kolom Kiri (Mengetahui / Pejabat Pengesah)</span>
+                        </span>
+                        <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                            <input type="checkbox" name="show_kanit_block" value="1" {% if qc_setting.show_kanit_block %}checked{% endif %}
+                                class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                            <span>Tampilkan Kolom Kiri</span>
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-700 uppercase text-[10px] tracking-wider">Teks Atas (Prefix)</label>
+                            <input type="text" name="kanit_prefix" value="{{ qc_setting.kanit_prefix }}"
+                                placeholder="Contoh: Mengetahui,"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-700 uppercase text-[10px] tracking-wider">Jabatan</label>
+                            <input type="text" name="kanit_title" value="{{ qc_setting.kanit_title }}" required
+                                placeholder="Contoh: Kepala Unit Asrama"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-700 uppercase text-[10px] tracking-wider">Nama di Bawah TTD <span class="text-rose-500">*</span></label>
+                            <input type="text" name="kanit_name" value="{{ qc_setting.kanit_name }}" required
+                                placeholder="Contoh: ADE SUGANDI"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-700 uppercase text-[10px] tracking-wider">NIP <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                            <input type="text" name="kanit_nip" value="{{ qc_setting.kanit_nip }}"
+                                placeholder="Kosongkan jika tidak perlu NIP"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <!-- Kelola Gambar TTD Kolom Kiri -->
+                    <div class="p-3.5 rounded-xl bg-white border border-slate-200 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-bold text-slate-700 uppercase text-[10px] tracking-wider">Gambar Tanda Tangan (TTD) Kolom Kiri</span>
+                            <div class="flex items-center gap-2 text-[11px]">
+                                <label class="inline-flex items-center gap-1 text-indigo-700 font-semibold cursor-pointer">
+                                    <input type="checkbox" name="reset_default_kanit_signature" id="resetDefaultKanitSigCheck" value="1"
+                                        onchange="if(this.checked){ document.getElementById('clearKanitSigCheck').checked=false; }"
+                                        class="rounded text-indigo-600">
+                                    <span>Reset TTD Bawaan</span>
+                                </label>
+                                <label class="inline-flex items-center gap-1 text-rose-600 font-semibold cursor-pointer">
+                                    <input type="checkbox" name="clear_kanit_signature" id="clearKanitSigCheck" value="1"
+                                        onchange="if(this.checked){ document.getElementById('resetDefaultKanitSigCheck').checked=false; }"
+                                        class="rounded text-rose-600">
+                                    <span>Kosongkan TTD</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                            <!-- Preview & Upload File -->
+                            <div class="space-y-2">
+                                <div class="h-24 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center p-2 overflow-hidden">
+                                    {% if qc_setting.kanit_signature_preview_url %}
+                                    <img id="kanitSigModalPreview" src="{{ qc_setting.kanit_signature_preview_url }}"
+                                        alt="Preview TTD" class="max-h-20 max-w-full object-contain">
+                                    {% else %}
+                                    <img id="kanitSigModalPreview" src="" alt="Preview TTD" class="hidden max-h-20 max-w-full object-contain">
+                                    <span id="kanitSigModalEmpty" class="text-[11px] text-slate-400 italic">Belum ada TTD gambar</span>
+                                    {% endif %}
+                                </div>
+                                <input type="file" name="kanit_signature_image" id="kanitSigFileInput" accept="image/png,image/jpeg"
+                                    onchange="previewKanitSigUpload(event)"
+                                    class="w-full text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                            </div>
+
+                            <!-- Goreskan TTD Langsung -->
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-bold text-slate-500 uppercase">Atau Tanda Tangan Langsung:</span>
+                                    <button type="button" onclick="clearKanitSigPad()"
+                                        class="text-[10px] font-bold text-rose-600 hover:text-rose-800 cursor-pointer">
+                                        <i class="fa-solid fa-eraser mr-0.5"></i>Bersihkan
+                                    </button>
+                                </div>
+                                <div class="border border-slate-300 rounded-xl bg-white overflow-hidden relative">
+                                    <canvas id="kanitSigPadCanvas" width="320" height="108" class="w-full h-24 touch-none cursor-crosshair block"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bagian B: Kolom Kanan (Petugas Quality Control) -->
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                        <span class="font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-clipboard-user text-emerald-600"></i>
+                            <span>Kolom Kanan (Petugas Quality Control)</span>
+                        </span>
+                        <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                            <input type="checkbox" name="show_inspector_block" value="1" {% if qc_setting.show_inspector_block %}checked{% endif %}
+                                class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+                            <span>Tampilkan Kolom Kanan</span>
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-700 uppercase text-[10px] tracking-wider">Label Jabatan Kolom Kanan</label>
+                            <input type="text" name="inspector_title" value="{{ qc_setting.inspector_title }}" required
+                                placeholder="Contoh: Petugas Quality Control"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-700 uppercase text-[10px] tracking-wider">Nama Default di Bawah TTD <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                            <input type="text" name="inspector_default_name" value="{{ qc_setting.inspector_default_name }}"
+                                placeholder="Kosongkan agar otomatis sesuai akun login"
+                                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeQCSignatureSettingModal()"
+                        class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit"
+                        class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md transition inline-flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Simpan Pengaturan TTD &amp; Nama</span>
                     </button>
                 </div>
             </form>
@@ -1501,5 +1727,121 @@
             input.focus();
         }
     }
+
+    {% if is_qc_admin %}
+    let kanitSigCanvas = null;
+    let kanitSigCtx = null;
+    let kanitSigDrawing = false;
+    let kanitSigHasDrawn = false;
+    let kanitSigInitialized = false;
+
+    function initKanitSigPad() {
+        if (kanitSigInitialized) return;
+        kanitSigCanvas = document.getElementById('kanitSigPadCanvas');
+        if (!kanitSigCanvas) return;
+        kanitSigCtx = kanitSigCanvas.getContext('2d');
+        kanitSigCtx.strokeStyle = '#0F172A';
+        kanitSigCtx.lineWidth = 2.4;
+        kanitSigCtx.lineCap = 'round';
+        kanitSigCtx.lineJoin = 'round';
+
+        const getPos = (e) => {
+            const rect = kanitSigCanvas.getBoundingClientRect();
+            const scaleX = kanitSigCanvas.width / rect.width;
+            const scaleY = kanitSigCanvas.height / rect.height;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: (clientX - rect.left) * scaleX, y: (clientY - rect.top) * scaleY };
+        };
+
+        const startDraw = (e) => {
+            kanitSigDrawing = true;
+            kanitSigHasDrawn = true;
+            const pos = getPos(e);
+            kanitSigCtx.beginPath();
+            kanitSigCtx.moveTo(pos.x, pos.y);
+            const resetCb = document.getElementById('resetDefaultKanitSigCheck');
+            const clearCb = document.getElementById('clearKanitSigCheck');
+            if (resetCb) resetCb.checked = false;
+            if (clearCb) clearCb.checked = false;
+        };
+
+        const draw = (e) => {
+            if (!kanitSigDrawing) return;
+            e.preventDefault();
+            const pos = getPos(e);
+            kanitSigCtx.lineTo(pos.x, pos.y);
+            kanitSigCtx.stroke();
+        };
+
+        const stopDraw = () => {
+            kanitSigDrawing = false;
+        };
+
+        kanitSigCanvas.addEventListener('mousedown', startDraw);
+        kanitSigCanvas.addEventListener('mousemove', draw);
+        window.addEventListener('mouseup', stopDraw);
+        kanitSigCanvas.addEventListener('touchstart', startDraw, { passive: false });
+        kanitSigCanvas.addEventListener('touchmove', draw, { passive: false });
+        window.addEventListener('touchend', stopDraw);
+        kanitSigInitialized = true;
+    }
+
+    function openQCSignatureSettingModal() {
+        const modal = document.getElementById('qcSignatureSettingModal');
+        if (modal) modal.classList.remove('hidden');
+        initKanitSigPad();
+    }
+
+    function closeQCSignatureSettingModal() {
+        const modal = document.getElementById('qcSignatureSettingModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function clearKanitSigPad() {
+        if (kanitSigCtx && kanitSigCanvas) {
+            kanitSigCtx.clearRect(0, 0, kanitSigCanvas.width, kanitSigCanvas.height);
+        }
+        kanitSigHasDrawn = false;
+        const hidden = document.getElementById('kanitSigDataInput');
+        if (hidden) hidden.value = '';
+    }
+
+    function previewKanitSigUpload(event) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const resetCb = document.getElementById('resetDefaultKanitSigCheck');
+        const clearCb = document.getElementById('clearKanitSigCheck');
+        if (resetCb) resetCb.checked = false;
+        if (clearCb) clearCb.checked = false;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = document.getElementById('kanitSigModalPreview');
+            const empty = document.getElementById('kanitSigModalEmpty');
+            if (img) {
+                img.src = e.target.result;
+                img.classList.remove('hidden');
+            }
+            if (empty) empty.classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function prepareKanitSignatureSubmit() {
+        const hidden = document.getElementById('kanitSigDataInput');
+        if (!hidden) return;
+        if (kanitSigHasDrawn && kanitSigCanvas) {
+            hidden.value = kanitSigCanvas.toDataURL('image/png');
+        } else {
+            hidden.value = '';
+        }
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeQCSignatureSettingModal();
+        }
+    });
+    {% endif %}
 </script>
 {% endblock %}

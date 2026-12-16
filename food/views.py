@@ -15,7 +15,7 @@ from django.utils import timezone
 from .models import (
     FoodMenu, TodayMenu, MenuPoll, FoodAllergy,
     PaidFoodItem, PaidFoodOrder, PaidFoodOrderLine, PaidFoodChat, PaymentSetting,
-    FoodQCInspection, FoodQCCategory, FoodQCItem
+    FoodQCInspection, FoodQCCategory, FoodQCItem, FoodQCSetting
 )
 from .qc_pdf_generator import save_food_qc_pdf_file, generate_food_qc_pdf_bytes, compress_qc_photo_bytes
 from .services import apply_qc_checklist_post, build_structured_qc_items, ensure_default_qc_items
@@ -1128,6 +1128,8 @@ def food_qc_view(request):
                 pass
 
     if request.method == 'POST':
+        qc_setting = FoodQCSetting.get_settings()
+        is_qc_admin_post = _is_qc_admin(request.user)
         post_date_str = request.POST.get('date')
         try:
             post_date = datetime.strptime(post_date_str, '%Y-%m-%d').date() if post_date_str else selected_date
@@ -1144,13 +1146,20 @@ def food_qc_view(request):
         except ValueError:
             post_time = timezone.localtime().time()
 
+        posted_inspector_name = (request.POST.get('inspector_name') or '').strip() if is_qc_admin_post else ''
+        resolved_inspector_name = (
+            posted_inspector_name
+            or (qc_setting.inspector_default_name or '').strip()
+            or (request.user.full_name or request.user.username).strip()
+        )
+
         # Ambil atau buat objek FoodQCInspection
         inspection_obj, _ = FoodQCInspection.objects.get_or_create(
             date=post_date,
             meal_time=post_sesi,
             defaults={
                 'inspector': request.user,
-                'inspector_name': request.user.full_name or request.user.username,
+                'inspector_name': resolved_inspector_name,
                 'inspection_time': post_time,
             }
         )
@@ -1163,7 +1172,7 @@ def food_qc_view(request):
             inspection_obj.sample_count = 1
 
         inspection_obj.inspector = request.user
-        inspection_obj.inspector_name = (request.user.full_name or request.user.username).strip()
+        inspection_obj.inspector_name = resolved_inspector_name
 
         # Update checklist items secara dinamis (sekaligus sinkronisasi field legacy)
         apply_qc_checklist_post(inspection_obj, request.POST)
@@ -1201,6 +1210,12 @@ def food_qc_view(request):
 
     structured_categories = build_structured_qc_items(inspection)
     is_qc_admin = _is_qc_admin(request.user)
+    qc_setting = FoodQCSetting.get_settings()
+    display_inspector_name = (
+        (inspection.inspector_name if inspection else '').strip()
+        or (qc_setting.inspector_default_name or '').strip()
+        or (request.user.full_name or request.user.username).strip()
+    )
 
     now_time = timezone.localtime().strftime('%H:%M')
 
@@ -1216,7 +1231,61 @@ def food_qc_view(request):
         'recent_inspections': recent_inspections,
         'structured_categories': structured_categories,
         'is_qc_admin': is_qc_admin,
+        'qc_setting': qc_setting,
+        'display_inspector_name': display_inspector_name,
     })
+
+
+@login_required
+def food_qc_signature_setting_update(request):
+    """Kelola kolom TTD dan Nama di bawah TTD pada QC Permakanan (khusus Super Admin)."""
+    forbidden = _require_qc_admin(request)
+    if forbidden:
+        return forbidden
+
+    if request.method == 'POST':
+        def _flag(name):
+            return str(request.POST.get(name, '')).strip().lower() in ('1', 'true', 'yes', 'on')
+
+        setting = FoodQCSetting.get_settings()
+        setting.show_kanit_block = _flag('show_kanit_block')
+        setting.kanit_prefix = (request.POST.get('kanit_prefix') or '').strip()[:100]
+        setting.kanit_title = (request.POST.get('kanit_title') or '').strip()[:150] or 'Kepala Unit Asrama'
+        setting.kanit_name = (request.POST.get('kanit_name') or '').strip()[:150] or 'ADE SUGANDI'
+        setting.kanit_nip = (request.POST.get('kanit_nip') or '').strip()[:80]
+
+        setting.show_inspector_block = _flag('show_inspector_block')
+        setting.inspector_title = (request.POST.get('inspector_title') or '').strip()[:150] or 'Petugas Quality Control'
+        setting.inspector_default_name = (request.POST.get('inspector_default_name') or '').strip()[:150]
+
+        clear_sig = _flag('clear_kanit_signature')
+        reset_default = _flag('reset_default_kanit_signature')
+        uploaded_sig = request.FILES.get('kanit_signature_image')
+        sig_data = (request.POST.get('kanit_signature_data') or '').strip()
+
+        if clear_sig:
+            setting.kanit_signature_image = None
+            setting.kanit_signature_data = ''
+            setting.use_default_kanit_signature = False
+        elif reset_default:
+            setting.kanit_signature_image = None
+            setting.kanit_signature_data = ''
+            setting.use_default_kanit_signature = True
+        elif uploaded_sig:
+            setting.kanit_signature_image = uploaded_sig
+            setting.kanit_signature_data = ''
+            setting.use_default_kanit_signature = False
+        elif sig_data.startswith('data:image'):
+            setting.kanit_signature_image = None
+            setting.kanit_signature_data = sig_data
+            setting.use_default_kanit_signature = False
+
+        setting.save()
+        messages.success(
+            request,
+            f"Pengaturan kolom TTD & Nama QC Permakanan ({setting.kanit_title} — {setting.kanit_name}) berhasil disimpan!"
+        )
+    return redirect(_qc_redirect_url(request))
 
 
 @login_required

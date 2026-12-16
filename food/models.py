@@ -311,12 +311,152 @@ class FoodQCInspection(models.Model):
 
 
 class FoodQCSetting(models.Model):
-    """Singleton pengaturan master QC Permakanan (mis. status inisialisasi poin bawaan)."""
+    """Singleton pengaturan master QC Permakanan (poin bawaan & pengesahan kolom TTD/Nama)."""
     qc_items_initialized = models.BooleanField(default=False)
+
+    # Pengaturan Kolom Kiri (Mengetahui / Kepala Unit Asrama)
+    show_kanit_block = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Kolom TTD Kiri (Mengetahui)"
+    )
+    kanit_prefix = models.CharField(
+        max_length=100,
+        blank=True,
+        default='Mengetahui,',
+        verbose_name="Teks Atas Kolom Kiri"
+    )
+    kanit_title = models.CharField(
+        max_length=150,
+        blank=True,
+        default='Kepala Unit Asrama',
+        verbose_name="Jabatan Kolom Kiri"
+    )
+    kanit_name = models.CharField(
+        max_length=150,
+        blank=True,
+        default='ADE SUGANDI',
+        verbose_name="Nama di Bawah TTD Kiri"
+    )
+    kanit_nip = models.CharField(
+        max_length=80,
+        blank=True,
+        default='',
+        verbose_name="NIP Kolom Kiri (Opsional)"
+    )
+    kanit_signature_image = models.ImageField(
+        upload_to='food/qc/signatures/',
+        null=True,
+        blank=True,
+        verbose_name="Berkas Gambar TTD Kiri"
+    )
+    kanit_signature_data = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Tanda Tangan Digital Kiri (Base64)"
+    )
+    use_default_kanit_signature = models.BooleanField(
+        default=True,
+        verbose_name="Gunakan TTD Bawaan Sistem"
+    )
+
+    # Pengaturan Kolom Kanan (Petugas Quality Control)
+    show_inspector_block = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Kolom TTD Kanan (Petugas QC)"
+    )
+    inspector_title = models.CharField(
+        max_length=150,
+        blank=True,
+        default='Petugas Quality Control',
+        verbose_name="Jabatan Kolom Kanan"
+    )
+    inspector_default_name = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name="Nama Default di Bawah TTD Kanan (Opsional)"
+    )
+
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"Pengaturan QC Permakanan (initialized={self.qc_items_initialized})"
+        return f"Pengaturan QC Permakanan ({self.kanit_title} - {self.kanit_name})"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            try:
+                old = FoodQCSetting.objects.filter(pk=self.pk).only('kanit_signature_image').first()
+                if old and old.kanit_signature_image and (
+                    not self.kanit_signature_image
+                    or old.kanit_signature_image.name != getattr(self.kanit_signature_image, 'name', '')
+                ):
+                    old.kanit_signature_image.delete(save=False)
+            except Exception:
+                pass
+        super().save(*args, **kwargs)
+
+    @property
+    def formatted_kanit_nip(self):
+        nip = (self.kanit_nip or '').strip()
+        if not nip or nip == '-':
+            return ''
+        if nip.upper().startswith('NIP'):
+            return nip
+        return f"NIP. {nip}"
+
+    @staticmethod
+    def get_default_kanit_signature_path():
+        import os
+        base_dir = str(settings.BASE_DIR)
+        candidates = [
+            os.path.join(base_dir, 'static', 'image', 'ttd_kepala_asrama_transparent.png'),
+            os.path.join(base_dir, 'staticfiles', 'image', 'ttd_kepala_asrama_transparent.png'),
+            os.path.join(base_dir, 'static', 'image', 'ttd_kepala_asrama.png'),
+            os.path.join(base_dir, 'staticfiles', 'image', 'ttd_kepala_asrama.png'),
+        ]
+        static_root = getattr(settings, 'STATIC_ROOT', None)
+        if static_root:
+            candidates.append(os.path.join(str(static_root), 'image', 'ttd_kepala_asrama_transparent.png'))
+            candidates.append(os.path.join(str(static_root), 'image', 'ttd_kepala_asrama.png'))
+        for c in candidates:
+            if c and os.path.exists(c):
+                return c
+        return None
+
+    @property
+    def kanit_signature_preview_url(self):
+        import os
+        if self.kanit_signature_image:
+            try:
+                return self.kanit_signature_image.url
+            except Exception:
+                pass
+        if self.kanit_signature_data and self.kanit_signature_data.startswith('data:image'):
+            return self.kanit_signature_data
+        if self.use_default_kanit_signature:
+            default_path = self.get_default_kanit_signature_path()
+            if default_path:
+                return f"/static/image/{os.path.basename(default_path)}"
+        return ''
+
+    def get_kanit_signature_source(self):
+        """Mengembalikan sumber gambar (FieldFile / bytes / path) untuk dirender pada PDF QC."""
+        import base64
+        if self.kanit_signature_image:
+            return self.kanit_signature_image
+        if self.kanit_signature_data:
+            try:
+                raw = self.kanit_signature_data.strip()
+                if 'base64,' in raw:
+                    raw = raw.split('base64,', 1)[1]
+                decoded = base64.b64decode(raw)
+                if decoded:
+                    return decoded
+            except Exception:
+                pass
+        if self.use_default_kanit_signature:
+            return self.get_default_kanit_signature_path()
+        return None
 
     @classmethod
     def get_settings(cls):
