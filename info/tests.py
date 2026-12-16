@@ -4420,6 +4420,112 @@ class NotaDinasWorkflowTests(TestCase):
         self.assertEqual(setting.default_tembusan_offset_x, 0)
         self.assertEqual(setting.default_tembusan_offset_y, 0)
 
+    def test_sign_block_drag_drop_position_persistence_and_exports(self):
+        """
+        Memastikan blok tanda tangan utuh (tempat & tanggal surat terbit, jabatan, kolom TTD,
+        nama Kanit Asrama, dan NIP) pada NODIN dapat digeser dengan drag-and-drop, tersimpan
+        pada surat & template terakhir, serta dipertahankan pada Export PDF & DOCX.
+        """
+        import io
+        import json
+        from docx import Document as DocxDocument
+        from .models import NotaDinas, NotaDinasSetting
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        # 1. Editor memuat kontainer draggable blok TTD, pegangan drag, tombol reset, dan hidden fields
+        get_res = self.client.get(reverse('nodin_list'))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'id="nodinSignBlockDraggable"')
+        self.assertContains(get_res, 'id="nodinSignBlockDragHandle"')
+        self.assertContains(get_res, 'name="sign_block_offset_x"')
+        self.assertContains(get_res, 'name="sign_block_offset_y"')
+        self.assertContains(get_res, 'resetSignBlockGeometry()')
+
+        # 2. Simpan surat dengan blok TTD digeser ke kiri/tengah (x = -210) & naik (y = -45), sekaligus TTD internal & Tembusan digeser
+        post_data = {
+            'letter_date': '2026-12-16',
+            'letter_place_date': 'Curug, 16 Desember 2026',
+            'letter_title': 'N  O  T  A    –    D  I  N  A  S',
+            'nomor_label': 'Nomor',
+            'nomor_surat': 'ND.088/UA/XII/2026',
+            'kepada_label': 'Kepada Yth.',
+            'kepada': 'Kepala Seksi Sarana dan Prasarana BP3 Curug',
+            'dari_label': 'Dari',
+            'dari': 'Kepala Unit Asrama, Kelas, & Tata Boga',
+            'perihal_label': 'Perihal',
+            'perihal': 'Uji Drag and Drop Blok TTD Lengkap',
+            'opening_text': 'Pengujian posisi drag and drop untuk blok tempat/tanggal, jabatan, TTD, nama, dan NIP.',
+            'table_headers_json': json.dumps(['NO', 'NAMA BARANG', 'JUMLAH']),
+            'table_rows_json': json.dumps([['1', 'Handuk Putih', '20 Pcs']]),
+            'closing_text': 'Terimakasih atas perhatian dan dukungannya.',
+            'show_kop_logo_present': '1',
+            'show_kop_logo': '1',
+            'head_unit_title': 'Kanit Asrama',
+            'head_unit_name': 'ADE SUGANDI, S.Ap',
+            'head_unit_nip': 'NIP. 197112021991031001',
+            'head_signature_type': 'official',
+            'sig_width': '180',
+            'sig_offset_x': '-15',
+            'sig_offset_y': '6',
+            'sign_block_offset_x': '-210',
+            'sign_block_offset_y': '-45',
+            'tembusan_label': 'Tembusan :',
+            'tembusan': 'Yth. Pejabat Pembuat Komitmen BP3 Curug',
+            'tembusan_width': '360',
+            'tembusan_offset_x': '10',
+            'tembusan_offset_y': '-80',
+        }
+        save_res = self.client.post(reverse('nodin_save'), post_data, follow=True)
+        self.assertEqual(save_res.status_code, 200)
+
+        nodin = NotaDinas.objects.get(nomor_surat='ND.088/UA/XII/2026')
+        self.assertEqual(nodin.sign_block_offset_x, -210)
+        self.assertEqual(nodin.sign_block_offset_y, -45)
+
+        # Template terakhir juga menyimpan posisi blok TTD untuk draft baru berikutnya
+        setting = NotaDinasSetting.get_settings()
+        self.assertEqual(setting.default_sign_block_offset_x, -210)
+        self.assertEqual(setting.default_sign_block_offset_y, -45)
+
+        new_draft_res = self.client.get(reverse('nodin_list'))
+        self.assertEqual(new_draft_res.context['draft']['sign_block_offset_x'], -210)
+        self.assertEqual(new_draft_res.context['draft']['sign_block_offset_y'], -45)
+
+        # 3. Export PDF berhasil & valid
+        pdf_res = self.client.get(reverse('nodin_pdf', args=[nodin.id]))
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertTrue(pdf_res.content.startswith(b'%PDF'))
+
+        # 4. Export DOCX memuat <w:tblpPr> untuk posisi blok TTD, <wp:anchor> untuk gambar TTD, serta seluruh teks blok TTD
+        docx_res = self.client.get(reverse('nodin_docx', args=[nodin.id]))
+        self.assertEqual(docx_res.status_code, 200)
+        parsed_doc = DocxDocument(io.BytesIO(docx_res.content))
+        xml_str = parsed_doc.element.xml
+        self.assertIn('w:tblpPr', xml_str)
+        self.assertIn('wp:anchor', xml_str)
+        all_tbl_text = '\n'.join(
+            cell.text
+            for tbl in parsed_doc.tables
+            for row in tbl.rows
+            for cell in row.cells
+        )
+        self.assertIn('Curug, 16 Desember 2026', all_tbl_text)
+        self.assertIn('Kanit Asrama', all_tbl_text)
+        self.assertIn('ADE SUGANDI, S.Ap', all_tbl_text)
+        self.assertIn('NIP. 197112021991031001', all_tbl_text)
+
+        # 5. Reset template bawaan mereset posisi blok TTD kembali ke (0, 0)
+        reset_res = self.client.post(reverse('nodin_settings_save'), {
+            'number_pattern': setting.number_pattern,
+            'default_letter_place': 'Curug',
+            'reset_template_default': '1',
+        })
+        self.assertEqual(reset_res.status_code, 302)
+        setting.refresh_from_db()
+        self.assertEqual(setting.default_sign_block_offset_x, 0)
+        self.assertEqual(setting.default_sign_block_offset_y, 0)
+
 
 class NeedReportExportAndBulkDeleteTests(TestCase):
     def setUp(self):

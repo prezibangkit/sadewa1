@@ -199,6 +199,8 @@ def _parse_nodin_payload(request, existing=None):
         'sig_width': _safe_int(request.POST.get('sig_width'), existing.sig_width if existing else setting.default_sig_width, 50, 420),
         'sig_offset_x': _safe_int(request.POST.get('sig_offset_x'), existing.sig_offset_x if existing else setting.default_sig_offset_x, -450, 260),
         'sig_offset_y': _safe_int(request.POST.get('sig_offset_y'), existing.sig_offset_y if existing else setting.default_sig_offset_y, -220, 220),
+        'sign_block_offset_x': _safe_int(request.POST.get('sign_block_offset_x'), existing.sign_block_offset_x if existing else setting.default_sign_block_offset_x, -450, 120),
+        'sign_block_offset_y': _safe_int(request.POST.get('sign_block_offset_y'), existing.sign_block_offset_y if existing else setting.default_sign_block_offset_y, -350, 350),
         'tembusan_label': request.POST.get('tembusan_label', 'Tembusan  :').strip(),
         'tembusan': request.POST.get('tembusan', '').strip(),
         'tembusan_width': _safe_int(request.POST.get('tembusan_width'), existing.tembusan_width if existing else setting.default_tembusan_width, 180, 708),
@@ -253,6 +255,8 @@ def _save_last_nodin_template(payload, clear_custom_kop=False):
     setting.default_sig_width = payload.get('sig_width', setting.default_sig_width)
     setting.default_sig_offset_x = payload.get('sig_offset_x', setting.default_sig_offset_x)
     setting.default_sig_offset_y = payload.get('sig_offset_y', setting.default_sig_offset_y)
+    setting.default_sign_block_offset_x = payload.get('sign_block_offset_x', setting.default_sign_block_offset_x)
+    setting.default_sign_block_offset_y = payload.get('sign_block_offset_y', setting.default_sign_block_offset_y)
 
     setting.default_tembusan_label = payload.get('tembusan_label', setting.default_tembusan_label)
     setting.default_tembusan = payload.get('tembusan', '')
@@ -348,6 +352,8 @@ def nodin_list_view(request):
             'sig_width': editing_nodin.sig_width,
             'sig_offset_x': editing_nodin.sig_offset_x,
             'sig_offset_y': editing_nodin.sig_offset_y,
+            'sign_block_offset_x': editing_nodin.sign_block_offset_x,
+            'sign_block_offset_y': editing_nodin.sign_block_offset_y,
             'tembusan_label': editing_nodin.tembusan_label,
             'tembusan': editing_nodin.tembusan,
             'tembusan_width': editing_nodin.tembusan_width,
@@ -389,6 +395,8 @@ def nodin_list_view(request):
             'sig_width': src.sig_width,
             'sig_offset_x': src.sig_offset_x,
             'sig_offset_y': src.sig_offset_y,
+            'sign_block_offset_x': src.sign_block_offset_x,
+            'sign_block_offset_y': src.sign_block_offset_y,
             'tembusan_label': src.tembusan_label,
             'tembusan': src.tembusan,
             'tembusan_width': src.tembusan_width,
@@ -445,6 +453,8 @@ def nodin_list_view(request):
             'sig_width': setting.default_sig_width or 165,
             'sig_offset_x': setting.default_sig_offset_x or 0,
             'sig_offset_y': setting.default_sig_offset_y or 0,
+            'sign_block_offset_x': setting.default_sign_block_offset_x or 0,
+            'sign_block_offset_y': setting.default_sign_block_offset_y or 0,
             'tembusan_label': setting.default_tembusan_label if setting.has_custom_template else (setting.default_tembusan_label or 'Tembusan  :'),
             'tembusan': setting.default_tembusan,
             'tembusan_width': setting.default_tembusan_width or 420,
@@ -685,6 +695,8 @@ def nodin_settings_save_view(request):
             setting.default_sig_width = 165
             setting.default_sig_offset_x = 0
             setting.default_sig_offset_y = 0
+            setting.default_sign_block_offset_x = 0
+            setting.default_sign_block_offset_y = 0
             setting.default_tembusan_label = 'Tembusan  :'
             setting.default_tembusan_width = 420
             setting.default_tembusan_offset_x = 0
