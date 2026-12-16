@@ -535,6 +535,151 @@ class PaidFoodStoreAndSubmenuSearchTests(TestCase):
         self.assertIn('Kepala Unit Asrama', pdf_text)
         self.assertIn('ADE SUGANDI', pdf_text)
 
+    def test_super_admin_can_manage_qc_signature_and_names_and_non_admin_forbidden(self):
+        """
+        Super Admin dapat mengelola kolom TTD dan Nama di bawah TTD (kiri & kanan) pada QC Permakanan,
+        perubahan tercermin pada form & PDF, dan pengguna non-Super Admin ditolak (403).
+        """
+        import base64
+        import io
+        import re
+        import tempfile
+        import zlib
+        from PIL import Image as PILImage
+        from django.test import override_settings
+
+        def _extract_pdf_text(pdf_bytes):
+            chunks = []
+            for m in re.finditer(rb'stream[\r\n]+(.*?)[\r\n]*endstream', pdf_bytes, re.DOTALL):
+                raw = m.group(1).strip()
+                cands = [raw]
+                try:
+                    cands.append(base64.a85decode(raw, adobe=True))
+                except Exception:
+                    pass
+                for cand in cands:
+                    try:
+                        chunks.append(zlib.decompress(cand).decode('latin-1', errors='ignore'))
+                    except Exception:
+                        chunks.append(cand.decode('latin-1', errors='ignore'))
+            return '\n'.join(chunks)
+
+        # Buat gambar TTD kustom PNG
+        sig_im = PILImage.new('RGBA', (160, 60), (255, 255, 255, 0))
+        sig_buf = io.BytesIO()
+        sig_im.save(sig_buf, format='PNG')
+        sig_png_bytes = sig_buf.getvalue()
+        sig_b64 = 'data:image/png;base64,' + base64.b64encode(sig_png_bytes).decode('ascii')
+
+        self.client.login(username='admin_kantin', password='password123')
+        qc_url = reverse('food_qc')
+        sig_setting_url = reverse('food_qc_signature_setting_update')
+
+        # 1. Super Admin melihat tombol Kelola TTD & Nama, modal pengaturan, dan input nama Petugas QC
+        get_admin = self.client.get(qc_url)
+        self.assertEqual(get_admin.status_code, 200)
+        self.assertContains(get_admin, 'id="btnOpenQCSigSettingModal"')
+        self.assertContains(get_admin, 'id="qcSignatureSettingModal"')
+        self.assertContains(get_admin, 'id="qcInspectorNameInput"')
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                # 2. Super Admin mengubah Teks Atas, Jabatan, Nama di bawah TTD, NIP, Upload TTD, serta label & nama default kolom kanan
+                sig_file = SimpleUploadedFile('ttd_kanit_baru.png', sig_png_bytes, content_type='image/png')
+                res_upd = self.client.post(sig_setting_url, {
+                    'show_kanit_block': '1',
+                    'kanit_prefix': 'Disetujui oleh,',
+                    'kanit_title': 'Plt. Kepala Unit Asrama',
+                    'kanit_name': 'Budi Santoso, S.T.',
+                    'kanit_nip': '19800101 200501 1 001',
+                    'kanit_signature_image': sig_file,
+                    'show_inspector_block': '1',
+                    'inspector_title': 'Koordinator QC Permakanan',
+                    'inspector_default_name': 'Siti Aminah',
+                })
+                self.assertEqual(res_upd.status_code, 302)
+
+                setting = FoodQCSetting.get_settings()
+                self.assertEqual(setting.kanit_prefix, 'Disetujui oleh,')
+                self.assertEqual(setting.kanit_title, 'Plt. Kepala Unit Asrama')
+                self.assertEqual(setting.kanit_name, 'Budi Santoso, S.T.')
+                self.assertEqual(setting.formatted_kanit_nip, 'NIP. 19800101 200501 1 001')
+                self.assertTrue(bool(setting.kanit_signature_image))
+                self.assertFalse(setting.use_default_kanit_signature)
+                self.assertEqual(setting.inspector_title, 'Koordinator QC Permakanan')
+                self.assertEqual(setting.inspector_default_name, 'Siti Aminah')
+
+                # Verifikasi tampil di form
+                page_after = self.client.get(qc_url)
+                self.assertContains(page_after, 'Disetujui oleh,')
+                self.assertContains(page_after, 'Plt. Kepala Unit Asrama')
+                self.assertContains(page_after, 'Budi Santoso, S.T.')
+                self.assertContains(page_after, 'NIP. 19800101 200501 1 001')
+                self.assertContains(page_after, 'Koordinator QC Permakanan')
+                self.assertContains(page_after, 'Siti Aminah')
+
+                # Simpan inspeksi QC dengan override nama di bawah TTD kanan oleh Super Admin
+                today_str = timezone.localdate().strftime('%Y-%m-%d')
+                self.client.post(qc_url, {
+                    'date': today_str,
+                    'meal_time': 'Sore',
+                    'inspection_time': '17:30',
+                    'menu_name': 'Nasi Putih, Ikan Bakar, Tumis Kangkung',
+                    'sample_count': 1,
+                    'inspector_name': 'Rahmat Hidayat',
+                })
+                qc = FoodQCInspection.objects.get(date=timezone.localdate(), meal_time='Sore')
+                self.assertEqual(qc.inspector_name, 'Rahmat Hidayat')
+
+                pdf_res = self.client.get(reverse('food_qc_pdf', args=[qc.id]))
+                self.assertEqual(pdf_res.status_code, 200)
+                pdf_bytes = b''.join(pdf_res.streaming_content) if hasattr(pdf_res, 'streaming_content') else pdf_res.content
+                pdf_text = _extract_pdf_text(pdf_bytes)
+                self.assertIn('Disetujui oleh,', pdf_text)
+                self.assertIn('Plt. Kepala Unit Asrama', pdf_text)
+                self.assertIn('BUDI SANTOSO, S.T.', pdf_text)
+                self.assertIn('NIP. 19800101 200501 1 001', pdf_text)
+                self.assertIn('Koordinator QC Permakanan', pdf_text)
+                self.assertIn('RAHMAT HIDAYAT', pdf_text)
+
+                # 3. Super Admin menggambar TTD langsung (Base64) & menyembunyikan kolom kiri lalu mengembalikan
+                self.client.post(sig_setting_url, {
+                    'show_kanit_block': '1',
+                    'kanit_prefix': 'Mengetahui,',
+                    'kanit_title': 'Kepala Unit Asrama',
+                    'kanit_name': 'ADE SUGANDI',
+                    'kanit_signature_data': sig_b64,
+                    'show_inspector_block': '1',
+                    'inspector_title': 'Petugas Quality Control',
+                })
+                setting.refresh_from_db()
+                self.assertTrue(setting.kanit_signature_data.startswith('data:image/png;base64,'))
+
+                # Sembunyikan kolom kiri
+                self.client.post(sig_setting_url, {
+                    'kanit_prefix': 'Mengetahui,',
+                    'kanit_title': 'Kepala Unit Asrama',
+                    'kanit_name': 'ADE SUGANDI',
+                    'show_inspector_block': '1',
+                    'inspector_title': 'Petugas Quality Control',
+                })
+                setting.refresh_from_db()
+                self.assertFalse(setting.show_kanit_block)
+                page_hidden = self.client.get(qc_url)
+                self.assertNotContains(page_hidden, 'id="qcKanitSignatureBlock"')
+                self.assertContains(page_hidden, 'id="qcInspectorSignatureBlock"')
+
+                # 4. Non-Super-Admin (Viewer) tidak melihat modal/tombol & ditolak 403 saat POST pengaturan TTD
+                self.client.logout()
+                self.client.login(username='tamu_kantin', password='password123')
+                denied = self.client.post(sig_setting_url, {
+                    'show_kanit_block': '1',
+                    'kanit_name': 'HACKER',
+                })
+                self.assertIn(denied.status_code, (302, 403))
+                setting.refresh_from_db()
+                self.assertNotEqual(setting.kanit_name, 'HACKER')
+
 
 class FoodQCDynamicMasterTests(TestCase):
     def setUp(self):

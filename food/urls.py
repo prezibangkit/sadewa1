@@ -17,6 +17,7 @@ urlpatterns = [
     path('makanan/qc/poin/<int:pk>/ubah/', views.food_qc_item_update, name='food_qc_item_update'),
     path('makanan/qc/poin/<int:pk>/hapus/', views.food_qc_item_delete, name='food_qc_item_delete'),
     path('makanan/qc/poin/<int:pk>/urutan/', views.food_qc_item_reorder, name='food_qc_item_reorder'),
+    path('makanan/qc/pengaturan-ttd/', views.food_qc_signature_setting_update, name='food_qc_signature_setting_update'),
     path('makanan/qc/<int:pk>/pdf/', views.food_qc_pdf_view, name='food_qc_pdf'),
 
     # Layanan Pemesanan Publik (Tanpa Login / Tamu / Peserta Diklat)

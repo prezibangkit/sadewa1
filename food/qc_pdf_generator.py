@@ -103,7 +103,9 @@ def get_scaled_flowable_image(image_field_or_path, max_width=250, max_height=110
 
     try:
         pil_img = None
-        if isinstance(image_field_or_path, (str, os.PathLike)) and os.path.exists(image_field_or_path):
+        if isinstance(image_field_or_path, (bytes, bytearray)):
+            pil_img = PILImage.open(io.BytesIO(bytes(image_field_or_path)))
+        elif isinstance(image_field_or_path, (str, os.PathLike)) and os.path.exists(image_field_or_path):
             pil_img = PILImage.open(image_field_or_path)
         elif hasattr(image_field_or_path, 'path'):
             try:
@@ -167,23 +169,9 @@ def get_scaled_flowable_image(image_field_or_path, max_width=250, max_height=110
 
 
 def get_kanit_signature_image_path():
-    """Mencari path file tanda tangan resmi Kepala Unit Asrama (ADE SUGANDI)."""
-    base_dir = str(settings.BASE_DIR)
-    candidates = [
-        os.path.join(base_dir, 'static', 'image', 'ttd_kepala_asrama_transparent.png'),
-        os.path.join(base_dir, 'staticfiles', 'image', 'ttd_kepala_asrama_transparent.png'),
-        os.path.join(base_dir, 'static', 'image', 'ttd_kepala_asrama.png'),
-        os.path.join(base_dir, 'staticfiles', 'image', 'ttd_kepala_asrama.png'),
-    ]
-    static_root = getattr(settings, 'STATIC_ROOT', None)
-    if static_root:
-        candidates.append(os.path.join(str(static_root), 'image', 'ttd_kepala_asrama_transparent.png'))
-        candidates.append(os.path.join(str(static_root), 'image', 'ttd_kepala_asrama.png'))
-
-    for c in candidates:
-        if c and os.path.exists(c):
-            return c
-    return None
+    """Mencari path file tanda tangan resmi bawaan Kepala Unit Asrama."""
+    from .models import FoodQCSetting
+    return FoodQCSetting.get_default_kanit_signature_path()
 
 
 def generate_food_qc_pdf_bytes(inspection):
@@ -488,66 +476,92 @@ def generate_food_qc_pdf_bytes(inspection):
     story.append(photo_table)
     story.append(Spacer(1, 4))
 
-    # 5. Kolom Tanda Tangan: Kiri (Mengetahui, Kepala Unit Asrama - ADE SUGANDI) & Kanan (Petugas QC)
-    kanit_sig_path = get_kanit_signature_image_path()
-    kanit_sig_flowable = (
-        get_scaled_flowable_image(kanit_sig_path, max_width=95, max_height=40)
-        if kanit_sig_path
-        else None
-    )
-    if not kanit_sig_flowable:
-        kanit_sig_flowable = Spacer(1, 40)
+    # 5. Kolom Tanda Tangan: Kiri (Mengetahui / Kepala Unit Asrama) & Kanan (Petugas QC) — dapat dikelola Super Admin
+    from .models import FoodQCSetting
+    qc_setting = FoodQCSetting.get_settings()
 
-    sig_flowable = None
-    if inspection.signature_data:
-        try:
-            raw_sig = inspection.signature_data
-            if 'base64,' in raw_sig:
-                raw_sig = raw_sig.split('base64,', 1)[1]
-            img_bytes = base64.b64decode(raw_sig.strip())
-            sig_flowable = Image(io.BytesIO(img_bytes), width=85, height=40)
-            sig_flowable.hAlign = 'CENTER'
-        except Exception as e:
-            print("Gagal decode signature QC:", e)
-            sig_flowable = None
+    left_sign_block = Paragraph("", style_cell)
+    if qc_setting.show_kanit_block:
+        kanit_sig_src = qc_setting.get_kanit_signature_source()
+        kanit_sig_flowable = (
+            get_scaled_flowable_image(kanit_sig_src, max_width=95, max_height=40)
+            if kanit_sig_src
+            else None
+        )
+        if not kanit_sig_flowable:
+            kanit_sig_flowable = Spacer(1, 40)
 
-    if not sig_flowable:
-        sig_flowable = Spacer(1, 40)
+        kanit_prefix = (qc_setting.kanit_prefix or '').strip()
+        kanit_title = (qc_setting.kanit_title or 'Kepala Unit Asrama').strip()
+        kanit_name = (qc_setting.kanit_name or 'ADE SUGANDI').strip()
+        kanit_nip = qc_setting.formatted_kanit_nip
 
-    inspector_name_display = inspection.inspector_name or (
-        inspection.inspector.full_name if inspection.inspector else "Petugas QC"
-    )
+        if kanit_prefix:
+            left_header_html = f"{xml_escape(kanit_prefix)}<br/><b>{xml_escape(kanit_title)}</b>"
+        else:
+            left_header_html = f"<br/><b>{xml_escape(kanit_title)}</b>"
 
-    left_sign_block = [
-        Paragraph("Mengetahui,<br/><b>Kepala Unit Asrama,</b>", style_sign_center),
-        Spacer(1, 1),
-        kanit_sig_flowable,
-        Spacer(1, 1),
-        Paragraph("<b>( ADE SUGANDI )</b>", style_sign_center),
-    ]
+        left_name_html = f"<b>( {xml_escape(kanit_name.upper())} )</b>"
+        if kanit_nip:
+            left_name_html += f"<br/><font size=7 color='#475569'>{xml_escape(kanit_nip)}</font>"
 
-    right_sign_block = [
-        Paragraph("<br/><b>Petugas Quality Control,</b>", style_sign_center),
-        Spacer(1, 1),
-        sig_flowable,
-        Spacer(1, 1),
-        Paragraph(f"<b>( {xml_escape(inspector_name_display.upper())} )</b>", style_sign_center),
-    ]
+        left_sign_block = [
+            Paragraph(left_header_html, style_sign_center),
+            Spacer(1, 1),
+            kanit_sig_flowable,
+            Spacer(1, 1),
+            Paragraph(left_name_html, style_sign_center),
+        ]
 
-    sign_table = Table(
-        [[left_sign_block, Paragraph("", style_cell), right_sign_block]],
-        colWidths=[215, 115, 215],
-    )
-    sign_table.setStyle(TableStyle([
-        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-        ('ALIGN', (0, 0), (0, 0), 'CENTER'),
-        ('ALIGN', (2, 0), (2, 0), 'CENTER'),
-        ('LEFTPADDING', (0, 0), (-1, -1), 0),
-        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-        ('TOPPADDING', (0, 0), (-1, -1), 0),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-    ]))
-    story.append(KeepTogether([sign_table]))
+    right_sign_block = Paragraph("", style_cell)
+    if qc_setting.show_inspector_block:
+        sig_flowable = None
+        if inspection.signature_data:
+            try:
+                raw_sig = inspection.signature_data
+                if 'base64,' in raw_sig:
+                    raw_sig = raw_sig.split('base64,', 1)[1]
+                img_bytes = base64.b64decode(raw_sig.strip())
+                sig_flowable = Image(io.BytesIO(img_bytes), width=85, height=40)
+                sig_flowable.hAlign = 'CENTER'
+            except Exception as e:
+                print("Gagal decode signature QC:", e)
+                sig_flowable = None
+
+        if not sig_flowable:
+            sig_flowable = Spacer(1, 40)
+
+        inspector_title = (qc_setting.inspector_title or 'Petugas Quality Control').strip()
+        inspector_name_display = (
+            (inspection.inspector_name or '').strip()
+            or (qc_setting.inspector_default_name or '').strip()
+            or (inspection.inspector.full_name if inspection.inspector else '')
+            or "Petugas QC"
+        )
+
+        right_sign_block = [
+            Paragraph(f"<br/><b>{xml_escape(inspector_title)},</b>", style_sign_center),
+            Spacer(1, 1),
+            sig_flowable,
+            Spacer(1, 1),
+            Paragraph(f"<b>( {xml_escape(inspector_name_display.upper())} )</b>", style_sign_center),
+        ]
+
+    if qc_setting.show_kanit_block or qc_setting.show_inspector_block:
+        sign_table = Table(
+            [[left_sign_block, Paragraph("", style_cell), right_sign_block]],
+            colWidths=[215, 115, 215],
+        )
+        sign_table.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('ALIGN', (0, 0), (0, 0), 'CENTER'),
+            ('ALIGN', (2, 0), (2, 0), 'CENTER'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('TOPPADDING', (0, 0), (-1, -1), 0),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+        ]))
+        story.append(KeepTogether([sign_table]))
 
     # Build PDF
     doc.build(story, canvasmaker=QCNumberedCanvas)
