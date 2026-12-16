@@ -4323,6 +4323,102 @@ class NotaDinasWorkflowTests(TestCase):
         denied = self.client.get(reverse('nodin_default_kop_logo'))
         self.assertIn(denied.status_code, (302, 403))
 
+    def test_tembusan_drag_drop_position_persistence_and_exports(self):
+        """
+        Memastikan blok Tembusan (tulisan label + kolom tembusan) pada NODIN dapat digeser
+        dengan drag-and-drop dan diubah lebarnya, tersimpan pada surat & template terakhir,
+        serta dipertahankan pada hasil Export PDF & DOCX.
+        """
+        import io
+        import json
+        from docx import Document as DocxDocument
+        from .models import NotaDinas, NotaDinasSetting
+
+        self.client.login(username='admin_nodin', password='password123')
+
+        # 1. Halaman editor memuat kontainer draggable Tembusan, pegangan drag, tombol reset, dan hidden fields
+        get_res = self.client.get(reverse('nodin_list'))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, 'id="nodinTembusanDraggable"')
+        self.assertContains(get_res, 'id="nodinTembusanDragHandle"')
+        self.assertContains(get_res, 'name="tembusan_width"')
+        self.assertContains(get_res, 'name="tembusan_offset_x"')
+        self.assertContains(get_res, 'name="tembusan_offset_y"')
+        self.assertContains(get_res, 'data-temb-resize="e"')
+
+        # 2. Simpan surat dengan Tembusan digeser naik sejajar TTD (offset_y = -180) dan geser kanan (offset_x = 35)
+        post_data = {
+            'letter_date': '2026-12-16',
+            'letter_title': 'N  O  T  A    –    D  I  N  A  S',
+            'nomor_label': 'Nomor',
+            'nomor_surat': 'ND.077/UA/XII/2026',
+            'kepada_label': 'Kepada Yth.',
+            'kepada': 'Kepala Seksi Sarana dan Prasarana BP3 Curug',
+            'dari_label': 'Dari',
+            'dari': 'Kepala Unit Asrama, Kelas, & Tata Boga',
+            'perihal_label': 'Perihal',
+            'perihal': 'Uji Drag and Drop Tembusan',
+            'opening_text': 'Pengujian posisi drag and drop untuk tulisan dan kolom tembusan.',
+            'table_headers_json': json.dumps(['NO', 'NAMA BARANG', 'JUMLAH']),
+            'table_rows_json': json.dumps([['1', 'Sabun Mandi', '10 Pcs']]),
+            'closing_text': 'Terimakasih atas perhatian dan kerja samanya.',
+            'show_kop_logo_present': '1',
+            'show_kop_logo': '1',
+            'head_unit_title': 'Kanit Asrama',
+            'head_unit_name': 'ADE SUGANDI, S.Ap',
+            'head_unit_nip': 'NIP. 197112021991031001',
+            'head_signature_type': 'official',
+            'tembusan_label': 'Tembusan :',
+            'tembusan': '1. Yth. Pejabat Pembuat Komitmen BP3 Curug\n2. Arsip',
+            'tembusan_width': '340',
+            'tembusan_offset_x': '35',
+            'tembusan_offset_y': '-180',
+        }
+        save_res = self.client.post(reverse('nodin_save'), post_data, follow=True)
+        self.assertEqual(save_res.status_code, 200)
+
+        nodin = NotaDinas.objects.get(nomor_surat='ND.077/UA/XII/2026')
+        self.assertEqual(nodin.tembusan_width, 340)
+        self.assertEqual(nodin.tembusan_offset_x, 35)
+        self.assertEqual(nodin.tembusan_offset_y, -180)
+
+        # Template terakhir juga menyimpan posisi Tembusan agar dipakai otomatis pada draft baru berikutnya
+        setting = NotaDinasSetting.get_settings()
+        self.assertEqual(setting.default_tembusan_width, 340)
+        self.assertEqual(setting.default_tembusan_offset_x, 35)
+        self.assertEqual(setting.default_tembusan_offset_y, -180)
+
+        new_draft_res = self.client.get(reverse('nodin_list'))
+        self.assertEqual(new_draft_res.context['draft']['tembusan_width'], 340)
+        self.assertEqual(new_draft_res.context['draft']['tembusan_offset_x'], 35)
+        self.assertEqual(new_draft_res.context['draft']['tembusan_offset_y'], -180)
+
+        # 3. Export PDF berhasil dan valid
+        pdf_res = self.client.get(reverse('nodin_pdf', args=[nodin.id]))
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertTrue(pdf_res.content.startswith(b'%PDF'))
+
+        # 4. Export DOCX menyematkan <w:framePr> untuk posisi Tembusan dan tetap memuat teks Tembusan di paragraf
+        docx_res = self.client.get(reverse('nodin_docx', args=[nodin.id]))
+        self.assertEqual(docx_res.status_code, 200)
+        parsed_doc = DocxDocument(io.BytesIO(docx_res.content))
+        xml_str = parsed_doc.element.xml
+        self.assertIn('w:framePr', xml_str)
+        all_para_text = '\n'.join(p.text for p in parsed_doc.paragraphs)
+        self.assertIn('Tembusan :', all_para_text)
+        self.assertIn('Yth. Pejabat Pembuat Komitmen BP3 Curug', all_para_text)
+
+        # 5. Reset template bawaan mengembalikan geometri Tembusan ke default (420, 0, 0)
+        reset_res = self.client.post(reverse('nodin_settings_save'), {
+            'number_pattern': setting.number_pattern,
+            'default_letter_place': 'Curug',
+            'reset_template_default': '1',
+        })
+        self.assertEqual(reset_res.status_code, 302)
+        setting.refresh_from_db()
+        self.assertEqual(setting.default_tembusan_width, 420)
+        self.assertEqual(setting.default_tembusan_offset_x, 0)
+        self.assertEqual(setting.default_tembusan_offset_y, 0)
 
 
 class NeedReportExportAndBulkDeleteTests(TestCase):
