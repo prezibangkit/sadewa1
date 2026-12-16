@@ -2834,12 +2834,16 @@ def inventory_household_view(request):
         setting.show_card_stok_menipis = _post_flag('show_card_stok_menipis')
         setting.show_card_stok_habis = _post_flag('show_card_stok_habis')
         setting.show_marketplace_banner = _post_flag('show_marketplace_banner')
+        setting.show_export_buttons = _post_flag('show_export_buttons')
+        setting.show_stock_out_button = _post_flag('show_stock_out_button')
         setting.save(update_fields=[
             'show_card_katalog',
             'show_card_stok_aktual',
             'show_card_stok_menipis',
             'show_card_stok_habis',
             'show_marketplace_banner',
+            'show_export_buttons',
+            'show_stock_out_button',
             'updated_at',
         ])
         try:
@@ -2848,7 +2852,7 @@ def inventory_household_view(request):
             pass
         hidden_cnt = setting.hidden_display_count
         if hidden_cnt == 0:
-            messages.success(request, 'Pengaturan tampilan berhasil disimpan: seluruh kartu & baner ditampilkan.')
+            messages.success(request, 'Pengaturan tampilan berhasil disimpan: seluruh kartu, baner & tombol ditampilkan.')
         else:
             messages.success(
                 request,

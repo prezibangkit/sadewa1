@@ -1881,7 +1881,7 @@ class InventoryAndHouseholdTests(TestCase):
             status='active',
         )
 
-        # 1. Default: seluruh 4 kartu & baner tampil untuk Super Admin, tombol & modal Atur Tampilan tersedia
+        # 1. Default: seluruh 4 kartu, baner & tombol tampil untuk Super Admin, tombol & modal Atur Tampilan tersedia
         res_default = self.client.get(reverse('inventory_household'))
         self.assertEqual(res_default.status_code, 200)
         self.assertContains(res_default, 'openHouseholdDisplayModal()')
@@ -1891,12 +1891,17 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertContains(res_default, 'id="householdCardStokMenipis"')
         self.assertContains(res_default, 'id="householdCardStokHabis"')
         self.assertContains(res_default, 'id="householdMarketplaceBanner"')
+        self.assertContains(res_default, 'id="householdBannerExportButtons"')
+        self.assertContains(res_default, 'id="btnHouseholdStockOut"')
 
-        # 2. Super Admin menyembunyikan sebagian kartu (Katalog & Stok Menipis) serta Baner
+        # 2. Super Admin menyembunyikan sebagian kartu (Katalog & Stok Menipis) serta Baner,
+        # namun tombol Export PDF/Excel & Form Pengambilan Barang tetap aktif
         res_partial = self.client.post(reverse('inventory_household'), {
             'action': 'update_display_setting',
             'show_card_stok_aktual': '1',
             'show_card_stok_habis': '1',
+            'show_export_buttons': '1',
+            'show_stock_out_button': '1',
         })
         self.assertEqual(res_partial.status_code, 302)
         setting = HouseholdReportSetting.get_solo()
@@ -1905,6 +1910,8 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertFalse(setting.show_card_stok_menipis)
         self.assertTrue(setting.show_card_stok_habis)
         self.assertFalse(setting.show_marketplace_banner)
+        self.assertTrue(setting.show_export_buttons)
+        self.assertTrue(setting.show_stock_out_button)
         self.assertEqual(setting.hidden_display_count, 3)
 
         res_after_partial = self.client.get(reverse('inventory_household'))
@@ -1914,24 +1921,50 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertNotContains(res_after_partial, 'id="householdCardStokMenipis"')
         self.assertContains(res_after_partial, 'id="householdCardStokHabis"')
         self.assertNotContains(res_after_partial, 'id="householdMarketplaceBanner"')
-        # Meskipun baner disembunyikan, tombol Export PDF & Excel tetap tersedia di bilah atas
-        self.assertContains(res_after_partial, "openHouseholdExportModal('pdf')")
-        self.assertContains(res_after_partial, "openHouseholdExportModal('excel')")
+        # Meskipun baner disembunyikan, tombol Export PDF & Excel tetap tersedia di bilah atas saat show_export_buttons=True
+        self.assertContains(res_after_partial, 'id="btnHouseholdExportPdfTop"')
+        self.assertContains(res_after_partial, 'id="btnHouseholdExportExcelTop"')
+        self.assertContains(res_after_partial, 'id="btnHouseholdStockOut"')
 
-        # 3. Super Admin menyembunyikan seluruh 4 kartu + baner sekaligus -> grid KPI tidak dirender
+        # 2b. Super Admin menampilkan baner tetapi menyembunyikan tombol Export PDF/Excel & Form Pengambilan Barang
+        res_hide_btns = self.client.post(reverse('inventory_household'), {
+            'action': 'update_display_setting',
+            'show_card_katalog': '1',
+            'show_card_stok_aktual': '1',
+            'show_card_stok_menipis': '1',
+            'show_card_stok_habis': '1',
+            'show_marketplace_banner': '1',
+        })
+        self.assertEqual(res_hide_btns.status_code, 302)
+        setting.refresh_from_db()
+        self.assertFalse(setting.show_export_buttons)
+        self.assertFalse(setting.show_stock_out_button)
+        self.assertEqual(setting.hidden_display_count, 2)
+
+        res_btns_hidden = self.client.get(reverse('inventory_household'))
+        self.assertContains(res_btns_hidden, 'id="householdMarketplaceBanner"')
+        self.assertNotContains(res_btns_hidden, 'id="householdBannerExportButtons"')
+        self.assertNotContains(res_btns_hidden, 'id="btnHouseholdExportPdfTop"')
+        self.assertNotContains(res_btns_hidden, 'id="btnHouseholdExportExcelTop"')
+        self.assertNotContains(res_btns_hidden, 'id="btnHouseholdStockOut"')
+
+        # 3. Super Admin menyembunyikan seluruh 7 elemen sekaligus (4 kartu + baner + export + form pengambilan)
         res_hide_all = self.client.post(reverse('inventory_household'), {
             'action': 'update_display_setting',
         })
         self.assertEqual(res_hide_all.status_code, 302)
         setting.refresh_from_db()
         self.assertFalse(setting.has_any_kpi_card)
-        self.assertEqual(setting.hidden_display_count, 5)
+        self.assertEqual(setting.hidden_display_count, 7)
 
         res_all_hidden = self.client.get(reverse('inventory_household'))
         self.assertNotContains(res_all_hidden, 'id="householdKpiCardsGrid"')
         self.assertNotContains(res_all_hidden, 'id="householdMarketplaceBanner"')
+        self.assertNotContains(res_all_hidden, 'id="btnHouseholdExportPdfTop"')
+        self.assertNotContains(res_all_hidden, 'id="btnHouseholdExportExcelTop"')
+        self.assertNotContains(res_all_hidden, 'id="btnHouseholdStockOut"')
 
-        # 4. Login sebagai Petugas -> melihat halaman tanpa kartu & baner yang disembunyikan,
+        # 4. Login sebagai Petugas -> melihat halaman tanpa kartu, baner & tombol yang disembunyikan,
         # tidak melihat tombol/modal Atur Tampilan, dan ditolak jika mencoba POST update_display_setting
         self.client.logout()
         self.client.login(username='petugas_display_rt', password='password123')
@@ -1941,6 +1974,8 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertNotContains(res_petugas, 'id="householdDisplayModal"')
         self.assertNotContains(res_petugas, 'id="householdKpiCardsGrid"')
         self.assertNotContains(res_petugas, 'id="householdMarketplaceBanner"')
+        self.assertNotContains(res_petugas, 'id="btnHouseholdExportPdfTop"')
+        self.assertNotContains(res_petugas, 'id="btnHouseholdStockOut"')
 
         res_petugas_post = self.client.post(reverse('inventory_household'), {
             'action': 'update_display_setting',
@@ -1949,12 +1984,14 @@ class InventoryAndHouseholdTests(TestCase):
             'show_card_stok_menipis': '1',
             'show_card_stok_habis': '1',
             'show_marketplace_banner': '1',
+            'show_export_buttons': '1',
+            'show_stock_out_button': '1',
         })
         self.assertIn(res_petugas_post.status_code, (302, 403))
         setting.refresh_from_db()
-        self.assertEqual(setting.hidden_display_count, 5)
+        self.assertEqual(setting.hidden_display_count, 7)
 
-        # 5. Super Admin mengembalikan seluruh kartu & baner menjadi tampil kembali
+        # 5. Super Admin mengembalikan seluruh kartu, baner & tombol menjadi tampil kembali
         self.client.logout()
         self.client.login(username='admin_test', password='password123')
         res_restore = self.client.post(reverse('inventory_household'), {
@@ -1964,6 +2001,8 @@ class InventoryAndHouseholdTests(TestCase):
             'show_card_stok_menipis': '1',
             'show_card_stok_habis': '1',
             'show_marketplace_banner': '1',
+            'show_export_buttons': '1',
+            'show_stock_out_button': '1',
         })
         self.assertEqual(res_restore.status_code, 302)
         setting.refresh_from_db()
@@ -1974,6 +2013,8 @@ class InventoryAndHouseholdTests(TestCase):
         self.assertContains(res_restored, 'id="householdCardStokMenipis"')
         self.assertContains(res_restored, 'id="householdCardStokHabis"')
         self.assertContains(res_restored, 'id="householdMarketplaceBanner"')
+        self.assertContains(res_restored, 'id="householdBannerExportButtons"')
+        self.assertContains(res_restored, 'id="btnHouseholdStockOut"')
 
     def test_inventory_rooms_export_pdf_and_excel(self):
         """
