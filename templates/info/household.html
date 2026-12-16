@@ -424,10 +424,12 @@
                                         <span class="text-[10px] font-semibold text-slate-500">{{ row.obj.unit }}</span>
                                     </span>
                                 </div>
+                                {% if can_view_stock_mutation %}
                                 <div class="text-right text-[10px] leading-tight">
                                     <span class="text-blue-600 font-bold block">+{{ row.total_in }} masuk</span>
                                     <span class="text-amber-600 font-semibold block">-{{ row.total_out }} keluar</span>
                                 </div>
+                                {% endif %}
                             </div>
                         </div>
                     </div>
@@ -511,8 +513,10 @@
                         <th class="py-3 px-4">Kategori</th>
                         <th class="py-3 px-4 text-center">Satuan</th>
                         <th class="py-3 px-4 text-center">Min. Stok</th>
+                        {% if can_view_stock_mutation %}
                         <th class="py-3 px-4 text-center text-blue-700">Total Masuk</th>
                         <th class="py-3 px-4 text-center text-amber-700">Total Keluar</th>
+                        {% endif %}
                         <th class="py-3 px-4 text-center bg-slate-50 font-bold">Stok Aktual</th>
                         <th class="py-3 px-4 text-center">Status Stok</th>
                         <th class="py-3 px-4 text-center w-36">Aksi Cepat</th>
@@ -548,8 +552,10 @@
                         </td>
                         <td class="py-3 px-4 text-center font-bold text-indigo-700 bg-indigo-50/40 rounded px-1.5 py-0.5">{{ row.obj.unit }}</td>
                         <td class="py-3 px-4 text-center text-slate-500 font-medium">{{ row.obj.min_stock }} {{ row.obj.unit }}</td>
+                        {% if can_view_stock_mutation %}
                         <td class="py-3 px-4 text-center font-semibold text-blue-600">+{{ row.total_in }}</td>
                         <td class="py-3 px-4 text-center font-semibold text-amber-600">-{{ row.total_out }}</td>
+                        {% endif %}
                         <td class="py-3 px-4 text-center bg-slate-50/60 font-extrabold text-sm {% if row.stock_status == 'Habis' %}text-rose-600{% elif row.stock_status == 'Menipis' %}text-amber-600{% else %}text-emerald-700{% endif %}">
                             <div class="inline-flex items-center justify-center gap-1.5">
                                 <span>{{ row.current_stock }} <span class="text-[10px] font-normal text-slate-500">{{ row.obj.unit }}</span></span>
@@ -599,7 +605,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="10" class="text-center py-10 text-slate-400">
+                        <td colspan="{% if can_view_stock_mutation %}10{% else %}8{% endif %}" class="text-center py-10 text-slate-400">
                             <i class="fa-solid fa-boxes-packing text-3xl mb-2 text-slate-300 block"></i>
                             Tidak ada barang rumah tangga yang sesuai kriteria pencarian/filter.
                         </td>
@@ -2989,6 +2995,67 @@ const HOUSEHOLD_CATALOG = {
 
 const takeCart = {};
 const restockCart = {};
+const TAKE_CART_STORAGE_KEY = 'sadewa_household_take_cart_u{{ request.user.id }}';
+const RESTOCK_CART_STORAGE_KEY = 'sadewa_household_restock_cart_u{{ request.user.id }}';
+const CLEAR_TAKE_CART_ON_LOAD = {{ clear_take_cart_after_submit|yesno:"true,false" }};
+const CLEAR_RESTOCK_CART_ON_LOAD = {{ clear_restock_cart_after_submit|yesno:"true,false" }};
+
+function saveMarketplaceCartsToStorage() {
+    try {
+        if (Object.keys(takeCart).length > 0) {
+            localStorage.setItem(TAKE_CART_STORAGE_KEY, JSON.stringify(takeCart));
+        } else {
+            localStorage.removeItem(TAKE_CART_STORAGE_KEY);
+        }
+        if (Object.keys(restockCart).length > 0) {
+            localStorage.setItem(RESTOCK_CART_STORAGE_KEY, JSON.stringify(restockCart));
+        } else {
+            localStorage.removeItem(RESTOCK_CART_STORAGE_KEY);
+        }
+    } catch (e) {}
+}
+
+function restoreMarketplaceCartsFromStorage() {
+    try {
+        if (CLEAR_TAKE_CART_ON_LOAD) {
+            localStorage.removeItem(TAKE_CART_STORAGE_KEY);
+        } else {
+            const rawTake = localStorage.getItem(TAKE_CART_STORAGE_KEY);
+            if (rawTake) {
+                const parsedTake = JSON.parse(rawTake);
+                if (parsedTake && typeof parsedTake === 'object') {
+                    Object.keys(parsedTake).forEach(rawId => {
+                        const id = String(rawId);
+                        const item = HOUSEHOLD_CATALOG[id];
+                        const qty = parseInt(parsedTake[rawId], 10);
+                        if (item && item.stock > 0 && !isNaN(qty) && qty > 0) {
+                            takeCart[id] = Math.min(qty, item.stock);
+                        }
+                    });
+                }
+            }
+        }
+
+        if (CLEAR_RESTOCK_CART_ON_LOAD) {
+            localStorage.removeItem(RESTOCK_CART_STORAGE_KEY);
+        } else {
+            const rawRestock = localStorage.getItem(RESTOCK_CART_STORAGE_KEY);
+            if (rawRestock) {
+                const parsedRestock = JSON.parse(rawRestock);
+                if (parsedRestock && typeof parsedRestock === 'object') {
+                    Object.keys(parsedRestock).forEach(rawId => {
+                        const id = String(rawId);
+                        const qty = parseInt(parsedRestock[rawId], 10);
+                        if (HOUSEHOLD_CATALOG[id] && !isNaN(qty) && qty > 0) {
+                            restockCart[id] = qty;
+                        }
+                    });
+                }
+            }
+        }
+    } catch (e) {}
+    syncMarketplaceCartUI();
+}
 
 function escapeHtml(str) {
     return String(str || '')
@@ -3218,6 +3285,9 @@ function syncMarketplaceCartUI() {
     if (restockModal && !restockModal.classList.contains('hidden')) {
         renderRestockCartModal();
     }
+
+    // 5. Persist carts so items remain in cart across search/filter reloads
+    saveMarketplaceCartsToStorage();
 }
 
 function buildCartItemThumbHtml(item) {
@@ -3900,6 +3970,9 @@ document.addEventListener('DOMContentLoaded', function() {
     } catch (e) {
         switchHouseholdViewMode('marketplace');
     }
+
+    // Restore persisted take/restock carts across search/filter reloads (or clear after successful checkout)
+    restoreMarketplaceCartsFromStorage();
 
     // Prevent submitting empty marketplace carts
     const takeForm = document.getElementById('marketplaceTakeCartForm');

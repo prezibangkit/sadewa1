@@ -2425,6 +2425,15 @@ def _is_household_admin(user):
     return bool(user.is_superuser or str(getattr(user, 'role', '')).lower() == 'admin')
 
 
+def _can_view_household_stock_mutation(user):
+    """
+    Hanya Super Admin (role='Admin' / is_superuser) dan Admin Asrama
+    (code='admin_asrama' / nama tampilan 'Admin Asrama') yang dapat melihat
+    keterangan '+ masuk' dan '- keluar' pada kartu/tabel Stok Aktual.
+    """
+    return _can_edit_inventory_condition(user)
+
+
 def _apply_household_stock_adjustment(item_id, new_stock, user, notes=''):
     """
     Menyesuaikan stok aktual HouseholdItem menjadi `new_stock` secara atomik
@@ -2963,6 +2972,9 @@ def inventory_household_view(request):
         or (request.user.get_full_name() or '').strip()
         or (getattr(request.user, 'username', '') or '').strip()
     )
+    can_view_stock_mutation = _can_view_household_stock_mutation(request.user)
+    clear_take_cart_after_submit = bool(request.session.pop('clear_household_take_cart', False))
+    clear_restock_cart_after_submit = bool(request.session.pop('clear_household_restock_cart', False))
 
     context = {
         'items': filtered_items,
@@ -2970,6 +2982,9 @@ def inventory_household_view(request):
         'allocation_options': allocation_options,
         'report_setting': report_setting,
         'default_recipient_name': default_recipient_name,
+        'can_view_stock_mutation': can_view_stock_mutation,
+        'clear_take_cart_after_submit': clear_take_cart_after_submit,
+        'clear_restock_cart_after_submit': clear_restock_cart_after_submit,
         'total_items': total_items,
         'total_actual_stock': total_actual_stock,
         'count_habis': count_habis,
@@ -4316,6 +4331,7 @@ def household_stock_in_view(request):
                         recorded_by=request.user
                     )
 
+            request.session['clear_household_restock_cart'] = True
             if len(rows_to_restock) == 1:
                 item, qty = rows_to_restock[0]
                 messages.success(request, f'Restock barang "{item.name}" (+{qty} {item.unit}) berhasil dicatat!')
@@ -4411,6 +4427,7 @@ def household_stock_out_view(request):
                 )
                 saved_records.append(rec)
 
+        request.session['clear_household_take_cart'] = True
         if len(saved_records) == 1:
             rec = saved_records[0]
             messages.success(
