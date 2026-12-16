@@ -3176,7 +3176,117 @@ def household_export_pdf_view(request):
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import cm
     from reportlab.pdfgen import canvas as rl_canvas
-    from reportlab.platypus import Image as RLImage, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Flowable, Image as RLImage, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    class _TableWithKeepTrailing(Flowable):
+        """
+        Membungkus Table bersama blok penutup (Spacer + TTD) agar blok TTD tidak pernah
+        berdiri sendiri di halaman terakhir: jika halaman tidak muat, minimal `min_tail_rows`
+        baris terakhir tabel (lengkap dengan header tabel ulang) ikut turun bersama TTD.
+        """
+        def __init__(self, table, trailing_flowables, min_tail_rows=2, max_frame_h=None):
+            super().__init__()
+            self.table = table
+            self.trailing = list(trailing_flowables)
+            self.min_tail_rows = max(1, int(min_tail_rows))
+            self.max_frame_h = max_frame_h
+            self._table_h = 0.0
+            self._trailing_sizes = []
+
+        def wrap(self, availWidth, availHeight):
+            tw, th = self.table.wrap(availWidth, availHeight)
+            trailing_sizes = []
+            trailing_h = 0.0
+            for fl in self.trailing:
+                fw, fh = fl.wrap(availWidth, availHeight)
+                trailing_sizes.append((fl, fw, fh))
+                trailing_h += fh
+            self._table_h = th
+            self._trailing_sizes = trailing_sizes
+            max_w = tw
+            for _, fw, _ in trailing_sizes:
+                if fw > max_w:
+                    max_w = fw
+            self.width = max_w
+            self.height = th + trailing_h
+            return self.width, self.height
+
+        def draw(self):
+            y = self.height - self._table_h
+            self.table.drawOn(self.canv, 0, y)
+            for fl, _, fh in self._trailing_sizes:
+                y -= fh
+                fl.drawOn(self.canv, 0, y)
+
+        def split(self, availWidth, availHeight):
+            _, th = self.table.wrap(availWidth, availHeight)
+            trailing_h = sum(fl.wrap(availWidth, availHeight)[1] for fl in self.trailing)
+            if th + trailing_h <= availHeight:
+                return [self]
+
+            repeat_rows = getattr(self.table, 'repeatRows', 0) or 0
+            total_rows = len(getattr(self.table, '_cellvalues', []))
+            data_rows = max(0, total_rows - repeat_rows)
+
+            def _split_leaving_tail(tail_count):
+                split_idx = total_rows - tail_count
+                row_heights = getattr(self.table, '_rowHeights', None)
+                if split_idx <= repeat_rows or not row_heights:
+                    return None
+                target_h = sum(row_heights[:split_idx]) + 0.01
+                if target_h > availHeight:
+                    return None
+                parts = self.table.split(availWidth, target_h)
+                if len(parts) >= 2:
+                    return parts[0], parts[1]
+                return None
+
+            # Kasus 1: Tabel sendiri muat di halaman ini, namun blok TTD tidak muat
+            if th <= availHeight:
+                if data_rows > self.min_tail_rows:
+                    res = _split_leaving_tail(self.min_tail_rows)
+                    if res:
+                        p1, p2 = res
+                        return [
+                            p1,
+                            _TableWithKeepTrailing(
+                                p2,
+                                self.trailing,
+                                min_tail_rows=self.min_tail_rows,
+                                max_frame_h=self.max_frame_h,
+                            ),
+                        ]
+                # Baris data sedikit: pindahkan seluruh tabel + TTD ke halaman berikutnya
+                if self.max_frame_h and (th + trailing_h > self.max_frame_h) and (availHeight >= self.max_frame_h - 1.0):
+                    return [self.table, KeepTogether(self.trailing)]
+                return []
+
+            # Kasus 2: Tabel sendiri lebih tinggi dari sisa halaman ini
+            parts = self.table.split(availWidth, availHeight)
+            if not parts:
+                return []
+            if len(parts) == 1:
+                if self.max_frame_h and (availHeight >= self.max_frame_h - 1.0):
+                    return [self.table, KeepTogether(self.trailing)]
+                return []
+
+            p1, p2 = parts[0], parts[1]
+            p2_repeat = getattr(p2, 'repeatRows', 0) or 0
+            p2_data_rows = max(0, len(getattr(p2, '_cellvalues', [])) - p2_repeat)
+            if p2_data_rows < self.min_tail_rows and data_rows > self.min_tail_rows:
+                res = _split_leaving_tail(self.min_tail_rows)
+                if res:
+                    p1, p2 = res
+
+            return [
+                p1,
+                _TableWithKeepTrailing(
+                    p2,
+                    self.trailing,
+                    min_tail_rows=self.min_tail_rows,
+                    max_frame_h=self.max_frame_h,
+                ),
+            ]
 
     data = _get_filtered_household_export_data(request)
     items = data['items']
@@ -3225,11 +3335,12 @@ def household_export_pdf_view(request):
         title='Laporan Inventaris Barang Rumah Tangga',
     )
     usable_w = page_size[0] - 2.8 * cm
+    usable_h = page_size[1] - doc.topMargin - doc.bottomMargin - 12
 
     styles = getSampleStyleSheet()
     st_title = ParagraphStyle('HHTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=14, leading=18, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
     st_sub = ParagraphStyle('HHSub', parent=styles['Normal'], fontName='Helvetica', fontSize=9, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#475569'))
-    st_sec = ParagraphStyle('HHSec', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10.5, leading=14, alignment=TA_LEFT, textColor=colors.HexColor('#065F46'))
+    st_sec = ParagraphStyle('HHSec', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10.5, leading=14, alignment=TA_LEFT, textColor=colors.HexColor('#065F46'), spaceAfter=0.15 * cm, keepWithNext=True)
     st_th = ParagraphStyle('HHTH', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, leading=10.5, alignment=TA_CENTER, textColor=colors.white)
     st_td_c = ParagraphStyle('HHTDC', parent=styles['Normal'], fontName='Helvetica', fontSize=8, leading=11, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
     st_sign = ParagraphStyle('HHSign', parent=styles['Normal'], fontName='Helvetica', fontSize=9, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#0F172A'))
@@ -3254,7 +3365,6 @@ def household_export_pdf_view(request):
         Paragraph(' &nbsp;|&nbsp; '.join(meta_parts), st_sub),
         Spacer(1, 0.35 * cm),
         Paragraph('1. Daftar Stok Barang Rumah Tangga', st_sec),
-        Spacer(1, 0.15 * cm),
     ]
 
     # Cek apakah ada kolom KETERANGAN yang terisi di Tabel 1
@@ -3345,7 +3455,6 @@ def household_export_pdf_view(request):
     # Tabel 2: Riwayat Pengambilan Barang (Keluar)
     story.append(Spacer(1, 0.45 * cm))
     story.append(Paragraph(f'2. Riwayat Pengambilan Barang (Keluar) — {len(stock_out_list)} Transaksi', st_sec))
-    story.append(Spacer(1, 0.15 * cm))
 
     has_out_notes = any((rec.notes or '').strip() for rec in stock_out_list)
     out_hdr = [
@@ -3403,8 +3512,7 @@ def household_export_pdf_view(request):
 
     # Tabel 3: Riwayat Barang Masuk
     story.append(Spacer(1, 0.45 * cm))
-    story.append(Paragraph(f'3. Riwayat Barang Masuk (Restock) — {len(stock_in_list)} Transaksi', st_sec))
-    story.append(Spacer(1, 0.15 * cm))
+    sec3_title = Paragraph(f'3. Riwayat Barang Masuk (Restock) — {len(stock_in_list)} Transaksi', st_sec)
 
     has_in_notes = any((rec.notes or '').strip() for rec in stock_in_list)
     in_hdr = [
@@ -3456,10 +3564,9 @@ def household_export_pdf_view(request):
         ('LEFTPADDING', (0, 0), (-1, -1), 4),
         ('RIGHTPADDING', (0, 0), (-1, -1), 4),
     ]))
-    story.append(tbl3)
 
     # Blok Tanda Tangan Mengetahui Kepala Unit Asrama + TTD + Nama + NIP
-    story.append(Spacer(1, 0.55 * cm))
+    sig_spacer = Spacer(1, 0.55 * cm)
     sig_png_bytes = report_setting.get_signature_png_bytes()
     if sig_png_bytes:
         try:
@@ -3500,7 +3607,26 @@ def household_export_pdf_view(request):
         ('LEFTPADDING', (0, 0), (-1, -1), 6),
         ('RIGHTPADDING', (0, 0), (-1, -1), 6),
     ]))
-    story.append(KeepTogether([sign_wrapper]))
+
+    # Pastikan blok TTD tidak pernah berdiri sendiri di halaman terakhir:
+    # - Jika Tabel 3 ringkas (<= 4 baris data) dan muat 1 halaman bersama TTD, ikat utuh seluruh Seksi 3 + TTD.
+    # - Jika Tabel 3 panjang, gunakan _TableWithKeepTrailing agar minimal 2 baris terakhir Tabel 3
+    #   (lengkap dengan header tabel ulang) ikut turun ke halaman terakhir bersama blok TTD.
+    _, sec3_h = sec3_title.wrap(usable_w, usable_h)
+    _, tbl3_h = tbl3.wrap(usable_w, usable_h)
+    _, sp_h = sig_spacer.wrap(usable_w, usable_h)
+    _, sign_h = sign_wrapper.wrap(usable_w, usable_h)
+    sec3_data_rows = max(0, len(in_rows) - 1)
+    if sec3_data_rows <= 4 and (sec3_h + 0.15 * cm + tbl3_h + sp_h + sign_h) <= usable_h:
+        story.append(KeepTogether([sec3_title, tbl3, sig_spacer, sign_wrapper]))
+    else:
+        story.append(sec3_title)
+        story.append(_TableWithKeepTrailing(
+            tbl3,
+            [sig_spacer, sign_wrapper],
+            min_tail_rows=2,
+            max_frame_h=usable_h,
+        ))
 
     doc.build(story, canvasmaker=HouseholdNumberedCanvas)
     pdf_bytes = buf.getvalue()
@@ -3514,10 +3640,12 @@ def household_export_pdf_view(request):
 @login_required
 def household_export_excel_view(request):
     """Export Laporan Stok & Riwayat Mutasi Barang Rumah Tangga ke Excel (.xlsx) multi-sheet."""
+    import math
     import openpyxl
     from openpyxl.drawing.image import Image as XLImage
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.pagebreak import Break
     from PIL import Image as PILImage
 
     data = _get_filtered_household_export_data(request)
@@ -3538,6 +3666,13 @@ def household_export_excel_view(request):
         ws.page_setup.fitToWidth = 1
         ws.page_setup.fitToHeight = 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.page_margins.left = 0.45
+        ws.page_margins.right = 0.45
+        ws.page_margins.top = 0.55
+        ws.page_margins.bottom = 0.6
+        ws.page_margins.header = 0.25
+        ws.page_margins.footer = 0.25
+        ws.print_title_rows = '4:4'
         ws.oddFooter.left.text = 'Portal SADEWA - Inventaris Barang Rumah Tangga BP3 Curug'
         ws.oddFooter.right.text = 'Halaman &P dari &N'
 
@@ -3552,10 +3687,13 @@ def household_export_excel_view(request):
         ws['A2'] = subtitle_text
         ws['A2'].font = Font(name='Calibri', size=10, italic=True, color='475569')
         ws['A2'].alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[2].height = 18
+        ws.row_dimensions[3].height = 10
 
         h_fill = PatternFill(start_color=header_hex, end_color=header_hex, fill_type='solid')
         h_font = Font(name='Calibri', size=10, bold=True, color='FFFFFF')
         ws.row_dimensions[4].height = 24
+        final_widths = []
         for c_idx, h_text in enumerate(headers, start=1):
             cell = ws.cell(row=4, column=c_idx, value=h_text)
             cell.fill = h_fill
@@ -3564,30 +3702,51 @@ def household_export_excel_view(request):
             cell.border = border_all
             # Sesuaikan lebar kolom agar header tidak terpotong
             min_hdr_width = len(str(h_text)) + 5
-            ws.column_dimensions[get_column_letter(c_idx)].width = max(col_widths[c_idx - 1], min_hdr_width)
+            col_w = max(col_widths[c_idx - 1], min_hdr_width)
+            ws.column_dimensions[get_column_letter(c_idx)].width = col_w
+            final_widths.append(col_w)
+        return final_widths
+
+    def _set_data_row_height(ws, row_idx, values, final_widths, min_height=18.0):
+        max_lines = 1
+        for c_idx, val in enumerate(values):
+            txt = str(val if val is not None else '')
+            if not txt:
+                continue
+            eff_chars = max(6, int(final_widths[c_idx] * 0.9))
+            lines = 0
+            for part in (txt.splitlines() or ['']):
+                lines += max(1, math.ceil(len(part) / eff_chars))
+            if lines > max_lines:
+                max_lines = lines
+        ws.row_dimensions[row_idx].height = max(min_height, max_lines * 14.5 + 4.0)
 
     def _append_signature_block(ws, start_row, total_cols):
         sig_start_col = max(1, total_cols - 2)
         c1 = get_column_letter(sig_start_col)
         c2 = get_column_letter(total_cols)
+        ws.row_dimensions[start_row + 1].height = 12
         r = start_row + 2
 
         ws.merge_cells(f'{c1}{r}:{c2}{r}')
         ws[f'{c1}{r}'] = f'Curug, {today_indo}'
         ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, color='0F172A')
         ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[r].height = 16
         r += 1
 
         ws.merge_cells(f'{c1}{r}:{c2}{r}')
         ws[f'{c1}{r}'] = 'Mengetahui,'
         ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, color='0F172A')
         ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[r].height = 16
         r += 1
 
         ws.merge_cells(f'{c1}{r}:{c2}{r}')
         ws[f'{c1}{r}'] = report_setting.head_title or 'Kepala Unit Asrama'
         ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, bold=True, color='0F172A')
         ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[r].height = 16
         r += 1
 
         # Area Tanda Tangan (3 baris kosong tinggi 20pt)
@@ -3612,12 +3771,66 @@ def household_export_excel_view(request):
         ws[f'{c1}{r}'] = report_setting.head_name or 'ADE SUGANDI'
         ws[f'{c1}{r}'].font = Font(name='Calibri', size=10, bold=True, underline='single', color='0F172A')
         ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[r].height = 16
         r += 1
 
         ws.merge_cells(f'{c1}{r}:{c2}{r}')
         ws[f'{c1}{r}'] = report_setting.formatted_nip
         ws[f'{c1}{r}'].font = Font(name='Calibri', size=9, color='334155')
         ws[f'{c1}{r}'].alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[r].height = 15
+        return r
+
+    def _prevent_orphan_signature_break(ws, data_start_row, total_row, sig_end_row, final_widths):
+        """
+        Mencegah blok tanda tangan berdiri sendiri di halaman cetak terakhir Excel (A4 Landscape, fitToWidth=1).
+        Jika estimasi sisa tinggi halaman tidak cukup menampung blok TTD secara utuh setelah baris TOTAL,
+        sisipkan horizontal page break beberapa baris sebelum akhir tabel agar minimal 2 baris data terakhir
+        + baris TOTAL (beserta header kolom ulang `print_title_rows = '4:4'`) ikut turun bersama kolom TTD.
+        """
+        printable_w_pt = (11.693 - (ws.page_margins.left + ws.page_margins.right)) * 72.0
+        printable_h_pt = (8.268 - (ws.page_margins.top + ws.page_margins.bottom)) * 72.0
+        total_w_pt = sum(w * 5.25 + 4.0 for w in final_widths)
+        scale = min(1.0, printable_w_pt / max(total_w_pt, 1.0))
+        # Gunakan faktor keamanan 0.92 agar toleran terhadap variasi DPI Excel Windows/Mac/LibreOffice
+        page_h = (printable_h_pt / scale) * 0.92
+
+        def _rh(r_idx):
+            h = ws.row_dimensions[r_idx].height
+            return float(h) if h is not None else 16.0
+
+        title_h = _rh(4)
+        used = sum(_rh(r_idx) for r_idx in range(1, data_start_row))
+        page_rows = []
+        page_count = 1
+        for r_idx in range(data_start_row, total_row + 1):
+            rh = _rh(r_idx)
+            if used + rh > page_h and page_rows:
+                page_count += 1
+                used = title_h + rh
+                page_rows = [r_idx]
+            else:
+                used += rh
+                page_rows.append(r_idx)
+
+        sig_h = sum(_rh(r_idx) for r_idx in range(total_row + 1, sig_end_row + 1))
+        data_count = total_row - data_start_row
+        if data_count < 1:
+            return
+
+        if used + sig_h > page_h:
+            # Blok TTD tidak muat di sisa halaman saat ini -> bawa hingga 2 baris data terakhir + TOTAL ke halaman baru
+            max_carry = len(page_rows) - 1
+            if max_carry >= 1:
+                carry = min(3, max_carry)
+                break_after = total_row - carry
+                if break_after >= data_start_row:
+                    ws.row_breaks.append(Break(id=break_after))
+        elif page_count > 1 and len(page_rows) == 1 and data_count >= 3:
+            # Baris TOTAL jatuh sendirian di halaman terakhir bersama TTD -> tarik 2 baris data terakhir ikut turun
+            break_after = total_row - 3
+            if break_after >= data_start_row:
+                ws.row_breaks.append(Break(id=break_after))
 
     # Header ringkas tanpa Status / Kategori / Ringkasan stok
     printed_str = timezone.localtime().strftime('%d/%m/%Y %H:%M')
@@ -3644,7 +3857,7 @@ def household_export_excel_view(request):
         hdr1.append('KETERANGAN')
         widths1.append(30)
 
-    _setup_sheet(ws1, 'LAPORAN INVENTARIS BARANG RUMAH TANGGA ASRAMA', filter_desc, hdr1, '065F46', widths1)
+    final_w1 = _setup_sheet(ws1, 'LAPORAN INVENTARIS BARANG RUMAH TANGGA ASRAMA', filter_desc, hdr1, '065F46', widths1)
     row_num = 5
     sum_in = 0
     sum_out = 0
@@ -3664,6 +3877,7 @@ def household_export_excel_view(request):
             cell.font = Font(name='Calibri', size=10, color='0F172A')
             cell.border = border_all
             cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        _set_data_row_height(ws1, row_num, vals, final_w1)
         row_num += 1
 
     tot_fill = PatternFill(start_color='ECFDF5', end_color='ECFDF5', fill_type='solid')
@@ -3677,7 +3891,9 @@ def household_export_excel_view(request):
     for c_idx in range(1, len(hdr1) + 1):
         ws1.cell(row=row_num, column=c_idx).border = border_all
         ws1.cell(row=row_num, column=c_idx).fill = tot_fill
-    _append_signature_block(ws1, row_num, len(hdr1))
+    ws1.row_dimensions[row_num].height = 20
+    sig_end1 = _append_signature_block(ws1, row_num, len(hdr1))
+    _prevent_orphan_signature_break(ws1, 5, row_num, sig_end1, final_w1)
 
     # Sheet 2: Riwayat Pengambilan Barang (Keluar)
     ws2 = wb.create_sheet(title='Riwayat Pengambilan')
@@ -3688,7 +3904,7 @@ def household_export_excel_view(request):
         hdr2.append('KETERANGAN')
         widths2.append(28)
 
-    _setup_sheet(ws2, 'RIWAYAT PENGAMBILAN BARANG RUMAH TANGGA (KELUAR)', filter_desc, hdr2, '1E3A8A', widths2)
+    final_w2 = _setup_sheet(ws2, 'RIWAYAT PENGAMBILAN BARANG RUMAH TANGGA (KELUAR)', filter_desc, hdr2, '1E3A8A', widths2)
     row_num = 5
     out_qty_sum = 0
     for idx, rec in enumerate(stock_out_list, start=1):
@@ -3706,6 +3922,7 @@ def household_export_excel_view(request):
             cell.font = Font(name='Calibri', size=10, color='0F172A')
             cell.border = border_all
             cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        _set_data_row_height(ws2, row_num, vals, final_w2)
         row_num += 1
 
     tot_fill2 = PatternFill(start_color='EFF6FF', end_color='EFF6FF', fill_type='solid')
@@ -3718,7 +3935,9 @@ def household_export_excel_view(request):
     for c_idx in range(1, len(hdr2) + 1):
         ws2.cell(row=row_num, column=c_idx).border = border_all
         ws2.cell(row=row_num, column=c_idx).fill = tot_fill2
-    _append_signature_block(ws2, row_num, len(hdr2))
+    ws2.row_dimensions[row_num].height = 20
+    sig_end2 = _append_signature_block(ws2, row_num, len(hdr2))
+    _prevent_orphan_signature_break(ws2, 5, row_num, sig_end2, final_w2)
 
     # Sheet 3: Riwayat Barang Masuk
     ws3 = wb.create_sheet(title='Riwayat Barang Masuk')
@@ -3729,7 +3948,7 @@ def household_export_excel_view(request):
         hdr3.append('KETERANGAN')
         widths3.append(28)
 
-    _setup_sheet(ws3, 'RIWAYAT BARANG RUMAH TANGGA MASUK (RESTOCK)', filter_desc, hdr3, '0F766E', widths3)
+    final_w3 = _setup_sheet(ws3, 'RIWAYAT BARANG RUMAH TANGGA MASUK (RESTOCK)', filter_desc, hdr3, '0F766E', widths3)
     row_num = 5
     in_qty_sum = 0
     for idx, rec in enumerate(stock_in_list, start=1):
@@ -3747,6 +3966,7 @@ def household_export_excel_view(request):
             cell.font = Font(name='Calibri', size=10, color='0F172A')
             cell.border = border_all
             cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        _set_data_row_height(ws3, row_num, vals, final_w3)
         row_num += 1
 
     tot_fill3 = PatternFill(start_color='F0FDFA', end_color='F0FDFA', fill_type='solid')
@@ -3759,7 +3979,9 @@ def household_export_excel_view(request):
     for c_idx in range(1, len(hdr3) + 1):
         ws3.cell(row=row_num, column=c_idx).border = border_all
         ws3.cell(row=row_num, column=c_idx).fill = tot_fill3
-    _append_signature_block(ws3, row_num, len(hdr3))
+    ws3.row_dimensions[row_num].height = 20
+    sig_end3 = _append_signature_block(ws3, row_num, len(hdr3))
+    _prevent_orphan_signature_break(ws3, 5, row_num, sig_end3, final_w3)
 
     buf = io.BytesIO()
     wb.save(buf)
