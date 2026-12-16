@@ -93,6 +93,8 @@
         <input type="hidden" name="sig_width" id="nodinSigWidthField" value="{{ draft.sig_width|default:165 }}">
         <input type="hidden" name="sig_offset_x" id="nodinSigOffsetXField" value="{{ draft.sig_offset_x|default:0 }}">
         <input type="hidden" name="sig_offset_y" id="nodinSigOffsetYField" value="{{ draft.sig_offset_y|default:0 }}">
+        <input type="hidden" name="sign_block_offset_x" id="nodinSignBlockOffsetXField" value="{{ draft.sign_block_offset_x|default:0 }}">
+        <input type="hidden" name="sign_block_offset_y" id="nodinSignBlockOffsetYField" value="{{ draft.sign_block_offset_y|default:0 }}">
         <input type="hidden" name="tembusan_width" id="nodinTembusanWidthField" value="{{ draft.tembusan_width|default:420 }}">
         <input type="hidden" name="tembusan_offset_x" id="nodinTembusanOffsetXField" value="{{ draft.tembusan_offset_x|default:0 }}">
         <input type="hidden" name="tembusan_offset_y" id="nodinTembusanOffsetYField" value="{{ draft.tembusan_offset_y|default:0 }}">
@@ -371,9 +373,29 @@
                         class="w-full text-sm leading-relaxed text-slate-900 bg-transparent border border-dashed border-slate-200 hover:border-blue-300 focus:border-blue-500 focus:bg-blue-50/20 rounded-lg px-2.5 py-2 focus:outline-none transition resize-y">{{ draft.closing_text }}</textarea>
                 </div>
 
-                <!-- 7. BLOK TANDA TANGAN KEPALA UNIT (RATA KANAN - DAPAT DIUBAH) -->
-                <div class="pt-2 flex justify-end">
-                    <div class="w-72 text-center space-y-1.5">
+                <!-- 7. BLOK TANDA TANGAN KEPALA UNIT (RATA KANAN - DRAG & DROP + DAPAT DIUBAH) -->
+                <div class="pt-2 flex justify-end relative overflow-visible">
+                    <div id="nodinSignBlockDraggable"
+                         class="w-72 text-center space-y-1.5 relative z-20 rounded-xl border-2 border-dashed border-slate-200/90 hover:border-indigo-500 bg-white/85 px-2.5 py-2 transition-colors"
+                         title="Seret bilah pegangan atau tepi kotak untuk menggeser Tempat/Tanggal, Jabatan, Kolom TTD, Nama & NIP (klik ganda pegangan untuk reset)">
+                        <!-- Bilah Pegangan Drag & Drop Blok TTD (tidak ikut tercetak di PDF/DOCX) -->
+                        <div id="nodinSignBlockDragHandle"
+                             data-sign-block-drag-handle="1"
+                             class="flex items-center justify-between gap-2 pb-1 mb-1 border-b border-dashed border-slate-200/80 select-none touch-none cursor-grab active:cursor-grabbing font-sans">
+                            <span class="inline-flex items-center gap-1.5 text-[10px] font-bold text-indigo-700">
+                                <i class="fa-solid fa-up-down-left-right text-[10px]"></i>
+                                <span>Geser Blok TTD</span>
+                            </span>
+                            <div class="flex items-center gap-1.5">
+                                <span id="signBlockGeoInfo" class="font-mono text-[9px] text-slate-400">({{ draft.sign_block_offset_x|default:0 }},{{ draft.sign_block_offset_y|default:0 }})</span>
+                                <button type="button" onclick="resetSignBlockGeometry()"
+                                    class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-[9px] cursor-pointer"
+                                    title="Kembalikan posisi blok TTD (tempat/tanggal, jabatan, kolom TTD, nama & NIP) ke default">
+                                    Reset
+                                </button>
+                            </div>
+                        </div>
+
                         <div class="space-y-0.5">
                             <input type="text" name="letter_place_date" id="nodinPlaceDateInput"
                                 value="{{ draft.letter_place_date }}"
@@ -1496,6 +1518,11 @@
         y: parseInt("{{ draft.sig_offset_y|default:0 }}", 10) || 0,
     };
 
+    const signBlockGeo = {
+        x: parseInt("{{ draft.sign_block_offset_x|default:0 }}", 10) || 0,
+        y: parseInt("{{ draft.sign_block_offset_y|default:0 }}", 10) || 0,
+    };
+
     const tembusanGeo = {
         w: parseInt("{{ draft.tembusan_width|default:420 }}", 10) || 420,
         x: parseInt("{{ draft.tembusan_offset_x|default:0 }}", 10) || 0,
@@ -1582,6 +1609,86 @@
         sigGeo.y = 0;
         applySigGeometry();
         scheduleAutoSaveNodinTemplate();
+    }
+
+    function applySignBlockGeometry() {
+        signBlockGeo.x = clampNum(signBlockGeo.x, -450, 120);
+        signBlockGeo.y = clampNum(signBlockGeo.y, -350, 350);
+
+        const el = document.getElementById('nodinSignBlockDraggable');
+        if (el) {
+            el.style.transform = `translate(${signBlockGeo.x}px, ${signBlockGeo.y}px)`;
+        }
+        const xf = document.getElementById('nodinSignBlockOffsetXField');
+        const yf = document.getElementById('nodinSignBlockOffsetYField');
+        if (xf) xf.value = signBlockGeo.x;
+        if (yf) yf.value = signBlockGeo.y;
+
+        const info = document.getElementById('signBlockGeoInfo');
+        if (info) info.textContent = `(${signBlockGeo.x},${signBlockGeo.y})`;
+    }
+
+    function resetSignBlockGeometry() {
+        signBlockGeo.x = 0;
+        signBlockGeo.y = 0;
+        applySignBlockGeometry();
+        scheduleAutoSaveNodinTemplate();
+    }
+
+    function bindSignBlockDrag() {
+        const el = document.getElementById('nodinSignBlockDraggable');
+        const handleBar = document.getElementById('nodinSignBlockDragHandle');
+        if (!el) return;
+
+        let dragging = false;
+        let startPointerX = 0;
+        let startPointerY = 0;
+        let startX = 0;
+        let startY = 0;
+
+        if (handleBar) {
+            handleBar.addEventListener('dblclick', (e) => {
+                if (e.target.closest('button')) return;
+                e.preventDefault();
+                resetSignBlockGeometry();
+            });
+        }
+
+        el.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            // Jangan membajak drag/resize gambar TTD di dalamnya maupun klik input/tombol/dropdown
+            if (e.target.closest('#nodinSigDraggable, button, input, textarea, select, label')) return;
+
+            dragging = true;
+            e.preventDefault();
+            startPointerX = e.clientX;
+            startPointerY = e.clientY;
+            startX = signBlockGeo.x;
+            startY = signBlockGeo.y;
+            el.classList.add('border-indigo-600', 'shadow-lg');
+            try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        el.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            e.preventDefault();
+            const dx = e.clientX - startPointerX;
+            const dy = e.clientY - startPointerY;
+            signBlockGeo.x = startX + dx;
+            signBlockGeo.y = startY + dy;
+            applySignBlockGeometry();
+        });
+
+        const endInteract = (e) => {
+            if (!dragging) return;
+            dragging = false;
+            el.classList.remove('border-indigo-600', 'shadow-lg');
+            try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+            scheduleAutoSaveNodinTemplate();
+        };
+
+        el.addEventListener('pointerup', endInteract);
+        el.addEventListener('pointercancel', endInteract);
     }
 
     function applyTembusanGeometry() {
@@ -1768,9 +1875,11 @@
         renderNodinTable();
         applyKopGeometry();
         applySigGeometry();
+        applySignBlockGeometry();
         applyTembusanGeometry();
         bindDragAndResize('kopLogoDraggable', kopGeo, applyKopGeometry, resetKopGeometry, 'border-blue-600');
         bindDragAndResize('nodinSigDraggable', sigGeo, applySigGeometry, resetSigGeometry, 'border-indigo-600');
+        bindSignBlockDrag();
         bindTembusanDragAndResize();
 
         // Pastikan Tempat, Tanggal dan Tahun Surat Terbit terisi otomatis jika masih kosong

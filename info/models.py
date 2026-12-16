@@ -1142,6 +1142,8 @@ class NotaDinasSetting(models.Model):
     default_sig_width = models.PositiveIntegerField(default=165, verbose_name="Lebar TTD Default (px)")
     default_sig_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal TTD Default (px)")
     default_sig_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal TTD Default (px)")
+    default_sign_block_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal Blok TTD Default (px)")
+    default_sign_block_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal Blok TTD Default (px)")
     default_tembusan_label = models.CharField(
         max_length=80,
         blank=True,
@@ -1239,6 +1241,8 @@ class NotaDinas(models.Model):
     sig_width = models.PositiveIntegerField(default=165, verbose_name="Lebar TTD Kepala Unit (px)")
     sig_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal TTD (px)")
     sig_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal TTD (px)")
+    sign_block_offset_x = models.IntegerField(default=0, verbose_name="Geser Horizontal Blok TTD (px)")
+    sign_block_offset_y = models.IntegerField(default=0, verbose_name="Geser Vertikal Blok TTD (px)")
 
     # Tembusan (Dapat diedit)
     tembusan_label = models.CharField(max_length=80, default='Tembusan  :', verbose_name="Label Tembusan")

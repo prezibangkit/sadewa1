@@ -601,14 +601,26 @@ def generate_nodin_pdf_bytes(nodin):
     if head_nip:
         sig_elements.append(Paragraph(xml_escape(head_nip), style_sig_center))
 
-    sig_table = Table([['', sig_elements]], colWidths=[usable_w - 6.8 * cm, 6.8 * cm])
-    sig_table.setStyle(TableStyle([
-        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-        ('LEFTPADDING', (0, 0), (-1, -1), 0),
-        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-        ('TOPPADDING', (0, 0), (-1, -1), 0),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-    ]))
+    sb_x_px = _get_int_field(nodin, 'sign_block_offset_x', 0, -450, 120)
+    sb_y_px = _get_int_field(nodin, 'sign_block_offset_y', 0, -350, 350)
+    if sb_x_px != 0 or sb_y_px != 0:
+        sig_block_flowable = PositionedFlowableBlock(
+            sig_elements,
+            block_w_pt=6.8 * cm,
+            offset_x_pt=(usable_w - 6.8 * cm) + (sb_x_px * EDITOR_PX_TO_CM * cm),
+            offset_y_pt=sb_y_px * EDITOR_PX_TO_CM * cm,
+        )
+    else:
+        sig_table = Table([['', sig_elements]], colWidths=[usable_w - 6.8 * cm, 6.8 * cm])
+        sig_table.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('TOPPADDING', (0, 0), (-1, -1), 0),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+        ]))
+        sig_block_flowable = sig_table
+
     # 8. Tembusan (mendukung posisi & lebar hasil drag-and-drop dari editor)
     tembusan_label = str(_get_field(nodin, 'tembusan_label', 'Tembusan  :')).strip()
     tembusan_text = str(_get_field(nodin, 'tembusan', '')).strip()
@@ -632,18 +644,18 @@ def generate_nodin_pdf_bytes(nodin):
                 offset_y_pt=temb_y_px * EDITOR_PX_TO_CM * cm,
             )
             if temb_y_px < 0:
-                # Digeser ke atas (mis. sejajar blok TTD): ikat bersama sig_table agar 1 halaman
-                story.append(KeepTogether([sig_table, Spacer(1, 0.65 * cm), temb_flowable]))
+                # Digeser ke atas (mis. sejajar blok TTD): ikat bersama blok TTD agar 1 halaman
+                story.append(KeepTogether([sig_block_flowable, Spacer(1, 0.65 * cm), temb_flowable]))
             else:
-                story.append(KeepTogether([sig_table]))
+                story.append(KeepTogether([sig_block_flowable]))
                 story.append(Spacer(1, 0.65 * cm))
                 story.append(KeepTogether([temb_flowable]))
         else:
-            story.append(KeepTogether([sig_table]))
+            story.append(KeepTogether([sig_block_flowable]))
             story.append(Spacer(1, 0.65 * cm))
             story.append(KeepTogether(temb_block))
     else:
-        story.append(KeepTogether([sig_table]))
+        story.append(KeepTogether([sig_block_flowable]))
 
     doc.build(story, canvasmaker=NodinNumberedCanvas)
     return buf.getvalue()
@@ -923,21 +935,43 @@ def generate_nodin_docx_bytes(nodin):
                 p.paragraph_format.space_before = Pt(0)
                 p.paragraph_format.space_after = Pt(10)
 
-    # 7. Blok Tanda Tangan Kepala Unit (rata kanan)
+    # 7. Blok Tanda Tangan Kepala Unit (mendukung posisi drag-and-drop dari editor)
     place_date_line = _resolve_place_date_line(nodin)
     head_title = str(_get_field(nodin, 'head_unit_title', 'Kanit asrama')).strip()
     head_name = str(_get_field(nodin, 'head_unit_name', 'ADE SUGANDI, S.Ap')).strip()
     head_nip = str(_get_field(nodin, 'head_unit_nip', 'NIP. 197112021991031001')).strip()
+    sb_x_px = _get_int_field(nodin, 'sign_block_offset_x', 0, -450, 120)
+    sb_y_px = _get_int_field(nodin, 'sign_block_offset_y', 0, -350, 350)
+    sb_is_positioned = (sb_x_px != 0 or sb_y_px != 0)
 
-    sig_tbl = doc.add_table(rows=1, cols=2)
-    sig_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    sig_tbl.autofit = False
-    _set_docx_table_no_borders(sig_tbl)
-
-    sig_left = sig_tbl.rows[0].cells[0]
-    sig_right = sig_tbl.rows[0].cells[1]
-    sig_left.width = Cm(usable_w_cm - 7.0)
-    sig_right.width = Cm(7.0)
+    if sb_is_positioned:
+        sig_tbl = doc.add_table(rows=1, cols=1)
+        sig_tbl.autofit = False
+        _set_docx_table_no_borders(sig_tbl)
+        sig_right = sig_tbl.rows[0].cells[0]
+        sig_right.width = Cm(7.0)
+        twips_per_cm = 566.93
+        sb_x_cm = (usable_w_cm - 7.0) + (sb_x_px * EDITOR_PX_TO_CM)
+        sb_y_cm = sb_y_px * EDITOR_PX_TO_CM
+        sb_x_twips = int(round(max(-1.5, min(usable_w_cm - 2.0, sb_x_cm)) * twips_per_cm))
+        sb_y_twips = int(round(sb_y_cm * twips_per_cm))
+        tbl_pr = sig_tbl._tbl.tblPr
+        tblp_pr = parse_xml(
+            f'<w:tblpPr {nsdecls("w")} w:leftFromText="0" w:rightFromText="0" '
+            f'w:topFromText="0" w:bottomFromText="0" '
+            f'w:vertAnchor="text" w:horzAnchor="margin" '
+            f'w:tblpX="{sb_x_twips}" w:tblpY="{sb_y_twips}"/>'
+        )
+        tbl_pr.insert(0, tblp_pr)
+    else:
+        sig_tbl = doc.add_table(rows=1, cols=2)
+        sig_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        sig_tbl.autofit = False
+        _set_docx_table_no_borders(sig_tbl)
+        sig_left = sig_tbl.rows[0].cells[0]
+        sig_right = sig_tbl.rows[0].cells[1]
+        sig_left.width = Cm(usable_w_cm - 7.0)
+        sig_right.width = Cm(7.0)
 
     p_first = sig_right.paragraphs[0]
     p_first.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -959,11 +993,13 @@ def generate_nodin_docx_bytes(nodin):
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_img.paragraph_format.space_before = Pt(2)
     p_img.paragraph_format.space_after = Pt(2)
+    sig_height_pt = 54
     if sig_bytes:
         sig_w_px = _get_int_field(nodin, 'sig_width', 165, 50, 420)
         sig_x_px = _get_int_field(nodin, 'sig_offset_x', 0, -450, 260)
         sig_y_px = _get_int_field(nodin, 'sig_offset_y', 0, -220, 220)
         sw, sh = _get_image_size_by_width(sig_bytes, sig_w_px * EDITOR_PX_TO_CM, max_height_cm=6.5)
+        sig_height_pt = max(36, int(round(sh * 28.35)))
         run_sig = p_img.add_run()
         run_sig.add_picture(io.BytesIO(sig_bytes), width=Cm(sw))
         if sig_x_px != 0 or sig_y_px != 0:
@@ -992,6 +1028,13 @@ def generate_nodin_docx_bytes(nodin):
         p_nip.paragraph_format.space_after = Pt(0)
         r_nip = p_nip.add_run(head_nip)
         r_nip.font.size = Pt(10.5)
+
+    if sb_is_positioned:
+        # Sisipkan ruang vertikal setara tinggi blok TTD floating agar blok Tembusan di bawahnya tetap berada di posisi normal
+        spacer_pt = max(0, int(round(sig_height_pt + 68 + max(0.0, sb_y_px * EDITOR_PX_TO_CM * 28.35))))
+        p_sb_sp = doc.add_paragraph()
+        p_sb_sp.paragraph_format.space_before = Pt(spacer_pt)
+        p_sb_sp.paragraph_format.space_after = Pt(0)
 
     # 8. Tembusan (mendukung posisi & lebar hasil drag-and-drop dari editor)
     tembusan_label = str(_get_field(nodin, 'tembusan_label', 'Tembusan  :')).strip()
