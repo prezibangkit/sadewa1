@@ -272,7 +272,7 @@ class DisplayConfigAPIView(APIView):
 
         # Cek wewenang
         if not is_admin:
-            access = DisplayAccess.objects.filter(role=user_role).first()
+            access = _get_display_access_for_role(user_role)
             if not (access and access.controls_own and scope == user_role):
                 return Response({'error': 'Tidak memiliki hak mengubah konfigurasi Display ini.'}, status=status.HTTP_403_FORBIDDEN)
 
@@ -309,6 +309,92 @@ class DisplayConfigAPIView(APIView):
             })
         except Exception as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _get_display_access_for_role(role_code):
+    """Mencari DisplayAccess untuk kode role (exact match dengan fallback case-insensitive)."""
+    if not role_code:
+        return None
+    return (
+        DisplayAccess.objects.filter(role=role_code).first()
+        or DisplayAccess.objects.filter(role__iexact=role_code).first()
+    )
+
+
+def sync_display_access_roles():
+    """
+    Menyinkronkan daftar DisplayAccess secara otomatis terhadap seluruh RoleDefinition
+    (role bawaan sistem + seluruh role tambahan/kustom) serta role aktif pada tabel User.
+    Mengembalikan (role_entries, role_access_list) yang terurut rapi.
+    """
+    from accounts.models import RoleDefinition, User
+
+    RoleDefinition.ensure_default_roles()
+
+    roles_by_code = {}
+    for rd in RoleDefinition.objects.all().order_by('-is_system', 'name'):
+        code = (rd.code or '').strip()
+        if not code:
+            continue
+        roles_by_code[code] = {
+            'code': code,
+            'label': 'Super Admin' if code == 'Admin' else (rd.name or code),
+            'description': (rd.description or '').strip(),
+            'is_system': bool(rd.is_system),
+        }
+
+    # Pastikan role apa pun yang masih digunakan oleh akun User juga selalu ikut terdaftar
+    existing_lower = {c.lower() for c in roles_by_code.keys()}
+    for u_role in User.objects.exclude(role='').values_list('role', flat=True).distinct():
+        code = (u_role or '').strip()
+        if code and code.lower() not in existing_lower:
+            roles_by_code[code] = {
+                'code': code,
+                'label': 'Super Admin' if code.lower() == 'admin' else code,
+                'description': '',
+                'is_system': False,
+            }
+            existing_lower.add(code.lower())
+
+    def _sort_key(entry):
+        is_admin_entry = entry['code'].lower() == 'admin'
+        return (
+            0 if is_admin_entry else (1 if entry['is_system'] else 2),
+            entry['label'].lower(),
+        )
+
+    role_entries = sorted(roles_by_code.values(), key=_sort_key)
+    active_codes = {e['code'] for e in role_entries}
+
+    # Bersihkan baris DisplayAccess yatim (misal role lama/custom yang sudah dihapus)
+    if active_codes:
+        DisplayAccess.objects.exclude(role__in=active_codes).delete()
+
+    existing_da = {da.role: da for da in DisplayAccess.objects.filter(role__in=active_codes)}
+    role_access_list = []
+    for entry in role_entries:
+        code = entry['code']
+        is_admin_entry = code.lower() == 'admin'
+        da = existing_da.get(code)
+        if da is None:
+            da, _ = DisplayAccess.objects.get_or_create(
+                role=code,
+                defaults={
+                    'can_open': is_admin_entry,
+                    'controls_own': is_admin_entry,
+                },
+            )
+        elif is_admin_entry and (not da.can_open or not da.controls_own):
+            da.can_open = True
+            da.controls_own = True
+            da.save(update_fields=['can_open', 'controls_own'])
+
+        da.display_name = entry['label']
+        da.role_description = entry['description']
+        da.is_system_role = entry['is_system']
+        role_access_list.append(da)
+
+    return role_entries, role_access_list
 
 
 class DashboardColumnsAPIView(APIView):
@@ -412,7 +498,7 @@ def display_fullscreen_view(request):
     is_admin = request.user.is_authenticated and (request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin')
     can_manage = is_admin
     if request.user.is_authenticated and not can_manage:
-        da = DisplayAccess.objects.filter(role=request.user.role).first()
+        da = _get_display_access_for_role(getattr(request.user, 'role', ''))
         if da and da.controls_own:
             can_manage = True
 
@@ -453,20 +539,15 @@ def display_settings_view(request):
     is_admin = request.user.is_superuser or str(getattr(request.user, 'role', '')).lower() == 'admin'
     user_role = getattr(request.user, 'role', '')
 
-    user_display_access = DisplayAccess.objects.filter(role=user_role).first()
+    user_display_access = _get_display_access_for_role(user_role)
     can_control = is_admin or (user_display_access and user_display_access.controls_own) or can_do(request.user, 'display_settings', 'view')
 
     if not can_control:
         messages.error(request, 'Anda tidak memiliki hak akses untuk mengubah pengaturan Display.')
         return redirect('dashboard')
 
-    ALL_ROLES = ['Admin', 'Petugas', 'Kitchen', 'Penjual', 'UPU', 'CS', 'Teknisi', 'TO', 'User', 'Tamu', 'Viewer']
-    for r in ALL_ROLES:
-        da, created = DisplayAccess.objects.get_or_create(role=r)
-        if created and r == 'Admin':
-            da.can_open = True
-            da.controls_own = True
-            da.save()
+    role_entries, role_access_list = sync_display_access_roles()
+    role_labels_by_code = {r['code']: r['label'] for r in role_entries}
 
     requested_scope = request.GET.get('scope', 'global')
     if not is_admin:
@@ -500,16 +581,17 @@ def display_settings_view(request):
                 messages.success(request, f"Mode kontrol display berhasil diubah menjadi: {label}.")
             return redirect(f"{reverse('display_settings')}?scope={requested_scope}")
 
-        # 2. Update Hak Akses Role Display
+        # 2. Update Hak Akses Role Display (seluruh role dinamis dari RoleDefinition & User)
         elif action == 'update_role_access':
             if not is_admin:
                 messages.error(request, 'Hanya Admin yang dapat mengubah hak akses role.')
                 return redirect(f"{reverse('display_settings')}?scope={requested_scope}")
 
-            for r in ALL_ROLES:
+            for entry in role_entries:
+                r = entry['code']
                 can_open = request.POST.get(f'can_open_{r}') in ['1', 'on', 'true']
                 controls_own = request.POST.get(f'controls_own_{r}') in ['1', 'on', 'true']
-                if r == 'Admin':
+                if r.lower() == 'admin':
                     can_open = True
                     controls_own = True
                 DisplayAccess.objects.update_or_create(
@@ -650,20 +732,27 @@ def display_settings_view(request):
             messages.success(request, f"Daftar slide display ({requested_scope}) berhasil direset ke susunan awal!")
             return redirect(f"{reverse('display_settings')}?scope={requested_scope}")
 
-    role_access_qs = DisplayAccess.objects.all().order_by('role')
-
-    available_scopes = [{'key': 'global', 'label': 'Global (Seluruh Layar Display)'}]
-    if is_admin or global_config.control_mode == DisplayConfig.CONTROL_ROLE:
-        for r in ALL_ROLES:
-            if r != 'Admin':
-                available_scopes.append({'key': r, 'label': f"Display Khusus Role: {r}"})
+    if is_admin:
+        available_scopes = [{'key': 'global', 'label': 'Global (Seluruh Layar Display)'}]
+        for entry in role_entries:
+            if entry['code'].lower() != 'admin':
+                available_scopes.append({
+                    'key': entry['code'],
+                    'label': f"Display Khusus Role: {entry['label']}",
+                })
+    else:
+        user_role_label = role_labels_by_code.get(user_role, user_role)
+        available_scopes = [{
+            'key': user_role,
+            'label': f"Display Khusus Role: {user_role_label}",
+        }]
 
     return render(request, 'display/settings.html', {
         'config': config,
         'global_config': global_config,
         'selected_scope': requested_scope,
         'available_scopes': available_scopes,
-        'role_access_list': role_access_qs,
+        'role_access_list': role_access_list,
         'is_admin': is_admin,
         'menu_groups': SADEWA_MENU_GROUPS,
         'menu_groups_json': json.dumps(SADEWA_MENU_GROUPS),

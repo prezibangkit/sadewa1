@@ -178,9 +178,14 @@
                                 {% for da in role_access_list %}
                                 <tr class="hover:bg-slate-50 transition">
                                     <td class="py-2.5 px-4 font-bold text-slate-800">
-                                        {% if da.role == 'Admin' %}Super Admin{% else %}{{ da.role }}{% endif %}
+                                        <span>{{ da.display_name|default:da.role }}</span>
                                         {% if da.role == 'Admin' %}
                                         <span class="ml-1 text-[10px] font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">Super Control</span>
+                                        {% elif not da.is_system_role %}
+                                        <span class="ml-1 text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">Role Tambahan</span>
+                                        {% endif %}
+                                        {% if da.role != 'Admin' and da.display_name and da.display_name != da.role %}
+                                        <span class="ml-1 text-[10px] font-mono font-normal text-slate-400">({{ da.role }})</span>
                                         {% endif %}
                                     </td>
                                     <td class="py-2.5 px-4 text-center">
@@ -205,7 +210,7 @@
                                         {% elif da.role == 'Penjual' %}
                                             Monitor pesanan masuk dan katalog berbayar
                                         {% else %}
-                                            Akses display sesuai wewenang umum
+                                            {{ da.role_description|default:"Akses display sesuai wewenang umum" }}
                                         {% endif %}
                                     </td>
                                 </tr>

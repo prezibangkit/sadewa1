@@ -295,7 +295,7 @@ class DisplayConfig(models.Model):
         (TRANSITION_FADE, 'Pudar (Fade In)'),
     ]
 
-    scope = models.CharField(max_length=30, default='global', unique=True, verbose_name="Cakupan (global / role)")
+    scope = models.CharField(max_length=50, default='global', unique=True, verbose_name="Cakupan (global / role)")
     control_mode = models.CharField(max_length=20, choices=CONTROL_CHOICES, default=CONTROL_ADMIN, verbose_name="Mode Kontrol Display")
     auto_scroll = models.BooleanField(default=True, verbose_name="Auto Scroll")
     default_duration = models.IntegerField(default=15, verbose_name="Durasi Default (detik)")

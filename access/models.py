@@ -46,7 +46,7 @@ class DisplayAccess(models.Model):
     """
     Pengaturan akses tombol Display per role (F-DP-3).
     """
-    role = models.CharField(max_length=20, unique=True, verbose_name="Role")
+    role = models.CharField(max_length=50, unique=True, verbose_name="Role")
     can_open = models.BooleanField(default=False, verbose_name="Boleh Membuka Display")
     controls_own = models.BooleanField(default=False, verbose_name="Mengatur Display Sendiri")
 
