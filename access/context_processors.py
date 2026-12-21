@@ -81,6 +81,22 @@ def user_permissions(request):
             'delete': can_do(user, key, 'delete', cache=cache) if v else False,
         }
 
+    user_role = getattr(user, 'role', '')
+    if user_role:
+        from .models import DisplayAccess
+        da = (
+            DisplayAccess.objects.filter(role=user_role).first()
+            or DisplayAccess.objects.filter(role__iexact=user_role).first()
+        )
+        if da:
+            if da.can_open or da.controls_own:
+                perms['display_fullscreen'] = True
+                if 'display_fullscreen' in crud:
+                    crud['display_fullscreen']['view'] = True
+            if da.controls_own:
+                perms['display_settings'] = True
+                crud['display_settings'] = {'view': True, 'edit': True, 'add': True, 'delete': True}
+
     page_access = resolve_path_permissions(user, request.path, cache=cache) or _SUPERUSER_PAGE_ACCESS
 
     return {

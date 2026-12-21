@@ -824,3 +824,154 @@ class DisplayCurrentTrainingsSlideTest(TestCase):
         self.assertNotIn('Tamu Reguler Kemarin', slide_html)
         self.assertNotIn('Tamu Reguler Besok', slide_html)
 
+
+class DisplayDynamicRoleAccessTest(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(
+            username='admin_dyn_roles',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Super Admin Dynamic',
+            is_superuser=True,
+            is_staff=True,
+        )
+
+    def test_all_system_roles_appear_in_display_settings_and_can_be_configured(self):
+        """
+        Seluruh role bawaan sistem (termasuk Keuangan, Monitoring, QC Permakanan)
+        otomatis tampil pada daftar hak akses dan cakupan layar Display.
+        """
+        self.client.force_login(self.admin)
+        url = reverse('display_settings')
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+
+        role_codes_in_table = [da.role for da in res.context['role_access_list']]
+        scope_keys = [sc['key'] for sc in res.context['available_scopes']]
+
+        for expected_role in ('Admin', 'Keuangan', 'Monitoring', 'QC Permakanan', 'Petugas', 'Kitchen', 'UPU', 'TO', 'Viewer'):
+            self.assertIn(expected_role, role_codes_in_table)
+            if expected_role != 'Admin':
+                self.assertIn(expected_role, scope_keys)
+
+        # Pastikan Super Admin bisa menyimpan hak akses untuk role yang sebelumnya belum terdaftar (termasuk yang mengandung spasi)
+        post_res = self.client.post(url, {
+            'action': 'update_role_access',
+            'can_open_Keuangan': '1',
+            'controls_own_Keuangan': '1',
+            'can_open_QC Permakanan': '1',
+            'controls_own_QC Permakanan': '1',
+        }, follow=True)
+        self.assertEqual(post_res.status_code, 200)
+
+        da_keu = DisplayAccess.objects.get(role='Keuangan')
+        self.assertTrue(da_keu.can_open)
+        self.assertTrue(da_keu.controls_own)
+
+        da_qc = DisplayAccess.objects.get(role='QC Permakanan')
+        self.assertTrue(da_qc.can_open)
+        self.assertTrue(da_qc.controls_own)
+
+    def test_new_custom_role_automatically_syncs_and_can_manage_own_display(self):
+        """
+        Saat role baru ditambahkan (termasuk kode > 20 karakter), daftar hak akses Display
+        otomatis diperbarui, dapat diberi izin kontrol mandiri, dan pengguna role tersebut
+        dapat membuka serta menyimpan pengaturan display miliknya.
+        """
+        from accounts.models import RoleDefinition
+
+        # Tambahkan role baru melalui endpoint Manajemen Role (kode > 20 karakter untuk uji max_length=50)
+        self.client.force_login(self.admin)
+        role_code = 'koordinator_display_asrama'
+        create_res = self.client.post(reverse('role_management'), {
+            'action': 'create_role',
+            'code': role_code,
+            'name': 'Koordinator Display Asrama',
+            'description': 'Mengelola tampilan monitor informasi asrama.',
+            'badge_color': 'indigo',
+        }, follow=True)
+        self.assertEqual(create_res.status_code, 200)
+        self.assertTrue(RoleDefinition.objects.filter(code=role_code).exists())
+
+        # Signal otomatis langsung membuat DisplayAccess untuk role baru
+        da_new = DisplayAccess.objects.filter(role=role_code).first()
+        self.assertIsNotNone(da_new)
+        self.assertFalse(da_new.can_open)
+        self.assertFalse(da_new.controls_own)
+
+        # Halaman Pusat Kontrol & Pengaturan Display langsung menampilkan role baru
+        settings_url = reverse('display_settings')
+        res_get = self.client.get(settings_url)
+        self.assertEqual(res_get.status_code, 200)
+        self.assertContains(res_get, 'Koordinator Display Asrama')
+        self.assertContains(res_get, f'name="controls_own_{role_code}"')
+        self.assertIn(role_code, [sc['key'] for sc in res_get.context['available_scopes']])
+
+        # Buat user dengan role baru tersebut
+        custom_user = User.objects.create_user(
+            username='koor_display_user',
+            password='password123',
+            role=role_code,
+            status='active',
+            full_name='Koordinator Display',
+        )
+
+        # Sebelum diberi izin controls_own -> ditolak membuka pengaturan display
+        self.client.force_login(custom_user)
+        denied_res = self.client.get(settings_url, follow=True)
+        self.assertRedirects(denied_res, reverse('dashboard'))
+
+        # Admin memberi izin Buka Display & Mengatur Display Mandiri
+        self.client.force_login(self.admin)
+        self.client.post(settings_url, {
+            'action': 'update_role_access',
+            f'can_open_{role_code}': '1',
+            f'controls_own_{role_code}': '1',
+        }, follow=True)
+        da_new.refresh_from_db()
+        self.assertTrue(da_new.can_open)
+        self.assertTrue(da_new.controls_own)
+
+        # Sekarang user role baru bisa membuka DAN menyimpan konfigurasi slide scope miliknya
+        self.client.force_login(custom_user)
+        allowed_get = self.client.get(settings_url)
+        self.assertEqual(allowed_get.status_code, 200)
+        self.assertEqual(allowed_get.context['selected_scope'], role_code)
+
+        custom_slides = [
+            {
+                'id': 'dashboard',
+                'label': 'Okupansi Khusus Koordinator',
+                'menu_name': 'Kamar & Hunian',
+                'submenu_name': 'Dashboard',
+                'enabled': True,
+                'duration': 18,
+                'transition': 'vertical',
+                'auto_scroll': True,
+                'order': 1,
+            }
+        ]
+        save_res = self.client.post(settings_url, {
+            'action': 'update_slides_config',
+            'auto_scroll': '1',
+            'default_duration': '18',
+            'default_transition': 'vertical',
+            'slides_json': json.dumps(custom_slides),
+        }, follow=True)
+        self.assertEqual(save_res.status_code, 200)
+
+        cfg = DisplayConfig.objects.filter(scope=role_code).first()
+        self.assertIsNotNone(cfg)
+        self.assertEqual(cfg.default_duration, 18)
+        self.assertEqual(len(cfg.slides), 1)
+        self.assertEqual(cfg.slides[0]['label'], 'Okupansi Khusus Koordinator')
+
+        # Hapus user lalu hapus role custom -> DisplayAccess dan DisplayConfig ikut terhapus otomatis
+        custom_user.delete()
+        RoleDefinition.objects.filter(code=role_code).delete()
+        self.assertFalse(DisplayAccess.objects.filter(role=role_code).exists())
+        self.assertFalse(DisplayConfig.objects.filter(scope=role_code).exists())
+
+

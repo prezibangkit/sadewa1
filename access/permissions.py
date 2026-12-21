@@ -1219,6 +1219,24 @@ def resolve_path_permissions(user, path, cache=None):
         can_add = True
         can_edit = True
 
+    # Hormati izin DisplayAccess (Boleh Buka Display & Boleh Mengatur Display Mandiri) untuk semua role
+    if submenu_key == 'display_fullscreen':
+        user_role = getattr(user, 'role', '')
+        if user_role:
+            da = (
+                DisplayAccess.objects.filter(role=user_role).first()
+                or DisplayAccess.objects.filter(role__iexact=user_role).first()
+            )
+            if da:
+                if da.can_open and not path.startswith('/display/pengaturan/'):
+                    can_view_submenu = True
+                if da.controls_own:
+                    can_view_submenu = True
+                    can_view_table = True
+                    can_edit = True
+                    can_add = True
+                    can_delete = True
+
     return {
         'menubar_key': menubar_key,
         'submenu_key': submenu_key,

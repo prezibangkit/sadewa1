@@ -95,6 +95,11 @@ class RoleAccessControlMiddleware:
                 allowed = can_do(user, submenu_key, action, cache=perm_cache) and (
                     can_do(user, table_key, action, cache=perm_cache) if table_key else True
                 )
+                if not allowed and path.startswith('/api/display/config/'):
+                    from .models import DisplayAccess
+                    user_role = getattr(user, 'role', '')
+                    if user_role and DisplayAccess.objects.filter(role__iexact=user_role, controls_own=True).exists():
+                        allowed = True
                 if not allowed:
                     action_labels = {
                         'view': 'Lihat',

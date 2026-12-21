@@ -28,6 +28,45 @@ def _today_menu_m2m_receiver(sender, action, **kwargs):
         _safe_bump('food')
 
 
+def _sync_display_access_on_role_save(sender, instance, **kwargs):
+    if kwargs.get('raw'):
+        return
+    role_code = (getattr(instance, 'code', '') or '').strip()
+    if not role_code:
+        return
+    try:
+        from access.models import DisplayAccess
+        is_admin_role = role_code.lower() == 'admin'
+        da, created = DisplayAccess.objects.get_or_create(
+            role=role_code,
+            defaults={
+                'can_open': is_admin_role,
+                'controls_own': is_admin_role,
+            },
+        )
+        if is_admin_role and (not da.can_open or not da.controls_own):
+            da.can_open = True
+            da.controls_own = True
+            da.save(update_fields=['can_open', 'controls_own'])
+    except Exception:
+        pass
+    _safe_bump('config')
+
+
+def _cleanup_display_access_on_role_delete(sender, instance, **kwargs):
+    role_code = (getattr(instance, 'code', '') or '').strip()
+    if not role_code or role_code.lower() in ('admin', 'global'):
+        return
+    try:
+        from access.models import DisplayAccess
+        from .models import DisplayConfig
+        DisplayAccess.objects.filter(role=role_code).delete()
+        DisplayConfig.objects.filter(scope=role_code).delete()
+    except Exception:
+        pass
+    _safe_bump('config')
+
+
 def connect_display_signals():
     """
     Menghubungkan sinyal perubahan data seluruh model yang tampil di layar Display
@@ -48,7 +87,7 @@ def connect_display_signals():
     from workorders.models import LaporPAReport, WorkEntry
     from facilitycare.models import CareReport, CareState, CareTemplate, FacilityMaintenanceReport
     from attendance.models import AttendanceSession
-    from accounts.models import User
+    from accounts.models import User, RoleDefinition
     from analytics.models import AnalyticsSetting
     from billing.models import InvoiceMeta, RoomTariff
     from access.models import DisplayAccess, MenuPermission, ActionPermission
@@ -117,6 +156,20 @@ def connect_display_signals():
         uid_base = f"display_live_{model_cls._meta.label_lower}"
         post_save.connect(receiver, sender=model_cls, weak=False, dispatch_uid=f"{uid_base}_save")
         post_delete.connect(receiver, sender=model_cls, weak=False, dispatch_uid=f"{uid_base}_delete")
+
+    # Sinkronisasi otomatis DisplayAccess saat ada penambahan / perubahan / penghapusan RoleDefinition
+    post_save.connect(
+        _sync_display_access_on_role_save,
+        sender=RoleDefinition,
+        weak=False,
+        dispatch_uid="display_sync_roledefinition_save",
+    )
+    post_delete.connect(
+        _cleanup_display_access_on_role_delete,
+        sender=RoleDefinition,
+        weak=False,
+        dispatch_uid="display_sync_roledefinition_delete",
+    )
 
     # Profil petugas (nama, foto profil, no WA, NIK, role) tanpa memicu bump saat login biasa
     user_receiver = _make_model_receiver(('today_officers',), skip_login_only=True)
