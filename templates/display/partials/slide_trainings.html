@@ -11,7 +11,6 @@
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
-                {% if current_trainings %}
                 {% for item in current_trainings %}
                 <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-3 shadow-xl">
                     <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -39,29 +38,9 @@
                         <span class="font-bold text-slate-200">{{ item.check_in|date:"d M" }} - {{ item.check_out|date:"d M Y" }}</span>
                     </div>
                 </div>
-                {% endfor %}
-                {% else %}
-                {% for b in trainings %}
-                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-3 shadow-xl">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                        <span class="font-mono font-bold text-cyan-400 text-xs">{{ b.code|default:"BK-ACTIVE" }}</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-900/60 text-cyan-300 border border-cyan-700/50">
-                            {{ b.status|upper }}
-                        </span>
-                    </div>
-                    <div>
-                        <h4 class="font-bold text-sm text-white line-clamp-1">{{ b.institution_address|default:b.requester_name }}</h4>
-                        <p class="text-xs text-slate-400">PIC / Pemohon: {{ b.requester_name }} ({{ b.rooms_requested }} Kamar)</p>
-                    </div>
-                    <div class="pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 flex justify-between">
-                        <span>Periode:</span>
-                        <span class="font-bold text-slate-200">{{ b.check_in|date:"d M" }} - {{ b.check_out|date:"d M Y" }}</span>
-                    </div>
-                </div>
                 {% empty %}
                 <div class="col-span-full text-center py-12 text-slate-500 text-xs">
                     Belum ada kegiatan diklat aktif saat ini.
                 </div>
                 {% endfor %}
-                {% endif %}
             </div>

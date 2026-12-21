@@ -576,3 +576,251 @@ class DisplayAutoLiveSyncTest(TestCase):
         self.assertIn('refreshPartialSlides', content)
         self.assertIn('COMPONENT_SLIDE_MAP', content)
         self.assertIn('let isAutoScrollGlobal =', content)
+
+
+class DisplayCurrentTrainingsSlideTest(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from rooms.models import Building, Room, Bed
+
+        self.client = Client()
+        self.today = timezone.localdate()
+        self.yesterday = self.today - timedelta(days=1)
+        self.tomorrow = self.today + timedelta(days=1)
+
+        self.to_user = User.objects.create_user(
+            username='to_display_test',
+            password='password123',
+            role='TO',
+            status='active',
+            full_name='TO Display Test',
+            phone_wa='081200001111',
+        )
+        self.admin = User.objects.create_user(
+            username='admin_display_test',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Admin Display Test',
+            is_superuser=True,
+            is_staff=True,
+        )
+        self.building = Building.objects.create(
+            name='Bima',
+            room_type=Building.TYPE_STANDARD,
+            visible=True,
+            is_asrama=True,
+        )
+        self.room1 = Room.objects.create(building=self.building, number='201', key='Bima-201')
+        self.bed1a = Bed.objects.create(room=self.room1, code='A')
+        self.bed1b = Bed.objects.create(room=self.room1, code='B')
+        self.room2 = Room.objects.create(building=self.building, number='202', key='Bima-202')
+        self.bed2a = Bed.objects.create(room=self.room2, code='A')
+        self.bed2b = Bed.objects.create(room=self.room2, code='B')
+
+    def test_display_trainings_only_shows_running_today_with_explicit_training_name(self):
+        """
+        Slide Display 'Diklat Saat Ini (Sedang Berjalan)' hanya menampilkan diklat
+        yang berjalan sesuai tanggal berjalan (check_in <= today <= check_out)
+        dan mencantumkan nama diklat secara eksplisit.
+        """
+        from datetime import timedelta
+        from bookings.models import TOAssignment, BookingRequest, Reservation
+
+        # 1. TOAssignment berjalan hari ini DENGAN nama diklat -> HARUS TAMPIL
+        to_valid = TOAssignment.objects.create(
+            to_user=self.to_user,
+            training_name='Diklat Keselamatan Penerbangan Aktif',
+            rooms_requested=1,
+            check_in=self.yesterday,
+            check_out=self.tomorrow,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        to_valid.rooms.add(self.room1)
+
+        # 2. TOAssignment berjalan hari ini TANPA nama diklat / placeholder '-' -> JANGAN TAMPIL
+        to_blank = TOAssignment.objects.create(
+            to_user=self.to_user,
+            training_name='   ',
+            rooms_requested=1,
+            check_in=self.today,
+            check_out=self.tomorrow,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        to_dash = TOAssignment.objects.create(
+            to_user=self.to_user,
+            training_name='-',
+            rooms_requested=1,
+            check_in=self.today,
+            check_out=self.tomorrow,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+
+        # 3. TOAssignment di luar tanggal berjalan (masa lalu & akan datang) -> JANGAN TAMPIL
+        TOAssignment.objects.create(
+            to_user=self.to_user,
+            training_name='Diklat Sudah Lewat Kemarin',
+            rooms_requested=1,
+            check_in=self.today - timedelta(days=5),
+            check_out=self.yesterday,
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+        TOAssignment.objects.create(
+            to_user=self.to_user,
+            training_name='Diklat Jadwal Besok',
+            rooms_requested=1,
+            check_in=self.tomorrow,
+            check_out=self.today + timedelta(days=4),
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+
+        # 4. BookingRequest CheckIn_Massal hari ini TANPA nama diklat -> JANGAN TAMPIL
+        bk_massal_no_name = BookingRequest.objects.create(
+            requester_name='Pemohon Tanpa Nama Diklat',
+            requester_wa='081211112222',
+            institution_address='Instansi Tanpa Nama Diklat',
+            rooms_requested=1,
+            room_type_preference='Standard',
+            check_in=self.today,
+            check_out=self.tomorrow,
+            note='Check In Massal | PIC: Pemohon Tanpa Nama Diklat',
+            status=BookingRequest.STATUS_KONFIRMASI,
+            source='CheckIn_Massal',
+            created_by=self.admin,
+        )
+
+        # 5. BookingRequest CheckIn_Massal hari ini DENGAN nama diklat eksplisit -> HARUS TAMPIL
+        BookingRequest.objects.create(
+            requester_name='PIC Diklat Massal Aktif',
+            requester_wa='081233334444',
+            institution_address='BPSDM Perhubungan',
+            rooms_requested=1,
+            room_type_preference='Standard',
+            check_in=self.today,
+            check_out=self.tomorrow,
+            note='Check In Massal | Diklat: Diklat Massal Aktif Hari Ini | PIC: Ibu Sari',
+            status=BookingRequest.STATUS_KONFIRMASI,
+            source='CheckIn_Massal',
+            created_by=self.admin,
+        )
+
+        # 6. BookingRequest CheckIn_Massal DENGAN nama diklat tapi di luar tanggal hari ini -> JANGAN TAMPIL
+        BookingRequest.objects.create(
+            requester_name='PIC Diklat Massal Masa Depan',
+            requester_wa='081255556666',
+            institution_address='BPSDM Perhubungan',
+            rooms_requested=1,
+            room_type_preference='Standard',
+            check_in=self.tomorrow,
+            check_out=self.today + timedelta(days=3),
+            note='Check In Massal | Diklat: Diklat Massal Bulan Depan | PIC: Pak Andi',
+            status=BookingRequest.STATUS_KONFIRMASI,
+            source='CheckIn_Massal',
+            created_by=self.admin,
+        )
+
+        # 7. Reservasi mandiri hari ini DENGAN nama diklat -> HARUS TAMPIL
+        Reservation.objects.create(
+            guest_name='Peserta Mandiri Valid',
+            room=self.room2,
+            bed=self.bed2a,
+            check_in=self.today,
+            check_out=self.tomorrow,
+            training_name='Diklat Reservasi Mandiri Aktif',
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+
+        # 8. Reservasi mandiri hari ini dengan nama diklat kosong / '-' & di luar tanggal -> JANGAN TAMPIL
+        Reservation.objects.create(
+            guest_name='Tamu Reguler Tanpa Diklat',
+            room=self.room2,
+            bed=self.bed2b,
+            check_in=self.today,
+            check_out=self.tomorrow,
+            training_name='-',
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        Reservation.objects.create(
+            guest_name='Peserta Mandiri Masa Lalu',
+            room=self.room2,
+            bed=self.bed2b,
+            check_in=self.today - timedelta(days=4),
+            check_out=self.yesterday,
+            training_name='Diklat Mandiri Sudah Selesai',
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+
+        # Uji API partial slide trainings
+        api_url = reverse('api_display_slides_content')
+        api_res = self.client.get(f"{api_url}?slides=trainings")
+        self.assertEqual(api_res.status_code, 200)
+        slide_html = api_res.json()['slides']['trainings']
+
+        # Uji halaman fullscreen display
+        full_res = self.client.get(reverse('display_fullscreen'))
+        self.assertEqual(full_res.status_code, 200)
+        full_html = full_res.content.decode('utf-8')
+
+        for html in (slide_html, full_html):
+            # Yang valid (sedang berjalan hari ini & memiliki nama diklat) HARUS tampil
+            self.assertIn('Diklat Keselamatan Penerbangan Aktif', html)
+            self.assertIn('Diklat Massal Aktif Hari Ini', html)
+            self.assertIn('Diklat Reservasi Mandiri Aktif', html)
+
+            # Yang tidak punya nama diklat JANGAN tampil (termasuk fallback code / instansi)
+            self.assertNotIn(f"Diklat {to_blank.code}", html)
+            self.assertNotIn(to_blank.code, html)
+            self.assertNotIn(f"Diklat {to_dash.code}", html)
+            self.assertNotIn(to_dash.code, html)
+            self.assertNotIn('Instansi Tanpa Nama Diklat', html)
+            self.assertNotIn('Pemohon Tanpa Nama Diklat', html)
+            self.assertNotIn(bk_massal_no_name.code, html)
+
+            # Yang di luar tanggal berjalan JANGAN tampil
+            self.assertNotIn('Diklat Sudah Lewat Kemarin', html)
+            self.assertNotIn('Diklat Jadwal Besok', html)
+            self.assertNotIn('Diklat Massal Bulan Depan', html)
+            self.assertNotIn('Diklat Mandiri Sudah Selesai', html)
+
+    def test_display_trainings_empty_state_does_not_fallback_to_unfiltered_bookings(self):
+        """
+        Jika tidak ada diklat aktif hari ini yang memiliki nama diklat, slide Display
+        menampilkan state kosong dan TIDAK fallback ke BookingRequest tanpa nama diklat / di luar tanggal.
+        """
+        from datetime import timedelta
+        from bookings.models import BookingRequest
+
+        # Booking reguler masa lalu & masa depan tanpa nama diklat
+        BookingRequest.objects.create(
+            requester_name='Tamu Reguler Kemarin',
+            requester_wa='081200009999',
+            institution_address='Instansi Masa Lalu',
+            rooms_requested=2,
+            room_type_preference='Standard',
+            check_in=self.today - timedelta(days=5),
+            check_out=self.yesterday,
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        BookingRequest.objects.create(
+            requester_name='Tamu Reguler Besok',
+            requester_wa='081200008888',
+            institution_address='Instansi Masa Depan',
+            rooms_requested=1,
+            room_type_preference='Standard',
+            check_in=self.tomorrow,
+            check_out=self.today + timedelta(days=3),
+            status=BookingRequest.STATUS_MENUNGGU,
+        )
+
+        api_url = reverse('api_display_slides_content')
+        api_res = self.client.get(f"{api_url}?slides=trainings")
+        self.assertEqual(api_res.status_code, 200)
+        slide_html = api_res.json()['slides']['trainings']
+
+        self.assertIn('Belum ada kegiatan diklat aktif saat ini.', slide_html)
+        self.assertNotIn('Instansi Masa Lalu', slide_html)
+        self.assertNotIn('Instansi Masa Depan', slide_html)
+        self.assertNotIn('Tamu Reguler Kemarin', slide_html)
+        self.assertNotIn('Tamu Reguler Besok', slide_html)
+
