@@ -7443,5 +7443,67 @@ class CurrentTrainingsMenubarTest(TestCase):
         self.assertIn('PIC: Ibu Dewi Sartika', self.to_running.note)
 
 
+class ReservationWhatsAppFooterTest(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from rooms.models import Building, Room, Bed
+
+        self.today = timezone.localdate()
+        self.tomorrow = self.today + timedelta(days=2)
+        self.bldg = Building.objects.create(
+            name='Arjuna',
+            room_type=Building.TYPE_EXECUTIVE,
+            visible=True,
+            is_asrama=True,
+        )
+        self.room = Room.objects.create(building=self.bldg, number='103', key='Arjuna-103')
+        self.bed_a = Bed.objects.create(room=self.room, code='A')
+        self.bed_b = Bed.objects.create(room=self.room, code='B')
+
+    def test_valid_guest_wa_appends_resident_login_link_on_last_line(self):
+        """
+        Saat kirim notifikasi WA dengan nomor tujuan valid, baris terakhir pesan
+        mencantumkan link login penghuni beserta instruksi Kode Reservasi.
+        """
+        from unittest.mock import patch
+        from bookings.services import create_reservation_atomic, RESIDENT_PORTAL_WA_FOOTER
+
+        expected_last_line = (
+            "Informasi Pelayanan Asrama dapat diakses melalui link "
+            "https://sadewa-bp3curug.web.id/login/penghuni dengan memasukkan Kode Reservasi."
+        )
+        self.assertEqual(RESIDENT_PORTAL_WA_FOOTER, expected_last_line)
+
+        with patch('bookings.services.send_whatsapp_notification') as mock_send:
+            rsv = create_reservation_atomic(
+                guest_name='Mas Bang',
+                room=self.room,
+                bed=self.bed_b,
+                check_in=self.today,
+                check_out=self.tomorrow,
+                guest_wa='081234567890',
+            )
+            mock_send.assert_called_once()
+            phone_arg, msg_arg = mock_send.call_args[0]
+            self.assertEqual(phone_arg, '081234567890')
+            self.assertEqual(mock_send.call_args[1].get('booking_code'), rsv.code)
+            lines = msg_arg.strip().splitlines()
+            self.assertEqual(lines[-1], expected_last_line)
+
+        # Jika guest_wa kosong / '-', tidak mengirim WA
+        with patch('bookings.services.send_whatsapp_notification') as mock_send_empty:
+            create_reservation_atomic(
+                guest_name='Tamu Tanpa WA',
+                room=self.room,
+                bed=self.bed_a,
+                check_in=self.today,
+                check_out=self.tomorrow,
+                guest_wa='-',
+            )
+            mock_send_empty.assert_not_called()
+
+
+
 
 

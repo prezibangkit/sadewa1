@@ -1,4 +1,5 @@
 import json
+import re
 from .permissions import (
     can_view,
     can_do,
@@ -25,6 +26,88 @@ _SUPERUSER_PAGE_ACCESS = {
 _SUPERUSER_PAGE_ACCESS_JSON = json.dumps(_SUPERUSER_PAGE_ACCESS)
 
 
+def _format_room_and_bed(room, bed=None):
+    if not room:
+        return ''
+    building_name = (room.building.name or '').strip() if getattr(room, 'building', None) else ''
+    room_number = (room.number or '').strip()
+    if building_name and room_number:
+        base = f"{building_name}-{room_number}"
+    else:
+        base = (getattr(room, 'key', '') or room_number or building_name).strip()
+    bed_code = (getattr(bed, 'code', '') or '').strip() if bed else ''
+    return f"{base}{bed_code}" if base else ''
+
+
+def _resolve_user_sidebar_room_info(request, user):
+    """
+    Khusus role User (internal): mengembalikan nama penghuni beserta nama gedung &
+    nomor kamar/bed sesuai kode reservasi untuk ditampilkan di sidebar sebelum Dashboard Utama.
+    Contoh format: "Mas Bang (Arjuna-103B)".
+    """
+    if not user or not getattr(user, 'is_authenticated', False) or getattr(user, 'is_superuser', False):
+        return None
+    if str(getattr(user, 'role', '')).strip().lower() != 'user':
+        return None
+
+    res_code = (getattr(user, 'reservation_code', '') or '').strip()
+    if not res_code and hasattr(request, 'session'):
+        res_code = (request.session.get('resident_code') or '').strip()
+
+    display_name = (getattr(user, 'full_name', '') or getattr(user, 'username', '')).strip()
+    room_label = ''
+
+    if res_code:
+        try:
+            from bookings.models import Reservation, BookingRequest
+
+            res = (
+                Reservation.objects.select_related('room', 'room__building', 'bed')
+                .filter(code__iexact=res_code)
+                .first()
+            )
+            if res:
+                if res.guest_name and res.guest_name.strip():
+                    display_name = res.guest_name.strip()
+                room_label = _format_room_and_bed(res.room, res.bed)
+            else:
+                bk = (
+                    BookingRequest.objects.filter(code__iexact=res_code)
+                    .prefetch_related('reservations__room__building', 'reservations__bed')
+                    .first()
+                )
+                if bk:
+                    if not display_name and bk.requester_name:
+                        display_name = bk.requester_name.strip()
+                    all_rsvs = list(bk.reservations.all())
+                    active_rsvs = [
+                        r for r in all_rsvs
+                        if r.status == BookingRequest.STATUS_KONFIRMASI and r.room
+                    ]
+                    target_rsvs = active_rsvs or [r for r in all_rsvs if r.room]
+                    labels = list(dict.fromkeys(
+                        _format_room_and_bed(r.room, r.bed) for r in target_rsvs
+                    ))
+                    room_label = ', '.join(lbl for lbl in labels if lbl)
+        except Exception:
+            room_label = ''
+
+    if not room_label and hasattr(request, 'session'):
+        session_room = (request.session.get('resident_room') or '').strip()
+        if session_room:
+            room_label = re.sub(r'\s*\(Bed\s+([^)]+)\)', r'\1', session_room, flags=re.IGNORECASE).strip()
+
+    if not room_label:
+        return None
+
+    return {
+        'display_name': display_name,
+        'room_label': room_label,
+        'formatted': f"{display_name} ({room_label})",
+        'reservation_code': res_code,
+    }
+
+
 def user_permissions(request):
     """
     Menyediakan helper permission (Lihat, Ubah, Tambah, Hapus) untuk Menubar,
@@ -47,6 +130,7 @@ def user_permissions(request):
             'user_crud': {},
             'current_page_access': empty_access,
             'current_page_access_json': json.dumps(empty_access),
+            'user_sidebar_room_info': None,
             'can_view': lambda key: False,
             'can_do': lambda key, act: False,
             'can_view_menu': lambda key: False,
@@ -63,6 +147,7 @@ def user_permissions(request):
             'user_crud': _SUPERUSER_CRUD,
             'current_page_access': _SUPERUSER_PAGE_ACCESS,
             'current_page_access_json': _SUPERUSER_PAGE_ACCESS_JSON,
+            'user_sidebar_room_info': None,
             'can_view_menu': lambda key: True,
             'can_do_action': lambda key, act: True,
         }
@@ -98,12 +183,14 @@ def user_permissions(request):
                 crud['display_settings'] = {'view': True, 'edit': True, 'add': True, 'delete': True}
 
     page_access = resolve_path_permissions(user, request.path, cache=cache) or _SUPERUSER_PAGE_ACCESS
+    user_sidebar_room_info = _resolve_user_sidebar_room_info(request, user)
 
     return {
         'user_perms': perms,
         'user_crud': crud,
         'current_page_access': page_access,
         'current_page_access_json': json.dumps(page_access),
+        'user_sidebar_room_info': user_sidebar_room_info,
         'can_view_menu': lambda key: can_view(user, key, cache=cache),
         'can_do_action': lambda key, act: can_do(user, key, act, cache=cache),
     }

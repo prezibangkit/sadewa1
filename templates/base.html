@@ -89,6 +89,24 @@
 
         <!-- Menu Navigation List -->
         <nav id="sidebarNav" class="flex-1 overflow-y-auto p-3 space-y-6 text-xs custom-sidebar-scroll">
+            {% if user_sidebar_room_info %}
+            <!-- Identitas Penghuni & Kamar Khusus Role User (Internal) -->
+            <div id="sidebarResidentRoomCard" class="px-3 py-2.5 rounded-xl bg-gradient-to-r from-blue-900/70 to-indigo-900/60 border border-blue-500/30 shadow-inner">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-blue-500/20 border border-blue-400/30 text-blue-300 flex items-center justify-center flex-shrink-0">
+                        <i class="fa-solid fa-door-open text-sm"></i>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[10px] font-semibold text-blue-300/90 uppercase tracking-wider leading-none mb-1">Kamar Penghuni</p>
+                        <p class="text-xs font-bold text-white leading-snug break-words">{{ user_sidebar_room_info.formatted }}</p>
+                        {% if user_sidebar_room_info.reservation_code %}
+                        <p class="text-[10px] font-mono text-slate-300/80 mt-0.5 truncate">{{ user_sidebar_room_info.reservation_code }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
             <!-- Group 1: Utama -->
             {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_utama %}
             <div>

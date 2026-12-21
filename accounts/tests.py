@@ -1202,5 +1202,72 @@ class DynamicRoleManagementTests(TestCase):
         self.assertEqual(res_combo.context['filtered_count'], 1)
 
 
+class UserSidebarRoomInfoTest(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from rooms.models import Building, Room, Bed
+        from bookings.models import Reservation, BookingRequest
+
+        self.today = timezone.localdate()
+        self.tomorrow = self.today + timedelta(days=2)
+
+        self.bldg = Building.objects.create(
+            name='Arjuna',
+            room_type=Building.TYPE_EXECUTIVE,
+            visible=True,
+            is_asrama=True,
+        )
+        self.room = Room.objects.create(building=self.bldg, number='103', key='Arjuna-103')
+        self.bed_b = Bed.objects.create(room=self.room, code='B')
+
+        self.rsv = Reservation.objects.create(
+            code='RSV-MASBANG01',
+            guest_name='Mas Bang',
+            room=self.room,
+            bed=self.bed_b,
+            check_in=self.today,
+            check_out=self.tomorrow,
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+
+    def test_user_internal_sidebar_shows_name_building_room_before_dashboard(self):
+        """
+        Khusus role User (internal) dengan kode reservasi aktif:
+        sidebar menampilkan 'Mas Bang (Arjuna-103B)' tepat sebelum menu Dashboard utama.
+        """
+        res = self.client.post(reverse('login_resident'), {
+            'reservation_code': 'RSV-MASBANG01',
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode('utf-8')
+
+        self.assertIn('id="sidebarResidentRoomCard"', html)
+        self.assertIn('Mas Bang (Arjuna-103B)', html)
+        self.assertIn('RSV-MASBANG01', html)
+
+        # Pastikan posisi kartu kamar berada di sidebar SEBELUM menu Dashboard utama
+        pos_card = html.index('id="sidebarResidentRoomCard"')
+        pos_utama = html.index('<!-- Group 1: Utama -->')
+        self.assertLess(pos_card, pos_utama)
+
+    def test_non_user_roles_do_not_see_resident_room_sidebar_card(self):
+        """Role selain User (misal Petugas / Admin) tidak menampilkan kartu kamar penghuni di sidebar."""
+        petugas = User.objects.create_user(
+            username='petugas_sidebar_test',
+            password='password123',
+            full_name='Petugas Uji',
+            role=User.PETUGAS,
+            status=User.STATUS_ACTIVE,
+            reservation_code='RSV-MASBANG01',
+        )
+        self.client.force_login(petugas)
+        res = self.client.get(reverse('dashboard'))
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, 'id="sidebarResidentRoomCard"')
+        self.assertIsNone(res.context['user_sidebar_room_info'])
+
+
+
 
 
