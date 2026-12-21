@@ -28,6 +28,7 @@ from .services import (
     get_pending_rooms_breakdown,
     compute_quota_adjusted_counts,
     get_effective_room_availability,
+    RESIDENT_PORTAL_WA_FOOTER,
 )
 from .qr_generator import generate_qr_png_bytes
 from rooms.models import Room, Bed, Building, RoomHistory
@@ -1399,7 +1400,8 @@ class ReservationChangeRoomAPIView(APIView):
                         f"Kode Reservasi: {rsv.code}\n"
                         f"Kamar Baru: {target_room.key} (Bed {target_bed.code})\n"
                         f"Gedung: {target_room.building.name} ({target_room.building.room_type})\n"
-                        f"Periode: {rsv.check_in.strftime('%d/%m/%Y')} s.d {rsv.check_out.strftime('%d/%m/%Y')}."
+                        f"Periode: {rsv.check_in.strftime('%d/%m/%Y')} s.d {rsv.check_out.strftime('%d/%m/%Y')}.\n"
+                        f"{RESIDENT_PORTAL_WA_FOOTER}"
                     )
                     try:
                         send_whatsapp_notification(rsv.guest_wa, msg, booking_code=rsv.code)
@@ -1540,7 +1542,8 @@ class ReservationChangeRoomAPIView(APIView):
                     f"Kode Reservasi: {rsv.code}\n"
                     f"Kamar Baru: {target_room.key} (Bed {target_bed.code})\n"
                     f"Gedung: {target_room.building.name} ({target_room.building.room_type})\n"
-                    f"Periode: {rsv.check_in.strftime('%d/%m/%Y')} s.d {rsv.check_out.strftime('%d/%m/%Y')}."
+                    f"Periode: {rsv.check_in.strftime('%d/%m/%Y')} s.d {rsv.check_out.strftime('%d/%m/%Y')}.\n"
+                    f"{RESIDENT_PORTAL_WA_FOOTER}"
                 )
                 try:
                     send_whatsapp_notification(rsv.guest_wa, msg, booking_code=rsv.code)
@@ -1841,7 +1844,7 @@ class ReservationChangeDatesAPIView(APIView):
                 )
                 if note:
                     wa_msg += f"• Catatan: {note}\n"
-                wa_msg += "\nTerima kasih atas kunjungan Anda."
+                wa_msg += f"\nTerima kasih atas kunjungan Anda.\n{RESIDENT_PORTAL_WA_FOOTER}"
                 send_whatsapp_notification(rsv.guest_wa, wa_msg, booking_code=rsv.code)
 
             return Response({

@@ -10,6 +10,11 @@ from rooms.views import refresh_room_occupancy
 from .models import Reservation, BedNight, BookingRequest, ActualCheckout, TOAssignment, BookingSetting
 from notifications.services import send_whatsapp_notification, clean_target_destination
 
+RESIDENT_PORTAL_WA_FOOTER = (
+    "Informasi Pelayanan Asrama dapat diakses melalui link "
+    "https://sadewa-bp3curug.web.id/login/penghuni dengan memasukkan Kode Reservasi."
+)
+
 _last_auto_sync_mono = 0.0
 _last_auto_sync_date = None
 _last_auto_sync_stamp = None
@@ -553,7 +558,8 @@ def create_reservation_atomic(
             f"Halo {guest_name}, reservasi Anda di Asrama BP3 Curug telah BERHASIL dikonfirmasi.\n"
             f"Kode Reservasi: {reservation.code}\n"
             f"Kamar: {locked_bed.room.key} (Bed {locked_bed.code})\n"
-            f"Periode: {check_in.strftime('%d/%m/%Y')} s.d {check_out.strftime('%d/%m/%Y')}."
+            f"Periode: {check_in.strftime('%d/%m/%Y')} s.d {check_out.strftime('%d/%m/%Y')}.\n"
+            f"{RESIDENT_PORTAL_WA_FOOTER}"
         )
         send_whatsapp_notification(guest_wa, msg, booking_code=reservation.code)
 
