@@ -5753,7 +5753,10 @@ def get_current_trainings_data(selected_date=None, status_filter='running', sear
         for rsv in linked_rsvs:
             consumed_rsv_ids.add(rsv.id)
 
-        training_name = (to_req.training_name or '').strip() or f"Diklat {to_req.code}"
+        raw_to_training_name = (to_req.training_name or '').strip()
+        explicit_training_name = '' if raw_to_training_name in ('', '-', '--', '—') else raw_to_training_name
+        has_training_name = bool(explicit_training_name)
+        training_name = explicit_training_name or f"Diklat {to_req.code}"
 
         # Informasi PIC (Training Officer atau custom PIC di catatan)
         custom_pic = _extract_note_tag(to_req.note, 'PIC')
@@ -5846,6 +5849,7 @@ def get_current_trainings_data(selected_date=None, status_filter='running', sear
             'source_label': 'Kuota Diklat (TO)',
             'code': to_req.code or f"TO-{to_req.id}",
             'training_name': training_name,
+            'has_training_name': has_training_name,
             'pic_name': pic_name,
             'pic_username': pic_username,
             'pic_phone': pic_phone,
@@ -5893,8 +5897,16 @@ def get_current_trainings_data(selected_date=None, status_filter='running', sear
 
     for bk in bk_qs:
         bk_rsvs = [r for r in rsvs_by_bk_id.get(bk.id, []) if r.id not in consumed_rsv_ids]
-        note_diklat = _extract_note_tag(bk.note, 'Diklat')
-        rsv_training = next(((r.training_name or '').strip() for r in bk_rsvs if (r.training_name or '').strip()), '')
+        raw_note_diklat = (_extract_note_tag(bk.note, 'Diklat') or '').strip()
+        note_diklat = '' if raw_note_diklat in ('', '-', '--', '—') else raw_note_diklat
+        rsv_training = next(
+            (
+                (r.training_name or '').strip()
+                for r in bk_rsvs
+                if (r.training_name or '').strip() not in ('', '-', '--', '—')
+            ),
+            ''
+        )
 
         is_diklat_booking = (
             bk.source == 'CheckIn_Massal'
@@ -5910,7 +5922,9 @@ def get_current_trainings_data(selected_date=None, status_filter='running', sear
         inst_addr = (bk.institution_address or '').strip()
         if inst_addr == '-':
             inst_addr = ''
-        training_name = rsv_training or note_diklat or inst_addr or bk.requester_name or f"Diklat {bk.code}"
+        explicit_bk_training_name = rsv_training or note_diklat
+        has_training_name = bool(explicit_bk_training_name)
+        training_name = explicit_bk_training_name or inst_addr or bk.requester_name or f"Diklat {bk.code}"
 
         note_pic = _extract_note_tag(bk.note, 'PIC')
         inst_pic = next((_extract_pic_from_inst(r.institution) for r in bk_rsvs if _extract_pic_from_inst(r.institution)), '')
@@ -6003,6 +6017,7 @@ def get_current_trainings_data(selected_date=None, status_filter='running', sear
             'source_label': 'Check-In Massal' if bk.source == 'CheckIn_Massal' else 'Pemesanan Diklat',
             'code': bk.code,
             'training_name': training_name,
+            'has_training_name': has_training_name,
             'pic_name': pic_name,
             'pic_username': bk.created_by.username if bk.created_by else '',
             'pic_phone': pic_phone,
@@ -6047,7 +6062,7 @@ def get_current_trainings_data(selected_date=None, status_filter='running', sear
         if rsv.id in consumed_rsv_ids:
             continue
         t_name = (rsv.training_name or '').strip()
-        if not t_name:
+        if t_name in ('', '-', '--', '—'):
             continue
         norm_key = t_name.lower()
         standalone_groups.setdefault(norm_key, []).append(rsv)
@@ -6138,6 +6153,7 @@ def get_current_trainings_data(selected_date=None, status_filter='running', sear
             'source_label': 'Reservasi Diklat',
             'code': first_rsv.code,
             'training_name': training_name,
+            'has_training_name': bool(training_name and training_name not in ('-', '--', '—')),
             'pic_name': pic_name,
             'pic_username': '',
             'pic_phone': pic_phone,

@@ -22,7 +22,6 @@ from access.models import DisplayAccess
 from access.permissions import can_do
 from food.models import TodayMenu, PaidFoodItem, FoodAllergy, MenuPoll, FoodQCInspection, FoodMenu, PaidFoodOrder
 from info.models import Facility, Documentation, Document, InventoryItem
-from bookings.models import BookingRequest
 from workorders.models import LaporPAReport
 from rooms.models import RoomHistory, Room, Building
 from facilitycare.models import CareReport
@@ -90,11 +89,17 @@ def build_display_slide_context(slide_ids=None, today=None):
 
     if 'trainings' in requested:
         from bookings.views import get_current_trainings_data
-        ctx['trainings'] = BookingRequest.objects.filter(
-            status__in=[BookingRequest.STATUS_KONFIRMASI, BookingRequest.STATUS_MENUNGGU]
-        ).order_by('-check_in')[:6]
         current_trainings_data = get_current_trainings_data(selected_date=today, status_filter='running')
-        ctx['current_trainings'] = current_trainings_data.get('running_trainings', [])
+        running_trainings = current_trainings_data.get('running_trainings', [])
+        ctx['current_trainings'] = [
+            item for item in running_trainings
+            if item.get('running_state') == 'running'
+            and item.get('has_training_name')
+            and (item.get('training_name') or '').strip() not in ('', '-', '--', '—')
+            and item.get('check_in') is not None
+            and item.get('check_out') is not None
+            and item['check_in'] <= today <= item['check_out']
+        ]
 
     if 'food_poll' in requested:
         active_food_menus = list(FoodMenu.objects.filter(is_active=True))
