@@ -96,9 +96,9 @@ def _compute_period_occupancy_matrix(
     """
     Menghitung matriks okupansi bed & kamar harian pada rentang [start_date, end_date] (inklusif).
     Sumber data:
-    1. Reservation (status selain Batal & Menunggu; termasuk Sudah Dikonfirmasi, Selesai, Check Out Dipercepat).
-    2. ActualCheckout tanpa reservation (data checkout historis/manual yang reservasinya terhapus).
-    3. Bed.is_occupied=True pada tanggal hari ini (untuk hunian manual tanpa reservasi aktif).
+    1. Reservation aktif/selesai (status selain Batal & Menunggu, dan tidak dihapus/soft-delete pada InvoiceMeta).
+       Data ActualCheckout yatim (reservation=None) yang reservasinya sudah dihapus tidak dihitung/ditampilkan.
+    2. Bed.is_occupied=True pada tanggal hari ini (untuk hunian manual tanpa reservasi aktif).
     """
     building_ids = [b.id for b in buildings]
     building_map = {b.id: b for b in buildings}
@@ -171,9 +171,9 @@ def _compute_period_occupancy_matrix(
     occupied_rooms_by_date = {d: set() for d in date_list}
     stays_per_bldg = {b_id: 0 for b_id in building_ids}
     stay_details = []
-    seen_stay_signatures = set()
 
     # 1. Data Reservasi (Sumber utama periode historis, saat ini, dan mendatang)
+    #    Kecualikan reservasi berstatus Batal/Menunggu serta reservasi yang invoice-nya sudah di-soft-delete.
     rsv_qs = (
         Reservation.objects.filter(
             room__building_id__in=building_ids,
@@ -181,6 +181,7 @@ def _compute_period_occupancy_matrix(
             check_out__gt=start_date,
         )
         .exclude(status__in=[BookingRequest.STATUS_BATAL, BookingRequest.STATUS_MENUNGGU])
+        .exclude(invoice_meta__deleted_at__isnull=False)
         .select_related('room', 'room__building', 'bed')
         .order_by('check_in', 'room__building__order', 'room__number', 'bed__code')
     )
@@ -226,7 +227,6 @@ def _compute_period_occupancy_matrix(
             cur += timedelta(days=1)
 
         stays_per_bldg[b_info['building_id']] = stays_per_bldg.get(b_info['building_id'], 0) + 1
-        seen_stay_signatures.add((rsv.bed_id, eff_in, eff_out))
 
         if include_details:
             stay_details.append({
@@ -247,72 +247,26 @@ def _compute_period_occupancy_matrix(
                 'source': rsv.source or 'Internal',
             })
 
-    # 2. Data ActualCheckout tanpa Reservation (agar data historis yang reservasinya terhapus tetap akurat)
-    orphan_checkouts = (
-        ActualCheckout.objects.filter(
-            reservation__isnull=True,
-            room__building_id__in=building_ids,
-            check_in__lte=end_date,
-            scheduled_checkout__gt=start_date,
-        )
-        .select_related('room', 'room__building', 'bed')
-        .order_by('check_in', 'room__building__order', 'room__number')
-    )
-    for aco in orphan_checkouts:
-        if aco.bed_id not in bed_info:
-            continue
-        eff_in = aco.check_in
-        eff_out = aco.scheduled_checkout
-        if aco.actual_checkout_at:
-            actual_d = timezone.localtime(aco.actual_checkout_at).date()
-            if actual_d < eff_out:
-                eff_out = max(eff_in + timedelta(days=1), actual_d)
-        if eff_out <= eff_in:
-            eff_out = eff_in + timedelta(days=1)
-
-        if (aco.bed_id, eff_in, eff_out) in seen_stay_signatures:
-            continue
-
-        ov_start = max(eff_in, start_date)
-        ov_end_excl = min(eff_out, next_after_end)
-        if ov_start >= ov_end_excl:
-            continue
-
-        b_info = bed_info[aco.bed_id]
-        cur = ov_start
-        nights_in_period = 0
-        while cur < ov_end_excl:
-            occupied_beds_by_date[cur].add(aco.bed_id)
-            occupied_rooms_by_date[cur].add(b_info['room_id'])
-            nights_in_period += 1
-            cur += timedelta(days=1)
-
-        stays_per_bldg[b_info['building_id']] = stays_per_bldg.get(b_info['building_id'], 0) + 1
-        seen_stay_signatures.add((aco.bed_id, eff_in, eff_out))
-
-        if include_details:
-            stay_details.append({
-                'code': f"CO-{aco.id}",
-                'guest_name': (aco.guest_name or '-').strip(),
-                'institution': '-',
-                'training_name': '-',
-                'building': b_info['building_name'],
-                'room_bed': _format_room_bed_label(
-                    b_info['room_key'], b_info['building_name'], b_info['room_number'], b_info['bed_code']
-                ),
-                'room_type': b_info['room_type'],
-                'check_in': eff_in.strftime('%d/%m/%Y'),
-                'check_out': eff_out.strftime('%d/%m/%Y'),
-                'check_in_iso': eff_in.isoformat(),
-                'nights_in_period': nights_in_period,
-                'status': 'Selesai (Checkout)',
-                'source': aco.source or 'Checkout',
-            })
-
-    # 3. Bed terisi secara manual pada hari ini (jika today masuk dalam rentang filter)
+    # 2. Bed terisi secara manual pada hari ini (jika today masuk dalam rentang filter)
     if start_date <= today <= end_date:
+        # Cegah reservasi yang invoice-nya sudah di-soft-delete bocor sebagai penghuni manual hari ini
+        deleted_inv_occupants_by_bed = {}
+        for del_bed_id, del_guest_name in Reservation.objects.filter(
+            room__building_id__in=building_ids,
+            check_in__lte=today,
+            check_out__gt=today,
+            invoice_meta__deleted_at__isnull=False,
+        ).values_list('bed_id', 'guest_name'):
+            deleted_inv_occupants_by_bed.setdefault(del_bed_id, set()).add(
+                (del_guest_name or '').strip().lower()
+            )
+
         for b_id_key, b_info in bed_info.items():
             if b_info['is_occupied'] and b_id_key not in occupied_beds_by_date[today]:
+                del_names = deleted_inv_occupants_by_bed.get(b_id_key)
+                cur_occ_norm = (b_info['current_occupant'] or '').strip().lower()
+                if del_names and (not cur_occ_norm or cur_occ_norm in del_names):
+                    continue
                 occupied_beds_by_date[today].add(b_id_key)
                 occupied_rooms_by_date[today].add(b_info['room_id'])
                 stays_per_bldg[b_info['building_id']] = stays_per_bldg.get(b_info['building_id'], 0) + 1

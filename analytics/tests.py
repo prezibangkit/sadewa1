@@ -446,6 +446,147 @@ class AnalyticsOccupancyFilterAndExportTest(TestCase):
         self.assertContains(page, 'id="btnExportOccPdf"')
         self.assertContains(page, 'id="chartTrenOkupansiHarian"')
 
+    def test_deleted_occupants_excluded_from_analytics_and_exports(self):
+        import datetime
+        import io
+        import openpyxl
+        from django.utils import timezone
+        from bookings.models import Reservation, ActualCheckout, BookingRequest
+        from billing.models import InvoiceMeta
+        from .services import get_occupancy_report_data
+
+        self.client.force_login(self.admin)
+
+        # 1. Buat reservasi + checkout aktual, lalu hapus reservasi (menyisakan ActualCheckout yatim reservation=None)
+        rsv_deleted = Reservation.objects.create(
+            guest_name='Penghuni Dihapus Checkout',
+            institution='Instansi Lama',
+            training_name='Diklat Lama',
+            room=self.room_exec,
+            bed=self.bed_exec_b,
+            check_in=datetime.date(2026, 11, 1),
+            check_out=datetime.date(2026, 11, 5),
+            status='Selesai',
+        )
+        InvoiceMeta.objects.create(
+            reservation=rsv_deleted,
+            night_count=4,
+            room_rate=350000,
+        )
+        aco_orphan = ActualCheckout.objects.create(
+            reservation=rsv_deleted,
+            room=self.room_exec,
+            bed=self.bed_exec_b,
+            guest_name=rsv_deleted.guest_name,
+            check_in=rsv_deleted.check_in,
+            scheduled_checkout=rsv_deleted.check_out,
+            source='Auto_Checkout',
+        )
+        # Hapus reservasi -> InvoiceMeta ikut terhapus (hilang dari Rekap Sewa),
+        # sedangkan ActualCheckout berubah menjadi reservation=None (SET_NULL)
+        rsv_deleted.delete()
+        aco_orphan.refresh_from_db()
+        self.assertIsNone(aco_orphan.reservation)
+
+        # 2. Reservasi yang InvoiceMeta-nya di-soft-delete (deleted_at terisi -> tidak ada di Rekap Sewa)
+        rsv_soft_deleted = Reservation.objects.create(
+            guest_name='Penghuni Soft Delete Invoice',
+            institution='Instansi SoftDel',
+            training_name='Diklat SoftDel',
+            room=self.room_std,
+            bed=self.bed_std_b,
+            check_in=datetime.date(2026, 11, 1),
+            check_out=datetime.date(2026, 11, 4),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        InvoiceMeta.objects.create(
+            reservation=rsv_soft_deleted,
+            night_count=3,
+            room_rate=250000,
+            deleted_at=timezone.now(),
+        )
+
+        # Verifikasi API summary tetap hanya menghitung 2 penghuni valid (Budi & Ani -> 6/16 = 37.5%)
+        res_sum = self.client.get(reverse('api_analytics_summary'), {
+            'start_date': '2026-11-01',
+            'end_date': '2026-11-04',
+        })
+        self.assertEqual(res_sum.status_code, 200)
+        data_sum = res_sum.json()
+        self.assertEqual(data_sum['cards']['occupancy_pct'], 37.5)
+        self.assertEqual(data_sum['occupancy_analytics']['summary']['occupied_bed_nights'], 6)
+        self.assertEqual(data_sum['occupancy_analytics']['summary']['total_stays'], 2)
+
+        # Verifikasi get_occupancy_report_data tidak memuat penghuni yang sudah dihapus
+        rep = get_occupancy_report_data(
+            start_date='2026-11-01',
+            end_date='2026-11-04',
+            include_details=True,
+        )
+        detail_names = [d['guest_name'] for d in rep['details']]
+        detail_codes = [d['code'] for d in rep['details']]
+        self.assertIn('Budi Santoso', detail_names)
+        self.assertIn('Ani Wijaya', detail_names)
+        self.assertNotIn('Penghuni Dihapus Checkout', detail_names)
+        self.assertNotIn('Penghuni Soft Delete Invoice', detail_names)
+        self.assertNotIn(f"CO-{aco_orphan.id}", detail_codes)
+
+        # Verifikasi ekspor Excel (Sheet Detail Penghuni) tidak memuat penghuni yang sudah dihapus
+        res_xlsx = self.client.get(reverse('analytics_export_occupancy_excel'), {
+            'start_date': '2026-11-01',
+            'end_date': '2026-11-04',
+        })
+        self.assertEqual(res_xlsx.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(res_xlsx.content))
+        ws_det = wb['Detail Penghuni']
+        joined_det = ' | '.join(
+            str(cell.value or '')
+            for row in ws_det.iter_rows(values_only=False)
+            for cell in row
+        )
+        self.assertIn('Budi Santoso', joined_det)
+        self.assertIn('Ani Wijaya', joined_det)
+        self.assertNotIn('Penghuni Dihapus Checkout', joined_det)
+        self.assertNotIn('Penghuni Soft Delete Invoice', joined_det)
+        self.assertNotIn(f"CO-{aco_orphan.id}", joined_det)
+
+        # Verifikasi ekspor PDF tetap berhasil dan hanya menerima detail penghuni valid
+        res_pdf = self.client.get(reverse('analytics_export_occupancy_pdf'), {
+            'start_date': '2026-11-01',
+            'end_date': '2026-11-04',
+        })
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(res_pdf.content.startswith(b'%PDF'))
+
+        # 3. Pastikan reservasi hari ini dengan InvoiceMeta soft-delete tidak bocor sebagai 'MANUAL'
+        today = timezone.localdate()
+        rsv_today_soft_del = Reservation.objects.create(
+            guest_name='Penghuni Hari Ini SoftDel',
+            room=self.room_std,
+            bed=self.bed_std_b,
+            check_in=today,
+            check_out=today + datetime.timedelta(days=2),
+            status=BookingRequest.STATUS_KONFIRMASI,
+        )
+        InvoiceMeta.objects.create(
+            reservation=rsv_today_soft_del,
+            night_count=2,
+            room_rate=250000,
+            deleted_at=timezone.now(),
+        )
+        self.bed_std_b.is_occupied = True
+        self.bed_std_b.current_occupant = 'Penghuni Hari Ini SoftDel'
+        self.bed_std_b.save()
+
+        rep_today = get_occupancy_report_data(
+            start_date=today.isoformat(),
+            end_date=today.isoformat(),
+            include_details=True,
+        )
+        today_names = [d['guest_name'] for d in rep_today['details']]
+        self.assertNotIn('Penghuni Hari Ini SoftDel', today_names)
+
 
 class AnalyticsDisplayVisibilityConfigTest(TestCase):
     def setUp(self):
