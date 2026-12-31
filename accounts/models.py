@@ -19,6 +19,7 @@ class User(AbstractUser):
     KITCHEN = 'Kitchen'
     PENJUAL = 'Penjual'
     TO = 'TO'
+    PJ_KELAS = 'PJ Kelas'
 
     ROLE_CHOICES = [
         (ADMIN, 'Super Admin'),
@@ -34,6 +35,7 @@ class User(AbstractUser):
         (KITCHEN, 'Kitchen'),
         (PENJUAL, 'Penjual'),
         (TO, 'Training Officer (TO)'),
+        (PJ_KELAS, 'PJ Kelas'),
     ]
 
     STATUS_PENDING = 'pending'
@@ -103,7 +105,7 @@ class User(AbstractUser):
     def ensure_roles_seeded(cls):
         """Memastikan data peran bawaan telah tersimpan di RoleDefinition."""
         try:
-            if not RoleDefinition.get_cached_list():
+            if not RoleDefinition.get_cached_list() or not RoleDefinition.get_by_code('Admin'):
                 RoleDefinition.ensure_default_roles()
         except Exception:
             pass
@@ -242,8 +244,11 @@ class RoleDefinition(models.Model):
             ('Kitchen', 'Kitchen', 'Petugas dapur dan pengelola menu makanan.', 'orange'),
             ('Penjual', 'Penjual', 'Mitra penjual kantin dan pesanan makanan.', 'amber'),
             ('TO', 'Training Officer (TO)', 'Petugas pelatihan kuota kamar diklat.', 'indigo'),
+            ('PJ Kelas', 'PJ Kelas', 'Penanggung jawab operasional dan pengisian jadwal penggunaan ruang kelas.', 'sky'),
         ]
         for code, name, desc, color in defaults:
+            if code == 'PJ Kelas' and cls.objects.filter(name__iexact='PJ Kelas').exists():
+                continue
             cls.objects.get_or_create(
                 code=code,
                 defaults={

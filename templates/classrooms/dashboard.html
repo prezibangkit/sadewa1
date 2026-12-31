@@ -1,0 +1,433 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Dashboard Manajemen Ruang Kelas - Classroom SADEWA{% endblock %}
+{% block header_title %}Dashboard Manajemen Ruang Kelas &amp; Okupansi{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- =================================================================== -->
+    <!-- HERO DASHBOARD MANAJEMEN RUANG KELAS & OKUPANSI                     -->
+    <!-- =================================================================== -->
+    <div class="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 rounded-3xl p-5 sm:p-7 text-white shadow-xl relative overflow-hidden border border-slate-800">
+        <div class="absolute -right-8 -bottom-10 opacity-10 text-9xl pointer-events-none">
+            <i class="fa-solid fa-school"></i>
+        </div>
+
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-gauge-high"></i>
+                    <span>Dashboard Manajemen Ruang Kelas &mdash; SADEWA BP3 Curug</span>
+                </div>
+                <h3 class="text-xl sm:text-2xl font-black tracking-tight text-white flex flex-wrap items-center gap-2">
+                    <span>Okupansi Ruang Kelas:</span>
+                    <span class="text-amber-400">{% if is_today %}Hari Ini ({{ today|date:"d F Y" }}){% else %}{{ selected_date|date:"d F Y" }}{% endif %}</span>
+                </h3>
+                <p class="text-xs text-slate-300 mt-1 max-w-2xl">
+                    Ringkasan tingkat okupansi ruang kelas, keterisian kursi diklat, proyeksi 7 hari, serta akses cepat menuju pengelolaan ruang kelas, denah, jadwal, dan analitik.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{% url 'classroom_list' %}"
+                    class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-amber-950/40 transition flex items-center gap-2">
+                    <i class="fa-solid fa-chalkboard-user"></i>
+                    <span>Masuk Daftar &amp; Denah Kelas</span>
+                </a>
+                {% if perms_cls.can_add_usage and all_classrooms_simple %}
+                <button type="button" onclick="openUsageModal()"
+                    class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-sky-950/40 transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-calendar-plus"></i>
+                    <span>Isi Jadwal Kelas</span>
+                </button>
+                {% endif %}
+                <a href="{% url 'classroom_analytics' %}"
+                    class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
+                    <i class="fa-solid fa-chart-column text-emerald-300"></i>
+                    <span>Diagram Analitik</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Filter Tanggal Pantau di Dashboard -->
+        <div class="relative z-10 mt-5 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800/80 text-xs">
+            <form method="GET" class="flex flex-wrap items-center gap-2">
+                <label class="text-slate-300 font-semibold flex items-center gap-1.5">
+                    <i class="fa-regular fa-calendar text-amber-400"></i>
+                    <span>Tanggal Pantau:</span>
+                </label>
+                <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" onchange="this.form.submit()"
+                    class="px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white font-bold outline-none focus:border-amber-400">
+                {% if not is_today %}
+                <a href="{% url 'classroom_dashboard' %}" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold border border-amber-400/30 transition">
+                    Kembali ke Hari Ini
+                </a>
+                {% endif %}
+            </form>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{% url 'classroom_schedule' %}" class="px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-sky-300 font-bold border border-slate-700 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-calendar-week"></i>
+                    <span>Jadwal Penggunaan ({{ dashboard_summary.active_usages_count }} aktif &bull; {{ dashboard_summary.upcoming_usages_count }} mendatang)</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- 4 Kartu Metrik Okupansi Utama -->
+        <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-5 text-xs">
+            <!-- Okupansi Ruang Kelas -->
+            <div class="bg-slate-900/70 backdrop-blur-xs p-4 rounded-2xl border border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-amber-300">Okupansi Ruang Kelas</span>
+                    <span class="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center">
+                        <i class="fa-solid fa-percent text-[11px]"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline justify-between">
+                    <span class="text-2xl sm:text-3xl font-black text-white">{{ dashboard_summary.room_occupancy_pct }}%</span>
+                    <span class="text-[11px] text-slate-300 font-semibold">{{ dashboard_summary.occupied_count }} / {{ dashboard_summary.total_classrooms }} kelas</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div class="h-full rounded-full bg-gradient-to-r from-amber-400 to-rose-500" style="width: {{ dashboard_summary.room_occupancy_pct|stringformat:'.1f' }}%"></div>
+                </div>
+            </div>
+
+            <!-- Okupansi Kapasitas Kursi -->
+            <div class="bg-slate-900/70 backdrop-blur-xs p-4 rounded-2xl border border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-sky-300">Keterisian Kapasitas Kursi</span>
+                    <span class="w-7 h-7 rounded-lg bg-sky-500/20 text-sky-300 flex items-center justify-center">
+                        <i class="fa-solid fa-chair text-[11px]"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline justify-between">
+                    <span class="text-2xl sm:text-3xl font-black text-sky-300">{{ dashboard_summary.seat_occupancy_pct }}%</span>
+                    <span class="text-[11px] text-slate-300 font-semibold">{{ dashboard_summary.active_participants_total }} / {{ dashboard_summary.total_capacity }} kursi</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div class="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-500" style="width: {% if dashboard_summary.seat_occupancy_pct > 100 %}100{% else %}{{ dashboard_summary.seat_occupancy_pct|stringformat:'.1f' }}{% endif %}%"></div>
+                </div>
+            </div>
+
+            <!-- Kelas Tersedia -->
+            <div class="bg-slate-900/70 backdrop-blur-xs p-4 rounded-2xl border border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-emerald-300">Kelas Tersedia Siap Pakai</span>
+                    <span class="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center">
+                        <i class="fa-solid fa-door-open text-[11px]"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline justify-between">
+                    <span class="text-2xl sm:text-3xl font-black text-emerald-400">{{ dashboard_summary.available_count }}</span>
+                    <span class="text-[11px] text-slate-300 font-semibold">dari {{ dashboard_summary.total_classrooms }} ruang kelas</span>
+                </div>
+                <p class="text-[11px] text-slate-400">
+                    Sedang dipakai: <strong class="text-rose-300">{{ dashboard_summary.occupied_count }} kelas</strong>
+                </p>
+            </div>
+
+            <!-- Rata-rata Okupansi Bulan Berjalan -->
+            <div class="bg-slate-900/70 backdrop-blur-xs p-4 rounded-2xl border border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-indigo-300">Okupansi Bulan {{ month_label }}</span>
+                    <span class="w-7 h-7 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center">
+                        <i class="fa-solid fa-chart-line text-[11px]"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline justify-between">
+                    <span class="text-2xl sm:text-3xl font-black text-indigo-300">{{ dashboard_summary.month_avg_occupancy_pct }}%</span>
+                    <span class="text-[11px] text-slate-300 font-semibold">{{ dashboard_summary.month_total_usages }} jadwal</span>
+                </div>
+                <p class="text-[11px] text-slate-400">
+                    Total terpakai: <strong class="text-white">{{ dashboard_summary.month_used_class_days }} hari-kelas</strong>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- BARIS 2: PROYEKSI OKUPANSI 7 HARI + JADWAL AKTIF & MENDATANG        -->
+    <!-- =================================================================== -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Grafik Proyeksi Okupansi 7 Hari -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                    <h4 class="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-area text-blue-600"></i>
+                        <span>Proyeksi Okupansi Ruang Kelas (7 Hari ke Depan)</span>
+                    </h4>
+                    <p class="text-[11px] text-slate-500">Perbandingan jumlah ruang kelas terpakai vs tersedia mulai {{ selected_date|date:"d/m/Y" }}</p>
+                </div>
+                <a href="{% url 'classroom_analytics' %}" class="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1">
+                    <span>Analitik Lengkap</span>
+                    <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                </a>
+            </div>
+            <div class="relative h-64 flex-1">
+                <canvas id="dashboardWeekOccupancyChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Ringkasan Diklat Memakai Kelas Hari Ini & Mendatang -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4 text-xs">
+            <div class="flex items-center justify-between">
+                <h4 class="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-graduation-cap text-rose-600"></i>
+                    <span>Penggunaan Kelas pada {{ selected_date|date:"d/m/Y" }}</span>
+                </h4>
+                <span class="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold border border-rose-200">
+                    {{ active_usages_today|length }} sesi
+                </span>
+            </div>
+
+            {% if active_usages_today %}
+            <div class="space-y-2 max-h-44 overflow-y-auto pr-1">
+                {% for u in active_usages_today %}
+                <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-200 flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="font-extrabold text-rose-950 truncate">{{ u.training_name }}</p>
+                        <p class="text-[11px] text-rose-700 font-semibold mt-0.5">
+                            <i class="fa-solid fa-door-closed mr-1"></i>{{ u.classroom_name }}
+                            &bull; {{ u.start_date }} s.d. {{ u.end_date }}
+                        </p>
+                        {% if u.pic_name or u.participants_count %}
+                        <p class="text-[11px] text-slate-600 mt-0.5">
+                            {% if u.participants_count %}{{ u.participants_count }}/{{ u.classroom_capacity }} peserta{% endif %}
+                            {% if u.pic_name %} &bull; PIC: {{ u.pic_name }}{% endif %}
+                        </p>
+                        {% endif %}
+                    </div>
+                    <a href="{% url 'classroom_designer' u.classroom_id %}" class="px-2 py-1 rounded-lg bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 font-bold text-[10px] flex-shrink-0">
+                        Denah
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center">
+                <i class="fa-solid fa-circle-check text-lg mb-1 block text-emerald-600"></i>
+                <p class="font-bold">Seluruh ruang kelas tersedia pada tanggal ini.</p>
+            </div>
+            {% endif %}
+
+            <div class="pt-3 border-t border-slate-100 space-y-2">
+                <div class="flex items-center justify-between">
+                    <p class="font-extrabold text-slate-700 uppercase tracking-wider text-[10px]">Jadwal Terdekat Akan Datang</p>
+                    <a href="{% url 'classroom_schedule' %}?status=upcoming" class="text-[11px] font-bold text-sky-600 hover:underline">Lihat Semua</a>
+                </div>
+                {% if upcoming_usages %}
+                <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                    {% for u in upcoming_usages|slice:":4" %}
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-800 truncate">{{ u.training_name }}</p>
+                            <p class="text-[11px] text-slate-500">{{ u.classroom_name }} &bull; {{ u.start_date }} s.d. {{ u.end_date }}</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 font-bold text-[10px] flex-shrink-0">
+                            {{ u.duration_days }} hr
+                        </span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-[11px] text-slate-400 italic">Belum ada jadwal penggunaan mendatang.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- STATUS OKUPANSI PER RUANG KELAS                                     -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h4 class="font-extrabold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-building-columns text-indigo-600"></i>
+                    <span>Status Okupansi per Ruang Kelas</span>
+                </h4>
+                <p class="text-xs text-slate-500">Pantau ketersediaan setiap ruang kelas, diklat aktif, dan tingkat keterisian kapasitas kursi.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+                <a href="{% url 'classroom_list' %}" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-chalkboard-user"></i>
+                    <span>Kelola Kelas &amp; Denah</span>
+                </a>
+                {% if perms_cls.can_add_usage and all_classrooms_simple %}
+                <button type="button" onclick="openUsageModal()"
+                    class="px-3.5 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-calendar-plus"></i>
+                    <span>Isi Jadwal</span>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if classroom_status_list %}
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
+                        <th class="px-4 py-3">Ruang Kelas</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3">Diklat Berjalan / Berikutnya</th>
+                        <th class="px-4 py-3">Okupansi Kursi</th>
+                        <th class="px-4 py-3">Pola Meja</th>
+                        <th class="px-4 py-3 text-right">Aksi Cepat</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for cls in classroom_status_list %}
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="px-4 py-3">
+                            <p class="font-extrabold text-slate-900">{{ cls.name }}</p>
+                            <p class="text-[11px] text-slate-500">{{ cls.code }}{% if cls.location %} &bull; {{ cls.location }}{% endif %}</p>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            {% if cls.is_occupied_on_date %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                                Dipakai
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                                <i class="fa-solid fa-circle-check text-[9px]"></i>
+                                Tersedia
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 max-w-xs">
+                            {% if cls.active_usages %}
+                                {% for u in cls.active_usages %}
+                                <p class="font-bold text-slate-900 leading-snug">{{ u.training_name }}</p>
+                                <p class="text-[11px] text-rose-600">{{ u.start_date }} s.d. {{ u.end_date }}{% if u.start_time and u.end_time %} ({{ u.start_time }}-{{ u.end_time }}){% endif %}</p>
+                                {% endfor %}
+                            {% elif cls.next_usage %}
+                                <p class="text-[11px] text-slate-500">
+                                    Berikutnya: <strong class="text-slate-700">{{ cls.next_usage.training_name }}</strong> ({{ cls.next_usage.start_date }})
+                                </p>
+                            {% else %}
+                                <span class="text-slate-400 italic">Kosong / belum terjadwal</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 min-w-[160px]">
+                            <div class="flex items-center justify-between text-[11px] font-bold mb-1">
+                                <span class="{% if cls.raw_seat_fill_pct > 100 %}text-amber-700{% else %}text-slate-700{% endif %}">
+                                    {{ cls.day_participants }} / {{ cls.capacity }} kursi
+                                </span>
+                                <span class="text-slate-500">{{ cls.raw_seat_fill_pct }}%</span>
+                            </div>
+                            <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                                <div class="h-full rounded-full {% if cls.raw_seat_fill_pct > 100 %}bg-amber-500{% elif cls.is_occupied_on_date %}bg-blue-600{% else %}bg-emerald-400{% endif %}"
+                                    style="width: {{ cls.seat_fill_pct|stringformat:'.1f' }}%"></div>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                                {{ cls.layout_type_label }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <a href="{% url 'classroom_designer' cls.id %}"
+                                    class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold transition">
+                                    Denah
+                                </a>
+                                {% if perms_cls.can_add_usage %}
+                                <button type="button" onclick="openUsageModal({{ cls.id }})"
+                                    class="px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold transition cursor-pointer">
+                                    + Jadwal
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-10 text-center space-y-3">
+            <div class="w-14 h-14 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center mx-auto text-2xl">
+                <i class="fa-solid fa-chalkboard-user"></i>
+            </div>
+            <h4 class="font-extrabold text-slate-800 text-sm">Belum Ada Ruang Kelas Terdaftar</h4>
+            <p class="text-xs text-slate-500 max-w-md mx-auto">
+                Masuk ke halaman <strong>Daftar &amp; Denah Kelas</strong> untuk menambahkan ruang kelas, kapasitas kursi, dan tata letak meja.
+            </p>
+            <a href="{% url 'classroom_list' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs transition">
+                <i class="fa-solid fa-arrow-right"></i>
+                <span>Buka Daftar &amp; Denah Kelas</span>
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% with modal_classrooms=all_classrooms_simple %}
+{% include 'classrooms/partials/usage_modal.html' %}
+{% endwith %}
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const weekData = {{ week_trend_json|safe }};
+        const canvas = document.getElementById('dashboardWeekOccupancyChart');
+        if (!canvas || !Array.isArray(weekData) || typeof Chart === 'undefined') return;
+
+        new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: weekData.map(d => d.date_label),
+                datasets: [
+                    {
+                        label: 'Kelas Dipakai',
+                        data: weekData.map(d => d.occupied),
+                        backgroundColor: 'rgba(225, 29, 72, 0.82)',
+                        borderRadius: 6,
+                        stack: 'rooms',
+                    },
+                    {
+                        label: 'Kelas Tersedia',
+                        data: weekData.map(d => d.available),
+                        backgroundColor: 'rgba(16, 185, 129, 0.72)',
+                        borderRadius: 6,
+                        stack: 'rooms',
+                    },
+                    {
+                        type: 'line',
+                        label: 'Okupansi (%)',
+                        data: weekData.map(d => d.occupancy_pct),
+                        yAxisID: 'yPct',
+                        borderColor: '#1d4ed8',
+                        backgroundColor: 'rgba(29, 78, 216, 0.12)',
+                        borderWidth: 2.5,
+                        tension: 0.3,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#1d4ed8',
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                },
+                scales: {
+                    x: { stacked: true, grid: { display: false } },
+                    y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: 'Jumlah Kelas' } },
+                    yPct: { position: 'right', beginAtZero: true, max: 100, grid: { drawOnChartArea: false }, ticks: { callback: v => v + '%' }, title: { display: true, text: 'Okupansi (%)' } }
+                }
+            }
+        });
+    });
+</script>
+{% endblock %}

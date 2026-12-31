@@ -166,12 +166,18 @@
             {% endif %}
 
             <!-- Group 3: Classroom -->
-            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_classroom or user_perms.classroom_manage or user_perms.classroom_schedule %}
+            {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.menubar_classroom or user_perms.classroom_dashboard or user_perms.classroom_manage or user_perms.classroom_schedule or user_perms.classroom_analytics %}
             <div>
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Classroom</p>
                 <div class="space-y-0.5">
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.classroom_dashboard %}
+                    <a href="{% url 'classroom_dashboard' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if request.resolver_match.url_name == 'classroom_dashboard' %}bg-slate-800 text-white font-medium{% endif %}">
+                        <i class="fa-solid fa-gauge-high w-5 text-emerald-400"></i>
+                        <span>Dashboard Ruang Kelas</span>
+                    </a>
+                    {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.classroom_manage %}
-                    <a href="{% url 'classroom_list' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if request.path == '/classroom/' or '/denah/' in request.path and '/classroom/' in request.path %}bg-slate-800 text-white font-medium{% endif %}">
+                    <a href="{% url 'classroom_list' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if request.resolver_match.url_name == 'classroom_list' or request.resolver_match.url_name == 'classroom_designer' %}bg-slate-800 text-white font-medium{% endif %}">
                         <i class="fa-solid fa-chalkboard-user w-5 text-amber-400"></i>
                         <span>Daftar &amp; Denah Kelas</span>
                     </a>
@@ -180,6 +186,12 @@
                     <a href="{% url 'classroom_schedule' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/classroom/jadwal' in request.path or request.resolver_match.url_name == 'classroom_schedule' %}bg-slate-800 text-white font-medium{% endif %}">
                         <i class="fa-solid fa-calendar-week w-5 text-sky-400"></i>
                         <span>Jadwal Penggunaan Kelas</span>
+                    </a>
+                    {% endif %}
+                    {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.classroom_analytics %}
+                    <a href="{% url 'classroom_analytics' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/classroom/analitik' in request.path or request.resolver_match.url_name == 'classroom_analytics' %}bg-slate-800 text-white font-medium{% endif %}">
+                        <i class="fa-solid fa-chart-column w-5 text-indigo-400"></i>
+                        <span>Diagram Analitik Kelas</span>
                     </a>
                     {% endif %}
                 </div>
