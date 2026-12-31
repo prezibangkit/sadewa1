@@ -25,20 +25,8 @@
             </h3>
         </div>
 
-        <!-- Filter Tanggal Pantau di Dashboard -->
-        <div class="relative z-10 mt-4 flex items-center justify-center pt-4 border-t border-slate-800/80 text-xs">
-            <form method="GET" class="flex flex-wrap items-center justify-center gap-2">
-                <label class="text-slate-300 font-semibold flex items-center gap-1.5">
-                    <i class="fa-regular fa-calendar text-amber-400"></i>
-                    <span>Tanggal Pantau:</span>
-                </label>
-                <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" onchange="this.form.submit()"
-                    class="px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white font-bold outline-none focus:border-amber-400">
-            </form>
-        </div>
-
         <!-- 4 Kartu Metrik Okupansi Utama -->
-        <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-5 text-xs">
+        <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-5 pt-5 border-t border-slate-800/80 text-xs">
             <!-- Okupansi Ruang Kelas -->
             <div class="bg-slate-900/70 backdrop-blur-xs p-4 rounded-2xl border border-slate-800 space-y-2">
                 <div class="flex items-center justify-between">

@@ -378,6 +378,7 @@ class ClassroomManagementTests(TestCase):
         self.assertEqual(reverse('classroom_list'), '/classroom/daftar/')
         html = res.content.decode('utf-8')
         self.assertIn('RUANG KELAS BP3 CURUG', html)
+        self.assertNotIn('Tanggal Pantau', html)
         self.assertNotIn('Dashboard Manajemen Ruang Kelas &mdash; SADEWA BP3 Curug', html)
         self.assertNotIn('Masuk Daftar &amp; Denah Kelas', html)
         self.assertNotIn('Isi Jadwal Kelas', html)
