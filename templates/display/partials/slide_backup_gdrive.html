@@ -1,0 +1,39 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center">
+                        <i class="fa-brands fa-google-drive"></i>
+                    </span>
+                    <span>Status Backup &amp; Recall Google Drive</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Administrasi &rsaquo; Backup &amp; Recall Drive
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 shadow-xl space-y-1">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Koneksi Google Drive</p>
+                    <h3 class="text-xl font-black {% if disp_backup_info.configured %}text-emerald-400{% else %}text-amber-400{% endif %}">
+                        {% if disp_backup_info.configured %}Terkonfigurasi{% else %}Belum Dikonfigurasi{% endif %}
+                    </h3>
+                    <p class="text-xs text-slate-400">Token OAuth: {% if disp_backup_info.token_ready %}Tersedia{% else %}Belum Aktif{% endif %}</p>
+                </div>
+
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 shadow-xl space-y-1">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mesin Basis Data</p>
+                    <h3 class="text-xl font-black text-sky-400">{{ disp_backup_info.db_engine|default:"-" }}</h3>
+                    <p class="text-xs text-slate-400 font-mono truncate">{{ disp_backup_info.db_name|default:"-" }}</p>
+                </div>
+
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 shadow-xl space-y-1">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Status Sinkronisasi</p>
+                    <h3 class="text-xl font-black text-indigo-400">{{ disp_backup_info.last_sync_status|default:"-" }}</h3>
+                    <p class="text-xs text-slate-400 font-mono">{{ disp_backup_info.last_sync_at|default:"-" }}</p>
+                </div>
+
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 shadow-xl space-y-1">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Status Proses Backup</p>
+                    <h3 class="text-xl font-black text-white uppercase">{{ disp_backup_info.job_status|default:"idle" }}</h3>
+                    <p class="text-xs text-slate-400">Perlindungan data otomatis SADEWA</p>
+                </div>
+            </div>

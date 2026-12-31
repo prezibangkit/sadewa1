@@ -1,0 +1,55 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </span>
+                    <span>Laporan Kerusakan Kamar &amp; Fasilitas Asrama</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Pemeliharaan &rsaquo; Lapor Kerusakan
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Laporan</p>
+                    <h3 class="text-2xl font-black text-white mt-1">{{ disp_damage_stats.total|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Menunggu</p>
+                    <h3 class="text-2xl font-black text-rose-400 mt-1">{{ disp_damage_stats.menunggu|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">On Process</p>
+                    <h3 class="text-2xl font-black text-amber-400 mt-1">{{ disp_damage_stats.on_process|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Selesai</p>
+                    <h3 class="text-2xl font-black text-emerald-400 mt-1">{{ disp_damage_stats.selesai|default:0 }}</h3>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {% for d in disp_damage_reports %}
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-2.5 shadow-xl">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <span class="font-mono font-bold text-amber-400 text-xs">{{ d.code }}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if d.progress == 'selesai' %}bg-emerald-900/60 text-emerald-300{% elif d.progress == 'on_process' %}bg-amber-900/60 text-amber-300{% else %}bg-rose-900/60 text-rose-300{% endif %}">
+                            {{ d.get_progress_display }}
+                        </span>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-sm text-white">{{ d.location_name }}</h4>
+                        <p class="text-xs text-slate-400 mt-0.5 line-clamp-2">{{ d.description }}</p>
+                    </div>
+                    <div class="pt-2 border-t border-slate-800/80 text-[10px] text-slate-400 flex items-center justify-between">
+                        <span>Pelapor: <strong class="text-slate-200">{{ d.reporter_name }}</strong></span>
+                        <span class="font-mono">{{ d.reported_at|date:"d M Y H:i" }}</span>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada laporan kerusakan kamar atau fasilitas.
+                </div>
+                {% endfor %}
+            </div>

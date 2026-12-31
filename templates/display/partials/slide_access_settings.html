@@ -1,0 +1,55 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </span>
+                    <span>Ringkasan Pengaturan Hak Akses &amp; Wewenang Role</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Administrasi &rsaquo; Pengaturan Hak Akses
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5">
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Role</p>
+                    <h3 class="text-2xl font-black text-white mt-1">{{ disp_access_stats.total_roles|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Buka Display</p>
+                    <h3 class="text-2xl font-black text-sky-400 mt-1">{{ disp_access_stats.can_open_display|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Kontrol Mandiri</p>
+                    <h3 class="text-2xl font-black text-purple-400 mt-1">{{ disp_access_stats.controls_own_display|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Kustom Menu</p>
+                    <h3 class="text-2xl font-black text-emerald-400 mt-1">{{ disp_access_stats.custom_menu_rules|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl col-span-2 sm:col-span-1">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Batasan Aksi</p>
+                    <h3 class="text-2xl font-black text-rose-400 mt-1">{{ disp_access_stats.restricted_actions|default:0 }}</h3>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {% for ra in disp_access_roles %}
+                <div class="bg-slate-900/90 rounded-xl border border-slate-800 p-4 flex items-center justify-between gap-2">
+                    <div>
+                        <p class="font-bold text-sm text-white">{{ ra.display_name|default:ra.role }}</p>
+                        <p class="text-[10px] font-mono text-slate-400">{{ ra.role }}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-[10px]">
+                        <span class="px-2 py-0.5 rounded font-bold {% if ra.can_open %}bg-sky-900/60 text-sky-300{% else %}bg-slate-800 text-slate-500{% endif %}">
+                            Display: {% if ra.can_open %}Ya{% else %}Tidak{% endif %}
+                        </span>
+                        <span class="px-2 py-0.5 rounded font-bold {% if ra.controls_own %}bg-purple-900/60 text-purple-300{% else %}bg-slate-800 text-slate-500{% endif %}">
+                            Mandiri: {% if ra.controls_own %}Ya{% else %}Tidak{% endif %}
+                        </span>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">Belum ada data hak akses role.</div>
+                {% endfor %}
+            </div>

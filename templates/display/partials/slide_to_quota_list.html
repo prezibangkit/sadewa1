@@ -1,0 +1,51 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                        <i class="fa-solid fa-users-rectangle"></i>
+                    </span>
+                    <span>Kuota Kamar Diklat (Training Officer / TO)</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Pemesanan &rsaquo; Kuota Kamar Diklat (TO)
+                </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-4 mb-5">
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Pengajuan TO</p>
+                    <h3 class="text-2xl font-black text-white mt-1">{{ disp_to_stats.total|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Menunggu Konfirmasi</p>
+                    <h3 class="text-2xl font-black text-amber-400 mt-1">{{ disp_to_stats.menunggu|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Terkonfirmasi</p>
+                    <h3 class="text-2xl font-black text-emerald-400 mt-1">{{ disp_to_stats.konfirmasi|default:0 }}</h3>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {% for to in disp_to_quotas %}
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-2.5 shadow-xl">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <span class="font-mono font-bold text-indigo-400 text-xs">{{ to.code }}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if to.status == 'Sudah Dikonfirmasi' %}bg-emerald-900/60 text-emerald-300{% elif to.status == 'Menunggu' %}bg-amber-900/60 text-amber-300{% else %}bg-slate-800 text-slate-300{% endif %}">
+                            {{ to.status }}
+                        </span>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-sm text-white line-clamp-2">{{ to.training_name|default:"Pengajuan Kuota Diklat" }}</h4>
+                        <p class="text-xs text-slate-400 mt-1">TO: <strong class="text-amber-300">{{ to.to_user.full_name|default:to.to_user.username }}</strong></p>
+                    </div>
+                    <div class="pt-2 border-t border-slate-800/80 text-[11px] text-slate-300 flex items-center justify-between">
+                        <span>Kuota: <strong class="text-sky-400">{{ to.allocated_rooms_count }}/{{ to.rooms_requested }} Kamar</strong></span>
+                        <span class="font-mono text-slate-400">{{ to.check_in|date:"d M" }} &ndash; {{ to.check_out|date:"d M" }}</span>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada data kuota kamar diklat (TO).
+                </div>
+                {% endfor %}
+            </div>

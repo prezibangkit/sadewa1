@@ -1,0 +1,36 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center">
+                        <i class="fa-solid fa-clipboard-list"></i>
+                    </span>
+                    <span>Laporan Kebutuhan Barang Asrama</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Fasilitas &amp; Dokumentasi &rsaquo; Laporan Kebutuhan
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {% for nd in disp_need_reports %}
+                <div class="bg-slate-900/90 rounded-2xl border {% if nd.urgency == 'Darurat' %}border-rose-500/40{% elif nd.urgency == 'Penting' %}border-amber-500/40{% else %}border-slate-800{% endif %} p-5 space-y-2.5 shadow-xl">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <span class="font-bold text-xs text-cyan-400">{{ nd.quantity }} Unit</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black {% if nd.urgency == 'Darurat' %}bg-rose-900/60 text-rose-300{% elif nd.urgency == 'Penting' %}bg-amber-900/60 text-amber-300{% else %}bg-slate-800 text-slate-300{% endif %}">
+                            {{ nd.urgency }}
+                        </span>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-sm text-white line-clamp-1">{{ nd.item_name }}</h4>
+                        <p class="text-xs text-slate-400 mt-1 line-clamp-2">{{ nd.reason }}</p>
+                    </div>
+                    <div class="pt-2 border-t border-slate-800/80 text-[10px] text-slate-400 flex items-center justify-between">
+                        <span>Pengusul: <strong class="text-slate-200">{{ nd.officer.full_name|default:nd.officer.username }}</strong></span>
+                        <span class="font-mono">{{ nd.created_at|date:"d M Y" }}</span>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada usulan laporan kebutuhan barang asrama.
+                </div>
+                {% endfor %}
+            </div>

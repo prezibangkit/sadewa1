@@ -975,3 +975,189 @@ class DisplayDynamicRoleAccessTest(TestCase):
         self.assertFalse(DisplayConfig.objects.filter(scope=role_code).exists())
 
 
+class DisplayAllMenusAndSubmenusSlideTest(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_user(
+            username='admin_all_menus',
+            password='password123',
+            role='Admin',
+            status='active',
+            full_name='Super Admin All Menus',
+            is_superuser=True,
+            is_staff=True,
+        )
+
+    def test_catalog_contains_all_sadewa_menubars_and_submenus(self):
+        """
+        Pusat Kontrol & Pengaturan Layar Display memuat seluruh 10 menubar
+        dan 47 submenu SADEWA agar semuanya dapat ditambahkan ke slide.
+        """
+        from .models import SADEWA_MENU_GROUPS
+        from .views import SLIDE_PARTIAL_TEMPLATES
+
+        expected_menubars = {
+            'menubar_utama',
+            'menubar_kamar',
+            'menubar_classroom',
+            'menubar_pemesanan',
+            'menubar_keuangan',
+            'menubar_presensi',
+            'menubar_pemeliharaan',
+            'menubar_konsumsi',
+            'menubar_informasi',
+            'menubar_administrasi',
+        }
+        actual_menubars = {g['menu_key'] for g in SADEWA_MENU_GROUPS}
+        self.assertEqual(actual_menubars, expected_menubars)
+
+        all_ids = [t['id'] for t in AVAILABLE_SLIDE_TEMPLATES]
+        self.assertEqual(len(all_ids), len(set(all_ids)), "Semua ID submenu harus unik")
+        self.assertGreaterEqual(len(all_ids), 47)
+
+        # Setiap submenu selain dashboard & analytics wajib terdaftar di SLIDE_PARTIAL_TEMPLATES
+        for sid in all_ids:
+            if sid not in ('dashboard', 'analytics'):
+                self.assertIn(sid, SLIDE_PARTIAL_TEMPLATES, f"Submenu '{sid}' belum memiliki template partial slide")
+
+        # Verifikasi halaman pengaturan display menampilkan semua menubar dan tombol katalog
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('display_settings'))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode('utf-8')
+        for g in SADEWA_MENU_GROUPS:
+            self.assertIn(g['menu_key'], html)
+            self.assertIn(g['menu_name'], html)
+        self.assertIn('id="catalogSearchInput"', html)
+        self.assertIn('addAllCatalogVisibleToSlides()', html)
+
+    def test_all_menus_and_submenus_can_be_saved_as_slides_and_rendered(self):
+        """
+        Seluruh menu dan submenu dapat ditambahkan, disimpan sebagai slide aktif,
+        dirender pada halaman Display Fullscreen, dan dilayani via API partial slides.
+        """
+        from .views import SLIDE_PARTIAL_TEMPLATES
+
+        self.client.force_login(self.admin)
+        all_slides_payload = [
+            {
+                'id': tpl['id'],
+                'label': tpl['label'],
+                'menu_name': tpl['menu_name'],
+                'submenu_name': tpl['submenu_name'],
+                'enabled': True,
+                'duration': tpl.get('default_duration', 12),
+                'transition': tpl.get('default_transition', 'horizontal'),
+                'auto_scroll': True,
+                'order': idx,
+            }
+            for idx, tpl in enumerate(AVAILABLE_SLIDE_TEMPLATES, 1)
+        ]
+
+        res_post = self.client.post(reverse('display_settings'), {
+            'action': 'update_slides_config',
+            'auto_scroll': '1',
+            'default_duration': '15',
+            'default_transition': 'horizontal',
+            'slides_json': json.dumps(all_slides_payload),
+        }, follow=True)
+        self.assertEqual(res_post.status_code, 200)
+
+        cfg = DisplayConfig.objects.get(scope='global')
+        self.assertEqual(len(cfg.slides), len(AVAILABLE_SLIDE_TEMPLATES))
+        self.assertTrue(all(s['enabled'] for s in cfg.slides))
+
+        # Fullscreen memuat seluruh frame slide-<id>
+        res_full = self.client.get(reverse('display_fullscreen'))
+        self.assertEqual(res_full.status_code, 200)
+        full_html = res_full.content.decode('utf-8')
+        for tpl in AVAILABLE_SLIDE_TEMPLATES:
+            self.assertIn(f'id="slide-{tpl["id"]}"', full_html)
+
+        # API partial slides berhasil merender seluruh 45 partial slide tanpa error
+        res_api = self.client.get(reverse('api_display_slides_content'))
+        self.assertEqual(res_api.status_code, 200)
+        rendered_slides = res_api.json()['slides']
+        self.assertEqual(set(rendered_slides.keys()), set(SLIDE_PARTIAL_TEMPLATES.keys()))
+        for sid, html_chunk in rendered_slides.items():
+            self.assertTrue(bool(html_chunk.strip()), f"Slide '{sid}' merender HTML kosong")
+
+    def test_new_submenu_slides_render_live_data_and_bump_changestamp(self):
+        """
+        Slide baru (Classroom, Pemeliharaan, Barang Rumah Tangga, NODIN, Notifikasi,
+        Laporan Lembur & Kebutuhan) merender data aktual & menaikkan ChangeStamp otomatis.
+        """
+        from django.utils import timezone
+        from .models import ChangeStamp
+        from classrooms.models import Classroom, ClassroomUsage
+        from maintenance.models import DamageReport
+        from info.models import HouseholdItem, NotaDinas, OvertimeReport, NeedReport
+        from notifications.models import InAppNotification
+
+        today = timezone.localdate()
+
+        def _ver(comp):
+            st = ChangeStamp.objects.filter(component=comp).first()
+            return st.version if st else 0
+
+        v_cls = _ver('classrooms')
+        cls = Classroom.objects.create(name='Kelas Aviasi Alpha', code='CLS-A1', location='Gedung A Lt. 2', capacity=40)
+        ClassroomUsage.objects.create(
+            classroom=cls,
+            training_name='Diklat Navigasi Udara',
+            start_date=today,
+            end_date=today,
+            pic_name='Capt. Hendra',
+            participants_count=28,
+        )
+        self.assertGreater(_ver('classrooms'), v_cls)
+
+        v_mnt = _ver('maintenance')
+        DamageReport.objects.create(
+            other_area='Koridor Lantai 2',
+            reporter_name='Budi Teknisi',
+            description='Lampu koridor redup perlu penggantian',
+            progress=DamageReport.PROGRESS_ON_PROCESS,
+        )
+        self.assertGreater(_ver('maintenance'), v_mnt)
+
+        v_hh = _ver('inventory_household')
+        HouseholdItem.objects.create(name='Sabun Cair Refill', category='Kebersihan', unit='pcs', min_stock=5)
+        self.assertGreater(_ver('inventory_household'), v_hh)
+
+        v_nd = _ver('nodin')
+        NotaDinas.objects.create(
+            nomor_surat='ND.099/UA/XII/2026',
+            letter_date=today,
+            perihal='Pengadaan Perlengkapan Asrama',
+            kepada='Kepala Seksi Sarpras',
+        )
+        self.assertGreater(_ver('nodin'), v_nd)
+
+        v_nf = _ver('notifications')
+        InAppNotification.objects.create(title='Pemesanan Baru Masuk', message='Booking #BK-TEST masuk', category='booking')
+        self.assertGreater(_ver('notifications'), v_nf)
+
+        v_ov = _ver('overtime_reports')
+        OvertimeReport.objects.create(officer=self.admin, date=today, hours=3.5, reason='Piket malam tambahan')
+        self.assertGreater(_ver('overtime_reports'), v_ov)
+
+        v_nr = _ver('need_reports')
+        NeedReport.objects.create(officer=self.admin, item_name='Bohlam LED 18W', quantity=20, reason='Stok habis', urgency='Darurat')
+        self.assertGreater(_ver('need_reports'), v_nr)
+
+        api_url = reverse('api_display_slides_content')
+        slides_param = 'classroom_dashboard,classroom_schedule,damage_report,repair_status,inventory_household,nodin_list,notification_history,overtime_reports,need_reports'
+        res = self.client.get(f'{api_url}?slides={slides_param}')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()['slides']
+
+        self.assertIn('Kelas Aviasi Alpha', data['classroom_dashboard'])
+        self.assertIn('Diklat Navigasi Udara', data['classroom_schedule'])
+        self.assertIn('Lampu koridor redup', data['damage_report'])
+        self.assertIn('Koridor Lantai 2', data['repair_status'])
+        self.assertIn('Sabun Cair Refill', data['inventory_household'])
+        self.assertIn('ND.099/UA/XII/2026', data['nodin_list'])
+        self.assertIn('Pemesanan Baru Masuk', data['notification_history'])
+        self.assertIn('Piket malam tambahan', data['overtime_reports'])
+        self.assertIn('Bohlam LED 18W', data['need_reports'])

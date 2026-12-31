@@ -236,36 +236,56 @@
     <!-- BAGIAN 2: KATALOG VISUAL MENU & SUB MENU UNTUK SLIDE                      -->
     <!-- ========================================================================= -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-5 border-b border-slate-100 bg-slate-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-                <h3 class="font-black text-sm text-slate-800 flex items-center gap-2">
-                    <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs">
-                        <i class="fa-solid fa-table-cells-large"></i>
-                    </span>
-                    <span>Katalog Menu &amp; Sub Menu SADEWA untuk Layar Display</span>
-                </h3>
-                <p class="text-xs text-slate-500 mt-0.5">
-                    Pilih Menu &amp; Sub Menu di bawah untuk langsung ditambahkan ke susunan slide atau diaktifkan.
-                </p>
+        <div class="p-5 border-b border-slate-100 bg-slate-50 space-y-3">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div>
+                    <h3 class="font-black text-sm text-slate-800 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs">
+                            <i class="fa-solid fa-table-cells-large"></i>
+                        </span>
+                        <span>Katalog Menu &amp; Sub Menu SADEWA untuk Layar Display</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            {{ all_submenus|length }} Sub Menu
+                        </span>
+                    </h3>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Seluruh Menu &amp; Sub Menu SADEWA tersedia di sini. Pilih untuk langsung ditambahkan ke susunan slide atau diaktifkan.
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative w-full sm:w-64">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="catalogSearchInput" oninput="renderCatalogCards()"
+                            placeholder="Cari menu atau submenu..."
+                            class="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <button type="button" onclick="addAllCatalogVisibleToSlides()"
+                        class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <i class="fa-solid fa-layer-group text-[11px]"></i>
+                        <span>Tambah Semua ke Slide</span>
+                    </button>
+                </div>
             </div>
 
             <!-- Tab Filter Menubar -->
-            <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-thin text-xs" id="catalogCategoryTabs">
+            <div class="flex items-center flex-wrap gap-1.5 text-xs pt-1" id="catalogCategoryTabs">
                 <button type="button" onclick="filterCatalogByMenu('all')"
-                    class="cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-blue-600 text-white shadow-xs" data-target="all">
-                    Semua Menu
+                    class="cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-blue-600 text-white shadow-xs cursor-pointer" data-target="all">
+                    Semua Menu ({{ all_submenus|length }})
                 </button>
                 {% for g in menu_groups %}
                 <button type="button" onclick="filterCatalogByMenu('{{ g.menu_key }}')"
-                    class="cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-slate-100 hover:bg-slate-200 text-slate-700" data-target="{{ g.menu_key }}">
-                    {{ g.menu_name }}
+                    class="cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer" data-target="{{ g.menu_key }}">
+                    {{ g.menu_name }} ({{ g.submenus|length }})
                 </button>
                 {% endfor %}
             </div>
         </div>
 
         <!-- Grid Kartu Menu & Sub Menu -->
-        <div class="p-6">
+        <div class="p-6 max-h-[540px] overflow-y-auto">
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="catalogCardsContainer">
                 <!-- Populated dynamically by JS -->
             </div>
@@ -546,85 +566,120 @@
     // =========================================================================
     // 1. RENDER KATALOG VISUAL MENU & SUB MENU
     // =========================================================================
-    function renderCatalogCards(selectedGroupKey = 'all') {
+    let activeCatalogGroup = 'all';
+
+    function resolveBaseTemplateId(slideId) {
+        if (!slideId) return '';
+        if (templateMap[slideId]) return slideId;
+        const stripped = String(slideId).replace(/_\d+$/, '');
+        return templateMap[stripped] ? stripped : slideId;
+    }
+
+    function getVisibleCatalogSubmenus(groupKey = activeCatalogGroup) {
+        const query = (document.getElementById('catalogSearchInput')?.value || '').toLowerCase().trim();
+        const items = [];
+        menuGroups.forEach(g => {
+            if (groupKey !== 'all' && g.menu_key !== groupKey) return;
+            g.submenus.forEach(sub => {
+                if (query) {
+                    const hay = `${sub.menu_name} ${sub.submenu_name} ${sub.label} ${sub.description} ${sub.id}`.toLowerCase();
+                    if (!hay.includes(query)) return;
+                }
+                items.push({ group: g, sub: sub });
+            });
+        });
+        return items;
+    }
+
+    function renderCatalogCards(selectedGroupKey = activeCatalogGroup) {
+        activeCatalogGroup = selectedGroupKey || 'all';
         const container = document.getElementById('catalogCardsContainer');
         if (!container) return;
         container.innerHTML = '';
 
-        // Kumpulkan slide IDs yang sedang ada di currentSlides
-        const existingSlideIds = new Set(currentSlides.map(s => s.id));
-        const activeSlideIds = new Set(currentSlides.filter(s => s.enabled).map(s => s.id));
+        // Kumpulkan slide IDs yang sedang ada di currentSlides (termasuk base ID untuk duplikat)
+        const existingSlideIds = new Set(currentSlides.map(s => resolveBaseTemplateId(s.id)));
+        const activeSlideIds = new Set(currentSlides.filter(s => s.enabled).map(s => resolveBaseTemplateId(s.id)));
 
-        menuGroups.forEach(g => {
-            if (selectedGroupKey !== 'all' && g.menu_key !== selectedGroupKey) return;
+        const visibleItems = getVisibleCatalogSubmenus(activeCatalogGroup);
 
-            g.submenus.forEach(sub => {
-                const isExisting = existingSlideIds.has(sub.id);
-                const isActive = activeSlideIds.has(sub.id);
+        if (visibleItems.length === 0) {
+            container.innerHTML = `
+                <div class="col-span-full py-10 text-center text-slate-400 text-xs">
+                    <i class="fa-solid fa-magnifying-glass text-2xl text-slate-300 mb-1 block"></i>
+                    <span>Tidak ditemukan menu atau submenu yang sesuai dengan pencarian.</span>
+                </div>
+            `;
+            return;
+        }
 
-                const card = document.createElement('div');
-                card.className = `p-4 rounded-xl border transition flex flex-col justify-between ${
-                    isActive ? 'border-emerald-300 bg-emerald-50/30' :
-                    isExisting ? 'border-slate-300 bg-slate-50/50' : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-xs'
-                }`;
+        visibleItems.forEach(({ group: g, sub }) => {
+            const isExisting = existingSlideIds.has(sub.id);
+            const isActive = activeSlideIds.has(sub.id);
 
-                card.innerHTML = `
-                    <div class="space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200">
-                                ${escapeHtml(sub.menu_name)}
-                            </span>
-                            ${
-                                isActive ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">✓ Aktif</span>' :
-                                isExisting ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">○ Nonaktif</span>' :
-                                '<span class="text-[10px] text-slate-400">Belum Ada</span>'
-                            }
-                        </div>
+            const card = document.createElement('div');
+            card.className = `p-4 rounded-xl border transition flex flex-col justify-between ${
+                isActive ? 'border-emerald-300 bg-emerald-50/30' :
+                isExisting ? 'border-slate-300 bg-slate-50/50' : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-xs'
+            }`;
 
-                        <div>
-                            <h4 class="font-black text-xs text-slate-800 flex items-center gap-1.5">
-                                <i class="${g.icon}"></i>
-                                <span>${escapeHtml(sub.submenu_name)}</span>
-                            </h4>
-                            <p class="text-[11px] text-slate-500 leading-relaxed mt-1 line-clamp-2">
-                                ${escapeHtml(sub.description)}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <span class="text-[10px] font-mono text-slate-400">ID: ${sub.id}</span>
+            card.innerHTML = `
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200">
+                            ${escapeHtml(sub.menu_name)}
+                        </span>
                         ${
-                            isExisting ?
-                            `<button type="button" onclick="toggleSlideFromCatalog('${sub.id}')"
-                                class="px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer ${
-                                    isActive ? 'bg-amber-100 hover:bg-amber-200 text-amber-800' : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                }">
-                                ${isActive ? 'Sembunyikan' : 'Aktifkan'}
-                            </button>` :
-                            `<button type="button" onclick="addSlideFromCatalog('${sub.id}')"
-                                class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs transition flex items-center gap-1 cursor-pointer">
-                                <i class="fa-solid fa-plus text-[10px]"></i>
-                                <span>Jadikan Slide</span>
-                            </button>`
+                            isActive ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">✓ Aktif</span>' :
+                            isExisting ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">○ Nonaktif</span>' :
+                            '<span class="text-[10px] text-slate-400">Belum Ada</span>'
                         }
                     </div>
-                `;
 
-                container.appendChild(card);
-            });
+                    <div>
+                        <h4 class="font-black text-xs text-slate-800 flex items-center gap-1.5">
+                            <i class="${g.icon}"></i>
+                            <span>${escapeHtml(sub.submenu_name)}</span>
+                        </h4>
+                        <p class="text-[11px] text-slate-500 leading-relaxed mt-1 line-clamp-2">
+                            ${escapeHtml(sub.description)}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span class="text-[10px] font-mono text-slate-400">ID: ${sub.id}</span>
+                    ${
+                        isExisting ?
+                        `<button type="button" onclick="toggleSlideFromCatalog('${sub.id}')"
+                            class="px-2.5 py-1 rounded-lg font-bold text-xs transition cursor-pointer ${
+                                isActive ? 'bg-amber-100 hover:bg-amber-200 text-amber-800' : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            }">
+                            ${isActive ? 'Sembunyikan' : 'Aktifkan'}
+                        </button>` :
+                        `<button type="button" onclick="addSlideFromCatalog('${sub.id}')"
+                            class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs transition flex items-center gap-1 cursor-pointer">
+                            <i class="fa-solid fa-plus text-[10px]"></i>
+                            <span>Jadikan Slide</span>
+                        </button>`
+                    }
+                </div>
+            `;
+
+            container.appendChild(card);
         });
     }
 
     function filterCatalogByMenu(groupKey) {
+        activeCatalogGroup = groupKey || 'all';
         document.querySelectorAll('.cat-filter-btn').forEach(btn => {
-            if (btn.dataset.target === groupKey) {
-                btn.className = 'cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-blue-600 text-white shadow-xs';
+            if (btn.dataset.target === activeCatalogGroup) {
+                btn.className = 'cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-blue-600 text-white shadow-xs cursor-pointer';
             } else {
-                btn.className = 'cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-slate-100 hover:bg-slate-200 text-slate-700';
+                btn.className = 'cat-filter-btn px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer';
             }
         });
-        renderCatalogCards(groupKey);
+        renderCatalogCards(activeCatalogGroup);
     }
 
     function addSlideFromCatalog(subId) {
@@ -645,18 +700,63 @@
 
         currentSlides.push(newSlide);
         renderSlidesTable();
-        renderCatalogCards();
+        renderCatalogCards(activeCatalogGroup);
 
         // Scroll halus ke tabel slide
         document.getElementById('sectionSlidesTable').scrollIntoView({ behavior: 'smooth' });
     }
 
+    function addAllCatalogVisibleToSlides() {
+        const visibleItems = getVisibleCatalogSubmenus(activeCatalogGroup);
+        if (visibleItems.length === 0) return;
+
+        const existingMap = {};
+        currentSlides.forEach((s, idx) => {
+            const baseId = resolveBaseTemplateId(s.id);
+            if (!(baseId in existingMap)) existingMap[baseId] = idx;
+        });
+
+        let addedCount = 0;
+        let activatedCount = 0;
+
+        visibleItems.forEach(({ sub }) => {
+            if (sub.id in existingMap) {
+                const idx = existingMap[sub.id];
+                if (!currentSlides[idx].enabled) {
+                    currentSlides[idx].enabled = true;
+                    activatedCount++;
+                }
+            } else {
+                currentSlides.push({
+                    id: sub.id,
+                    label: sub.label,
+                    menu_name: sub.menu_name,
+                    submenu_name: sub.submenu_name,
+                    enabled: true,
+                    duration: sub.default_duration || 12,
+                    transition: sub.default_transition || 'horizontal',
+                    auto_scroll: true,
+                    order: currentSlides.length + 1
+                });
+                addedCount++;
+            }
+        });
+
+        recalculateOrders();
+        renderSlidesTable();
+        renderCatalogCards(activeCatalogGroup);
+
+        if (addedCount > 0 || activatedCount > 0) {
+            document.getElementById('sectionSlidesTable').scrollIntoView({ behavior: 'smooth' });
+        }
+    }
+
     function toggleSlideFromCatalog(subId) {
-        const idx = currentSlides.findIndex(s => s.id === subId);
+        const idx = currentSlides.findIndex(s => resolveBaseTemplateId(s.id) === subId);
         if (idx !== -1) {
             currentSlides[idx].enabled = !currentSlides[idx].enabled;
             renderSlidesTable();
-            renderCatalogCards();
+            renderCatalogCards(activeCatalogGroup);
         }
     }
 
@@ -664,11 +764,12 @@
     // 2. RENDER TABEL SLIDE DENGAN SELECTOR MENU & SUB MENU
     // =========================================================================
     function buildSubmenuOptionsHtml(currentId) {
+        const resolvedId = resolveBaseTemplateId(currentId);
         let html = '';
         menuGroups.forEach(g => {
             html += `<optgroup label="${escapeHtml(g.menu_name)}">`;
             g.submenus.forEach(s => {
-                const isSelected = s.id === currentId ? 'selected' : '';
+                const isSelected = s.id === resolvedId ? 'selected' : '';
                 html += `<option value="${s.id}" ${isSelected}>${escapeHtml(s.submenu_name)} (${escapeHtml(g.menu_name)})</option>`;
             });
             html += `</optgroup>`;
@@ -909,9 +1010,11 @@
         const group = menuGroupMap[menuKey];
         if (!group) return;
 
+        const existingIds = new Set(currentSlides.map(s => resolveBaseTemplateId(s.id)));
         let options = '<option value="">-- Pilih Sub Menu --</option>';
         group.submenus.forEach(s => {
-            options += `<option value="${s.id}">${escapeHtml(s.submenu_name)}</option>`;
+            const suffix = existingIds.has(s.id) ? ' (Sudah di daftar)' : '';
+            options += `<option value="${s.id}">${escapeHtml(s.submenu_name)}${suffix}</option>`;
         });
 
         subSelect.innerHTML = options;
@@ -970,7 +1073,7 @@
         currentSlides.push(newSlide);
         closeAddSlideModal();
         renderSlidesTable();
-        renderCatalogCards();
+        renderCatalogCards(activeCatalogGroup);
 
         // Scroll halus ke tabel slide
         document.getElementById('sectionSlidesTable').scrollIntoView({ behavior: 'smooth' });

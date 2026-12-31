@@ -573,6 +573,125 @@
         </div>
 
         <!-- --------------------------------------------------------------------- -->
+        <!-- SLIDE TAMBAHAN: SELURUH MENU & SUBMENU SADEWA                         -->
+        <!-- --------------------------------------------------------------------- -->
+        <div id="slide-notification_history" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_notification_history.html' %}
+        </div>
+
+        <div id="slide-classroom_dashboard" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_classroom_dashboard.html' %}
+        </div>
+
+        <div id="slide-classroom_manage" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_classroom_manage.html' %}
+        </div>
+
+        <div id="slide-classroom_schedule" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_classroom_schedule.html' %}
+        </div>
+
+        <div id="slide-classroom_analytics" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_classroom_analytics.html' %}
+        </div>
+
+        <div id="slide-booking_list" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_booking_list.html' %}
+        </div>
+
+        <div id="slide-bulk_checkin" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_bulk_checkin.html' %}
+        </div>
+
+        <div id="slide-to_quota_list" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_to_quota_list.html' %}
+        </div>
+
+        <div id="slide-actual_checkout" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_actual_checkout.html' %}
+        </div>
+
+        <div id="slide-public_booking" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_public_booking.html' %}
+        </div>
+
+        <div id="slide-invoices" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_invoices.html' %}
+        </div>
+
+        <div id="slide-rent_recap" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_rent_recap.html' %}
+        </div>
+
+        <div id="slide-duty_schedule" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_duty_schedule.html' %}
+        </div>
+
+        <div id="slide-attendance" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_attendance.html' %}
+        </div>
+
+        <div id="slide-attendance_recap" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_attendance_recap.html' %}
+        </div>
+
+        <div id="slide-damage_report" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_damage_report.html' %}
+        </div>
+
+        <div id="slide-repair_status" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_repair_status.html' %}
+        </div>
+
+        <div id="slide-nodin_list" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_nodin_list.html' %}
+        </div>
+
+        <div id="slide-inventory_household" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_inventory_household.html' %}
+        </div>
+
+        <div id="slide-item_loans" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_item_loans.html' %}
+        </div>
+
+        <div id="slide-item_handovers" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_item_handovers.html' %}
+        </div>
+
+        <div id="slide-overtime_reports" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_overtime_reports.html' %}
+        </div>
+
+        <div id="slide-need_reports" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_need_reports.html' %}
+        </div>
+
+        <div id="slide-account_management" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_account_management.html' %}
+        </div>
+
+        <div id="slide-role_management" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_role_management.html' %}
+        </div>
+
+        <div id="slide-live_users" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_live_users.html' %}
+        </div>
+
+        <div id="slide-access_settings" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_access_settings.html' %}
+        </div>
+
+        <div id="slide-backup_gdrive" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_backup_gdrive.html' %}
+        </div>
+
+        <div id="slide-notification_settings" class="slide-frame p-6 overflow-y-auto">
+            {% include 'display/partials/slide_notification_settings.html' %}
+        </div>
+
+        <!-- --------------------------------------------------------------------- -->
         <!-- SLIDE 18: UNIVERSAL FALLBACK SLIDE FRAME                              -->
         <!-- --------------------------------------------------------------------- -->
         <div id="slide-generic" class="slide-frame p-6 overflow-y-auto">
@@ -642,8 +761,17 @@
         let pendingDashboardRefresh = false;
         let pendingAnalyticsRefresh = false;
 
+        function resolveBaseSlideId(slideId) {
+            if (!slideId) return '';
+            if (document.getElementById(`slide-${slideId}`)) return slideId;
+            const stripped = String(slideId).replace(/_\d+$/, '');
+            if (stripped && document.getElementById(`slide-${stripped}`)) return stripped;
+            return slideId;
+        }
+
         function getSlideElement(slideId) {
-            return document.getElementById(`slide-${slideId}`);
+            const resolved = resolveBaseSlideId(slideId);
+            return document.getElementById(`slide-${resolved}`);
         }
 
                 // Toggle Auto-Scroll Manual
@@ -716,6 +844,7 @@ function updateEffectiveDuration() {
             });
 
             const current = activeSlides[idx];
+            const baseSlideId = resolveBaseSlideId(current.id);
             let targetEl = getSlideElement(current.id);
 
             if (!targetEl) {
@@ -766,8 +895,11 @@ function updateEffectiveDuration() {
             }
 
             // Pemuatan data dinamis
-            if (current.id === 'dashboard') loadDashboardData();
-            if (current.id === 'analytics') loadAnalyticsData();
+            if (baseSlideId === 'dashboard') loadDashboardData();
+            if (baseSlideId === 'analytics') loadAnalyticsData();
+            if (baseSlideId === 'live_users' || baseSlideId === 'backup_gdrive') {
+                refreshPartialSlides([baseSlideId]);
+            }
 
             elapsed = 0;
             isUserScrolling = false;
@@ -901,7 +1033,11 @@ function updateEffectiveDuration() {
             columns: ['dashboard'],
             analytics: ['analytics'],
             room_history: ['room_history'],
+            classrooms: ['classroom_dashboard', 'classroom_manage', 'classroom_schedule', 'classroom_analytics'],
             trainings: ['trainings'],
+            bookings: ['booking_list', 'bulk_checkin', 'to_quota_list', 'actual_checkout'],
+            public_booking: ['public_booking'],
+            billing: ['invoices', 'rent_recap'],
             food: ['today_menu', 'food_poll'],
             menu: ['today_menu', 'food_poll'],
             today: ['today_menu'],
@@ -916,23 +1052,33 @@ function updateEffectiveDuration() {
             documentation: ['documentation'],
             dok: ['documentation'],
             document: ['documents'],
+            nodin: ['nodin_list'],
             inventory: ['inventory_rooms'],
+            inventory_household: ['inventory_household'],
+            item_loans: ['item_loans'],
+            item_handovers: ['item_handovers'],
+            overtime_reports: ['overtime_reports'],
+            need_reports: ['need_reports'],
+            maintenance: ['damage_report', 'repair_status'],
             workorders: ['workorders'],
             facility_care: ['facility_care'],
             today_officers: ['today_officers'],
+            duty_schedule: ['duty_schedule'],
+            attendance: ['attendance', 'attendance_recap'],
+            notifications: ['notification_history'],
+            notification_settings: ['notification_settings'],
+            accounts: ['account_management', 'role_management', 'live_users'],
+            access_settings: ['access_settings'],
         };
 
         const DATE_DEPENDENT_SLIDES = [
             'dashboard', 'analytics', 'today_menu', 'food_poll',
             'food_qc', 'trainings', 'today_officers', 'mapping_room',
+            'classroom_dashboard', 'classroom_schedule', 'classroom_analytics',
+            'duty_schedule', 'attendance_recap', 'rent_recap', 'item_loans',
         ];
 
-        const ALL_PARTIAL_SLIDES = [
-            'today_menu', 'facilities', 'documentation', 'paid_food',
-            'allergies', 'trainings', 'mapping_room', 'room_history',
-            'food_poll', 'food_qc', 'paid_food_orders', 'documents',
-            'inventory_rooms', 'workorders', 'facility_care', 'today_officers',
-        ];
+        const ALL_PARTIAL_SLIDES = JSON.parse('{{ all_partial_slides_json|default:"[]"|escapejs }}');
 
         const PARTIAL_SLIDES_SET = new Set(ALL_PARTIAL_SLIDES);
 

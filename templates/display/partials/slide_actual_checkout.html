@@ -1,0 +1,40 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                    </span>
+                    <span>Log Checkout Aktual Penghuni Kamar</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Pemesanan &rsaquo; Checkout Aktual
+                </span>
+            </div>
+
+            <div class="bg-slate-900/95 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
+                <table class="w-full text-left text-xs sm:text-sm">
+                    <thead class="bg-slate-950 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4">Nama Penghuni</th>
+                            <th class="py-3 px-4">Kamar / Bed</th>
+                            <th class="py-3 px-4">Periode Jadwal</th>
+                            <th class="py-3 px-4">Waktu Checkout Aktual</th>
+                            <th class="py-3 px-4">Petugas</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60">
+                        {% for co in disp_actual_checkouts %}
+                        <tr class="hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-bold text-white">{{ co.guest_name }}</td>
+                            <td class="py-3 px-4 font-mono text-sky-400 font-bold">{{ co.room.key }} &bull; Bed {{ co.bed.code }}</td>
+                            <td class="py-3 px-4 text-slate-300 text-xs">{{ co.check_in|date:"d M" }} &ndash; {{ co.scheduled_checkout|date:"d M Y" }}</td>
+                            <td class="py-3 px-4 font-mono text-emerald-400 text-xs">{{ co.actual_checkout_at|date:"d M Y H:i" }}</td>
+                            <td class="py-3 px-4 text-slate-300 text-xs">{% if co.checked_out_by %}{{ co.checked_out_by.full_name|default:co.checked_out_by.username }}{% else %}Otomatis{% endif %}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="py-12 text-center text-slate-500 text-xs">Belum ada riwayat checkout aktual penghuni.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
