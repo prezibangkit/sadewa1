@@ -11,6 +11,7 @@ urlpatterns = [
 
     # API Endpoints
     path('api/classrooms/create/', views.api_classroom_create, name='api_classroom_create'),
+    path('api/classrooms/settings/toggle-add-button/', views.api_classroom_toggle_add_button, name='api_classroom_toggle_add_button'),
     path('api/classrooms/<int:pk>/update/', views.api_classroom_update, name='api_classroom_update'),
     path('api/classrooms/<int:pk>/delete/', views.api_classroom_delete, name='api_classroom_delete'),
     path('api/classrooms/<int:pk>/layout/', views.api_classroom_layout_save, name='api_classroom_layout_save'),

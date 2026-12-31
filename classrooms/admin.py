@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Classroom, ClassroomUsage
+from .models import Classroom, ClassroomSetting, ClassroomUsage
 
 
 @admin.register(Classroom)
@@ -16,3 +16,9 @@ class ClassroomUsageAdmin(admin.ModelAdmin):
     list_filter = ('usage_mode', 'classroom', 'start_date')
     search_fields = ('training_name', 'pic_name', 'source_ref', 'classroom__name')
     ordering = ('-start_date', 'classroom__name')
+
+
+@admin.register(ClassroomSetting)
+class ClassroomSettingAdmin(admin.ModelAdmin):
+    list_display = ('show_add_classroom_button', 'updated_by', 'updated_at')
+    list_filter = ('show_add_classroom_button',)
