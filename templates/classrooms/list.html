@@ -30,13 +30,27 @@
                 </p>
             </div>
 
-            {% if perms_cls.can_add_classroom %}
-            <div id="classroomListBannerActions" class="flex items-start justify-end flex-shrink-0 self-end sm:self-start">
-                <button type="button" onclick="openClassroomModal()"
+            {% if show_add_classroom_button_for_user %}
+            <div id="classroomListBannerActions" class="flex flex-wrap items-center justify-end gap-2 flex-shrink-0 self-end sm:self-start">
+                <button type="button" id="btnAddClassroomBanner" onclick="openClassroomModal()"
                     class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-amber-950/40 transition flex items-center gap-2 cursor-pointer whitespace-nowrap">
                     <i class="fa-solid fa-plus"></i>
                     <span>Tambah Kelas</span>
                 </button>
+                {% if is_super_admin %}
+                <button type="button" id="btnHideAddClassroomBanner" onclick="toggleAddClassroomButtonVisibility(false)"
+                    class="{% if not classroom_setting.show_add_classroom_button %}hidden {% endif %}px-3 py-2.5 bg-white/10 hover:bg-rose-500/25 text-slate-200 hover:text-rose-200 border border-white/20 hover:border-rose-400/50 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    title="Sembunyikan tombol 'Tambah Kelas' dari role lain (hanya Super Admin yang dapat melihatnya)">
+                    <i class="fa-solid fa-eye-slash text-rose-300"></i>
+                    <span>Hide</span>
+                </button>
+                <button type="button" id="btnUnhideAddClassroomBanner" onclick="toggleAddClassroomButtonVisibility(true)"
+                    class="{% if classroom_setting.show_add_classroom_button %}hidden {% endif %}px-3 py-2.5 bg-amber-500/20 hover:bg-emerald-500/25 text-amber-200 hover:text-emerald-200 border border-amber-400/40 hover:border-emerald-400/50 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    title="Tombol 'Tambah Kelas' saat ini disembunyikan dari role lain (hanya terlihat oleh Super Admin). Klik untuk memunculkan kembali (Unhide).">
+                    <i class="fa-solid fa-eye text-amber-300"></i>
+                    <span>Unhide</span>
+                </button>
+                {% endif %}
             </div>
             {% endif %}
         </div>
@@ -289,7 +303,7 @@
                 Tambahkan nama-nama ruang kelas beserta kapasitas tempat duduknya, lalu rancang posisi meja &amp; kursi sesuai kebutuhan diklat.
             {% endif %}
         </p>
-        {% if perms_cls.can_add_classroom %}
+        {% if show_add_classroom_button_for_user %}
         <button type="button" onclick="openClassroomModal()"
             class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-md transition inline-flex items-center gap-2 cursor-pointer">
             <i class="fa-solid fa-plus"></i>
@@ -303,7 +317,7 @@
 <!-- ======================================================================= -->
 <!-- MODAL TAMBAH / EDIT RUANG KELAS                                         -->
 <!-- ======================================================================= -->
-{% if perms_cls.can_add_classroom or perms_cls.can_edit_classroom %}
+{% if show_add_classroom_button_for_user or perms_cls.can_edit_classroom %}
 <div id="classroomFormModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden my-auto">
         <div class="px-5 py-4 bg-gradient-to-r from-slate-900 to-indigo-950 text-white flex items-center justify-between">
@@ -633,6 +647,78 @@
             window.location.reload();
         } catch (err) {
             alert('Terjadi kesalahan jaringan saat menghapus ruang kelas.');
+        }
+    }
+
+    let classroomListToastTimer = null;
+    function showClassroomListToast(message) {
+        let toast = document.getElementById('classroomListToast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'classroomListToast';
+            toast.className = 'fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xl border border-slate-700 flex items-center gap-2 transition-opacity duration-200';
+            document.body.appendChild(toast);
+        }
+        toast.innerHTML = '';
+        const icon = document.createElement('i');
+        icon.className = 'fa-solid fa-circle-check text-emerald-400';
+        const span = document.createElement('span');
+        span.textContent = message;
+        toast.appendChild(icon);
+        toast.appendChild(span);
+        toast.classList.remove('hidden', 'opacity-0');
+        clearTimeout(classroomListToastTimer);
+        classroomListToastTimer = setTimeout(() => {
+            toast.classList.add('opacity-0');
+            setTimeout(() => toast.classList.add('hidden'), 220);
+        }, 3500);
+    }
+
+    async function toggleAddClassroomButtonVisibility(visible) {
+        const btnHide = document.getElementById('btnHideAddClassroomBanner');
+        const btnUnhide = document.getElementById('btnUnhideAddClassroomBanner');
+        const activeBtn = visible ? btnUnhide : btnHide;
+        const originalHtml = activeBtn ? activeBtn.innerHTML : '';
+
+        if (activeBtn) {
+            activeBtn.disabled = true;
+            activeBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Memproses...</span>';
+        }
+
+        try {
+            const res = await fetch('/api/classrooms/settings/toggle-add-button/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': _getClassroomCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({ visible: Boolean(visible) }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                alert(data.error || 'Gagal mengubah visibilitas tombol Tambah Kelas.');
+                return;
+            }
+            if (data.show_add_classroom_button) {
+                btnHide?.classList.remove('hidden');
+                btnUnhide?.classList.add('hidden');
+            } else {
+                btnHide?.classList.add('hidden');
+                btnUnhide?.classList.remove('hidden');
+            }
+            showClassroomListToast(
+                data.message || (visible
+                    ? "Tombol 'Tambah Kelas' berhasil dimunculkan kembali untuk role berizin."
+                    : "Tombol 'Tambah Kelas' berhasil disembunyikan dari role lain (hanya terlihat oleh Super Admin).")
+            );
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat mengubah status tombol Tambah Kelas.');
+        } finally {
+            if (activeBtn) {
+                activeBtn.disabled = false;
+                activeBtn.innerHTML = originalHtml;
+            }
         }
     }
 </script>

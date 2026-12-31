@@ -245,3 +245,37 @@ class ClassroomUsage(models.Model):
 
     def __str__(self):
         return f"{self.classroom.name} - {self.training_name} ({self.start_date} s.d. {self.end_date})"
+
+
+class ClassroomSetting(models.Model):
+    """Pengaturan tampilan & perilaku modul Manajemen Ruang Kelas."""
+    show_add_classroom_button = models.BooleanField(
+        default=True,
+        verbose_name="Tampilkan Tombol Tambah Kelas untuk Role Lain",
+        help_text="Jika disembunyikan (hide), tombol 'Tambah Kelas' pada baner Daftar Ruang Kelas hanya terlihat oleh Super Admin.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_classroom_settings',
+        verbose_name="Diperbarui Oleh",
+    )
+
+    class Meta:
+        verbose_name = "Pengaturan Ruang Kelas"
+        verbose_name_plural = "Pengaturan Ruang Kelas"
+
+    def __str__(self):
+        status = "Tampil untuk Role Berizin" if self.show_add_classroom_button else "Disembunyikan (Khusus Super Admin)"
+        return f"Pengaturan Ruang Kelas — Tombol Tambah Kelas: {status}"
+
+    @classmethod
+    def get_setting(cls):
+        obj = cls.objects.first()
+        if not obj:
+            obj = cls.objects.create(show_add_classroom_button=True)
+        return obj
+

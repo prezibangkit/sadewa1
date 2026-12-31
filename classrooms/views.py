@@ -15,7 +15,7 @@ from .export_utils import (
     generate_classroom_analytics_pdf,
 )
 from .layout_presets import count_layout_seats, generate_preset_layout, sanitize_layout_config
-from .models import Classroom, ClassroomUsage
+from .models import Classroom, ClassroomSetting, ClassroomUsage
 
 
 def _is_super_admin(user):
@@ -364,6 +364,12 @@ def classroom_list_view(request):
         'active_usages_count': active_usages_today.count(),
     }
 
+    classroom_setting = ClassroomSetting.get_setting()
+    is_super_admin = _is_super_admin(request.user)
+    show_add_classroom_button_for_user = is_super_admin or (
+        perms['can_add_classroom'] and classroom_setting.show_add_classroom_button
+    )
+
     context = {
         'classrooms': classroom_cards,
         'all_classrooms_simple': [{'id': c.id, 'name': c.name, 'capacity': c.capacity} for c in all_classrooms],
@@ -378,6 +384,9 @@ def classroom_list_view(request):
         'diklat_options': diklat_options,
         'diklat_options_json': json.dumps(diklat_options),
         'perms_cls': perms,
+        'is_super_admin': is_super_admin,
+        'classroom_setting': classroom_setting,
+        'show_add_classroom_button_for_user': show_add_classroom_button_for_user,
     }
     return render(request, 'classrooms/list.html', context)
 
@@ -523,11 +532,53 @@ def classroom_schedule_view(request):
 
 @login_required
 @require_POST
+def api_classroom_toggle_add_button(request):
+    """
+    API khusus Super Admin untuk menyembunyikan (hide) atau memunculkan kembali (unhide)
+    tombol 'Tambah Kelas' pada baner Daftar Ruang Kelas bagi role lain.
+    Saat disembunyikan, tombol 'Tambah Kelas' hanya tetap terlihat oleh Super Admin.
+    """
+    if not _is_super_admin(request.user):
+        return JsonResponse(
+            {'error': 'Hanya Super Admin yang berhak menyembunyikan atau menampilkan tombol Tambah Kelas.'},
+            status=403,
+        )
+
+    data = _parse_json_body(request)
+    setting = ClassroomSetting.get_setting()
+    visible = data.get('visible')
+    if visible is not None:
+        setting.show_add_classroom_button = str(visible).strip().lower() in ('1', 'true', 'on', 'yes')
+    else:
+        setting.show_add_classroom_button = not setting.show_add_classroom_button
+
+    setting.updated_by = request.user
+    setting.save()
+
+    return JsonResponse({
+        'status': 'ok',
+        'success': True,
+        'show_add_classroom_button': setting.show_add_classroom_button,
+        'message': (
+            "Tombol 'Tambah Kelas' berhasil dimunculkan kembali untuk role berizin."
+            if setting.show_add_classroom_button
+            else "Tombol 'Tambah Kelas' berhasil disembunyikan dari role lain (hanya terlihat oleh Super Admin)."
+        ),
+    })
+
+
+@login_required
+@require_POST
 def api_classroom_create(request):
     perms = _get_classroom_permissions(request)
     if not perms['can_add_classroom']:
         return JsonResponse(
             {'error': 'Hanya Super Admin dan Admin Asrama (atau role berizin) yang dapat menambahkan ruang kelas.'},
+            status=403,
+        )
+    if not _is_super_admin(request.user) and not ClassroomSetting.get_setting().show_add_classroom_button:
+        return JsonResponse(
+            {'error': 'Tombol Tambah Kelas saat ini disembunyikan oleh Super Admin sehingga hanya Super Admin yang dapat menambahkan ruang kelas.'},
             status=403,
         )
 

@@ -10,7 +10,7 @@ from access.models import ActionPermission
 from accounts.models import RoleDefinition, User
 from bookings.models import TOAssignment
 from .layout_presets import count_layout_seats, generate_preset_layout
-from .models import Classroom, ClassroomUsage
+from .models import Classroom, ClassroomSetting, ClassroomUsage
 
 
 class ClassroomManagementTests(TestCase):
@@ -669,4 +669,102 @@ class ClassroomManagementTests(TestCase):
         self.assertEqual(self.classroom.layout_display_name, 'Groups (Kelompok / Cluster)')
         saved_desk = next(i for i in self.classroom.layout_config['items'] if i['id'] == first_desk['id'])
         self.assertEqual((saved_desk['x'], saved_desk['y']), (210, 220))
+
+    def test_super_admin_hide_unhide_add_classroom_banner_button(self):
+        """Super Admin dapat hide/unhide tombol Tambah Kelas di baner Daftar Ruang Kelas; saat di-hide hanya Super Admin yang melihatnya dan role lain tidak melihatnya."""
+        # 1. Default (unhide): Super Admin melihat Tambah Kelas + tombol Hide; Admin Asrama melihat Tambah Kelas tanpa Hide/Unhide
+        self.client.force_login(self.super_admin)
+        res_sa_init = self.client.get(reverse('classroom_list'))
+        self.assertEqual(res_sa_init.status_code, 200)
+        sa_html = res_sa_init.content.decode('utf-8')
+        self.assertIn('id="btnAddClassroomBanner"', sa_html)
+        self.assertIn('id="btnHideAddClassroomBanner"', sa_html)
+        self.assertIn('id="btnUnhideAddClassroomBanner"', sa_html)
+
+        self.client.force_login(self.admin_asrama)
+        res_asrama_init = self.client.get(reverse('classroom_list'))
+        self.assertEqual(res_asrama_init.status_code, 200)
+        asrama_html = res_asrama_init.content.decode('utf-8')
+        self.assertIn('id="btnAddClassroomBanner"', asrama_html)
+        self.assertNotIn('id="btnHideAddClassroomBanner"', asrama_html)
+        self.assertNotIn('id="btnUnhideAddClassroomBanner"', asrama_html)
+
+        # 2. Role selain Super Admin ditolak (403) saat mencoba memanggil API hide/unhide
+        for non_sa in (self.admin_asrama, self.pj_kelas, self.petugas, self.to_user, self.viewer):
+            self.client.force_login(non_sa)
+            res_forbid = self.client.post(
+                reverse('api_classroom_toggle_add_button'),
+                data=json.dumps({'visible': False}),
+                content_type='application/json',
+            )
+            self.assertEqual(res_forbid.status_code, 403)
+
+        # 3. Super Admin melakukan HIDE tombol Tambah Kelas
+        self.client.force_login(self.super_admin)
+        res_hide = self.client.post(
+            reverse('api_classroom_toggle_add_button'),
+            data=json.dumps({'visible': False}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_hide.status_code, 200)
+        self.assertFalse(res_hide.json()['show_add_classroom_button'])
+        self.assertFalse(ClassroomSetting.get_setting().show_add_classroom_button)
+
+        # Saat di-hide: Super Admin TETAP melihat tombol Tambah Kelas & tombol Unhide, serta tetap bisa menambah kelas
+        res_sa_hidden = self.client.get(reverse('classroom_list'))
+        sa_hidden_html = res_sa_hidden.content.decode('utf-8')
+        self.assertIn('id="btnAddClassroomBanner"', sa_hidden_html)
+        self.assertIn('id="btnUnhideAddClassroomBanner"', sa_hidden_html)
+        self.assertTrue(res_sa_hidden.context['show_add_classroom_button_for_user'])
+
+        res_sa_create = self.client.post(
+            reverse('api_classroom_create'),
+            data=json.dumps({'name': 'Kelas Khusus Super Admin', 'capacity': 25}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_sa_create.status_code, 201)
+
+        # Saat di-hide: Admin Asrama dan Petugas (bahkan dengan izin RBAC add) TIDAK melihat tombol Tambah Kelas & ditolak menambah kelas
+        ActionPermission.objects.create(role='Petugas', menu_key='classroom_manage', action='add', allowed=True)
+        ActionPermission.objects.create(role='Petugas', menu_key='tbl_classroom_list', action='add', allowed=True)
+        for other_user in (self.admin_asrama, self.petugas, self.pj_kelas, self.to_user, self.viewer):
+            self.client.force_login(other_user)
+            res_other = self.client.get(reverse('classroom_list'))
+            self.assertEqual(res_other.status_code, 200)
+            other_html = res_other.content.decode('utf-8')
+            self.assertFalse(res_other.context['show_add_classroom_button_for_user'])
+            self.assertNotIn('id="btnAddClassroomBanner"', other_html)
+            self.assertNotIn('id="btnHideAddClassroomBanner"', other_html)
+            self.assertNotIn('id="btnUnhideAddClassroomBanner"', other_html)
+
+            res_create_blocked = self.client.post(
+                reverse('api_classroom_create'),
+                data=json.dumps({'name': f'Kelas Diblokir {other_user.username}', 'capacity': 20}),
+                content_type='application/json',
+            )
+            self.assertEqual(res_create_blocked.status_code, 403)
+
+        # 4. Super Admin melakukan UNHIDE -> Admin Asrama kembali melihat tombol Tambah Kelas dan bisa menambah kelas
+        self.client.force_login(self.super_admin)
+        res_unhide = self.client.post(
+            reverse('api_classroom_toggle_add_button'),
+            data=json.dumps({'visible': True}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_unhide.status_code, 200)
+        self.assertTrue(res_unhide.json()['show_add_classroom_button'])
+        self.assertTrue(ClassroomSetting.get_setting().show_add_classroom_button)
+
+        self.client.force_login(self.admin_asrama)
+        res_asrama_restored = self.client.get(reverse('classroom_list'))
+        self.assertTrue(res_asrama_restored.context['show_add_classroom_button_for_user'])
+        self.assertIn('id="btnAddClassroomBanner"', res_asrama_restored.content.decode('utf-8'))
+
+        res_asrama_create = self.client.post(
+            reverse('api_classroom_create'),
+            data=json.dumps({'name': 'Kelas Setelah Unhide', 'capacity': 30}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_asrama_create.status_code, 201)
+
 
