@@ -155,6 +155,22 @@ ACCESS_CATALOG = [
         'level': 0,
     },
     {
+        'key': 'classroom_dashboard',
+        'label': 'Sub Menu: Dashboard Manajemen Ruang Kelas',
+        'category': 'submenu',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': 'menubar_classroom',
+        'level': 0,
+    },
+    {
+        'key': 'tbl_classroom_dashboard',
+        'label': 'Tabel: Ringkasan & Okupansi Ruang Kelas',
+        'category': 'table',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': 'classroom_dashboard',
+        'level': 0,
+    },
+    {
         'key': 'classroom_manage',
         'label': 'Sub Menu: Daftar & Denah Kelas',
         'category': 'submenu',
@@ -192,6 +208,22 @@ ACCESS_CATALOG = [
         'category': 'table',
         'menubar_key': 'menubar_classroom',
         'parent_key': 'classroom_schedule',
+        'level': 0,
+    },
+    {
+        'key': 'classroom_analytics',
+        'label': 'Sub Menu: Diagram Analitik Penggunaan Kelas',
+        'category': 'submenu',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': 'menubar_classroom',
+        'level': 0,
+    },
+    {
+        'key': 'tbl_classroom_analytics',
+        'label': 'Tabel: Analitik & Ekspor Okupansi Ruang Kelas',
+        'category': 'table',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': 'classroom_analytics',
         'level': 0,
     },
 
@@ -867,9 +899,18 @@ MENUBAR_GROUPS = [
 
 CLASSROOM_MENU_KEYS = {
     'menubar_classroom',
+    'classroom_dashboard',
+    'tbl_classroom_dashboard',
     'classroom_manage',
     'tbl_classroom_list',
     'tbl_classroom_layout',
+    'classroom_schedule',
+    'tbl_classroom_usage',
+    'classroom_analytics',
+    'tbl_classroom_analytics',
+}
+
+CLASSROOM_USAGE_MENU_KEYS = {
     'classroom_schedule',
     'tbl_classroom_usage',
 }
@@ -896,8 +937,10 @@ PATH_ACCESS_MAP = [
     ('/administrasi/akun/', 'accounts', 'tbl_accounts'),
     ('/kamar/mapping/', 'mapping_room', 'tbl_mapping_room'),
     ('/kamar/riwayat/', 'room_history', 'tbl_room_history'),
+    ('/classroom/analitik/', 'classroom_analytics', 'tbl_classroom_analytics'),
     ('/classroom/jadwal/', 'classroom_schedule', 'tbl_classroom_usage'),
-    ('/classroom/', 'classroom_manage', 'tbl_classroom_list'),
+    ('/classroom/daftar/', 'classroom_manage', 'tbl_classroom_list'),
+    ('/classroom/', 'classroom_dashboard', 'tbl_classroom_dashboard'),
     ('/pemesanan/diklat-saat-ini/', 'current_trainings', 'tbl_current_trainings'),
     ('/pemesanan/daftar/', 'booking_list', 'tbl_booking_list'),
     ('/pemesanan/checkin-massal/', 'bulk_checkin', 'tbl_bulk_checkin'),
@@ -1045,6 +1088,36 @@ def is_classroom_manager_role(role):
     return False
 
 
+def is_pj_kelas_role(role):
+    """
+    Mengembalikan True jika role adalah 'PJ Kelas' (Penanggung Jawab Kelas),
+    baik melalui kode role maupun nama tampilan pada RoleDefinition.
+    """
+    if not role:
+        return False
+    norm = re.sub(r'[\s_-]+', ' ', str(role).strip().lower())
+    if norm in ('pj kelas', 'pjkelas', 'penanggung jawab kelas'):
+        return True
+    try:
+        from accounts.models import RoleDefinition
+        rd = RoleDefinition.get_by_code(str(role).strip(), case_insensitive=True)
+        if rd:
+            rd_name = re.sub(r'[\s_-]+', ' ', str(rd.name or '').strip().lower())
+            if rd_name in ('pj kelas', 'pjkelas', 'penanggung jawab kelas'):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def is_classroom_scheduler_role(role):
+    """
+    Role yang secara bawaan berhak mengisi, mengubah, dan menghapus jadwal
+    penggunaan ruang kelas: Super Admin, Admin Asrama, dan PJ Kelas.
+    """
+    return is_classroom_manager_role(role) or is_pj_kelas_role(role)
+
+
 def get_default_view_for_role(role, menu_key):
     """
     Menghitung hak akses Lihat (view) bawaan untuk setiap role
@@ -1077,9 +1150,21 @@ def get_default_view_for_role(role, menu_key):
         return role in ('Admin', 'Petugas', 'Keuangan', 'Monitoring', 'UPU', 'CS', 'TO')
 
     # Level 0 (Level umum):
-    # Petugas, Keuangan, Monitoring, UPU, CS, Teknisi, User, TO, Penjual, Kitchen, QC Permakanan, Viewer
+    # Petugas, Keuangan, Monitoring, UPU, CS, Teknisi, User, TO, Penjual, Kitchen, QC Permakanan, Viewer, PJ Kelas
     if role in ('Admin', 'Petugas', 'Keuangan', 'Monitoring', 'UPU', 'CS') or is_classroom_manager_role(role):
         return True
+
+    # Role PJ Kelas: fokus pada Dashboard Utama, seluruh Menubar Classroom, dan Diklat Saat Ini
+    if is_pj_kelas_role(role):
+        meta = ACCESS_CATALOG_BY_KEY.get(menu_key, {})
+        mb = meta.get('menubar_key', menu_key)
+        if mb == 'menubar_classroom':
+            return True
+        return menu_key in (
+            'menubar_utama', 'dashboard', 'tbl_dashboard_summary',
+            'notification_history', 'tbl_notification_history',
+            'menubar_pemesanan', 'current_trainings', 'tbl_current_trainings',
+        )
 
     # Menu informasi Petugas Hari Ini, Jadwal Piket Asrama (dan grup menubar_presensi), Classroom serta Diklat Saat Ini dapat dilihat oleh seluruh role aktif secara bawaan
     if menu_key in ('menubar_presensi', 'today_officers', 'tbl_today_officers', 'duty_schedule', 'tbl_duty_schedule', 'current_trainings', 'tbl_current_trainings'):
@@ -1118,7 +1203,10 @@ def get_default_view_for_role(role, menu_key):
         return mb in ('menubar_utama', 'menubar_kamar', 'menubar_classroom') and menu_key in (
             'menubar_utama', 'dashboard', 'display_fullscreen',
             'menubar_kamar', 'mapping_room', 'room_history',
-            'menubar_classroom', 'classroom_manage', 'tbl_classroom_list', 'tbl_classroom_layout', 'classroom_schedule', 'tbl_classroom_usage',
+            'menubar_classroom', 'classroom_dashboard', 'tbl_classroom_dashboard',
+            'classroom_manage', 'tbl_classroom_list', 'tbl_classroom_layout',
+            'classroom_schedule', 'tbl_classroom_usage',
+            'classroom_analytics', 'tbl_classroom_analytics',
         )
 
     if role == 'User':
@@ -1201,9 +1289,11 @@ def get_role_action_permission(role, menu_key, action, cache=None):
             return val
         if norm_action == 'view':
             return get_role_view_permission(role, menu_key, cache=cache)
+        if menu_key in CLASSROOM_USAGE_MENU_KEYS:
+            return is_classroom_scheduler_role(role)
         if menu_key in CLASSROOM_MENU_KEYS:
             return is_classroom_manager_role(role)
-        if role in ('User', 'Viewer', 'Monitoring'):
+        if role in ('User', 'Viewer', 'Monitoring') or is_pj_kelas_role(role):
             return False
         return get_role_view_permission(role, menu_key, cache=cache)
 
@@ -1216,12 +1306,15 @@ def get_role_action_permission(role, menu_key, action, cache=None):
         return action_perm.allowed
 
     # Bawaan: aksi lihat mengikuti izin lihat.
-    # Khusus Classroom: Tambah/Ubah/Hapus secara bawaan hanya untuk Super Admin & Admin Asrama.
+    # Khusus Jadwal Penggunaan Classroom: Super Admin, Admin Asrama, dan PJ Kelas dapat mengisi/ubah/hapus.
+    # Khusus Manajemen Kelas & Denah Classroom: hanya Super Admin & Admin Asrama secara bawaan.
     if norm_action == 'view':
         return get_role_view_permission(role, menu_key, cache=cache)
+    if menu_key in CLASSROOM_USAGE_MENU_KEYS:
+        return is_classroom_scheduler_role(role)
     if menu_key in CLASSROOM_MENU_KEYS:
         return is_classroom_manager_role(role)
-    if role in ('User', 'Viewer', 'Monitoring'):
+    if role in ('User', 'Viewer', 'Monitoring') or is_pj_kelas_role(role):
         return False
     return get_role_view_permission(role, menu_key, cache=cache)
 
@@ -1288,11 +1381,15 @@ def resolve_path_permissions(user, path, cache=None):
     table_key = 'tbl_dashboard_summary' if path == '/' else None
 
     if not submenu_key:
-        for prefix, sm_key, tbl_key in PATH_ACCESS_MAP:
-            if path.startswith(prefix):
-                submenu_key = sm_key
-                table_key = tbl_key
-                break
+        if path.startswith('/classroom/') and '/denah/' in path:
+            submenu_key = 'classroom_manage'
+            table_key = 'tbl_classroom_layout'
+        else:
+            for prefix, sm_key, tbl_key in PATH_ACCESS_MAP:
+                if path.startswith(prefix):
+                    submenu_key = sm_key
+                    table_key = tbl_key
+                    break
 
     if not submenu_key:
         return None

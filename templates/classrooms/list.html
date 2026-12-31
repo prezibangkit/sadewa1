@@ -45,10 +45,20 @@
                     <span>Jadwalkan Diklat</span>
                 </button>
                 {% endif %}
+                <a href="{% url 'classroom_dashboard' %}"
+                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
+                    <i class="fa-solid fa-gauge-high text-emerald-300"></i>
+                    <span>Dashboard</span>
+                </a>
                 <a href="{% url 'classroom_schedule' %}"
-                    class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
+                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
                     <i class="fa-solid fa-calendar-week text-sky-300"></i>
-                    <span>Jadwal Penggunaan</span>
+                    <span>Jadwal</span>
+                </a>
+                <a href="{% url 'classroom_analytics' %}"
+                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
+                    <i class="fa-solid fa-chart-column text-indigo-300"></i>
+                    <span>Analitik</span>
                 </a>
             </div>
         </div>

@@ -1,5 +1,7 @@
 import datetime
+import io
 import json
+import openpyxl
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -38,6 +40,13 @@ class ClassroomManagementTests(TestCase):
             password='password123',
             full_name='Admin Asrama Test',
             role='admin_asrama',
+            status=User.STATUS_ACTIVE,
+        )
+        self.pj_kelas = User.objects.create_user(
+            username='pj_kelas_cls',
+            password='password123',
+            full_name='PJ Kelas Test',
+            role=User.PJ_KELAS,
             status=User.STATUS_ACTIVE,
         )
         self.petugas = User.objects.create_user(
@@ -339,3 +348,176 @@ class ClassroomManagementTests(TestCase):
         )
         self.assertEqual(res_delete.status_code, 200)
         self.assertFalse(ClassroomUsage.objects.filter(pk=u1_id).exists())
+
+    def test_classroom_dashboard_shows_occupancy_before_classroom_list(self):
+        """URL /classroom/ menampilkan Dashboard Manajemen Ruang Kelas lengkap dengan okupansi ruang kelas."""
+        today = timezone.localdate()
+        Classroom.objects.create(
+            name='Ruang Kelas Rajawali 2',
+            code='RJW-2',
+            location='Gedung Diklat Lt. 3',
+            capacity=36,
+            layout_type=Classroom.LAYOUT_U_SHAPE,
+            created_by=self.super_admin,
+        )
+        ClassroomUsage.objects.create(
+            classroom=self.classroom,
+            usage_mode=ClassroomUsage.MODE_CUSTOM,
+            training_name='Diklat Keselamatan Penerbangan',
+            start_date=today,
+            end_date=today + datetime.timedelta(days=2),
+            participants_count=18,
+            pic_name='Budi PJ',
+            created_by=self.super_admin,
+        )
+
+        self.client.force_login(self.super_admin)
+        res = self.client.get(reverse('classroom_dashboard'))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(reverse('classroom_dashboard'), '/classroom/')
+        self.assertEqual(reverse('classroom_list'), '/classroom/daftar/')
+        html = res.content.decode('utf-8')
+        self.assertIn('Dashboard Manajemen Ruang Kelas', html)
+        self.assertIn('Dashboard Ruang Kelas', html)
+        self.assertIn('Diagram Analitik Kelas', html)
+        self.assertEqual(res.context['dashboard_summary']['room_occupancy_pct'], 50.0)
+        self.assertIn('Diklat Keselamatan Penerbangan', html)
+
+    def test_classroom_analytics_filters_and_excel_pdf_export(self):
+        """Diagram Analitik mendukung filter periode tanggal, ruang kelas, nama diklat, serta ekspor Excel & PDF."""
+        cls2 = Classroom.objects.create(
+            name='Aula Nusantara',
+            code='NSR-A',
+            location='Gedung Utama Lt. 1',
+            capacity=40,
+            layout_type=Classroom.LAYOUT_GROUPS,
+            created_by=self.super_admin,
+        )
+        d1 = datetime.date(2026, 6, 1)
+        d2 = datetime.date(2026, 6, 5)
+        d3 = datetime.date(2026, 6, 10)
+        d4 = datetime.date(2026, 6, 12)
+
+        ClassroomUsage.objects.create(
+            classroom=self.classroom,
+            usage_mode=ClassroomUsage.MODE_DIKLAT,
+            training_name='Diklat ATC Dasar',
+            start_date=d1,
+            end_date=d2,
+            participants_count=20,
+            pic_name='PIC Alpha',
+            created_by=self.super_admin,
+        )
+        ClassroomUsage.objects.create(
+            classroom=cls2,
+            usage_mode=ClassroomUsage.MODE_CUSTOM,
+            training_name='Workshop Manajemen Mutu',
+            start_date=d3,
+            end_date=d4,
+            participants_count=30,
+            pic_name='PIC Beta',
+            created_by=self.super_admin,
+        )
+
+        self.client.force_login(self.super_admin)
+
+        # 1. Filter berdasarkan periode + ruang kelas + nama diklat
+        query = (
+            f"?start_date=2026-06-01&end_date=2026-06-30"
+            f"&classroom={self.classroom.pk}&training_name=ATC"
+        )
+        res_page = self.client.get(reverse('classroom_analytics') + query)
+        self.assertEqual(res_page.status_code, 200)
+        detail_names = [r['training_name'] for r in res_page.context['report']['detail_rows']]
+        self.assertEqual(detail_names, ['Diklat ATC Dasar'])
+        self.assertNotIn('Workshop Manajemen Mutu', detail_names)
+
+        # 2. Ekspor Excel (.xlsx) sesuai filter
+        res_xlsx = self.client.get(reverse('classroom_analytics_export') + query + '&format=excel')
+        self.assertEqual(res_xlsx.status_code, 200)
+        self.assertIn('spreadsheetml', res_xlsx['Content-Type'])
+        wb = openpyxl.load_workbook(io.BytesIO(res_xlsx.content))
+        self.assertEqual(wb.sheetnames, ['Okupansi Ruang Kelas', 'Rekap per Diklat', 'Rincian Jadwal'])
+        ws_detail = wb['Rincian Jadwal']
+        detail_values = [cell.value for row in ws_detail.iter_rows(min_row=4) for cell in row if cell.value]
+        self.assertIn('Diklat ATC Dasar', detail_values)
+        self.assertNotIn('Workshop Manajemen Mutu', detail_values)
+
+        # 3. Ekspor PDF (.pdf) sesuai filter
+        res_pdf = self.client.get(reverse('classroom_analytics_export') + query + '&format=pdf')
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(res_pdf.content.startswith(b'%PDF-'))
+
+    def test_pj_kelas_role_can_fill_schedule_but_cannot_manage_master_classrooms(self):
+        """Role PJ Kelas dapat mengakses Dashboard/Jadwal/Analitik dan mengisi/edit/hapus jadwal kelas, tetapi tidak dapat tambah/hapus master kelas atau ubah denah."""
+        today = timezone.localdate()
+        self.client.force_login(self.pj_kelas)
+
+        # Dapat membuka seluruh halaman Classroom & ekspor analitik
+        self.assertEqual(self.client.get(reverse('classroom_dashboard')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('classroom_list')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('classroom_designer', args=[self.classroom.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse('classroom_schedule')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('classroom_analytics')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('classroom_analytics_export') + '?format=pdf').status_code, 200)
+
+        # Dapat mengisi jadwal penggunaan ruang kelas (create, update, delete)
+        res_create = self.client.post(
+            reverse('api_classroom_usage_create'),
+            data=json.dumps({
+                'classroom_id': self.classroom.pk,
+                'usage_mode': 'custom',
+                'training_name': 'Diklat Diisi Oleh PJ Kelas',
+                'start_date': today.isoformat(),
+                'end_date': (today + datetime.timedelta(days=1)).isoformat(),
+                'pic_name': 'PJ Kelas Test',
+                'participants_count': 20,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_create.status_code, 201)
+        usage_id = res_create.json()['usage']['id']
+
+        res_upd = self.client.post(
+            reverse('api_classroom_usage_update', args=[usage_id]),
+            data=json.dumps({
+                'classroom_id': self.classroom.pk,
+                'usage_mode': 'custom',
+                'training_name': 'Diklat Diubah PJ Kelas',
+                'start_date': today.isoformat(),
+                'end_date': (today + datetime.timedelta(days=2)).isoformat(),
+                'participants_count': 22,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_upd.status_code, 200)
+
+        res_del = self.client.post(
+            reverse('api_classroom_usage_delete', args=[usage_id]),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_del.status_code, 200)
+
+        # Ditolak (403) untuk tambah/hapus master ruang kelas dan ubah denah meja/kursi
+        res_add_cls = self.client.post(
+            reverse('api_classroom_create'),
+            data=json.dumps({'name': 'Kelas Ilegal PJ', 'capacity': 20}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_add_cls.status_code, 403)
+
+        res_del_cls = self.client.post(
+            reverse('api_classroom_delete', args=[self.classroom.pk]),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_del_cls.status_code, 403)
+
+        res_layout = self.client.post(
+            reverse('api_classroom_layout_save', args=[self.classroom.pk]),
+            data=json.dumps({'layout_type': 'u_shape', 'layout_config': generate_preset_layout('u_shape', 24)}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_layout.status_code, 403)

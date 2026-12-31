@@ -2,12 +2,18 @@ import datetime
 import json
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from access.permissions import can_do, can_view, get_request_permission_cache
+from .analytics_services import build_classroom_analytics_report
+from .export_utils import (
+    build_classroom_export_filename,
+    generate_classroom_analytics_excel,
+    generate_classroom_analytics_pdf,
+)
 from .layout_presets import count_layout_seats, generate_preset_layout, sanitize_layout_config
 from .models import Classroom, ClassroomUsage
 
@@ -202,6 +208,99 @@ def _serialize_usage(usage, ref_date=None):
         'running_state': state,
         'state_label': state_labels.get(state, state),
     }
+
+
+@login_required
+def classroom_dashboard_view(request):
+    """
+    Dashboard Manajemen Ruang Kelas:
+    Halaman pembuka modul Classroom yang menampilkan okupansi ruang kelas hari ini/tanggal pantau,
+    okupansi kapasitas kursi, okupansi rata-rata bulan berjalan, status tiap kelas,
+    grafik proyeksi okupansi 7 hari ke depan, serta jadwal aktif & mendatang.
+    """
+    today = timezone.localdate()
+    selected_date = _parse_date(request.GET.get('date')) or today
+    perms = _get_classroom_permissions(request)
+
+    all_classrooms = list(Classroom.objects.prefetch_related('usages').order_by('order', 'name'))
+    total_classrooms = len(all_classrooms)
+    total_capacity = sum(c.capacity for c in all_classrooms)
+
+    classroom_status_list = []
+    occupied_count = 0
+    active_participants_total = 0
+    active_usages_today = []
+    upcoming_usages_list = []
+
+    for cls_obj in all_classrooms:
+        usages = list(cls_obj.usages.all())
+        ser = _serialize_classroom(cls_obj, ref_date=selected_date, usages_list=usages)
+        day_participants = sum(u['participants_count'] for u in ser['active_usages'])
+        seat_fill_pct = round((day_participants / cls_obj.capacity) * 100, 1) if (cls_obj.capacity > 0 and day_participants > 0) else 0.0
+        ser['day_participants'] = day_participants
+        ser['seat_fill_pct'] = min(seat_fill_pct, 100.0)
+        ser['raw_seat_fill_pct'] = seat_fill_pct
+        classroom_status_list.append(ser)
+
+        if ser['is_occupied_on_date']:
+            occupied_count += 1
+            active_participants_total += day_participants
+            active_usages_today.extend(ser['active_usages'])
+
+        for u in usages:
+            if u.start_date > selected_date:
+                upcoming_usages_list.append(_serialize_usage(u, ref_date=selected_date))
+
+    upcoming_usages_list.sort(key=lambda x: (x['start_date'], x['start_time'] or ''))
+    available_count = max(0, total_classrooms - occupied_count)
+    room_occupancy_pct = round((occupied_count / total_classrooms) * 100, 1) if total_classrooms > 0 else 0.0
+    seat_occupancy_pct = round((active_participants_total / total_capacity) * 100, 1) if total_capacity > 0 else 0.0
+
+    # Proyeksi okupansi 7 hari ke depan (mulai dari selected_date)
+    week_end = selected_date + datetime.timedelta(days=6)
+    week_report = build_classroom_analytics_report(start_date=selected_date, end_date=week_end)
+
+    # Ringkasan okupansi bulan berjalan
+    month_start = selected_date.replace(day=1)
+    next_month = (month_start.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+    month_end = next_month - datetime.timedelta(days=1)
+    month_report = build_classroom_analytics_report(start_date=month_start, end_date=month_end)
+
+    diklat_options = _collect_diklat_options(user=request.user, selected_date=selected_date)
+
+    dashboard_summary = {
+        'total_classrooms': total_classrooms,
+        'total_capacity': total_capacity,
+        'occupied_count': occupied_count,
+        'available_count': available_count,
+        'room_occupancy_pct': room_occupancy_pct,
+        'active_participants_total': active_participants_total,
+        'seat_occupancy_pct': seat_occupancy_pct,
+        'active_usages_count': len(active_usages_today),
+        'upcoming_usages_count': len(upcoming_usages_list),
+        'month_avg_occupancy_pct': month_report['summary']['avg_occupancy_pct'],
+        'month_total_usages': month_report['summary']['total_usages'],
+        'month_used_class_days': month_report['summary']['total_used_class_days'],
+    }
+
+    context = {
+        'dashboard_summary': dashboard_summary,
+        'classroom_status_list': classroom_status_list,
+        'all_classrooms_simple': [{'id': c.id, 'name': c.name, 'capacity': c.capacity} for c in all_classrooms],
+        'active_usages_today': active_usages_today,
+        'upcoming_usages': upcoming_usages_list[:8],
+        'week_trend_json': json.dumps(week_report['daily_trend']),
+        'month_breakdown_top': month_report['classroom_breakdown'][:6],
+        'selected_date': selected_date,
+        'today': today,
+        'is_today': selected_date == today,
+        'month_label': month_start.strftime('%B %Y'),
+        'diklat_options': diklat_options,
+        'diklat_options_json': json.dumps(diklat_options),
+        'usage_layout_choices': ClassroomUsage.LAYOUT_OVERRIDE_CHOICES,
+        'perms_cls': perms,
+    }
+    return render(request, 'classrooms/dashboard.html', context)
 
 
 @login_required
@@ -696,12 +795,99 @@ def _validate_and_extract_usage_payload(data, exclude_pk=None):
 
 
 @login_required
+def classroom_analytics_view(request):
+    """
+    Halaman Diagram Analitik Penggunaan Kelas:
+    Filter berdasarkan periode tanggal, ruang kelas, dan nama diklat,
+    dilengkapi diagram interaktif Chart.js dan tombol ekspor PDF/Excel.
+    """
+    today = timezone.localdate()
+    default_start = today.replace(day=1)
+    next_month = (default_start.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+    default_end = next_month - datetime.timedelta(days=1)
+
+    start_date = _parse_date(request.GET.get('start_date')) or default_start
+    end_date = _parse_date(request.GET.get('end_date')) or default_end
+    classroom_filter = (request.GET.get('classroom') or '').strip()
+    training_filter = (request.GET.get('training_name') or '').strip()
+
+    report_data = build_classroom_analytics_report(
+        start_date=start_date,
+        end_date=end_date,
+        classroom_id=classroom_filter if classroom_filter.isdigit() else None,
+        training_name=training_filter,
+    )
+
+    all_classrooms = list(Classroom.objects.order_by('order', 'name'))
+    training_suggestions = list(
+        ClassroomUsage.objects.values_list('training_name', flat=True)
+        .distinct()
+        .order_by('training_name')
+    )
+    perms = _get_classroom_permissions(request)
+
+    context = {
+        'report': report_data,
+        'report_json': json.dumps(report_data),
+        'all_classrooms': all_classrooms,
+        'training_suggestions': training_suggestions,
+        'classroom_filter': classroom_filter,
+        'training_filter': training_filter,
+        'today': today,
+        'perms_cls': perms,
+    }
+    return render(request, 'classrooms/analytics.html', context)
+
+
+@login_required
+def classroom_analytics_export_view(request):
+    """
+    Endpoint ekspor Laporan Analitik & Okupansi Penggunaan Ruang Kelas ke Excel (.xlsx) atau PDF (.pdf)
+    mengikuti filter periode tanggal, ruang kelas, dan nama diklat yang dipilih pengguna.
+    """
+    today = timezone.localdate()
+    default_start = today.replace(day=1)
+    next_month = (default_start.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+    default_end = next_month - datetime.timedelta(days=1)
+
+    start_date = _parse_date(request.GET.get('start_date')) or default_start
+    end_date = _parse_date(request.GET.get('end_date')) or default_end
+    classroom_filter = (request.GET.get('classroom') or '').strip()
+    training_filter = (request.GET.get('training_name') or '').strip()
+    export_fmt = (request.GET.get('format') or 'excel').strip().lower()
+
+    report_data = build_classroom_analytics_report(
+        start_date=start_date,
+        end_date=end_date,
+        classroom_id=classroom_filter if classroom_filter.isdigit() else None,
+        training_name=training_filter,
+    )
+    generated_by = (getattr(request.user, 'full_name', '') or getattr(request.user, 'username', '')).strip()
+
+    if export_fmt == 'pdf':
+        pdf_buf = generate_classroom_analytics_pdf(report_data, generated_by=generated_by)
+        filename = build_classroom_export_filename(report_data, 'pdf')
+        response = HttpResponse(pdf_buf.getvalue(), content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+
+    excel_buf = generate_classroom_analytics_excel(report_data, generated_by=generated_by)
+    filename = build_classroom_export_filename(report_data, 'xlsx')
+    response = HttpResponse(
+        excel_buf.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+@login_required
 @require_POST
 def api_classroom_usage_create(request):
     perms = _get_classroom_permissions(request)
     if not perms['can_add_usage']:
         return JsonResponse(
-            {'error': 'Hanya Super Admin dan Admin Asrama (atau role berizin) yang dapat menjadwalkan penggunaan ruang kelas.'},
+            {'error': 'Hanya Super Admin, Admin Asrama, dan PJ Kelas (atau role berizin) yang dapat menjadwalkan penggunaan ruang kelas.'},
             status=403,
         )
 
@@ -729,7 +915,7 @@ def api_classroom_usage_update(request, pk):
     perms = _get_classroom_permissions(request)
     if not perms['can_edit_usage']:
         return JsonResponse(
-            {'error': 'Hanya Super Admin dan Admin Asrama (atau role berizin) yang dapat mengubah jadwal penggunaan ruang kelas.'},
+            {'error': 'Hanya Super Admin, Admin Asrama, dan PJ Kelas (atau role berizin) yang dapat mengubah jadwal penggunaan ruang kelas.'},
             status=403,
         )
 
@@ -757,7 +943,7 @@ def api_classroom_usage_delete(request, pk):
     perms = _get_classroom_permissions(request)
     if not perms['can_delete_usage']:
         return JsonResponse(
-            {'error': 'Hanya Super Admin dan Admin Asrama (atau role berizin) yang dapat menghapus jadwal penggunaan ruang kelas.'},
+            {'error': 'Hanya Super Admin, Admin Asrama, dan PJ Kelas (atau role berizin) yang dapat menghapus jadwal penggunaan ruang kelas.'},
             status=403,
         )
 

@@ -2,9 +2,12 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    path('classroom/', views.classroom_list_view, name='classroom_list'),
+    path('classroom/', views.classroom_dashboard_view, name='classroom_dashboard'),
+    path('classroom/daftar/', views.classroom_list_view, name='classroom_list'),
     path('classroom/<int:pk>/denah/', views.classroom_designer_view, name='classroom_designer'),
     path('classroom/jadwal/', views.classroom_schedule_view, name='classroom_schedule'),
+    path('classroom/analitik/', views.classroom_analytics_view, name='classroom_analytics'),
+    path('classroom/analitik/export/', views.classroom_analytics_export_view, name='classroom_analytics_export'),
 
     # API Endpoints
     path('api/classrooms/create/', views.api_classroom_create, name='api_classroom_create'),

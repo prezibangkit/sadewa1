@@ -1,0 +1,467 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Diagram Analitik Penggunaan Kelas - Classroom SADEWA{% endblock %}
+{% block header_title %}Diagram Analitik &amp; Okupansi Penggunaan Ruang Kelas{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- =================================================================== -->
+    <!-- HEADER ANALITIK & TOMBOL EKSPOR PDF / EXCEL                         -->
+    <!-- =================================================================== -->
+    <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 rounded-3xl p-5 sm:p-7 text-white shadow-xl relative overflow-hidden border border-slate-800">
+        <div class="absolute -right-8 -bottom-10 opacity-10 text-9xl pointer-events-none">
+            <i class="fa-solid fa-chart-column"></i>
+        </div>
+
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-chart-pie"></i>
+                    <span>Analitik &amp; Laporan Penggunaan Ruang Kelas</span>
+                </div>
+                <h3 class="text-xl sm:text-2xl font-black tracking-tight text-white">
+                    Diagram Analitik Penggunaan Kelas
+                </h3>
+                <p class="text-xs text-slate-300 mt-1">
+                    Periode <strong class="text-amber-300">{{ report.start_date_fmt }} s.d. {{ report.end_date_fmt }}</strong> ({{ report.summary.total_days }} hari)
+                    &bull; Kelas: <strong class="text-sky-300">{{ report.classroom_name }}</strong>
+                    {% if report.training_name_filter %}
+                    &bull; Diklat: <strong class="text-emerald-300">"{{ report.training_name_filter }}"</strong>
+                    {% endif %}
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+                <a href="{% url 'classroom_analytics_export' %}?format=excel&start_date={{ report.start_date }}&end_date={{ report.end_date }}&classroom={{ classroom_filter|urlencode }}&training_name={{ training_filter|urlencode }}"
+                    class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold shadow-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Export Excel</span>
+                </a>
+                <a href="{% url 'classroom_analytics_export' %}?format=pdf&start_date={{ report.start_date }}&end_date={{ report.end_date }}&classroom={{ classroom_filter|urlencode }}&training_name={{ training_filter|urlencode }}"
+                    class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold shadow-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-file-pdf"></i>
+                    <span>Export PDF</span>
+                </a>
+                <a href="{% url 'classroom_dashboard' %}"
+                    class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold border border-white/15 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-gauge-high text-amber-300"></i>
+                    <span>Dashboard</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- 4 KPI Analitik -->
+        <div class="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6 pt-5 border-t border-slate-800/80 text-xs">
+            <div class="bg-slate-900/65 p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-amber-300 block font-medium">Rata-rata Okupansi Kelas</span>
+                <span class="text-2xl font-black text-white mt-0.5 block">{{ report.summary.avg_occupancy_pct }}%</span>
+                <span class="text-[10px] text-slate-400">{{ report.summary.total_used_class_days }} / {{ report.summary.total_possible_class_days }} hari-kelas</span>
+            </div>
+            <div class="bg-slate-900/65 p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-sky-300 block font-medium">Total Jadwal / Diklat Unik</span>
+                <span class="text-2xl font-black text-sky-300 mt-0.5 block">
+                    {{ report.summary.total_usages }} <span class="text-xs font-normal text-slate-400">jadwal</span>
+                </span>
+                <span class="text-[10px] text-slate-400">{{ report.summary.unique_trainings_count }} nama diklat berbeda</span>
+            </div>
+            <div class="bg-slate-900/65 p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-emerald-300 block font-medium">Total Peserta / Keterisian</span>
+                <span class="text-2xl font-black text-emerald-400 mt-0.5 block">
+                    {{ report.summary.total_participants }} <span class="text-xs font-normal text-slate-400">peserta</span>
+                </span>
+                <span class="text-[10px] text-slate-400">Rata-rata isi kursi: {{ report.summary.avg_seat_fill_pct }}%</span>
+            </div>
+            <div class="bg-slate-900/65 p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-rose-300 block font-medium">Puncak Okupansi Harian</span>
+                <span class="text-2xl font-black text-rose-300 mt-0.5 block">{{ report.summary.peak_day.occupancy_pct }}%</span>
+                <span class="text-[10px] text-slate-400">{{ report.summary.peak_day.date_label }} ({{ report.summary.peak_day.occupied }} kelas dipakai)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- BAR FILTER: PERIODE TANGGAL, RUANG KELAS, NAMA DIKLAT               -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+            <h4 class="font-extrabold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-filter text-blue-600"></i>
+                <span>Filter Analitik Penggunaan Ruang Kelas</span>
+            </h4>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="applyDatePreset('today')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 font-bold text-slate-600 transition cursor-pointer">Hari Ini</button>
+                <button type="button" onclick="applyDatePreset('7days')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 font-bold text-slate-600 transition cursor-pointer">7 Hari</button>
+                <button type="button" onclick="applyDatePreset('month')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 font-bold text-slate-600 transition cursor-pointer">Bulan Ini</button>
+                <button type="button" onclick="applyDatePreset('3months')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 font-bold text-slate-600 transition cursor-pointer">3 Bulan</button>
+                <button type="button" onclick="applyDatePreset('year')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 font-bold text-slate-600 transition cursor-pointer">Tahun Ini</button>
+            </div>
+        </div>
+
+        <form id="analyticsFilterForm" method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div class="lg:col-span-2">
+                <label class="block font-bold text-slate-600 mb-1">Tanggal Mulai</label>
+                <input type="date" id="filterStartDate" name="start_date" value="{{ report.start_date }}"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 outline-none font-semibold">
+            </div>
+            <div class="lg:col-span-2">
+                <label class="block font-bold text-slate-600 mb-1">Tanggal Selesai</label>
+                <input type="date" id="filterEndDate" name="end_date" value="{{ report.end_date }}"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 outline-none font-semibold">
+            </div>
+            <div class="lg:col-span-3">
+                <label class="block font-bold text-slate-600 mb-1">Ruang Kelas</label>
+                <select name="classroom" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-blue-500 outline-none font-semibold">
+                    <option value="">Semua Ruang Kelas</option>
+                    {% for c in all_classrooms %}
+                    <option value="{{ c.id }}" {% if classroom_filter == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }} ({{ c.capacity }} kursi)</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="lg:col-span-3">
+                <label class="block font-bold text-slate-600 mb-1">Nama Diklat</label>
+                <input type="text" name="training_name" value="{{ training_filter }}" list="diklatNameSuggestions"
+                    placeholder="Ketik / pilih nama diklat..."
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 outline-none">
+                <datalist id="diklatNameSuggestions">
+                    {% for tname in training_suggestions %}
+                    <option value="{{ tname }}"></option>
+                    {% endfor %}
+                </datalist>
+            </div>
+            <div class="lg:col-span-2 flex items-center gap-2">
+                <button type="submit" class="flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold transition cursor-pointer">
+                    Terapkan
+                </button>
+                <a href="{% url 'classroom_analytics' %}" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition" title="Reset Filter">
+                    <i class="fa-solid fa-rotate-left"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- GRID 4 DIAGRAM ANALITIK INTERAKTIF (CHART.JS)                       -->
+    <!-- =================================================================== -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Chart 1: Tren Okupansi Harian -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <h4 class="font-extrabold text-sm text-slate-900 mb-1 flex items-center gap-2">
+                <i class="fa-solid fa-chart-line text-blue-600"></i>
+                <span>Tren Okupansi Ruang Kelas Harian (%)</span>
+            </h4>
+            <p class="text-[11px] text-slate-500 mb-4">Persentase kelas terpakai dan jumlah kelas aktif per hari pada periode terpilih.</p>
+            <div class="relative h-64">
+                <canvas id="chartDailyTrend"></canvas>
+            </div>
+        </div>
+
+        <!-- Chart 2: Okupansi per Ruang Kelas -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <h4 class="font-extrabold text-sm text-slate-900 mb-1 flex items-center gap-2">
+                <i class="fa-solid fa-chart-bar text-indigo-600"></i>
+                <span>Tingkat Okupansi per Ruang Kelas (%)</span>
+            </h4>
+            <p class="text-[11px] text-slate-500 mb-4">Perbandingan persentase hari terpakai masing-masing ruang kelas.</p>
+            <div class="relative h-64">
+                <canvas id="chartByClassroom"></canvas>
+            </div>
+        </div>
+
+        <!-- Chart 3: Penggunaan per Nama Diklat -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <h4 class="font-extrabold text-sm text-slate-900 mb-1 flex items-center gap-2">
+                <i class="fa-solid fa-graduation-cap text-emerald-600"></i>
+                <span>Top Penggunaan Kelas per Nama Diklat (Hari-Kelas)</span>
+            </h4>
+            <p class="text-[11px] text-slate-500 mb-4">Akumulasi hari penggunaan ruang kelas untuk setiap nama diklat/kegiatan.</p>
+            <div class="relative h-64">
+                <canvas id="chartByTraining"></canvas>
+            </div>
+        </div>
+
+        <!-- Chart 4: Distribusi Mode & Tata Letak -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <h4 class="font-extrabold text-sm text-slate-900 mb-1 flex items-center gap-2">
+                <i class="fa-solid fa-chart-pie text-amber-600"></i>
+                <span>Distribusi Pola Tata Letak &amp; Mode Penjadwalan</span>
+            </h4>
+            <p class="text-[11px] text-slate-500 mb-4">
+                Mode Periode Diklat: <strong>{{ report.summary.mode_diklat_count }}</strong> jadwal &bull;
+                Mode Custom Tanggal: <strong>{{ report.summary.mode_custom_count }}</strong> jadwal
+            </p>
+            <div class="relative h-64">
+                <canvas id="chartByLayout"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TABEL 1: REKAP OKUPANSI PER RUANG KELAS                             -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+            <div>
+                <h4 class="font-extrabold text-sm text-slate-900">Rekap Okupansi per Ruang Kelas</h4>
+                <p class="text-xs text-slate-500">Ringkasan pemakaian setiap ruang kelas dalam periode {{ report.start_date_fmt }} s.d. {{ report.end_date_fmt }}.</p>
+            </div>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
+                        <th class="px-4 py-3">Ruang Kelas</th>
+                        <th class="px-4 py-3">Lokasi</th>
+                        <th class="px-4 py-3 text-center">Kapasitas</th>
+                        <th class="px-4 py-3 text-center">Jumlah Jadwal</th>
+                        <th class="px-4 py-3 text-center">Hari Terpakai</th>
+                        <th class="px-4 py-3">Okupansi (%)</th>
+                        <th class="px-4 py-3 text-center">Total Peserta</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for row in report.classroom_breakdown %}
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="px-4 py-3 font-extrabold text-slate-900">
+                            <a href="{% url 'classroom_designer' row.id %}" class="text-blue-700 hover:underline">{{ row.name }}</a>
+                            <span class="block text-[10px] font-normal text-slate-500">{{ row.layout_type_label }}</span>
+                        </td>
+                        <td class="px-4 py-3 text-slate-600">{{ row.location }}</td>
+                        <td class="px-4 py-3 text-center font-bold">{{ row.capacity }} kursi</td>
+                        <td class="px-4 py-3 text-center font-bold">{{ row.sessions_count }}</td>
+                        <td class="px-4 py-3 text-center">{{ row.used_days }} / {{ row.total_days }} hari</td>
+                        <td class="px-4 py-3 min-w-[150px]">
+                            <div class="flex items-center gap-2">
+                                <div class="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                                    <div class="h-full rounded-full bg-blue-600" style="width: {{ row.occupancy_pct|stringformat:'.1f' }}%"></div>
+                                </div>
+                                <span class="font-extrabold text-slate-800 w-11 text-right">{{ row.occupancy_pct }}%</span>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 text-center font-bold text-slate-700">{{ row.total_participants }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada ruang kelas untuk dianalisis.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TABEL 2: RINCIAN JADWAL PENGGUNAAN RUANG KELAS                      -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+            <div>
+                <h4 class="font-extrabold text-sm text-slate-900">Rincian Penggunaan Ruang Kelas ({{ report.detail_rows|length }} jadwal)</h4>
+                <p class="text-xs text-slate-500">Data detail ini juga disertakan pada file ekspor Excel dan PDF.</p>
+            </div>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase tracking-wider">
+                        <th class="px-4 py-3">Ruang Kelas</th>
+                        <th class="px-4 py-3">Nama Diklat / Kegiatan</th>
+                        <th class="px-4 py-3">Mode</th>
+                        <th class="px-4 py-3">Periode</th>
+                        <th class="px-4 py-3 text-center">Hari</th>
+                        <th class="px-4 py-3">PIC</th>
+                        <th class="px-4 py-3 text-center">Peserta</th>
+                        <th class="px-4 py-3">Tata Letak</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for row in report.detail_rows %}
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="px-4 py-3 font-bold text-slate-900">{{ row.classroom_name }}</td>
+                        <td class="px-4 py-3 font-bold text-blue-900">{{ row.training_name }}</td>
+                        <td class="px-4 py-3">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if row.usage_mode == 'diklat' %}bg-blue-50 text-blue-700 border border-blue-200{% else %}bg-indigo-50 text-indigo-700 border border-indigo-200{% endif %}">
+                                {% if row.usage_mode == 'diklat' %}Periode Diklat{% else %}Custom{% endif %}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            {{ row.start_date_fmt }} s.d. {{ row.end_date_fmt }}
+                            {% if row.start_time and row.end_time %}
+                            <span class="block text-[10px] text-slate-500">{{ row.start_time }} - {{ row.end_time }} WIB</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-center font-bold">{{ row.days_in_period }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ row.pic_name|default:"-" }}</td>
+                        <td class="px-4 py-3 text-center font-bold {% if row.over_capacity %}text-amber-700{% else %}text-slate-700{% endif %}">
+                            {{ row.participants_count }} / {{ row.classroom_capacity }}
+                        </td>
+                        <td class="px-4 py-3 text-slate-600">{{ row.effective_layout_label }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="px-4 py-8 text-center text-slate-400">Tidak ada jadwal penggunaan ruang kelas pada filter ini.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const ANALYTICS_REPORT = {{ report_json|safe }};
+
+    function _isoDate(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
+    function applyDatePreset(preset) {
+        const today = new Date('{{ today|date:"Y-m-d" }}T00:00:00');
+        let start = new Date(today);
+        let end = new Date(today);
+        if (preset === '7days') {
+            end.setDate(today.getDate() + 6);
+        } else if (preset === 'month') {
+            start = new Date(today.getFullYear(), today.getMonth(), 1);
+            end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+        } else if (preset === '3months') {
+            start = new Date(today.getFullYear(), today.getMonth() - 2, 1);
+            end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+        } else if (preset === 'year') {
+            start = new Date(today.getFullYear(), 0, 1);
+            end = new Date(today.getFullYear(), 11, 31);
+        }
+        document.getElementById('filterStartDate').value = _isoDate(start);
+        document.getElementById('filterEndDate').value = _isoDate(end);
+        document.getElementById('analyticsFilterForm').submit();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (typeof Chart === 'undefined' || !ANALYTICS_REPORT) return;
+
+        // 1. Tren Okupansi Harian
+        const daily = ANALYTICS_REPORT.daily_trend || [];
+        new Chart(document.getElementById('chartDailyTrend').getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: daily.map(d => d.date_label),
+                datasets: [
+                    {
+                        label: 'Okupansi (%)',
+                        data: daily.map(d => d.occupancy_pct),
+                        borderColor: '#2563eb',
+                        backgroundColor: 'rgba(37, 99, 235, 0.14)',
+                        fill: true,
+                        tension: 0.3,
+                        borderWidth: 2.5,
+                        pointRadius: daily.length > 35 ? 1 : 3,
+                    },
+                    {
+                        label: 'Kelas Dipakai',
+                        data: daily.map(d => d.occupied),
+                        yAxisID: 'yCount',
+                        borderColor: '#e11d48',
+                        backgroundColor: 'rgba(225, 29, 72, 0.1)',
+                        borderDash: [4, 4],
+                        tension: 0.25,
+                        borderWidth: 2,
+                        pointRadius: daily.length > 35 ? 0 : 2.5,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+                scales: {
+                    y: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%' } },
+                    yCount: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { precision: 0 } }
+                }
+            }
+        });
+
+        // 2. Okupansi per Ruang Kelas
+        const clsData = ANALYTICS_REPORT.classroom_breakdown || [];
+        new Chart(document.getElementById('chartByClassroom').getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: clsData.map(c => c.name),
+                datasets: [
+                    {
+                        label: 'Okupansi (%)',
+                        data: clsData.map(c => c.occupancy_pct),
+                        backgroundColor: 'rgba(79, 70, 229, 0.82)',
+                        borderRadius: 6,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: clsData.length > 6 ? 'y' : 'x',
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { beginAtZero: true, max: clsData.length > 6 ? 100 : undefined },
+                    y: { beginAtZero: true, max: clsData.length > 6 ? undefined : 100 }
+                }
+            }
+        });
+
+        // 3. Top Penggunaan per Nama Diklat
+        const trainData = (ANALYTICS_REPORT.training_breakdown || []).slice(0, 10);
+        new Chart(document.getElementById('chartByTraining').getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: trainData.map(t => t.training_name.length > 26 ? t.training_name.slice(0, 24) + '…' : t.training_name),
+                datasets: [
+                    {
+                        label: 'Total Hari-Kelas',
+                        data: trainData.map(t => t.class_days),
+                        backgroundColor: 'rgba(16, 185, 129, 0.82)',
+                        borderRadius: 6,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: 'y',
+                plugins: { legend: { display: false } },
+                scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+
+        // 4. Distribusi Pola Tata Letak
+        const layoutData = ANALYTICS_REPORT.layout_breakdown || [];
+        const palette = ['#2563eb', '#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#e11d48', '#8b5cf6'];
+        new Chart(document.getElementById('chartByLayout').getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                labels: layoutData.length ? layoutData.map(l => l.label) : ['Belum ada jadwal'],
+                datasets: [
+                    {
+                        data: layoutData.length ? layoutData.map(l => l.count) : [1],
+                        backgroundColor: layoutData.length ? layoutData.map((_, i) => palette[i % palette.length]) : ['#e2e8f0'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff',
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } } },
+            }
+        });
+    });
+</script>
+{% endblock %}
