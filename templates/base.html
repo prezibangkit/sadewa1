@@ -171,25 +171,25 @@
                 <p class="px-3 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Classroom</p>
                 <div class="space-y-0.5">
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.classroom_dashboard %}
-                    <a href="{% url 'classroom_dashboard' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if request.resolver_match.url_name == 'classroom_dashboard' %}bg-slate-800 text-white font-medium{% endif %}">
+                    <a href="{% url 'classroom_dashboard' %}" data-exact-match="true" {% if request.resolver_match.url_name == 'classroom_dashboard' %}data-nav-active="true"{% endif %} class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if request.resolver_match.url_name == 'classroom_dashboard' %}bg-slate-800 text-white font-medium{% endif %}">
                         <i class="fa-solid fa-gauge-high w-5 text-emerald-400"></i>
                         <span>Dashboard Ruang Kelas</span>
                     </a>
                     {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.classroom_manage %}
-                    <a href="{% url 'classroom_list' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if request.resolver_match.url_name == 'classroom_list' or request.resolver_match.url_name == 'classroom_designer' %}bg-slate-800 text-white font-medium{% endif %}">
+                    <a href="{% url 'classroom_list' %}" {% if request.resolver_match.url_name == 'classroom_list' or request.resolver_match.url_name == 'classroom_designer' %}data-nav-active="true"{% endif %} class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if request.resolver_match.url_name == 'classroom_list' or request.resolver_match.url_name == 'classroom_designer' %}bg-slate-800 text-white font-medium{% endif %}">
                         <i class="fa-solid fa-chalkboard-user w-5 text-amber-400"></i>
                         <span>Daftar &amp; Denah Kelas</span>
                     </a>
                     {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.classroom_schedule %}
-                    <a href="{% url 'classroom_schedule' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/classroom/jadwal' in request.path or request.resolver_match.url_name == 'classroom_schedule' %}bg-slate-800 text-white font-medium{% endif %}">
+                    <a href="{% url 'classroom_schedule' %}" {% if '/classroom/jadwal' in request.path or request.resolver_match.url_name == 'classroom_schedule' %}data-nav-active="true"{% endif %} class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/classroom/jadwal' in request.path or request.resolver_match.url_name == 'classroom_schedule' %}bg-slate-800 text-white font-medium{% endif %}">
                         <i class="fa-solid fa-calendar-week w-5 text-sky-400"></i>
                         <span>Jadwal Penggunaan Kelas</span>
                     </a>
                     {% endif %}
                     {% if request.user.role == 'Admin' or request.user.is_superuser or user_perms.classroom_analytics %}
-                    <a href="{% url 'classroom_analytics' %}" class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/classroom/analitik' in request.path or request.resolver_match.url_name == 'classroom_analytics' %}bg-slate-800 text-white font-medium{% endif %}">
+                    <a href="{% url 'classroom_analytics' %}" {% if '/classroom/analitik' in request.path or request.resolver_match.url_name == 'classroom_analytics' %}data-nav-active="true"{% endif %} class="flex items-center px-3 py-2 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition {% if '/classroom/analitik' in request.path or request.resolver_match.url_name == 'classroom_analytics' %}bg-slate-800 text-white font-medium{% endif %}">
                         <i class="fa-solid fa-chart-column w-5 text-indigo-400"></i>
                         <span>Diagram Analitik Kelas</span>
                     </a>
@@ -877,16 +877,44 @@
                     });
                 });
 
-                // 3. Tandai menu yang aktif berdasarkan pathname
-                const currentPath = window.location.pathname;
-                nav.querySelectorAll('a').forEach(link => {
-                    const href = link.getAttribute('href');
-                    if (href && href !== '#' && href !== '/' && currentPath.startsWith(href)) {
-                        link.classList.add('bg-blue-600/30', 'text-white', 'font-semibold', 'sidebar-active', 'border-l-2', 'border-blue-400');
-                    } else if (href === '/' && currentPath === '/') {
-                        link.classList.add('bg-blue-600/30', 'text-white', 'font-semibold', 'sidebar-active', 'border-l-2', 'border-blue-400');
-                    }
-                });
+                // 3. Tandai hanya satu menu aktif paling spesifik berdasarkan server-side marker atau pathname
+                const activeClasses = ['bg-blue-600/30', 'text-white', 'font-semibold', 'sidebar-active', 'border-l-2', 'border-blue-400'];
+                const normalizePath = p => {
+                    if (!p) return '';
+                    const clean = p.split('?')[0].split('#')[0];
+                    return clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
+                };
+                const currentPath = normalizePath(window.location.pathname);
+                const sidebarLinks = Array.from(nav.querySelectorAll('a'));
+
+                let bestLink = sidebarLinks.find(link => link.dataset.navActive === 'true') || null;
+                if (!bestLink) {
+                    let bestScore = -1;
+                    sidebarLinks.forEach(link => {
+                        const rawHref = link.getAttribute('href');
+                        if (!rawHref || rawHref === '#') return;
+                        const href = normalizePath(rawHref);
+                        const exactOnly = link.dataset.exactMatch === 'true' || href === '/';
+
+                        if (currentPath === href) {
+                            const score = 10000 + href.length;
+                            if (score > bestScore) {
+                                bestScore = score;
+                                bestLink = link;
+                            }
+                        } else if (!exactOnly && href && currentPath.startsWith(href + '/')) {
+                            const score = href.length;
+                            if (score > bestScore) {
+                                bestScore = score;
+                                bestLink = link;
+                            }
+                        }
+                    });
+                }
+
+                if (bestLink) {
+                    bestLink.classList.add(...activeClasses);
+                }
 
                 // 4. Pulihkan scroll position pada inisialisasi awal
                 restoreSidebarScroll();

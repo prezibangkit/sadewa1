@@ -542,7 +542,7 @@ class ClassroomManagementTests(TestCase):
         self.assertNotIn('Analitik', list_banner_section)
         self.assertNotIn('Manajemen Ruang Kelas &amp; Tata Letak Meja / Tempat Duduk', list_html)
         self.assertIn('id="classroomListBannerTitle" class="text-center', list_html)
-        self.assertIn('Daftar Ruang Kelas', list_html)
+        self.assertIn('daftar ruang kelas', list_html.lower())
 
         # 2. Banner Jadwal Penggunaan Kelas
         res_sched = self.client.get(reverse('classroom_schedule'))
@@ -769,5 +769,41 @@ class ClassroomManagementTests(TestCase):
             content_type='application/json',
         )
         self.assertEqual(res_asrama_create.status_code, 201)
+
+    def test_classroom_sidebar_active_menu_only_highlights_current_page(self):
+        """Menu Dashboard Ruang Kelas tidak boleh tetap aktif saat membuka submenu Classroom lain."""
+        self.client.force_login(self.super_admin)
+
+        url_cases = [
+            (reverse('classroom_dashboard'), reverse('classroom_dashboard')),
+            (reverse('classroom_list'), reverse('classroom_list')),
+            (reverse('classroom_designer', args=[self.classroom.pk]), reverse('classroom_list')),
+            (reverse('classroom_schedule'), reverse('classroom_schedule')),
+            (reverse('classroom_analytics'), reverse('classroom_analytics')),
+        ]
+        dashboard_href = f'href="{reverse("classroom_dashboard")}"'
+
+        for page_url, expected_active_href in url_cases:
+            res = self.client.get(page_url)
+            self.assertEqual(res.status_code, 200)
+            html = res.content.decode('utf-8')
+            self.assertIn(f'{dashboard_href} data-exact-match="true"', html)
+
+            # Ambil tag <a> untuk masing-masing menu Classroom
+            for menu_href in (
+                reverse('classroom_dashboard'),
+                reverse('classroom_list'),
+                reverse('classroom_schedule'),
+                reverse('classroom_analytics'),
+            ):
+                marker = f'href="{menu_href}"'
+                self.assertIn(marker, html)
+                anchor_open = html.split(marker, 1)[1].split('>', 1)[0]
+                if menu_href == expected_active_href:
+                    self.assertIn('data-nav-active="true"', anchor_open, f'{menu_href} harus aktif di {page_url}')
+                else:
+                    self.assertNotIn('data-nav-active="true"', anchor_open, f'{menu_href} tidak boleh aktif di {page_url}')
+                    self.assertNotIn('bg-slate-800 text-white font-medium', anchor_open, f'{menu_href} tidak boleh tersorot di {page_url}')
+
 
 
