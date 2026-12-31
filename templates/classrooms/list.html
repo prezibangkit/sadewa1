@@ -15,8 +15,8 @@
             <i class="fa-solid fa-chalkboard-user"></i>
         </div>
 
-        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div>
+        <div class="relative z-10 flex flex-col-reverse sm:flex-row sm:items-start justify-between gap-4">
+            <div class="min-w-0">
                 <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-semibold mb-2">
                     <i class="fa-solid fa-chalkboard-user"></i>
                     <span>Manajemen Ruang Kelas &amp; Tata Letak Meja / Tempat Duduk</span>
@@ -30,37 +30,15 @@
                 </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-                {% if perms_cls.can_add_classroom %}
+            {% if perms_cls.can_add_classroom %}
+            <div id="classroomListBannerActions" class="flex items-start justify-end flex-shrink-0 self-end sm:self-start">
                 <button type="button" onclick="openClassroomModal()"
-                    class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-amber-950/40 transition flex items-center gap-2 cursor-pointer">
+                    class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-amber-950/40 transition flex items-center gap-2 cursor-pointer whitespace-nowrap">
                     <i class="fa-solid fa-plus"></i>
                     <span>Tambah Kelas</span>
                 </button>
-                {% endif %}
-                {% if perms_cls.can_add_usage and all_classrooms_simple %}
-                <button type="button" onclick="openUsageModal()"
-                    class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-sky-950/40 transition flex items-center gap-2 cursor-pointer">
-                    <i class="fa-solid fa-calendar-plus"></i>
-                    <span>Jadwalkan Diklat</span>
-                </button>
-                {% endif %}
-                <a href="{% url 'classroom_dashboard' %}"
-                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
-                    <i class="fa-solid fa-gauge-high text-emerald-300"></i>
-                    <span>Dashboard</span>
-                </a>
-                <a href="{% url 'classroom_schedule' %}"
-                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
-                    <i class="fa-solid fa-calendar-week text-sky-300"></i>
-                    <span>Jadwal</span>
-                </a>
-                <a href="{% url 'classroom_analytics' %}"
-                    class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
-                    <i class="fa-solid fa-chart-column text-indigo-300"></i>
-                    <span>Analitik</span>
-                </a>
             </div>
+            {% endif %}
         </div>
 
         <!-- KPI Ringkasan -->

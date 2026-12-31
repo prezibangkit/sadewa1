@@ -521,3 +521,29 @@ class ClassroomManagementTests(TestCase):
             content_type='application/json',
         )
         self.assertEqual(res_layout.status_code, 403)
+
+    def test_banner_action_buttons_only_show_primary_button_top_right(self):
+        """Banner Daftar & Denah Kelas hanya menampilkan tombol Tambah Kelas di kanan atas, dan Banner Jadwal hanya menampilkan tombol Jadwalkan Penggunaan Kelas di kanan atas."""
+        self.client.force_login(self.super_admin)
+
+        # 1. Banner Daftar & Denah Kelas
+        res_list = self.client.get(reverse('classroom_list'))
+        self.assertEqual(res_list.status_code, 200)
+        list_html = res_list.content.decode('utf-8')
+        self.assertIn('id="classroomListBannerActions"', list_html)
+        list_banner_section = list_html.split('id="classroomListBannerActions"', 1)[1].split('</div>', 1)[0]
+        self.assertIn('Tambah Kelas', list_banner_section)
+        self.assertNotIn('Jadwalkan Diklat', list_banner_section)
+        self.assertNotIn('Dashboard', list_banner_section)
+        self.assertNotIn('Analitik', list_banner_section)
+
+        # 2. Banner Jadwal Penggunaan Kelas
+        res_sched = self.client.get(reverse('classroom_schedule'))
+        self.assertEqual(res_sched.status_code, 200)
+        sched_html = res_sched.content.decode('utf-8')
+        self.assertIn('id="classroomScheduleBannerActions"', sched_html)
+        sched_banner_section = sched_html.split('id="classroomScheduleBannerActions"', 1)[1].split('</div>', 1)[0]
+        self.assertIn('Jadwalkan Penggunaan Kelas', sched_banner_section)
+        self.assertNotIn('Dashboard', sched_banner_section)
+        self.assertNotIn('Daftar &amp; Denah', sched_banner_section)
+        self.assertNotIn('Analitik', sched_banner_section)
