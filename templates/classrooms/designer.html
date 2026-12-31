@@ -1,0 +1,1134 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Perancang Denah {{ classroom.name }} - Classroom SADEWA{% endblock %}
+{% block header_title %}Perancang Denah Meja &amp; Tempat Duduk &mdash; {{ classroom.name }}{% endblock %}
+
+{% block extra_head %}
+<style>
+    .designer-item {
+        cursor: grab;
+        transition: filter 0.12s ease;
+    }
+    .designer-item:active {
+        cursor: grabbing;
+    }
+    .designer-item.readonly-item {
+        cursor: default;
+    }
+    .designer-item.selected-item {
+        filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.55));
+    }
+    @media print {
+        aside, header, .no-print {
+            display: none !important;
+        }
+        main {
+            padding: 0 !important;
+            background: white !important;
+        }
+        .print-canvas-wrap {
+            border: 1px solid #cbd5e1 !important;
+            box-shadow: none !important;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+
+    <!-- =================================================================== -->
+    <!-- TOP BAR: NAVIGASI, SWITCHER KELAS, INDIKATOR KURSI & AKSI SIMPAN    -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <a href="{% url 'classroom_list' %}" class="no-print px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1.5">
+                <i class="fa-solid fa-arrow-left"></i>
+                <span>Kembali</span>
+            </a>
+
+            <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="text-base sm:text-lg font-black text-slate-900">{{ classroom.name }}</h3>
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">{{ classroom.code }}</span>
+                    <span id="layoutTypeBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {{ classroom.get_layout_type_display }}
+                    </span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                    {% if classroom.location %}<i class="fa-solid fa-location-dot mr-1 text-slate-400"></i>{{ classroom.location }} &bull; {% endif %}
+                    Kapasitas Kelas: <strong id="classroomCapacityDisplay" class="text-slate-800">{{ classroom.capacity }}</strong> kursi
+                    {% if active_usages %}
+                        &bull; <span class="text-rose-600 font-bold">Sedang Dipakai: {{ active_usages.0.training_name }} ({{ active_usages.0.start_date|date:"d/m/Y" }} - {{ active_usages.0.end_date|date:"d/m/Y" }})</span>
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+
+        <div class="no-print flex flex-wrap items-center gap-2 text-xs">
+            <!-- Switcher Kelas -->
+            <select onchange="if(this.value) window.location.href=this.value"
+                class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold outline-none">
+                {% for c in all_classrooms %}
+                <option value="{% url 'classroom_designer' c.id %}" {% if c.id == classroom.id %}selected{% endif %}>
+                    {{ c.name }} ({{ c.capacity }} kursi)
+                </option>
+                {% endfor %}
+            </select>
+
+            <!-- Live Indikator Kursi di Denah -->
+            <div id="seatCounterBadge" class="px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 font-bold flex items-center gap-1.5">
+                <i class="fa-solid fa-chair"></i>
+                <span>Kursi Denah: <strong id="liveSeatCount">0</strong> / <strong id="liveCapCount">{{ classroom.capacity }}</strong></span>
+            </div>
+
+            {% if perms_cls.can_edit_layout %}
+            <button type="button" id="btnUndo" onclick="undoLayout()" disabled
+                class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 font-bold transition cursor-pointer" title="Undo (Ctrl+Z)">
+                <i class="fa-solid fa-rotate-left"></i>
+            </button>
+            <button type="button" id="btnRedo" onclick="redoLayout()" disabled
+                class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 font-bold transition cursor-pointer" title="Redo (Ctrl+Y)">
+                <i class="fa-solid fa-rotate-right"></i>
+            </button>
+            <button type="button" id="btnToggleSnap" onclick="toggleSnapGrid()"
+                class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold transition flex items-center gap-1.5 cursor-pointer" title="Aktif/nonaktifkan Snap ke Grid">
+                <i class="fa-solid fa-border-all"></i>
+                <span class="hidden sm:inline">Grid: ON</span>
+            </button>
+            {% endif %}
+
+            <button type="button" onclick="window.print()"
+                class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-print"></i>
+                <span class="hidden sm:inline">Cetak</span>
+            </button>
+
+            {% if perms_cls.can_edit_layout %}
+            <button type="button" id="btnSaveLayout" onclick="saveClassroomLayout()"
+                class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold shadow-md shadow-blue-600/20 transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>Simpan Denah</span>
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Banner Status Simpan / Read-Only -->
+    <div id="designerToast" class="hidden p-3 rounded-xl text-xs font-bold flex items-center justify-between"></div>
+    {% if not perms_cls.can_edit_layout %}
+    <div class="no-print p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
+        <i class="fa-solid fa-eye text-amber-600"></i>
+        <span><strong>Mode Lihat Saja:</strong> Hanya Super Admin dan Admin Asrama (atau role berizin) yang dapat merancang dan menyimpan posisi meja &amp; tempat duduk.</span>
+    </div>
+    {% endif %}
+
+    <!-- =================================================================== -->
+    <!-- WORKSPACE 3 KOLOM: PRESET & ELEMEN | KANVAS SVG | PROPERTI & DIKLAT -->
+    <!-- =================================================================== -->
+    <div class="grid grid-cols-1 {% if perms_cls.can_edit_layout %}xl:grid-cols-12{% else %}xl:grid-cols-12{% endif %} gap-4 items-start">
+
+        <!-- PANEL KIRI: PRESET TATA LETAK & TAMBAH ELEMEN (Hanya Editor) -->
+        {% if perms_cls.can_edit_layout %}
+        <div class="no-print xl:col-span-3 space-y-4">
+            <!-- Preset Generator -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3 text-xs">
+                <div class="flex items-center justify-between">
+                    <h4 class="font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-wand-magic-sparkles text-indigo-600"></i>
+                        <span>Pola Tata Letak (Preset)</span>
+                    </h4>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="selectPresetType('rows_columns')" data-preset-btn="rows_columns"
+                        class="preset-btn p-2.5 rounded-xl border text-left transition cursor-pointer hover:border-blue-400">
+                        <div class="flex items-center gap-1.5 font-bold text-slate-800">
+                            <i class="fa-solid fa-table-cells text-blue-600"></i>
+                            <span>Rows / Cols</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 mt-0.5">Baris &amp; kolom klasikal</p>
+                    </button>
+                    <button type="button" onclick="selectPresetType('u_shape')" data-preset-btn="u_shape"
+                        class="preset-btn p-2.5 rounded-xl border text-left transition cursor-pointer hover:border-blue-400">
+                        <div class="flex items-center gap-1.5 font-bold text-slate-800">
+                            <i class="fa-solid fa-magnet rotate-180 text-indigo-600"></i>
+                            <span>U-Shape</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 mt-0.5">Meja melingkar huruf U</p>
+                    </button>
+                    <button type="button" onclick="selectPresetType('double_u_shape')" data-preset-btn="double_u_shape"
+                        class="preset-btn p-2.5 rounded-xl border text-left transition cursor-pointer hover:border-blue-400">
+                        <div class="flex items-center gap-1.5 font-bold text-slate-800">
+                            <i class="fa-solid fa-layer-group text-violet-600"></i>
+                            <span>Double U</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 mt-0.5">U luar &amp; U dalam</p>
+                    </button>
+                    <button type="button" onclick="selectPresetType('groups')" data-preset-btn="groups"
+                        class="preset-btn p-2.5 rounded-xl border text-left transition cursor-pointer hover:border-blue-400">
+                        <div class="flex items-center gap-1.5 font-bold text-slate-800">
+                            <i class="fa-solid fa-people-group text-emerald-600"></i>
+                            <span>Groups</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 mt-0.5">Meja diskusi kelompok</p>
+                    </button>
+                    <button type="button" onclick="selectPresetType('theater')" data-preset-btn="theater"
+                        class="preset-btn p-2.5 rounded-xl border text-left transition cursor-pointer hover:border-blue-400">
+                        <div class="flex items-center gap-1.5 font-bold text-slate-800">
+                            <i class="fa-solid fa-chair text-amber-600"></i>
+                            <span>Theater</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 mt-0.5">Kursi berbaris seminar</p>
+                    </button>
+                    <button type="button" onclick="selectPresetType('boardroom')" data-preset-btn="boardroom"
+                        class="preset-btn p-2.5 rounded-xl border text-left transition cursor-pointer hover:border-blue-400">
+                        <div class="flex items-center gap-1.5 font-bold text-slate-800">
+                            <i class="fa-solid fa-handshake text-teal-600"></i>
+                            <span>Boardroom</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 mt-0.5">Meja panjang rapat</p>
+                    </button>
+                </div>
+
+                <!-- Opsi Preset -->
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Target Kursi</label>
+                            <input type="number" id="presetCapacityInput" min="1" max="300" value="{{ classroom.capacity }}"
+                                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800 outline-none">
+                        </div>
+                        <div id="presetSeatsPerDeskWrap">
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1" id="presetPerUnitLabel">Kursi / Meja</label>
+                            <input type="number" id="presetSeatsPerUnit" min="1" max="10" value="2"
+                                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800 outline-none">
+                        </div>
+                    </div>
+                    <div id="presetColsWrap">
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Jumlah Kolom</label>
+                        <input type="number" id="presetColsInput" min="1" max="14" value="4"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800 outline-none">
+                    </div>
+
+                    <button type="button" onclick="applySelectedPreset()"
+                        class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-sparkles"></i>
+                        <span>Terapkan Pola ke Kanvas</span>
+                    </button>
+                </div>
+
+                <label class="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer pt-1">
+                    <input type="checkbox" id="syncCapacityCheckbox" class="rounded border-slate-300 text-blue-600">
+                    <span>Sinkronkan kapasitas kelas sesuai jumlah kursi di denah saat simpan</span>
+                </label>
+            </div>
+
+            <!-- Tambah Elemen Manual -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2.5 text-xs">
+                <h4 class="font-extrabold text-slate-800 flex items-center gap-1.5">
+                    <i class="fa-solid fa-shapes text-blue-600"></i>
+                    <span>Tambah Elemen Manual</span>
+                </h4>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" onclick="addManualItem('desk', 2)" class="px-2.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold border border-blue-200 transition cursor-pointer text-left">
+                        <i class="fa-solid fa-plus text-[10px] mr-1"></i>Meja 2 Kursi
+                    </button>
+                    <button type="button" onclick="addManualItem('desk', 1)" class="px-2.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold border border-blue-200 transition cursor-pointer text-left">
+                        <i class="fa-solid fa-plus text-[10px] mr-1"></i>Meja 1 Kursi
+                    </button>
+                    <button type="button" onclick="addManualItem('group_table', 6)" class="px-2.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold border border-indigo-200 transition cursor-pointer text-left">
+                        <i class="fa-solid fa-plus text-[10px] mr-1"></i>Meja Kelompok
+                    </button>
+                    <button type="button" onclick="addManualItem('chair', 1)" class="px-2.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold border border-sky-200 transition cursor-pointer text-left">
+                        <i class="fa-solid fa-plus text-[10px] mr-1"></i>Kursi Tunggal
+                    </button>
+                    <button type="button" onclick="addManualItem('podium', 1)" class="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold border border-amber-200 transition cursor-pointer text-left">
+                        <i class="fa-solid fa-plus text-[10px] mr-1"></i>Meja Instruktur
+                    </button>
+                    <button type="button" onclick="addManualItem('whiteboard', 0)" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border border-slate-300 transition cursor-pointer text-left">
+                        <i class="fa-solid fa-plus text-[10px] mr-1"></i>Papan Tulis
+                    </button>
+                    <button type="button" onclick="addManualItem('door', 0)" class="col-span-2 px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold border border-emerald-200 transition cursor-pointer text-center">
+                        <i class="fa-solid fa-door-open text-[10px] mr-1"></i>Tambah Pintu Masuk
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- KANVAS TENGAH: DENAH RUANG KELAS INTERAKTIF (SVG) -->
+        <div class="{% if perms_cls.can_edit_layout %}xl:col-span-6{% else %}xl:col-span-9{% endif %} space-y-3">
+            <div class="print-canvas-wrap bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                    <span class="font-bold flex items-center gap-1.5">
+                        <i class="fa-solid fa-compass text-blue-600"></i>
+                        <span>Denah Ruang Kelas (Geser meja/kursi untuk mengatur posisi)</span>
+                    </span>
+                    <div class="flex items-center gap-3">
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-blue-100 border border-blue-600 inline-block"></span>Meja</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>Kursi</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-amber-100 border border-amber-600 inline-block"></span>Instruktur</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span>Pintu</span>
+                    </div>
+                </div>
+
+                <div class="p-2 sm:p-4 bg-slate-100/80">
+                    <svg id="classroomCanvas" viewBox="0 0 960 600" class="w-full h-auto bg-white rounded-xl border border-slate-300 shadow-inner select-none touch-none"></svg>
+                </div>
+
+                {% if perms_cls.can_edit_layout %}
+                <div class="no-print px-4 py-2 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>Tips: Klik objek untuk mengubah label/kursi/rotasi &bull; Drag untuk memindahkan &bull; Tombol <kbd class="px-1.5 py-0.5 bg-white border rounded font-mono">R</kbd> putar 90&deg;, <kbd class="px-1.5 py-0.5 bg-white border rounded font-mono">Del</kbd> hapus.</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- PANEL KANAN: PROPERTI ELEMEN TERPILIH & PENGGUNAAN DIKLAT -->
+        <div class="no-print xl:col-span-3 space-y-4">
+            {% if perms_cls.can_edit_layout %}
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs text-xs space-y-3">
+                <h4 class="font-extrabold text-slate-800 flex items-center gap-1.5">
+                    <i class="fa-solid fa-sliders text-blue-600"></i>
+                    <span>Properti Elemen Terpilih</span>
+                </h4>
+
+                <div id="noSelectionPanel" class="py-6 text-center text-slate-400 space-y-1.5">
+                    <i class="fa-solid fa-arrow-pointer text-2xl text-slate-300"></i>
+                    <p class="text-[11px]">Klik meja, kursi, podium, atau elemen lain di kanvas untuk mengubah propertinya.</p>
+                </div>
+
+                <div id="selectionPropsPanel" class="hidden space-y-3">
+                    <div>
+                        <label class="block font-bold text-slate-600 mb-1">Label Elemen</label>
+                        <input type="text" id="propLabel" maxlength="40" oninput="updateSelectedProp('label', this.value)"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 outline-none font-semibold">
+                    </div>
+
+                    <div id="propSeatsWrap" class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">Jumlah Kursi</label>
+                            <input type="number" id="propSeats" min="0" max="40" oninput="updateSelectedProp('seats', parseInt(this.value || '0', 10))"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-blue-500 outline-none font-bold">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">Posisi Kursi</label>
+                            <select id="propSeatSide" onchange="updateSelectedProp('seat_side', this.value)"
+                                class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white outline-none">
+                                <option value="bottom">Bawah</option>
+                                <option value="top">Atas</option>
+                                <option value="left">Kiri</option>
+                                <option value="right">Kanan</option>
+                                <option value="around">Keliling</option>
+                                <option value="none">Tanpa Kursi</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">Lebar (px)</label>
+                            <input type="number" id="propWidth" min="20" max="500" step="5" oninput="updateSelectedProp('w', parseInt(this.value || '40', 10))"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-600 mb-1">Tinggi (px)</label>
+                            <input type="number" id="propHeight" min="18" max="450" step="5" oninput="updateSelectedProp('h', parseInt(this.value || '40', 10))"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="font-bold text-slate-600">Rotasi</label>
+                            <span id="propRotationLabel" class="font-mono font-bold text-blue-700">0&deg;</span>
+                        </div>
+                        <div class="grid grid-cols-4 gap-1.5">
+                            <button type="button" onclick="rotateSelected(-90)" class="py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">-90&deg;</button>
+                            <button type="button" onclick="rotateSelected(-15)" class="py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">-15&deg;</button>
+                            <button type="button" onclick="rotateSelected(15)" class="py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">+15&deg;</button>
+                            <button type="button" onclick="rotateSelected(90)" class="py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">+90&deg;</button>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2">
+                        <button type="button" onclick="duplicateSelectedItem()"
+                            class="py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold transition flex items-center justify-center gap-1 cursor-pointer">
+                            <i class="fa-regular fa-copy"></i>
+                            <span>Duplikasi</span>
+                        </button>
+                        <button type="button" onclick="deleteSelectedItem()"
+                            class="py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold transition flex items-center justify-center gap-1 cursor-pointer">
+                            <i class="fa-solid fa-trash"></i>
+                            <span>Hapus</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Jadwal Diklat pada Kelas Ini -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs text-xs space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h4 class="font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-graduation-cap text-sky-600"></i>
+                        <span>Penggunaan Kelas Ini</span>
+                    </h4>
+                    {% if perms_cls.can_add_usage %}
+                    <button type="button" onclick="openUsageModal({{ classroom.id }})"
+                        class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] cursor-pointer transition">
+                        + Jadwal
+                    </button>
+                    {% endif %}
+                </div>
+
+                {% if active_usages %}
+                <div class="space-y-2">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-rose-600">Sedang Berjalan Hari Ini</p>
+                    {% for u in active_usages %}
+                    <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 space-y-0.5">
+                        <p class="font-extrabold text-rose-900">{{ u.training_name }}</p>
+                        <p class="text-[11px] text-rose-700">{{ u.start_date|date:"d/m/Y" }} s.d. {{ u.end_date|date:"d/m/Y" }}</p>
+                        {% if u.pic_name %}<p class="text-[10px] text-slate-600">PIC: {{ u.pic_name }}</p>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if upcoming_usages %}
+                <div class="space-y-2">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-blue-600">Jadwal Mendatang</p>
+                    {% for u in upcoming_usages %}
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
+                        <p class="font-bold text-slate-800">{{ u.training_name }}</p>
+                        <p class="text-[11px] text-slate-600">{{ u.start_date|date:"d/m/Y" }} s.d. {{ u.end_date|date:"d/m/Y" }}</p>
+                        {% if u.participants_count %}<p class="text-[10px] text-slate-500">{{ u.participants_count }} peserta</p>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if not active_usages and not upcoming_usages %}
+                <p class="text-[11px] text-slate-400 italic">Belum ada diklat yang dijadwalkan di kelas ini.</p>
+                {% endif %}
+
+                <a href="{% url 'classroom_schedule' %}?classroom={{ classroom.id }}"
+                    class="block text-center py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">
+                    Lihat Semua Jadwal Kelas Ini
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% with modal_classrooms=all_classrooms %}
+{% include 'classrooms/partials/usage_modal.html' %}
+{% endwith %}
+
+<script>
+    const CAN_EDIT_LAYOUT = {{ perms_cls.can_edit_layout|yesno:"true,false" }};
+    const CLASSROOM_ID = {{ classroom.id }};
+    let CLASSROOM_CAPACITY = {{ classroom.capacity }};
+    let layoutState = {{ layout_config_json|safe }};
+    let activePresetType = layoutState.layout_type || '{{ classroom.layout_type }}';
+    let selectedItemId = null;
+    let snapToGrid = true;
+    let historyStack = [];
+    let redoStack = [];
+    let dragInfo = null;
+
+    const LAYOUT_LABELS = {
+        rows_columns: 'Rows / Columns (Klasikal)',
+        u_shape: 'U-Shape (Bentuk U)',
+        double_u_shape: 'Double U-Shape (U Ganda)',
+        groups: 'Groups (Kelompok / Cluster)',
+        theater: 'Theater / Auditorium',
+        boardroom: 'Boardroom / Konferensi',
+        custom: 'Custom (Kustom)',
+    };
+
+    function _cloneState(st) {
+        return JSON.parse(JSON.stringify(st));
+    }
+
+    function pushHistory() {
+        historyStack.push(_cloneState(layoutState));
+        if (historyStack.length > 40) historyStack.shift();
+        redoStack = [];
+        _updateUndoButtons();
+    }
+
+    function _updateUndoButtons() {
+        const u = document.getElementById('btnUndo');
+        const r = document.getElementById('btnRedo');
+        if (u) u.disabled = historyStack.length === 0;
+        if (r) r.disabled = redoStack.length === 0;
+    }
+
+    function undoLayout() {
+        if (!historyStack.length) return;
+        redoStack.push(_cloneState(layoutState));
+        layoutState = historyStack.pop();
+        selectedItemId = null;
+        _updateUndoButtons();
+        renderCanvas();
+        syncPropsPanel();
+    }
+
+    function redoLayout() {
+        if (!redoStack.length) return;
+        historyStack.push(_cloneState(layoutState));
+        layoutState = redoStack.pop();
+        selectedItemId = null;
+        _updateUndoButtons();
+        renderCanvas();
+        syncPropsPanel();
+    }
+
+    function toggleSnapGrid() {
+        snapToGrid = !snapToGrid;
+        const btn = document.getElementById('btnToggleSnap');
+        if (btn) {
+            btn.className = snapToGrid
+                ? 'px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold transition flex items-center gap-1.5 cursor-pointer'
+                : 'px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 font-bold transition flex items-center gap-1.5 cursor-pointer';
+            btn.innerHTML = `<i class="fa-solid fa-border-all"></i><span class="hidden sm:inline">Grid: ${snapToGrid ? 'ON' : 'OFF'}</span>`;
+        }
+        renderCanvas();
+    }
+
+    function countSeats(state) {
+        let total = 0;
+        (state.items || []).forEach(it => {
+            if (['whiteboard', 'door', 'podium'].includes(it.kind)) return;
+            total += Math.max(0, parseInt(it.seats || 0, 10));
+        });
+        return total;
+    }
+
+    function updateSeatCounterUI() {
+        const seats = countSeats(layoutState);
+        const liveEl = document.getElementById('liveSeatCount');
+        const capEl = document.getElementById('liveCapCount');
+        const badge = document.getElementById('seatCounterBadge');
+        if (liveEl) liveEl.textContent = seats;
+        if (capEl) capEl.textContent = CLASSROOM_CAPACITY;
+        if (badge) {
+            if (seats === CLASSROOM_CAPACITY) {
+                badge.className = 'px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold flex items-center gap-1.5';
+            } else if (seats > CLASSROOM_CAPACITY) {
+                badge.className = 'px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 font-bold flex items-center gap-1.5';
+            } else {
+                badge.className = 'px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 font-bold flex items-center gap-1.5';
+            }
+        }
+        const badgeType = document.getElementById('layoutTypeBadge');
+        if (badgeType) {
+            badgeType.textContent = LAYOUT_LABELS[layoutState.layout_type] || 'Custom';
+        }
+    }
+
+    function selectPresetType(type) {
+        activePresetType = type;
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            const isSel = btn.dataset.presetBtn === type;
+            btn.className = isSel
+                ? 'preset-btn p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50/70 text-left transition cursor-pointer shadow-2xs'
+                : 'preset-btn p-2.5 rounded-xl border border-slate-200 bg-white text-left transition cursor-pointer hover:border-blue-400';
+        });
+
+        const perUnitWrap = document.getElementById('presetSeatsPerDeskWrap');
+        const perUnitLbl = document.getElementById('presetPerUnitLabel');
+        const perUnitInp = document.getElementById('presetSeatsPerUnit');
+        const colsWrap = document.getElementById('presetColsWrap');
+        const colsInp = document.getElementById('presetColsInput');
+
+        if (type === 'groups') {
+            perUnitWrap.classList.remove('hidden');
+            perUnitLbl.textContent = 'Kursi / Kelompok';
+            perUnitInp.value = 6;
+            colsWrap.classList.add('hidden');
+        } else if (type === 'rows_columns') {
+            perUnitWrap.classList.remove('hidden');
+            perUnitLbl.textContent = 'Kursi / Meja';
+            perUnitInp.value = 2;
+            colsWrap.classList.remove('hidden');
+            colsInp.value = 4;
+        } else if (type === 'theater') {
+            perUnitWrap.classList.add('hidden');
+            colsWrap.classList.remove('hidden');
+            colsInp.value = 8;
+        } else if (type === 'boardroom') {
+            perUnitWrap.classList.add('hidden');
+            colsWrap.classList.add('hidden');
+        } else {
+            perUnitWrap.classList.remove('hidden');
+            perUnitLbl.textContent = 'Kursi / Meja';
+            perUnitInp.value = 2;
+            colsWrap.classList.add('hidden');
+        }
+    }
+
+    async function applySelectedPreset() {
+        const cap = parseInt(document.getElementById('presetCapacityInput').value || CLASSROOM_CAPACITY, 10);
+        const perUnit = parseInt(document.getElementById('presetSeatsPerUnit').value || '2', 10);
+        const cols = parseInt(document.getElementById('presetColsInput').value || '4', 10);
+        const opts = {};
+        if (activePresetType === 'groups') {
+            opts.seats_per_group = perUnit;
+        } else {
+            opts.seats_per_desk = perUnit;
+            opts.cols = cols;
+        }
+
+        try {
+            const res = await fetch(`/api/classrooms/${CLASSROOM_ID}/layout/preset/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': _getClassroomCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    layout_type: activePresetType,
+                    capacity: cap,
+                    options: opts,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showDesignerToast(data.error || 'Gagal membuat preset denah.', true);
+                return;
+            }
+            pushHistory();
+            layoutState = data.layout_config;
+            selectedItemId = null;
+            renderCanvas();
+            syncPropsPanel();
+            showDesignerToast(`Pola "${LAYOUT_LABELS[activePresetType] || activePresetType}" diterapkan (${data.layout_seats_count} kursi). Klik "Simpan Denah" untuk menyimpan perubahan.`, false);
+        } catch (err) {
+            showDesignerToast('Kesalahan jaringan saat memuat preset.', true);
+        }
+    }
+
+    function addManualItem(kind, seats) {
+        if (!CAN_EDIT_LAYOUT) return;
+        pushHistory();
+        const existingCount = (layoutState.items || []).filter(i => i.kind === kind).length + 1;
+        let item;
+        if (kind === 'desk') {
+            item = {
+                id: `desk-${Date.now()}`,
+                kind: 'desk',
+                label: `M${existingCount}`,
+                x: 420,
+                y: 260,
+                w: seats >= 2 ? 96 : 64,
+                h: 40,
+                rotation: 0,
+                seats: seats,
+                seat_side: 'bottom',
+            };
+        } else if (kind === 'group_table') {
+            item = {
+                id: `group-${Date.now()}`,
+                kind: 'group_table',
+                label: `Kelompok ${existingCount}`,
+                x: 420,
+                y: 250,
+                w: 110,
+                h: 82,
+                rotation: 0,
+                seats: seats || 6,
+                seat_side: 'around',
+            };
+        } else if (kind === 'chair') {
+            item = {
+                id: `chair-${Date.now()}`,
+                kind: 'chair',
+                label: `K${existingCount}`,
+                x: 460,
+                y: 280,
+                w: 32,
+                h: 32,
+                rotation: 0,
+                seats: 1,
+                seat_side: 'self',
+            };
+        } else if (kind === 'podium') {
+            item = {
+                id: `podium-${Date.now()}`,
+                kind: 'podium',
+                label: 'Meja Instruktur',
+                x: 410,
+                y: 70,
+                w: 140,
+                h: 42,
+                rotation: 0,
+                seats: 1,
+                seat_side: 'top',
+            };
+        } else if (kind === 'whiteboard') {
+            item = {
+                id: `board-${Date.now()}`,
+                kind: 'whiteboard',
+                label: 'Papan Tulis / Layar',
+                x: 280,
+                y: 20,
+                w: 400,
+                h: 26,
+                rotation: 0,
+                seats: 0,
+                seat_side: 'none',
+            };
+        } else {
+            item = {
+                id: `door-${Date.now()}`,
+                kind: 'door',
+                label: 'Pintu',
+                x: 20,
+                y: 520,
+                w: 56,
+                h: 24,
+                rotation: 0,
+                seats: 0,
+                seat_side: 'none',
+            };
+        }
+        layoutState.items = layoutState.items || [];
+        layoutState.items.push(item);
+        layoutState.layout_type = 'custom';
+        selectedItemId = item.id;
+        renderCanvas();
+        syncPropsPanel();
+    }
+
+    function _getSelectedItem() {
+        if (!selectedItemId) return null;
+        return (layoutState.items || []).find(i => i.id === selectedItemId) || null;
+    }
+
+    function syncPropsPanel() {
+        if (!CAN_EDIT_LAYOUT) return;
+        const noSel = document.getElementById('noSelectionPanel');
+        const panel = document.getElementById('selectionPropsPanel');
+        const item = _getSelectedItem();
+        if (!item) {
+            noSel.classList.remove('hidden');
+            panel.classList.add('hidden');
+            return;
+        }
+        noSel.classList.add('hidden');
+        panel.classList.remove('hidden');
+
+        document.getElementById('propLabel').value = item.label || '';
+        document.getElementById('propWidth').value = item.w || 60;
+        document.getElementById('propHeight').value = item.h || 40;
+        document.getElementById('propRotationLabel').textContent = `${item.rotation || 0}°`;
+
+        const seatsWrap = document.getElementById('propSeatsWrap');
+        if (['whiteboard', 'door', 'chair'].includes(item.kind)) {
+            seatsWrap.classList.add('hidden');
+        } else {
+            seatsWrap.classList.remove('hidden');
+            document.getElementById('propSeats').value = item.seats || 0;
+            document.getElementById('propSeatSide').value = item.seat_side || 'bottom';
+        }
+    }
+
+    function updateSelectedProp(field, val) {
+        const item = _getSelectedItem();
+        if (!item || !CAN_EDIT_LAYOUT) return;
+        if (field === 'w') val = Math.max(20, Math.min(500, isNaN(val) ? item.w : val));
+        if (field === 'h') val = Math.max(18, Math.min(450, isNaN(val) ? item.h : val));
+        if (field === 'seats') val = Math.max(0, Math.min(40, isNaN(val) ? 0 : val));
+        item[field] = val;
+        if (layoutState.layout_type !== 'custom') {
+            // Biarkan preset type tetap jika hanya edit label, ubah ke custom jika ubah geometri/kursi
+            if (field !== 'label') layoutState.layout_type = 'custom';
+        }
+        renderCanvas();
+    }
+
+    function rotateSelected(delta) {
+        const item = _getSelectedItem();
+        if (!item || !CAN_EDIT_LAYOUT) return;
+        pushHistory();
+        item.rotation = (((item.rotation || 0) + delta) % 360 + 360) % 360;
+        layoutState.layout_type = 'custom';
+        document.getElementById('propRotationLabel').textContent = `${item.rotation}°`;
+        renderCanvas();
+    }
+
+    function duplicateSelectedItem() {
+        const item = _getSelectedItem();
+        if (!item || !CAN_EDIT_LAYOUT) return;
+        pushHistory();
+        const copy = JSON.parse(JSON.stringify(item));
+        copy.id = `${item.kind}-${Date.now()}`;
+        copy.x = Math.min((layoutState.canvas_width || 960) - copy.w - 10, (copy.x || 0) + 20);
+        copy.y = Math.min((layoutState.canvas_height || 600) - copy.h - 10, (copy.y || 0) + 20);
+        layoutState.items.push(copy);
+        layoutState.layout_type = 'custom';
+        selectedItemId = copy.id;
+        renderCanvas();
+        syncPropsPanel();
+    }
+
+    function deleteSelectedItem() {
+        if (!selectedItemId || !CAN_EDIT_LAYOUT) return;
+        pushHistory();
+        layoutState.items = (layoutState.items || []).filter(i => i.id !== selectedItemId);
+        layoutState.layout_type = 'custom';
+        selectedItemId = null;
+        renderCanvas();
+        syncPropsPanel();
+    }
+
+    // =========================================================================
+    // SVG RENDERER & POINTER DRAG-AND-DROP
+    // =========================================================================
+    function _calcDesignerSeats(x, y, w, h, count, side) {
+        const pts = [];
+        const pad = 13;
+        if (side === 'around') {
+            const cx = x + w / 2, cy = y + h / 2;
+            const rx = w / 2 + pad, ry = h / 2 + pad;
+            for (let i = 0; i < count; i++) {
+                const ang = (Math.PI * 2 * i) / count - Math.PI / 2;
+                pts.push({ x: cx + Math.cos(ang) * rx, y: cy + Math.sin(ang) * ry });
+            }
+        } else if (side === 'top') {
+            for (let i = 0; i < count; i++) {
+                pts.push({ x: x + ((i + 0.5) * w) / count, y: y - pad });
+            }
+        } else if (side === 'left') {
+            for (let i = 0; i < count; i++) {
+                pts.push({ x: x - pad, y: y + ((i + 0.5) * h) / count });
+            }
+        } else if (side === 'right') {
+            for (let i = 0; i < count; i++) {
+                pts.push({ x: x + w + pad, y: y + ((i + 0.5) * h) / count });
+            }
+        } else if (side === 'bottom') {
+            for (let i = 0; i < count; i++) {
+                pts.push({ x: x + ((i + 0.5) * w) / count, y: y + h + pad });
+            }
+        }
+        return pts;
+    }
+
+    function renderCanvas() {
+        const svg = document.getElementById('classroomCanvas');
+        if (!svg) return;
+        const ns = 'http://www.w3.org/2000/svg';
+        const cw = layoutState.canvas_width || 960;
+        const ch = layoutState.canvas_height || 600;
+        svg.setAttribute('viewBox', `0 0 ${cw} ${ch}`);
+        svg.innerHTML = '';
+
+        // Grid pattern
+        const defs = document.createElementNS(ns, 'defs');
+        const pat = document.createElementNS(ns, 'pattern');
+        pat.setAttribute('id', 'designerGrid');
+        pat.setAttribute('width', '20');
+        pat.setAttribute('height', '20');
+        pat.setAttribute('patternUnits', 'userSpaceOnUse');
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'M 20 0 L 0 0 0 20');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', snapToGrid ? '#e2e8f0' : '#f1f5f9');
+        path.setAttribute('stroke-width', '1');
+        pat.appendChild(path);
+        defs.appendChild(pat);
+        svg.appendChild(defs);
+
+        const bgRect = document.createElementNS(ns, 'rect');
+        bgRect.setAttribute('width', cw);
+        bgRect.setAttribute('height', ch);
+        bgRect.setAttribute('fill', 'url(#designerGrid)');
+        bgRect.addEventListener('pointerdown', () => {
+            if (selectedItemId !== null) {
+                selectedItemId = null;
+                renderCanvas();
+                syncPropsPanel();
+            }
+        });
+        svg.appendChild(bgRect);
+
+        // Label Orientasi Depan / Belakang
+        const frontLbl = document.createElementNS(ns, 'text');
+        frontLbl.setAttribute('x', cw / 2);
+        frontLbl.setAttribute('y', 14);
+        frontLbl.setAttribute('text-anchor', 'middle');
+        frontLbl.setAttribute('font-size', '10');
+        frontLbl.setAttribute('font-weight', '700');
+        frontLbl.setAttribute('fill', '#94a3b8');
+        frontLbl.textContent = 'DEPAN KELAS';
+        svg.appendChild(frontLbl);
+
+        const backLbl = document.createElementNS(ns, 'text');
+        backLbl.setAttribute('x', cw / 2);
+        backLbl.setAttribute('y', ch - 8);
+        backLbl.setAttribute('text-anchor', 'middle');
+        backLbl.setAttribute('font-size', '10');
+        backLbl.setAttribute('font-weight', '700');
+        backLbl.setAttribute('fill', '#94a3b8');
+        backLbl.textContent = 'BELAKANG KELAS';
+        svg.appendChild(backLbl);
+
+        // Render setiap item
+        (layoutState.items || []).forEach(item => {
+            const g = document.createElementNS(ns, 'g');
+            const isSel = item.id === selectedItemId;
+            g.setAttribute('class', `designer-item ${CAN_EDIT_LAYOUT ? '' : 'readonly-item'} ${isSel ? 'selected-item' : ''}`);
+            g.dataset.itemId = item.id;
+
+            const x = item.x || 0, y = item.y || 0, w = item.w || 60, h = item.h || 40;
+            const cx = x + w / 2, cy = y + h / 2;
+            if (item.rotation) {
+                g.setAttribute('transform', `rotate(${item.rotation} ${cx} ${cy})`);
+            }
+
+            const kind = item.kind || 'desk';
+            const seats = parseInt(item.seats || 0, 10);
+            const side = item.seat_side || 'bottom';
+
+            // Gambar kursi-kursi pada meja
+            if (seats > 0 && !['whiteboard', 'door', 'chair'].includes(kind)) {
+                const coords = _calcDesignerSeats(x, y, w, h, seats, side);
+                coords.forEach((pt, idx) => {
+                    const seatCircle = document.createElementNS(ns, 'circle');
+                    seatCircle.setAttribute('cx', pt.x);
+                    seatCircle.setAttribute('cy', pt.y);
+                    seatCircle.setAttribute('r', '8.5');
+                    seatCircle.setAttribute('fill', kind === 'podium' ? '#f59e0b' : '#3b82f6');
+                    seatCircle.setAttribute('stroke', '#ffffff');
+                    seatCircle.setAttribute('stroke-width', '2');
+                    g.appendChild(seatCircle);
+                });
+            }
+
+            // Badan objek (Meja / Kursi / Papan Tulis / Podium / Pintu)
+            const shape = document.createElementNS(ns, 'rect');
+            shape.setAttribute('x', x);
+            shape.setAttribute('y', y);
+            shape.setAttribute('width', w);
+            shape.setAttribute('height', h);
+            shape.setAttribute('rx', kind === 'chair' ? '999' : (kind === 'group_table' ? '14' : '8'));
+
+            if (kind === 'whiteboard') {
+                shape.setAttribute('fill', '#1e293b');
+                shape.setAttribute('stroke', isSel ? '#38bdf8' : '#0f172a');
+                shape.setAttribute('stroke-width', isSel ? '3' : '2');
+            } else if (kind === 'podium') {
+                shape.setAttribute('fill', '#fef3c7');
+                shape.setAttribute('stroke', isSel ? '#2563eb' : '#d97706');
+                shape.setAttribute('stroke-width', isSel ? '3' : '2');
+            } else if (kind === 'door') {
+                shape.setAttribute('fill', '#10b981');
+                shape.setAttribute('stroke', isSel ? '#2563eb' : '#047857');
+                shape.setAttribute('stroke-width', isSel ? '3' : '2');
+            } else if (kind === 'chair') {
+                shape.setAttribute('fill', '#3b82f6');
+                shape.setAttribute('stroke', isSel ? '#1e3a8a' : '#ffffff');
+                shape.setAttribute('stroke-width', isSel ? '3' : '2');
+            } else if (kind === 'group_table') {
+                shape.setAttribute('fill', '#e0e7ff');
+                shape.setAttribute('stroke', isSel ? '#2563eb' : '#4f46e5');
+                shape.setAttribute('stroke-width', isSel ? '3' : '2');
+            } else {
+                shape.setAttribute('fill', '#dbeafe');
+                shape.setAttribute('stroke', isSel ? '#1d4ed8' : '#2563eb');
+                shape.setAttribute('stroke-width', isSel ? '3' : '2');
+            }
+            g.appendChild(shape);
+
+            // Label di tengah objek
+            if (item.label) {
+                const txt = document.createElementNS(ns, 'text');
+                txt.setAttribute('x', cx);
+                txt.setAttribute('y', cy + 4);
+                txt.setAttribute('text-anchor', 'middle');
+                txt.setAttribute('font-size', kind === 'chair' ? '9' : (w < 50 ? '10' : '11'));
+                txt.setAttribute('font-weight', '700');
+                txt.setAttribute('fill', (kind === 'whiteboard' || kind === 'door' || kind === 'chair') ? '#ffffff' : '#1e293b');
+                txt.setAttribute('pointer-events', 'none');
+                txt.textContent = item.label;
+                g.appendChild(txt);
+            }
+
+            if (CAN_EDIT_LAYOUT) {
+                g.addEventListener('pointerdown', ev => startDrag(ev, item.id));
+            }
+            svg.appendChild(g);
+        });
+
+        updateSeatCounterUI();
+    }
+
+    function _svgCoordsFromEvent(ev) {
+        const svg = document.getElementById('classroomCanvas');
+        const rect = svg.getBoundingClientRect();
+        const cw = layoutState.canvas_width || 960;
+        const ch = layoutState.canvas_height || 600;
+        return {
+            x: ((ev.clientX - rect.left) / rect.width) * cw,
+            y: ((ev.clientY - rect.top) / rect.height) * ch,
+        };
+    }
+
+    function startDrag(ev, itemId) {
+        ev.stopPropagation();
+        const item = (layoutState.items || []).find(i => i.id === itemId);
+        if (!item) return;
+        selectedItemId = itemId;
+        const pt = _svgCoordsFromEvent(ev);
+        dragInfo = {
+            itemId,
+            startX: pt.x,
+            startY: pt.y,
+            origX: item.x || 0,
+            origY: item.y || 0,
+            moved: false,
+            snapshot: _cloneState(layoutState),
+        };
+        renderCanvas();
+        syncPropsPanel();
+        window.addEventListener('pointermove', onDragMove);
+        window.addEventListener('pointerup', onDragEnd);
+    }
+
+    function onDragMove(ev) {
+        if (!dragInfo) return;
+        const item = (layoutState.items || []).find(i => i.id === dragInfo.itemId);
+        if (!item) return;
+        const pt = _svgCoordsFromEvent(ev);
+        const dx = pt.x - dragInfo.startX;
+        const dy = pt.y - dragInfo.startY;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+            dragInfo.moved = true;
+        }
+        let nx = dragInfo.origX + dx;
+        let ny = dragInfo.origY + dy;
+        const grid = layoutState.grid_size || 10;
+        if (snapToGrid) {
+            nx = Math.round(nx / grid) * grid;
+            ny = Math.round(ny / grid) * grid;
+        }
+        const cw = layoutState.canvas_width || 960;
+        const ch = layoutState.canvas_height || 600;
+        item.x = Math.max(8, Math.min(cw - (item.w || 40) - 8, Math.round(nx)));
+        item.y = Math.max(8, Math.min(ch - (item.h || 30) - 8, Math.round(ny)));
+        renderCanvas();
+    }
+
+    function onDragEnd() {
+        if (dragInfo && dragInfo.moved) {
+            historyStack.push(dragInfo.snapshot);
+            if (historyStack.length > 40) historyStack.shift();
+            redoStack = [];
+            layoutState.layout_type = 'custom';
+            _updateUndoButtons();
+            updateSeatCounterUI();
+        }
+        dragInfo = null;
+        window.removeEventListener('pointermove', onDragMove);
+        window.removeEventListener('pointerup', onDragEnd);
+    }
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', ev => {
+        if (!CAN_EDIT_LAYOUT) return;
+        const tag = (ev.target && ev.target.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
+            ev.preventDefault();
+            undoLayout();
+            return;
+        }
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') {
+            ev.preventDefault();
+            redoLayout();
+            return;
+        }
+        if (!selectedItemId) return;
+        if (ev.key === 'Delete' || ev.key === 'Backspace') {
+            ev.preventDefault();
+            deleteSelectedItem();
+        } else if (ev.key.toLowerCase() === 'r') {
+            ev.preventDefault();
+            rotateSelected(90);
+        } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) {
+            ev.preventDefault();
+            const item = _getSelectedItem();
+            if (!item) return;
+            const step = ev.shiftKey ? 20 : 10;
+            if (ev.key === 'ArrowUp') item.y = Math.max(8, item.y - step);
+            if (ev.key === 'ArrowDown') item.y = Math.min((layoutState.canvas_height || 600) - item.h - 8, item.y + step);
+            if (ev.key === 'ArrowLeft') item.x = Math.max(8, item.x - step);
+            if (ev.key === 'ArrowRight') item.x = Math.min((layoutState.canvas_width || 960) - item.w - 8, item.x + step);
+            renderCanvas();
+        }
+    });
+
+    function showDesignerToast(msg, isError) {
+        const el = document.getElementById('designerToast');
+        if (!el) return;
+        el.className = isError
+            ? 'p-3 rounded-xl text-xs font-bold flex items-center justify-between bg-rose-50 border border-rose-200 text-rose-700'
+            : 'p-3 rounded-xl text-xs font-bold flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-800';
+        el.innerHTML = `<span><i class="fa-solid ${isError ? 'fa-circle-xmark' : 'fa-circle-check'} mr-1.5"></i>${msg}</span><button type="button" onclick="this.parentElement.classList.add('hidden')" class="ml-3 opacity-60 hover:opacity-100">&times;</button>`;
+        el.classList.remove('hidden');
+    }
+
+    async function saveClassroomLayout() {
+        if (!CAN_EDIT_LAYOUT) return;
+        const btn = document.getElementById('btnSaveLayout');
+        const syncCap = document.getElementById('syncCapacityCheckbox')?.checked || false;
+        btn.disabled = true;
+        try {
+            const res = await fetch(`/api/classrooms/${CLASSROOM_ID}/layout/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': _getClassroomCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    layout_type: layoutState.layout_type || activePresetType || 'custom',
+                    layout_config: layoutState,
+                    sync_capacity: syncCap,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showDesignerToast(data.error || 'Gagal menyimpan denah kelas.', true);
+                btn.disabled = false;
+                return;
+            }
+            CLASSROOM_CAPACITY = data.capacity;
+            const capDisp = document.getElementById('classroomCapacityDisplay');
+            if (capDisp) capDisp.textContent = CLASSROOM_CAPACITY;
+            updateSeatCounterUI();
+            showDesignerToast(data.message || 'Denah ruang kelas berhasil disimpan.', false);
+        } catch (err) {
+            showDesignerToast('Terjadi kesalahan jaringan saat menyimpan denah.', true);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (CAN_EDIT_LAYOUT) {
+            const initPreset = activePresetType === 'custom' ? 'rows_columns' : activePresetType;
+            selectPresetType(initPreset);
+        }
+        renderCanvas();
+        syncPropsPanel();
+    });
+</script>
+{% endblock %}

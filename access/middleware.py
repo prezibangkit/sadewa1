@@ -213,6 +213,20 @@ class RoleAccessControlMiddleware:
             return ('paid_food_orders', 'tbl_paid_food_orders', 'edit')
         if path.startswith('/api/analytics/settings/'):
             return ('analytics', 'tbl_analytics', 'edit')
+        if path.startswith('/api/classrooms/'):
+            if '/layout/' in path:
+                return ('classroom_manage', 'tbl_classroom_layout', 'edit')
+            if path.startswith('/api/classrooms/usages/'):
+                if method == 'DELETE' or path.endswith('/delete/'):
+                    return ('classroom_schedule', 'tbl_classroom_usage', 'delete')
+                if method in ('PUT', 'PATCH') or path.endswith('/update/'):
+                    return ('classroom_schedule', 'tbl_classroom_usage', 'edit')
+                return ('classroom_schedule', 'tbl_classroom_usage', 'add')
+            if method == 'DELETE' or path.endswith('/delete/'):
+                return ('classroom_manage', 'tbl_classroom_list', 'delete')
+            if method in ('PUT', 'PATCH') or path.endswith('/update/'):
+                return ('classroom_manage', 'tbl_classroom_list', 'edit')
+            return ('classroom_manage', 'tbl_classroom_list', 'add')
         if path.startswith('/api/display/'):
             return ('display_fullscreen', 'display_settings', 'edit')
         return None

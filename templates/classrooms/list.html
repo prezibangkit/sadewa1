@@ -1,0 +1,641 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Classroom - Daftar &amp; Denah Ruang Kelas - SADEWA{% endblock %}
+{% block header_title %}Classroom &mdash; Manajemen Ruang Kelas, Denah &amp; Penggunaan{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- =================================================================== -->
+    <!-- HERO HEADER & STATISTIK CLASSROOM                                   -->
+    <!-- =================================================================== -->
+    <div class="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 rounded-3xl p-5 sm:p-7 text-white shadow-xl relative overflow-hidden border border-slate-800">
+        <div class="absolute -right-8 -bottom-10 opacity-10 text-9xl pointer-events-none">
+            <i class="fa-solid fa-chalkboard-user"></i>
+        </div>
+
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-semibold mb-2">
+                    <i class="fa-solid fa-chalkboard-user"></i>
+                    <span>Manajemen Ruang Kelas &amp; Tata Letak Meja / Tempat Duduk</span>
+                </div>
+                <h3 class="text-xl sm:text-2xl font-black tracking-tight text-white flex flex-wrap items-center gap-2">
+                    <span>Daftar Ruang Kelas:</span>
+                    <span class="text-amber-400">{% if is_today %}Hari Ini ({{ today|date:"d F Y" }}){% else %}{{ selected_date|date:"d F Y" }}{% endif %}</span>
+                </h3>
+                <p class="text-xs text-slate-300 mt-1 max-w-2xl">
+                    Kelola nama kelas, kapasitas tempat duduk, rancangan posisi meja &amp; kursi (Rows/Columns, U-Shape, Double U-Shape, Groups), serta jadwal pemakaian diklat.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                {% if perms_cls.can_add_classroom %}
+                <button type="button" onclick="openClassroomModal()"
+                    class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-amber-950/40 transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Tambah Kelas</span>
+                </button>
+                {% endif %}
+                {% if perms_cls.can_add_usage and all_classrooms_simple %}
+                <button type="button" onclick="openUsageModal()"
+                    class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-sky-950/40 transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-calendar-plus"></i>
+                    <span>Jadwalkan Diklat</span>
+                </button>
+                {% endif %}
+                <a href="{% url 'classroom_schedule' %}"
+                    class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
+                    <i class="fa-solid fa-calendar-week text-sky-300"></i>
+                    <span>Jadwal Penggunaan</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- KPI Ringkasan -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-slate-800/80 text-xs">
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-amber-300 block font-medium">Total Ruang Kelas</span>
+                <span class="text-xl sm:text-2xl font-black text-white mt-0.5 block">
+                    {{ summary.total_classrooms }} <span class="text-xs font-normal text-slate-400">kelas</span>
+                </span>
+            </div>
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-sky-300 block font-medium">Total Kapasitas Kursi</span>
+                <span class="text-xl sm:text-2xl font-black text-sky-300 mt-0.5 block">
+                    {{ summary.total_capacity }} <span class="text-xs font-normal text-slate-400">kursi</span>
+                </span>
+            </div>
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-rose-300 block font-medium flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
+                    <span>Sedang Dipakai</span>
+                </span>
+                <span class="text-xl sm:text-2xl font-black text-rose-300 mt-0.5 block">
+                    {{ summary.occupied_count }} <span class="text-xs font-normal text-slate-400">kelas</span>
+                </span>
+            </div>
+            <div class="bg-slate-900/60 backdrop-blur-xs p-3.5 rounded-2xl border border-slate-800">
+                <span class="text-[11px] text-emerald-300 block font-medium">Tersedia pada Tanggal Ini</span>
+                <span class="text-xl sm:text-2xl font-black text-emerald-400 mt-0.5 block">
+                    {{ summary.available_count }} <span class="text-xs font-normal text-slate-400">kelas</span>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- BAR FILTER TANGGAL, STATUS & PENCARIAN                              -->
+    <!-- =================================================================== -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <form method="GET" class="flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <a href="?date={{ selected_date|date:'Y-m-d' }}&status=all{% if search_q %}&q={{ search_q|urlencode }}{% endif %}"
+                    class="px-3.5 py-2 rounded-xl font-bold transition {% if status_filter == 'all' %}bg-blue-600 text-white shadow-xs{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    Semua ({{ summary.total_classrooms }})
+                </a>
+                <a href="?date={{ selected_date|date:'Y-m-d' }}&status=occupied{% if search_q %}&q={{ search_q|urlencode }}{% endif %}"
+                    class="px-3.5 py-2 rounded-xl font-bold transition {% if status_filter == 'occupied' %}bg-rose-600 text-white shadow-xs{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    Sedang Dipakai ({{ summary.occupied_count }})
+                </a>
+                <a href="?date={{ selected_date|date:'Y-m-d' }}&status=available{% if search_q %}&q={{ search_q|urlencode }}{% endif %}"
+                    class="px-3.5 py-2 rounded-xl font-bold transition {% if status_filter == 'available' %}bg-emerald-600 text-white shadow-xs{% else %}bg-slate-100 hover:bg-slate-200 text-slate-700{% endif %}">
+                    Tersedia ({{ summary.available_count }})
+                </a>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="status" value="{{ status_filter }}">
+                <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
+                    <i class="fa-regular fa-calendar text-blue-600"></i>
+                    <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" onchange="this.form.submit()"
+                        class="bg-transparent outline-none text-slate-700 font-semibold text-xs">
+                </div>
+                {% if not is_today %}
+                <a href="?date={{ today|date:'Y-m-d' }}&status={{ status_filter }}"
+                    class="px-3 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold transition">
+                    Hari Ini
+                </a>
+                {% endif %}
+                <div class="relative flex-1 sm:flex-none sm:w-56">
+                    <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" name="q" value="{{ search_q }}" placeholder="Cari kelas, lokasi, diklat..."
+                        class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 focus:border-blue-500 outline-none">
+                </div>
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold transition cursor-pointer">
+                    Cari
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- GRID KARTU RUANG KELAS                                              -->
+    <!-- =================================================================== -->
+    {% if classrooms %}
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        {% for cls in classrooms %}
+        <div class="bg-white rounded-2xl border {% if cls.is_occupied_on_date %}border-rose-200{% else %}border-slate-200{% endif %} shadow-xs hover:shadow-md transition flex flex-col overflow-hidden">
+            <!-- Header Kartu -->
+            <div class="p-4 border-b border-slate-100 flex items-start justify-between gap-2 bg-slate-50/70">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h4 class="font-extrabold text-sm sm:text-base text-slate-900 truncate">{{ cls.name }}</h4>
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-200/80 text-slate-700">{{ cls.code }}</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-location-dot text-slate-400"></i>
+                        <span>{{ cls.location|default:"Lokasi belum diisi" }}</span>
+                    </p>
+                </div>
+
+                <div class="flex flex-col items-end gap-1 flex-shrink-0">
+                    {% if cls.is_occupied_on_date %}
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                        Dipakai
+                    </span>
+                    {% else %}
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                        <i class="fa-solid fa-circle-check text-[9px]"></i>
+                        Tersedia
+                    </span>
+                    {% endif %}
+                    <span class="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100">
+                        <i class="fa-solid fa-chair mr-1 text-[10px]"></i>{{ cls.capacity }} Kursi
+                    </span>
+                </div>
+            </div>
+
+            <!-- Mini Preview Denah Meja & Tempat Duduk (SVG) -->
+            <div class="px-4 pt-3 pb-2 bg-slate-50/40">
+                <div class="flex items-center justify-between text-[11px] mb-1.5">
+                    <span class="font-bold text-slate-600 flex items-center gap-1.5">
+                        <i class="fa-solid fa-table-cells text-indigo-500"></i>
+                        <span>{{ cls.layout_type_label }}</span>
+                    </span>
+                    <span class="text-slate-500">
+                        {{ cls.layout_desks_count }} meja &bull; {{ cls.layout_seats_count }} kursi denah
+                    </span>
+                </div>
+                <a href="{% url 'classroom_designer' cls.id %}" title="Klik untuk membuka Perancang Posisi Meja & Tempat Duduk"
+                    class="block rounded-xl border border-slate-200 bg-white p-1.5 hover:border-blue-400 hover:shadow-xs transition group relative overflow-hidden">
+                    <div class="mini-layout-preview w-full aspect-[16/10]" data-layout='{{ cls.layout_config_json|escape }}'></div>
+                    <div class="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/15 transition flex items-center justify-center opacity-0 group-hover:opacity-100">
+                        <span class="px-3 py-1.5 rounded-xl bg-slate-900/90 text-white text-[11px] font-bold shadow-md flex items-center gap-1.5">
+                            <i class="fa-solid fa-pen-ruler text-amber-400"></i>
+                            <span>{% if perms_cls.can_edit_layout %}Rancang Denah Meja &amp; Kursi{% else %}Lihat Denah Kelas{% endif %}</span>
+                        </span>
+                    </div>
+                </a>
+            </div>
+
+            <!-- Status Penggunaan Ruang Kelas -->
+            <div class="p-4 flex-1 space-y-2.5 text-xs">
+                {% if cls.active_usages %}
+                    {% for u in cls.active_usages %}
+                    <div class="p-3 rounded-xl bg-rose-50/80 border border-rose-200 space-y-1">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="font-extrabold text-rose-900 leading-snug">{{ u.training_name }}</p>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold flex-shrink-0 {% if u.usage_mode == 'diklat' %}bg-blue-100 text-blue-800{% else %}bg-indigo-100 text-indigo-800{% endif %}">
+                                {% if u.usage_mode == 'diklat' %}Periode Diklat{% else %}Custom{% endif %}
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-rose-700 font-medium flex items-center gap-1.5">
+                            <i class="fa-regular fa-calendar"></i>
+                            <span>{{ u.start_date }} s.d. {{ u.end_date }}{% if u.start_time and u.end_time %} ({{ u.start_time }}-{{ u.end_time }}){% endif %}</span>
+                        </p>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
+                            {% if u.pic_name %}
+                            <span><i class="fa-solid fa-user-tie text-slate-400 mr-1"></i>{{ u.pic_name }}</span>
+                            {% endif %}
+                            {% if u.participants_count %}
+                            <span class="{% if u.over_capacity %}text-amber-700 font-bold{% endif %}">
+                                <i class="fa-solid fa-users text-slate-400 mr-1"></i>{{ u.participants_count }} peserta
+                            </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-emerald-800">
+                        <p class="font-bold flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                            <span>Kelas kosong &amp; siap digunakan</span>
+                        </p>
+                        {% if cls.next_usage %}
+                        <p class="text-[11px] text-slate-600 mt-1">
+                            Berikutnya: <strong class="text-slate-800">{{ cls.next_usage.training_name }}</strong>
+                            ({{ cls.next_usage.start_date }})
+                        </p>
+                        {% else %}
+                        <p class="text-[11px] text-emerald-700/80 mt-0.5">Belum ada jadwal penggunaan mendatang.</p>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {% if cls.description %}
+                <p class="text-[11px] text-slate-500 line-clamp-2">
+                    <i class="fa-solid fa-circle-info text-slate-400 mr-1"></i>{{ cls.description }}
+                </p>
+                {% endif %}
+            </div>
+
+            <!-- Tombol Aksi Kartu -->
+            <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <a href="{% url 'classroom_designer' cls.id %}"
+                    class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-pen-ruler text-[11px]"></i>
+                    <span>{% if perms_cls.can_edit_layout %}Rancang Denah{% else %}Lihat Denah{% endif %}</span>
+                </a>
+
+                <div class="flex items-center gap-1.5">
+                    {% if perms_cls.can_add_usage %}
+                    <button type="button" onclick="openUsageModal({{ cls.id }})"
+                        class="px-2.5 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold transition flex items-center gap-1 cursor-pointer"
+                        title="Jadwalkan Penggunaan Kelas">
+                        <i class="fa-solid fa-calendar-plus text-[11px]"></i>
+                        <span>Pakai</span>
+                    </button>
+                    {% endif %}
+                    {% if perms_cls.can_edit_classroom %}
+                    <button type="button"
+                        onclick='openClassroomModal({
+                            id: {{ cls.id }},
+                            name: "{{ cls.name|escapejs }}",
+                            code: "{{ cls.code|escapejs }}",
+                            location: "{{ cls.location|escapejs }}",
+                            capacity: {{ cls.capacity }},
+                            layout_type: "{{ cls.layout_type|escapejs }}",
+                            description: "{{ cls.description|escapejs }}"
+                        })'
+                        class="p-2 rounded-xl bg-slate-200/80 hover:bg-amber-100 text-slate-700 hover:text-amber-800 transition cursor-pointer"
+                        title="Edit Nama & Kapasitas Kelas">
+                        <i class="fa-solid fa-pen text-[11px]"></i>
+                    </button>
+                    {% endif %}
+                    {% if perms_cls.can_delete_classroom %}
+                    <button type="button" onclick="deleteClassroom({{ cls.id }}, '{{ cls.name|escapejs }}')"
+                        class="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-800 transition cursor-pointer"
+                        title="Hapus Kelas">
+                        <i class="fa-solid fa-trash text-[11px]"></i>
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="bg-white rounded-3xl border border-dashed border-slate-300 p-10 text-center space-y-3">
+        <div class="w-16 h-16 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center mx-auto text-2xl">
+            <i class="fa-solid fa-chalkboard-user"></i>
+        </div>
+        <h4 class="text-base font-extrabold text-slate-800">Belum Ada Ruang Kelas Ditampilkan</h4>
+        <p class="text-xs text-slate-500 max-w-md mx-auto">
+            {% if search_q or status_filter != 'all' %}
+                Tidak ditemukan ruang kelas yang cocok dengan filter atau pencarian Anda.
+            {% else %}
+                Tambahkan nama-nama ruang kelas beserta kapasitas tempat duduknya, lalu rancang posisi meja &amp; kursi sesuai kebutuhan diklat.
+            {% endif %}
+        </p>
+        {% if perms_cls.can_add_classroom %}
+        <button type="button" onclick="openClassroomModal()"
+            class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-md transition inline-flex items-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-plus"></i>
+            <span>Tambah Ruang Kelas Pertama</span>
+        </button>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<!-- ======================================================================= -->
+<!-- MODAL TAMBAH / EDIT RUANG KELAS                                         -->
+<!-- ======================================================================= -->
+{% if perms_cls.can_add_classroom or perms_cls.can_edit_classroom %}
+<div id="classroomFormModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden my-auto">
+        <div class="px-5 py-4 bg-gradient-to-r from-slate-900 to-indigo-950 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-300 flex items-center justify-center">
+                    <i class="fa-solid fa-chalkboard-user text-sm"></i>
+                </span>
+                <div>
+                    <h3 id="clsModalTitle" class="font-bold text-sm sm:text-base">Tambah Ruang Kelas Baru</h3>
+                    <p class="text-[11px] text-slate-300">Tentukan nama kelas, kapasitas kursi, dan pola tata letak awal.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeClassroomModal()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <form id="classroomForm" onsubmit="submitClassroomForm(event)" class="p-5 space-y-4 text-xs">
+            <input type="hidden" id="clsEditId" value="">
+            <div id="clsFormError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Nama Kelas <span class="text-rose-500">*</span></label>
+                    <input type="text" id="clsName" required maxlength="120" placeholder="Contoh: Ruang Kelas Garuda 1"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 outline-none font-medium">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Kode <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                    <input type="text" id="clsCode" maxlength="30" placeholder="CLS-01"
+                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 outline-none font-mono">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Kapasitas Kelas (Kursi) <span class="text-rose-500">*</span></label>
+                    <input type="number" id="clsCapacity" required min="1" max="500" value="30"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 outline-none font-bold text-blue-800">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Lokasi / Gedung / Lantai</label>
+                    <input type="text" id="clsLocation" maxlength="150" placeholder="Contoh: Gedung Diklat Lt. 2"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 outline-none">
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Pola Tata Letak Meja &amp; Kursi</label>
+                <select id="clsLayoutType"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-blue-500 outline-none font-medium">
+                    {% for val, lbl in layout_choices %}
+                    {% if val != 'custom' %}
+                    <option value="{{ val }}">{{ lbl }}</option>
+                    {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div id="clsRegenerateWrap" class="hidden">
+                <label class="flex items-center gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 cursor-pointer">
+                    <input type="checkbox" id="clsRegenerateLayout" class="rounded border-amber-400 text-amber-600">
+                    <span>Susun ulang otomatis posisi meja &amp; kursi sesuai pola &amp; kapasitas baru</span>
+                </label>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Keterangan / Fasilitas <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                <textarea id="clsDescription" rows="2" placeholder="Contoh: Proyektor LCD, Whiteboard, 2 AC Standing, Sound System"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-blue-500 outline-none resize-none"></textarea>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeClassroomModal()"
+                    class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" id="btnSubmitClassroom"
+                    class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Ruang Kelas</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% with modal_classrooms=all_classrooms_simple %}
+{% include 'classrooms/partials/usage_modal.html' %}
+{% endwith %}
+
+<script>
+    // =========================================================================
+    // MINI PREVIEW SVG RENDERER UNTUK KARTU RUANG KELAS
+    // =========================================================================
+    function renderMiniLayoutSvg(container, layout) {
+        if (!container || !layout || !Array.isArray(layout.items)) return;
+        const cw = layout.canvas_width || 960;
+        const ch = layout.canvas_height || 600;
+        const ns = 'http://www.w3.org/2000/svg';
+
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', `0 0 ${cw} ${ch}`);
+        svg.setAttribute('class', 'w-full h-full');
+
+        // Background
+        const bg = document.createElementNS(ns, 'rect');
+        bg.setAttribute('x', '0');
+        bg.setAttribute('y', '0');
+        bg.setAttribute('width', cw);
+        bg.setAttribute('height', ch);
+        bg.setAttribute('rx', '16');
+        bg.setAttribute('fill', '#f8fafc');
+        svg.appendChild(bg);
+
+        layout.items.forEach(item => {
+            const g = document.createElementNS(ns, 'g');
+            const cx = (item.x || 0) + (item.w || 60) / 2;
+            const cy = (item.y || 0) + (item.h || 40) / 2;
+            if (item.rotation) {
+                g.setAttribute('transform', `rotate(${item.rotation} ${cx} ${cy})`);
+            }
+
+            const kind = item.kind || 'desk';
+            const x = item.x || 0, y = item.y || 0, w = item.w || 60, h = item.h || 40;
+            const seats = parseInt(item.seats || 0, 10);
+            const side = item.seat_side || 'bottom';
+
+            // Gambar kursi mini
+            if (seats > 0 && kind !== 'whiteboard' && kind !== 'door' && kind !== 'chair') {
+                const coords = _calcSeatCoords(x, y, w, h, seats, side);
+                coords.forEach(pt => {
+                    const c = document.createElementNS(ns, 'circle');
+                    c.setAttribute('cx', pt.x);
+                    c.setAttribute('cy', pt.y);
+                    c.setAttribute('r', '8');
+                    c.setAttribute('fill', kind === 'podium' ? '#f59e0b' : '#3b82f6');
+                    g.appendChild(c);
+                });
+            }
+
+            const rect = document.createElementNS(ns, 'rect');
+            rect.setAttribute('x', x);
+            rect.setAttribute('y', y);
+            rect.setAttribute('width', w);
+            rect.setAttribute('height', h);
+            rect.setAttribute('rx', kind === 'chair' ? '999' : (kind === 'group_table' ? '14' : '7'));
+
+            if (kind === 'whiteboard') {
+                rect.setAttribute('fill', '#1e293b');
+            } else if (kind === 'podium') {
+                rect.setAttribute('fill', '#fef3c7');
+                rect.setAttribute('stroke', '#d97706');
+                rect.setAttribute('stroke-width', '3');
+            } else if (kind === 'door') {
+                rect.setAttribute('fill', '#10b981');
+            } else if (kind === 'chair') {
+                rect.setAttribute('fill', '#3b82f6');
+            } else if (kind === 'group_table') {
+                rect.setAttribute('fill', '#e0e7ff');
+                rect.setAttribute('stroke', '#4f46e5');
+                rect.setAttribute('stroke-width', '3');
+            } else {
+                rect.setAttribute('fill', '#dbeafe');
+                rect.setAttribute('stroke', '#2563eb');
+                rect.setAttribute('stroke-width', '2.5');
+            }
+            g.appendChild(rect);
+            svg.appendChild(g);
+        });
+
+        container.innerHTML = '';
+        container.appendChild(svg);
+    }
+
+    function _calcSeatCoords(x, y, w, h, count, side) {
+        const pts = [];
+        const pad = 12;
+        if (side === 'around') {
+            const cx = x + w / 2, cy = y + h / 2;
+            const rx = w / 2 + pad, ry = h / 2 + pad;
+            for (let i = 0; i < count; i++) {
+                const ang = (Math.PI * 2 * i) / count - Math.PI / 2;
+                pts.push({ x: cx + Math.cos(ang) * rx, y: cy + Math.sin(ang) * ry });
+            }
+        } else if (side === 'top') {
+            for (let i = 0; i < count; i++) {
+                pts.push({ x: x + ((i + 0.5) * w) / count, y: y - pad });
+            }
+        } else if (side === 'left') {
+            for (let i = 0; i < count; i++) {
+                pts.push({ x: x - pad, y: y + ((i + 0.5) * h) / count });
+            }
+        } else if (side === 'right') {
+            for (let i = 0; i < count; i++) {
+                pts.push({ x: x + w + pad, y: y + ((i + 0.5) * h) / count });
+            }
+        } else {
+            for (let i = 0; i < count; i++) {
+                pts.push({ x: x + ((i + 0.5) * w) / count, y: y + h + pad });
+            }
+        }
+        return pts;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.mini-layout-preview').forEach(el => {
+            try {
+                const data = JSON.parse(el.dataset.layout || '{}');
+                renderMiniLayoutSvg(el, data);
+            } catch (e) {}
+        });
+    });
+
+    // =========================================================================
+    // MODAL CRUD RUANG KELAS
+    // =========================================================================
+    function openClassroomModal(existing = null) {
+        const modal = document.getElementById('classroomFormModal');
+        if (!modal) return;
+        const errEl = document.getElementById('clsFormError');
+        errEl.classList.add('hidden');
+        const regenWrap = document.getElementById('clsRegenerateWrap');
+
+        if (existing) {
+            document.getElementById('clsModalTitle').textContent = 'Edit Ruang Kelas & Kapasitas';
+            document.getElementById('clsEditId').value = existing.id;
+            document.getElementById('clsName').value = existing.name || '';
+            document.getElementById('clsCode').value = existing.code || '';
+            document.getElementById('clsLocation').value = existing.location || '';
+            document.getElementById('clsCapacity').value = existing.capacity || 30;
+            const lt = document.getElementById('clsLayoutType');
+            if ([...lt.options].some(o => o.value === existing.layout_type)) {
+                lt.value = existing.layout_type;
+            }
+            document.getElementById('clsDescription').value = existing.description || '';
+            document.getElementById('clsRegenerateLayout').checked = false;
+            regenWrap.classList.remove('hidden');
+        } else {
+            document.getElementById('clsModalTitle').textContent = 'Tambah Ruang Kelas Baru';
+            document.getElementById('clsEditId').value = '';
+            document.getElementById('classroomForm').reset();
+            document.getElementById('clsCapacity').value = 30;
+            regenWrap.classList.add('hidden');
+        }
+        modal.classList.remove('hidden');
+    }
+
+    function closeClassroomModal() {
+        const modal = document.getElementById('classroomFormModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    async function submitClassroomForm(e) {
+        e.preventDefault();
+        const errEl = document.getElementById('clsFormError');
+        const btn = document.getElementById('btnSubmitClassroom');
+        errEl.classList.add('hidden');
+
+        const editId = document.getElementById('clsEditId').value;
+        const url = editId ? `/api/classrooms/${editId}/update/` : '/api/classrooms/create/';
+        const payload = {
+            name: document.getElementById('clsName').value.trim(),
+            code: document.getElementById('clsCode').value.trim(),
+            location: document.getElementById('clsLocation').value.trim(),
+            capacity: document.getElementById('clsCapacity').value,
+            layout_type: document.getElementById('clsLayoutType').value,
+            description: document.getElementById('clsDescription').value.trim(),
+            regenerate_layout: document.getElementById('clsRegenerateLayout')?.checked || false,
+        };
+
+        btn.disabled = true;
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': _getClassroomCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                errEl.textContent = data.error || 'Gagal menyimpan ruang kelas.';
+                errEl.classList.remove('hidden');
+                btn.disabled = false;
+                return;
+            }
+            window.location.reload();
+        } catch (err) {
+            errEl.textContent = 'Terjadi kesalahan jaringan.';
+            errEl.classList.remove('hidden');
+            btn.disabled = false;
+        }
+    }
+
+    async function deleteClassroom(id, name) {
+        if (!confirm(`Hapus ruang kelas "${name}"?\nSeluruh denah dan jadwal penggunaan pada kelas ini juga akan ikut terhapus.`)) {
+            return;
+        }
+        try {
+            const res = await fetch(`/api/classrooms/${id}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': _getClassroomCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({}),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                alert(data.error || 'Gagal menghapus ruang kelas.');
+                return;
+            }
+            window.location.reload();
+        } catch (err) {
+            alert('Terjadi kesalahan jaringan saat menghapus ruang kelas.');
+        }
+    }
+</script>
+{% endblock %}

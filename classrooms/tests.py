@@ -1,0 +1,341 @@
+import datetime
+import json
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from access.models import ActionPermission
+from accounts.models import RoleDefinition, User
+from bookings.models import TOAssignment
+from .layout_presets import count_layout_seats, generate_preset_layout
+from .models import Classroom, ClassroomUsage
+
+
+class ClassroomManagementTests(TestCase):
+    def setUp(self):
+        RoleDefinition.ensure_default_roles()
+        RoleDefinition.objects.get_or_create(
+            code='admin_asrama',
+            defaults={
+                'name': 'Admin Asrama',
+                'description': 'Pengelola operasional asrama dan ruang kelas',
+                'badge_color': 'indigo',
+                'is_system': False,
+            },
+        )
+        RoleDefinition.clear_cache()
+
+        self.super_admin = User.objects.create_user(
+            username='superadmin_cls',
+            password='password123',
+            full_name='Super Admin Test',
+            role=User.ADMIN,
+            status=User.STATUS_ACTIVE,
+            is_superuser=True,
+        )
+        self.admin_asrama = User.objects.create_user(
+            username='admin_asrama_cls',
+            password='password123',
+            full_name='Admin Asrama Test',
+            role='admin_asrama',
+            status=User.STATUS_ACTIVE,
+        )
+        self.petugas = User.objects.create_user(
+            username='petugas_cls',
+            password='password123',
+            full_name='Petugas Test',
+            role=User.PETUGAS,
+            status=User.STATUS_ACTIVE,
+        )
+        self.to_user = User.objects.create_user(
+            username='to_cls',
+            password='password123',
+            full_name='Training Officer Test',
+            role=User.TO,
+            status=User.STATUS_ACTIVE,
+        )
+        self.viewer = User.objects.create_user(
+            username='viewer_cls',
+            password='password123',
+            full_name='Viewer Test',
+            role=User.VIEWER,
+            status=User.STATUS_ACTIVE,
+        )
+
+        self.classroom = Classroom.objects.create(
+            name='Ruang Kelas Garuda 1',
+            code='GRD-1',
+            location='Gedung Diklat Lt. 2',
+            capacity=24,
+            layout_type=Classroom.LAYOUT_ROWS,
+            created_by=self.super_admin,
+        )
+
+    def test_menubar_classroom_visible_and_pages_accessible(self):
+        """Menubar Classroom tampil di sidebar dan halaman daftar/denah/jadwal dapat dibuka."""
+        self.client.force_login(self.super_admin)
+        res = self.client.get(reverse('classroom_list'))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode('utf-8')
+        self.assertIn('Classroom', html)
+        self.assertIn('Daftar &amp; Denah Kelas', html)
+        self.assertIn('Jadwal Penggunaan Kelas', html)
+        self.assertIn('Ruang Kelas Garuda 1', html)
+
+        res_designer = self.client.get(reverse('classroom_designer', args=[self.classroom.pk]))
+        self.assertEqual(res_designer.status_code, 200)
+        self.assertIn('Rows / Cols', res_designer.content.decode('utf-8'))
+        self.assertIn('U-Shape', res_designer.content.decode('utf-8'))
+        self.assertIn('Double U', res_designer.content.decode('utf-8'))
+        self.assertIn('Groups', res_designer.content.decode('utf-8'))
+
+        res_sched = self.client.get(reverse('classroom_schedule'))
+        self.assertEqual(res_sched.status_code, 200)
+
+    def test_super_admin_and_admin_asrama_can_add_edit_delete_classroom(self):
+        """Super Admin dan Admin Asrama dapat menambah, mengubah, dan menghapus kelas serta kapasitas."""
+        # 1. Admin Asrama menambah kelas baru
+        self.client.force_login(self.admin_asrama)
+        res_create = self.client.post(
+            reverse('api_classroom_create'),
+            data=json.dumps({
+                'name': 'Ruang Kelas Nusantara',
+                'code': 'NSR-01',
+                'location': 'Gedung Utama Lt. 1',
+                'capacity': 32,
+                'layout_type': 'u_shape',
+                'description': 'Proyektor + Sound System',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_create.status_code, 201)
+        payload = res_create.json()
+        new_id = payload['classroom']['id']
+        cls_obj = Classroom.objects.get(pk=new_id)
+        self.assertEqual(cls_obj.name, 'Ruang Kelas Nusantara')
+        self.assertEqual(cls_obj.capacity, 32)
+        self.assertEqual(cls_obj.layout_type, 'u_shape')
+        self.assertEqual(cls_obj.layout_seats_count, 32)
+
+        # Duplikat nama kelas ditolak
+        res_dup = self.client.post(
+            reverse('api_classroom_create'),
+            data=json.dumps({'name': 'ruang kelas nusantara', 'capacity': 20}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_dup.status_code, 400)
+
+        # 2. Admin Asrama mengubah kapasitas & regenerate denah
+        res_upd = self.client.post(
+            reverse('api_classroom_update', args=[new_id]),
+            data=json.dumps({
+                'name': 'Ruang Kelas Nusantara VIP',
+                'capacity': 36,
+                'layout_type': 'groups',
+                'regenerate_layout': True,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_upd.status_code, 200)
+        cls_obj.refresh_from_db()
+        self.assertEqual(cls_obj.name, 'Ruang Kelas Nusantara VIP')
+        self.assertEqual(cls_obj.capacity, 36)
+        self.assertEqual(cls_obj.layout_type, 'groups')
+        self.assertEqual(cls_obj.layout_seats_count, 36)
+
+        # 3. Super Admin menghapus kelas
+        self.client.force_login(self.super_admin)
+        res_del = self.client.post(
+            reverse('api_classroom_delete', args=[new_id]),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_del.status_code, 200)
+        self.assertFalse(Classroom.objects.filter(pk=new_id).exists())
+
+    def test_non_manager_roles_are_read_only_by_default_and_respect_rbac_override(self):
+        """Role selain Super Admin & Admin Asrama secara bawaan hanya read-only, namun menghormati RBAC."""
+        for u in (self.petugas, self.to_user, self.viewer):
+            self.client.force_login(u)
+            self.assertEqual(self.client.get(reverse('classroom_list')).status_code, 200)
+            self.assertEqual(self.client.get(reverse('classroom_designer', args=[self.classroom.pk])).status_code, 200)
+            self.assertEqual(self.client.get(reverse('classroom_schedule')).status_code, 200)
+
+            res_add = self.client.post(
+                reverse('api_classroom_create'),
+                data=json.dumps({'name': f'Kelas {u.username}', 'capacity': 20}),
+                content_type='application/json',
+            )
+            self.assertEqual(res_add.status_code, 403)
+
+            res_del = self.client.post(
+                reverse('api_classroom_delete', args=[self.classroom.pk]),
+                data=json.dumps({}),
+                content_type='application/json',
+            )
+            self.assertEqual(res_del.status_code, 403)
+
+            res_layout = self.client.post(
+                reverse('api_classroom_layout_save', args=[self.classroom.pk]),
+                data=json.dumps({'layout_type': 'u_shape', 'layout_config': generate_preset_layout('u_shape', 24)}),
+                content_type='application/json',
+            )
+            self.assertEqual(res_layout.status_code, 403)
+
+        # Jika Super Admin memberi izin explicit Tambah pada Petugas via RBAC, maka diizinkan
+        ActionPermission.objects.create(role='Petugas', menu_key='classroom_manage', action='add', allowed=True)
+        ActionPermission.objects.create(role='Petugas', menu_key='tbl_classroom_list', action='add', allowed=True)
+        self.client.force_login(self.petugas)
+        res_allowed = self.client.post(
+            reverse('api_classroom_create'),
+            data=json.dumps({'name': 'Kelas Izin RBAC', 'capacity': 20}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_allowed.status_code, 201)
+
+    def test_layout_presets_and_save_custom_layout_with_capacity_sync(self):
+        """Preset Rows/Columns, U-Shape, Double U-Shape, Groups, Theater, Boardroom valid dan dapat disimpan."""
+        for preset in ('rows_columns', 'u_shape', 'double_u_shape', 'groups', 'theater', 'boardroom'):
+            cfg = generate_preset_layout(preset, 28)
+            self.assertEqual(cfg['layout_type'], preset)
+            self.assertEqual(count_layout_seats(cfg), 28)
+
+        # Admin Asrama dapat merancang dan menyimpan denah baru + sinkron kapasitas
+        self.client.force_login(self.admin_asrama)
+        double_u = generate_preset_layout('double_u_shape', 34)
+        res_save = self.client.post(
+            reverse('api_classroom_layout_save', args=[self.classroom.pk]),
+            data=json.dumps({
+                'layout_type': 'double_u_shape',
+                'layout_config': double_u,
+                'sync_capacity': True,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_save.status_code, 200)
+        self.classroom.refresh_from_db()
+        self.assertEqual(self.classroom.layout_type, 'double_u_shape')
+        self.assertEqual(self.classroom.capacity, 34)
+        self.assertEqual(self.classroom.layout_seats_count, 34)
+
+        # API preset generator juga bekerja
+        res_preset = self.client.post(
+            reverse('api_classroom_layout_preset', args=[self.classroom.pk]),
+            data=json.dumps({'layout_type': 'groups', 'capacity': 30, 'options': {'seats_per_group': 5}}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_preset.status_code, 200)
+        self.assertEqual(res_preset.json()['layout_seats_count'], 30)
+
+    def test_classroom_usage_diklat_period_and_custom_schedule_with_conflict_detection(self):
+        """Penggunaan ruang kelas mendukung mode Periode Diklat & Custom Tanggal, serta deteksi bentrok."""
+        today = timezone.localdate()
+        to_req = TOAssignment.objects.create(
+            to_user=self.to_user,
+            rooms_requested=5,
+            check_in=today,
+            check_out=today + datetime.timedelta(days=4),
+            training_name='Diklat Navigasi Udara Angkatan V',
+            status=TOAssignment.STATUS_KONFIRMASI,
+        )
+
+        self.client.force_login(self.admin_asrama)
+
+        # Pastikan diklat muncul di halaman classroom_list sebagai opsi
+        res_list = self.client.get(reverse('classroom_list'))
+        self.assertContains(res_list, 'Diklat Navigasi Udara Angkatan V')
+
+        # 1. Jadwalkan mode 'diklat' sesuai periode diklat
+        res_u1 = self.client.post(
+            reverse('api_classroom_usage_create'),
+            data=json.dumps({
+                'classroom_id': self.classroom.pk,
+                'usage_mode': 'diklat',
+                'training_name': to_req.training_name,
+                'source_type': 'to_assignment',
+                'source_ref': to_req.code,
+                'start_date': to_req.check_in.isoformat(),
+                'end_date': to_req.check_out.isoformat(),
+                'pic_name': 'Training Officer Test',
+                'participants_count': 20,
+                'layout_type': 'u_shape',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_u1.status_code, 201)
+        u1_id = res_u1.json()['usage']['id']
+
+        # 2. Coba jadwalkan bentrok pada rentang tanggal yang bertumpuk -> harus ditolak (400)
+        res_conflict = self.client.post(
+            reverse('api_classroom_usage_create'),
+            data=json.dumps({
+                'classroom_id': self.classroom.pk,
+                'usage_mode': 'custom',
+                'training_name': 'Rapat Bentrok',
+                'start_date': (today + datetime.timedelta(days=2)).isoformat(),
+                'end_date': (today + datetime.timedelta(days=3)).isoformat(),
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_conflict.status_code, 400)
+        self.assertIn('bentrok', res_conflict.json()['error'].lower())
+
+        # 3. Jadwalkan mode 'custom' pada tanggal lain dengan jam sesi pagi & sesi siang (tidak bentrok!)
+        custom_day = today + datetime.timedelta(days=10)
+        res_morning = self.client.post(
+            reverse('api_classroom_usage_create'),
+            data=json.dumps({
+                'classroom_id': self.classroom.pk,
+                'usage_mode': 'custom',
+                'training_name': 'Workshop Custom Pagi',
+                'start_date': custom_day.isoformat(),
+                'end_date': custom_day.isoformat(),
+                'start_time': '08:00',
+                'end_time': '12:00',
+                'participants_count': 18,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_morning.status_code, 201)
+
+        res_afternoon = self.client.post(
+            reverse('api_classroom_usage_create'),
+            data=json.dumps({
+                'classroom_id': self.classroom.pk,
+                'usage_mode': 'custom',
+                'training_name': 'Workshop Custom Siang',
+                'start_date': custom_day.isoformat(),
+                'end_date': custom_day.isoformat(),
+                'start_time': '13:00',
+                'end_time': '17:00',
+                'participants_count': 15,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_afternoon.status_code, 201)
+
+        # 4. Update dan hapus jadwal
+        res_edit = self.client.post(
+            reverse('api_classroom_usage_update', args=[u1_id]),
+            data=json.dumps({
+                'classroom_id': self.classroom.pk,
+                'usage_mode': 'diklat',
+                'training_name': 'Diklat Navigasi Udara Angkatan V (Updated)',
+                'source_type': 'to_assignment',
+                'source_ref': to_req.code,
+                'start_date': to_req.check_in.isoformat(),
+                'end_date': to_req.check_out.isoformat(),
+                'participants_count': 22,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_edit.status_code, 200)
+        self.assertEqual(ClassroomUsage.objects.get(pk=u1_id).training_name, 'Diklat Navigasi Udara Angkatan V (Updated)')
+
+        res_delete = self.client.post(
+            reverse('api_classroom_usage_delete', args=[u1_id]),
+            data=json.dumps({}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_delete.status_code, 200)
+        self.assertFalse(ClassroomUsage.objects.filter(pk=u1_id).exists())

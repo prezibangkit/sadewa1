@@ -1,3 +1,4 @@
+import re
 from .models import MenuPermission, ActionPermission, DisplayAccess, FoodAccess
 
 # =============================================================================
@@ -143,7 +144,59 @@ ACCESS_CATALOG = [
     },
 
     # -------------------------------------------------------------------------
-    # 3. MENUBAR: PEMESANAN
+    # 3. MENUBAR: CLASSROOM
+    # -------------------------------------------------------------------------
+    {
+        'key': 'menubar_classroom',
+        'label': 'Menubar: Classroom',
+        'category': 'menubar',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': None,
+        'level': 0,
+    },
+    {
+        'key': 'classroom_manage',
+        'label': 'Sub Menu: Daftar & Denah Kelas',
+        'category': 'submenu',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': 'menubar_classroom',
+        'level': 0,
+    },
+    {
+        'key': 'tbl_classroom_list',
+        'label': 'Tabel: Manajemen Ruang Kelas & Kapasitas',
+        'category': 'table',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': 'classroom_manage',
+        'level': 0,
+    },
+    {
+        'key': 'tbl_classroom_layout',
+        'label': 'Tabel: Perancang Posisi Meja & Tempat Duduk',
+        'category': 'table',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': 'classroom_manage',
+        'level': 0,
+    },
+    {
+        'key': 'classroom_schedule',
+        'label': 'Sub Menu: Jadwal Penggunaan Kelas',
+        'category': 'submenu',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': 'menubar_classroom',
+        'level': 0,
+    },
+    {
+        'key': 'tbl_classroom_usage',
+        'label': 'Tabel: Jadwal Penggunaan Ruang Kelas (Diklat)',
+        'category': 'table',
+        'menubar_key': 'menubar_classroom',
+        'parent_key': 'classroom_schedule',
+        'level': 0,
+    },
+
+    # -------------------------------------------------------------------------
+    # 4. MENUBAR: PEMESANAN
     # -------------------------------------------------------------------------
     {
         'key': 'menubar_pemesanan',
@@ -802,14 +855,24 @@ DEFAULT_MENU_LEVELS = {item['key']: item['level'] for item in ACCESS_CATALOG}
 MENUBAR_GROUPS = [
     ('menubar_utama', '1. Menubar Utama'),
     ('menubar_kamar', '2. Menubar Kamar & Hunian'),
-    ('menubar_pemesanan', '3. Menubar Pemesanan'),
-    ('menubar_keuangan', '4. Menubar Keuangan'),
-    ('menubar_presensi', '5. Menubar Presensi'),
-    ('menubar_pemeliharaan', '6. Menubar Pemeliharaan'),
-    ('menubar_konsumsi', '7. Menubar Konsumsi'),
-    ('menubar_informasi', '8. Menubar Informasi'),
-    ('menubar_administrasi', '9. Menubar Administrasi'),
+    ('menubar_classroom', '3. Menubar Classroom'),
+    ('menubar_pemesanan', '4. Menubar Pemesanan'),
+    ('menubar_keuangan', '5. Menubar Keuangan'),
+    ('menubar_presensi', '6. Menubar Presensi'),
+    ('menubar_pemeliharaan', '7. Menubar Pemeliharaan'),
+    ('menubar_konsumsi', '8. Menubar Konsumsi'),
+    ('menubar_informasi', '9. Menubar Informasi'),
+    ('menubar_administrasi', '10. Menubar Administrasi'),
 ]
+
+CLASSROOM_MENU_KEYS = {
+    'menubar_classroom',
+    'classroom_manage',
+    'tbl_classroom_list',
+    'tbl_classroom_layout',
+    'classroom_schedule',
+    'tbl_classroom_usage',
+}
 
 CRUD_ACTIONS = [
     ('view', 'Lihat'),
@@ -833,6 +896,8 @@ PATH_ACCESS_MAP = [
     ('/administrasi/akun/', 'accounts', 'tbl_accounts'),
     ('/kamar/mapping/', 'mapping_room', 'tbl_mapping_room'),
     ('/kamar/riwayat/', 'room_history', 'tbl_room_history'),
+    ('/classroom/jadwal/', 'classroom_schedule', 'tbl_classroom_usage'),
+    ('/classroom/', 'classroom_manage', 'tbl_classroom_list'),
     ('/pemesanan/diklat-saat-ini/', 'current_trainings', 'tbl_current_trainings'),
     ('/pemesanan/daftar/', 'booking_list', 'tbl_booking_list'),
     ('/pemesanan/checkin-massal/', 'bulk_checkin', 'tbl_bulk_checkin'),
@@ -958,6 +1023,28 @@ def get_request_permission_cache(request, user=None):
     return None
 
 
+def is_classroom_manager_role(role):
+    """
+    Mengembalikan True jika role adalah Super Admin ('Admin') atau 'Admin Asrama'
+    (baik melalui kode role maupun nama tampilan di RoleDefinition).
+    """
+    if not role:
+        return False
+    norm = re.sub(r'[\s_-]+', ' ', str(role).strip().lower())
+    if norm in ('admin', 'super admin', 'superadmin', 'admin asrama', 'adminasrama'):
+        return True
+    try:
+        from accounts.models import RoleDefinition
+        rd = RoleDefinition.get_by_code(str(role).strip(), case_insensitive=True)
+        if rd:
+            rd_name = re.sub(r'[\s_-]+', ' ', str(rd.name or '').strip().lower())
+            if rd_name in ('super admin', 'superadmin', 'admin asrama', 'adminasrama'):
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def get_default_view_for_role(role, menu_key):
     """
     Menghitung hak akses Lihat (view) bawaan untuk setiap role
@@ -991,22 +1078,22 @@ def get_default_view_for_role(role, menu_key):
 
     # Level 0 (Level umum):
     # Petugas, Keuangan, Monitoring, UPU, CS, Teknisi, User, TO, Penjual, Kitchen, QC Permakanan, Viewer
-    if role in ('Admin', 'Petugas', 'Keuangan', 'Monitoring', 'UPU', 'CS'):
+    if role in ('Admin', 'Petugas', 'Keuangan', 'Monitoring', 'UPU', 'CS') or is_classroom_manager_role(role):
         return True
 
-    # Menu informasi Petugas Hari Ini, Jadwal Piket Asrama (dan grup menubar_presensi) serta Diklat Saat Ini dapat dilihat oleh seluruh role aktif secara bawaan
+    # Menu informasi Petugas Hari Ini, Jadwal Piket Asrama (dan grup menubar_presensi), Classroom serta Diklat Saat Ini dapat dilihat oleh seluruh role aktif secara bawaan
     if menu_key in ('menubar_presensi', 'today_officers', 'tbl_today_officers', 'duty_schedule', 'tbl_duty_schedule', 'current_trainings', 'tbl_current_trainings'):
         return True
 
     if role == 'Teknisi':
         meta = ACCESS_CATALOG_BY_KEY.get(menu_key, {})
         mb = meta.get('menubar_key', menu_key)
-        return mb in ('menubar_utama', 'menubar_kamar', 'menubar_pemeliharaan', 'menubar_informasi')
+        return mb in ('menubar_utama', 'menubar_kamar', 'menubar_classroom', 'menubar_pemeliharaan', 'menubar_informasi')
 
     if role == 'TO':
         meta = ACCESS_CATALOG_BY_KEY.get(menu_key, {})
         mb = meta.get('menubar_key', menu_key)
-        if mb in ('menubar_utama', 'menubar_pemesanan', 'menubar_kamar'):
+        if mb in ('menubar_utama', 'menubar_pemesanan', 'menubar_kamar', 'menubar_classroom'):
             return True
         return menu_key in ('dashboard', 'to_quota_list', 'booking_list', 'actual_checkout', 'public_booking', 'mapping_room', 'room_history')
 
@@ -1028,12 +1115,16 @@ def get_default_view_for_role(role, menu_key):
     if role == 'Viewer':
         meta = ACCESS_CATALOG_BY_KEY.get(menu_key, {})
         mb = meta.get('menubar_key', menu_key)
-        return mb in ('menubar_utama', 'menubar_kamar') and menu_key in ('menubar_utama', 'dashboard', 'display_fullscreen', 'menubar_kamar', 'mapping_room', 'room_history')
+        return mb in ('menubar_utama', 'menubar_kamar', 'menubar_classroom') and menu_key in (
+            'menubar_utama', 'dashboard', 'display_fullscreen',
+            'menubar_kamar', 'mapping_room', 'room_history',
+            'menubar_classroom', 'classroom_manage', 'tbl_classroom_list', 'tbl_classroom_layout', 'classroom_schedule', 'tbl_classroom_usage',
+        )
 
     if role == 'User':
         meta = ACCESS_CATALOG_BY_KEY.get(menu_key, {})
         mb = meta.get('menubar_key', menu_key)
-        return mb in ('menubar_utama', 'menubar_kamar', 'menubar_presensi', 'menubar_pemeliharaan', 'menubar_konsumsi', 'menubar_informasi')
+        return mb in ('menubar_utama', 'menubar_kamar', 'menubar_classroom', 'menubar_presensi', 'menubar_pemeliharaan', 'menubar_konsumsi', 'menubar_informasi')
 
     return True
 
@@ -1110,6 +1201,8 @@ def get_role_action_permission(role, menu_key, action, cache=None):
             return val
         if norm_action == 'view':
             return get_role_view_permission(role, menu_key, cache=cache)
+        if menu_key in CLASSROOM_MENU_KEYS:
+            return is_classroom_manager_role(role)
         if role in ('User', 'Viewer', 'Monitoring'):
             return False
         return get_role_view_permission(role, menu_key, cache=cache)
@@ -1122,9 +1215,12 @@ def get_role_action_permission(role, menu_key, action, cache=None):
     if action_perm is not None:
         return action_perm.allowed
 
-    # Bawaan: aksi lihat mengikuti izin lihat, aksi ubah/tambah/hapus ditolak untuk User, Viewer, dan Monitoring
+    # Bawaan: aksi lihat mengikuti izin lihat.
+    # Khusus Classroom: Tambah/Ubah/Hapus secara bawaan hanya untuk Super Admin & Admin Asrama.
     if norm_action == 'view':
         return get_role_view_permission(role, menu_key, cache=cache)
+    if menu_key in CLASSROOM_MENU_KEYS:
+        return is_classroom_manager_role(role)
     if role in ('User', 'Viewer', 'Monitoring'):
         return False
     return get_role_view_permission(role, menu_key, cache=cache)

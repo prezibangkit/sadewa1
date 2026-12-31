@@ -1,0 +1,364 @@
+<!-- Modal Tambah / Edit Penggunaan Ruang Kelas (Mode Periode Diklat & Custom) -->
+<div id="classroomUsageModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden my-auto">
+        <div class="px-5 py-4 bg-gradient-to-r from-slate-900 to-blue-950 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-300 flex items-center justify-center">
+                    <i class="fa-solid fa-calendar-plus text-sm"></i>
+                </span>
+                <div>
+                    <h3 id="usageModalTitle" class="font-bold text-sm sm:text-base">Jadwalkan Penggunaan Ruang Kelas</h3>
+                    <p class="text-[11px] text-slate-300">Pilih dari periode diklat aktif/akan datang atau masukkan custom tanggal &amp; nama diklat.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeUsageModal()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center cursor-pointer transition">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <form id="classroomUsageForm" onsubmit="submitClassroomUsageForm(event)" class="p-5 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+            <input type="hidden" id="usageEditId" value="">
+            <input type="hidden" id="usageModeInput" value="diklat">
+            <input type="hidden" id="usageSourceType" value="">
+            <input type="hidden" id="usageSourceRef" value="">
+
+            <div id="usageFormError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium flex items-start gap-2">
+                <i class="fa-solid fa-circle-exclamation mt-0.5"></i>
+                <span id="usageFormErrorText"></span>
+            </div>
+
+            <!-- Pilihan Ruang Kelas -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Ruang Kelas <span class="text-rose-500">*</span></label>
+                <select id="usageClassroomId" required onchange="checkUsageCapacityWarning()"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-medium text-slate-800">
+                    <option value="">-- Pilih Ruang Kelas --</option>
+                    {% for c in modal_classrooms %}
+                    <option value="{{ c.id }}" data-capacity="{{ c.capacity }}">{{ c.name }} (Kapasitas {{ c.capacity }} kursi)</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Toggle Mode: Sesuai Periode Diklat vs Custom -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1.5">Sumber Jadwal &amp; Nama Diklat</label>
+                <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                    <button type="button" id="btnModeDiklat" onclick="setUsageMode('diklat')"
+                        class="px-3 py-2 rounded-lg font-bold transition flex items-center justify-center gap-1.5 cursor-pointer bg-blue-600 text-white shadow-xs">
+                        <i class="fa-solid fa-graduation-cap"></i>
+                        <span>Sesuai Periode Diklat</span>
+                    </button>
+                    <button type="button" id="btnModeCustom" onclick="setUsageMode('custom')"
+                        class="px-3 py-2 rounded-lg font-bold transition flex items-center justify-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        <span>Custom Tanggal &amp; Diklat</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panel Pemilih Diklat SADEWA (hanya saat mode='diklat') -->
+            <div id="diklatPickerPanel" class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <label class="font-bold text-blue-900 flex items-center gap-1.5">
+                        <i class="fa-solid fa-list-check text-blue-600"></i>
+                        <span>Pilih Diklat yang Berjalan / Akan Datang</span>
+                    </label>
+                    <span id="diklatOptionCountBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700"></span>
+                </div>
+                <select id="usageDiklatSelect" onchange="onSelectDiklatOption()"
+                    class="w-full px-3 py-2.5 rounded-xl border border-blue-300 bg-white focus:border-blue-600 outline-none text-slate-800 font-medium">
+                    <option value="">-- Pilih Nama Diklat dari Jadwal Asrama --</option>
+                </select>
+                <p id="diklatEmptyHint" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                    Belum ada data diklat terdaftar di modul Pemesanan/TO. Anda dapat beralih ke mode <strong>Custom Tanggal &amp; Diklat</strong>.
+                </p>
+                <p id="diklatPickedInfo" class="hidden text-[11px] text-blue-800 bg-white/90 border border-blue-200 rounded-lg px-3 py-2"></p>
+            </div>
+
+            <!-- Nama Diklat / Kegiatan -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Nama Diklat / Kegiatan <span class="text-rose-500">*</span></label>
+                <input type="text" id="usageTrainingName" required maxlength="200"
+                    placeholder="Contoh: Diklat Teknis Navigasi Penerbangan Angkatan II"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-medium">
+            </div>
+
+            <!-- Periode Tanggal & Opsional Jam -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Tanggal Mulai <span class="text-rose-500">*</span></label>
+                    <input type="date" id="usageStartDate" required
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-medium">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Tanggal Selesai <span class="text-rose-500">*</span></label>
+                    <input type="date" id="usageEndDate" required
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-medium">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Jam Mulai <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                    <input type="time" id="usageStartTime"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Jam Selesai <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                    <input type="time" id="usageEndTime"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none">
+                </div>
+            </div>
+
+            <!-- PIC, Jumlah Peserta, & Tata Letak -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">PIC / Pengajar</label>
+                    <input type="text" id="usagePicName" maxlength="150" placeholder="Nama PIC / TO"
+                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Jumlah Peserta</label>
+                    <input type="number" id="usageParticipants" min="0" max="1000" value="0" oninput="checkUsageCapacityWarning()"
+                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:border-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Tata Letak Meja</label>
+                    <select id="usageLayoutType"
+                        class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-blue-500 outline-none">
+                        {% for val, lbl in usage_layout_choices %}
+                        <option value="{{ val }}">{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div id="usageCapacityWarning" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
+                <span id="usageCapacityWarningText"></span>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Catatan Penggunaan <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                <textarea id="usageNotes" rows="2" placeholder="Contoh: Siapkan proyektor, 2 mic wireless, dan meja berbentuk U-Shape..."
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-blue-500 outline-none resize-none"></textarea>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button" onclick="closeUsageModal()"
+                    class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" id="btnSubmitUsage"
+                    class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md shadow-blue-600/20 transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Simpan Jadwal Kelas</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    const CLASSROOM_DIKLAT_OPTIONS = {{ diklat_options_json|safe }};
+
+    function _populateDiklatDropdown() {
+        const sel = document.getElementById('usageDiklatSelect');
+        const badge = document.getElementById('diklatOptionCountBadge');
+        const emptyHint = document.getElementById('diklatEmptyHint');
+        if (!sel) return;
+
+        sel.innerHTML = '<option value="">-- Pilih Nama Diklat dari Jadwal Asrama --</option>';
+        const list = Array.isArray(CLASSROOM_DIKLAT_OPTIONS) ? CLASSROOM_DIKLAT_OPTIONS : [];
+        if (badge) badge.textContent = `${list.length} diklat tersedia`;
+
+        if (!list.length) {
+            if (emptyHint) emptyHint.classList.remove('hidden');
+            return;
+        }
+        if (emptyHint) emptyHint.classList.add('hidden');
+
+        const groups = [
+            { key: 'running', label: 'Sedang Berjalan' },
+            { key: 'upcoming', label: 'Akan Datang' },
+            { key: 'completed', label: 'Riwayat / Selesai' },
+        ];
+        groups.forEach(g => {
+            const items = list.filter(d => d.running_state === g.key);
+            if (!items.length) return;
+            const og = document.createElement('optgroup');
+            og.label = `${g.label} (${items.length})`;
+            items.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.id;
+                const peserta = item.participants_count ? ` • ${item.participants_count} peserta` : '';
+                opt.textContent = `${item.training_name} (${item.start_date} s.d. ${item.end_date}${peserta})`;
+                og.appendChild(opt);
+            });
+            sel.appendChild(og);
+        });
+    }
+
+    function setUsageMode(mode) {
+        const norm = mode === 'custom' ? 'custom' : 'diklat';
+        document.getElementById('usageModeInput').value = norm;
+        const btnD = document.getElementById('btnModeDiklat');
+        const btnC = document.getElementById('btnModeCustom');
+        const picker = document.getElementById('diklatPickerPanel');
+
+        if (norm === 'diklat') {
+            btnD.className = 'px-3 py-2 rounded-lg font-bold transition flex items-center justify-center gap-1.5 cursor-pointer bg-blue-600 text-white shadow-xs';
+            btnC.className = 'px-3 py-2 rounded-lg font-bold transition flex items-center justify-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900';
+            picker.classList.remove('hidden');
+        } else {
+            btnC.className = 'px-3 py-2 rounded-lg font-bold transition flex items-center justify-center gap-1.5 cursor-pointer bg-indigo-600 text-white shadow-xs';
+            btnD.className = 'px-3 py-2 rounded-lg font-bold transition flex items-center justify-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900';
+            picker.classList.add('hidden');
+            document.getElementById('usageSourceType').value = '';
+            document.getElementById('usageSourceRef').value = '';
+            document.getElementById('diklatPickedInfo').classList.add('hidden');
+        }
+    }
+
+    function onSelectDiklatOption() {
+        const val = document.getElementById('usageDiklatSelect').value;
+        const infoEl = document.getElementById('diklatPickedInfo');
+        const item = (CLASSROOM_DIKLAT_OPTIONS || []).find(d => d.id === val);
+        if (!item) {
+            infoEl.classList.add('hidden');
+            return;
+        }
+        document.getElementById('usageTrainingName').value = item.training_name;
+        document.getElementById('usageStartDate').value = item.start_date;
+        document.getElementById('usageEndDate').value = item.end_date;
+        document.getElementById('usagePicName').value = item.pic_name || '';
+        document.getElementById('usageParticipants').value = item.participants_count || 0;
+        document.getElementById('usageSourceType').value = item.source_type || '';
+        document.getElementById('usageSourceRef').value = item.source_ref || '';
+
+        infoEl.innerHTML = `<strong>${item.training_name}</strong> &bull; Periode <strong>${item.start_date}</strong> s.d. <strong>${item.end_date}</strong> (${item.duration_days} hari)${item.participants_count ? ` &bull; ${item.participants_count} peserta` : ''}${item.pic_name ? ` &bull; PIC: ${item.pic_name}` : ''}`;
+        infoEl.classList.remove('hidden');
+        checkUsageCapacityWarning();
+    }
+
+    function checkUsageCapacityWarning() {
+        const sel = document.getElementById('usageClassroomId');
+        const warnBox = document.getElementById('usageCapacityWarning');
+        const warnText = document.getElementById('usageCapacityWarningText');
+        if (!sel || !warnBox) return;
+
+        const opt = sel.options[sel.selectedIndex];
+        const cap = parseInt((opt && opt.dataset.capacity) || '0', 10);
+        const participants = parseInt(document.getElementById('usageParticipants').value || '0', 10);
+        if (cap > 0 && participants > cap) {
+            warnText.textContent = `Perhatian: Jumlah peserta (${participants} orang) melebihi kapasitas kelas terpilih (${cap} kursi).`;
+            warnBox.classList.remove('hidden');
+        } else {
+            warnBox.classList.add('hidden');
+        }
+    }
+
+    function openUsageModal(presetClassroomId = '', existingUsage = null) {
+        _populateDiklatDropdown();
+        const modal = document.getElementById('classroomUsageModal');
+        const errBox = document.getElementById('usageFormError');
+        errBox.classList.add('hidden');
+        document.getElementById('diklatPickedInfo').classList.add('hidden');
+
+        if (existingUsage) {
+            document.getElementById('usageModalTitle').textContent = 'Edit Jadwal Penggunaan Ruang Kelas';
+            document.getElementById('usageEditId').value = existingUsage.id;
+            document.getElementById('usageClassroomId').value = String(existingUsage.classroom_id || '');
+            setUsageMode(existingUsage.usage_mode || 'custom');
+            document.getElementById('usageTrainingName').value = existingUsage.training_name || '';
+            document.getElementById('usageStartDate').value = existingUsage.start_date || '';
+            document.getElementById('usageEndDate').value = existingUsage.end_date || '';
+            document.getElementById('usageStartTime').value = existingUsage.start_time || '';
+            document.getElementById('usageEndTime').value = existingUsage.end_time || '';
+            document.getElementById('usagePicName').value = existingUsage.pic_name || '';
+            document.getElementById('usageParticipants').value = existingUsage.participants_count || 0;
+            document.getElementById('usageLayoutType').value = existingUsage.layout_type || '';
+            document.getElementById('usageNotes').value = existingUsage.notes || '';
+            document.getElementById('usageSourceType').value = existingUsage.source_type || '';
+            document.getElementById('usageSourceRef').value = existingUsage.source_ref || '';
+        } else {
+            document.getElementById('usageModalTitle').textContent = 'Jadwalkan Penggunaan Ruang Kelas';
+            document.getElementById('usageEditId').value = '';
+            document.getElementById('classroomUsageForm').reset();
+            if (presetClassroomId) {
+                document.getElementById('usageClassroomId').value = String(presetClassroomId);
+            }
+            const todayIso = '{{ today|date:"Y-m-d" }}';
+            document.getElementById('usageStartDate').value = todayIso;
+            document.getElementById('usageEndDate').value = todayIso;
+            const hasDiklat = Array.isArray(CLASSROOM_DIKLAT_OPTIONS) && CLASSROOM_DIKLAT_OPTIONS.length > 0;
+            setUsageMode(hasDiklat ? 'diklat' : 'custom');
+        }
+
+        checkUsageCapacityWarning();
+        modal.classList.remove('hidden');
+    }
+
+    function closeUsageModal() {
+        document.getElementById('classroomUsageModal').classList.add('hidden');
+    }
+
+    function _getClassroomCsrfToken() {
+        const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        return m ? decodeURIComponent(m[1]) : '';
+    }
+
+    async function submitClassroomUsageForm(e) {
+        e.preventDefault();
+        const errBox = document.getElementById('usageFormError');
+        const errText = document.getElementById('usageFormErrorText');
+        const btn = document.getElementById('btnSubmitUsage');
+        errBox.classList.add('hidden');
+
+        const editId = document.getElementById('usageEditId').value;
+        const url = editId
+            ? `/api/classrooms/usages/${editId}/update/`
+            : '/api/classrooms/usages/create/';
+
+        const payload = {
+            classroom_id: document.getElementById('usageClassroomId').value,
+            usage_mode: document.getElementById('usageModeInput').value,
+            training_name: document.getElementById('usageTrainingName').value.trim(),
+            source_type: document.getElementById('usageSourceType').value,
+            source_ref: document.getElementById('usageSourceRef').value,
+            start_date: document.getElementById('usageStartDate').value,
+            end_date: document.getElementById('usageEndDate').value,
+            start_time: document.getElementById('usageStartTime').value,
+            end_time: document.getElementById('usageEndTime').value,
+            pic_name: document.getElementById('usagePicName').value.trim(),
+            participants_count: document.getElementById('usageParticipants').value || 0,
+            layout_type: document.getElementById('usageLayoutType').value,
+            notes: document.getElementById('usageNotes').value.trim(),
+        };
+
+        btn.disabled = true;
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': _getClassroomCsrfToken(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                errText.textContent = data.error || 'Gagal menyimpan jadwal penggunaan ruang kelas.';
+                errBox.classList.remove('hidden');
+                btn.disabled = false;
+                return;
+            }
+            window.location.reload();
+        } catch (err) {
+            errText.textContent = 'Terjadi kesalahan jaringan saat menyimpan jadwal.';
+            errBox.classList.remove('hidden');
+            btn.disabled = false;
+        }
+    }
+</script>
