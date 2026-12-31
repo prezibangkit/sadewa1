@@ -19,64 +19,22 @@
             <i class="fa-solid fa-school"></i>
         </div>
 
-        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div>
-                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-semibold mb-2">
-                    <i class="fa-solid fa-gauge-high"></i>
-                    <span>Dashboard Manajemen Ruang Kelas &mdash; SADEWA BP3 Curug</span>
-                </div>
-                <h3 class="text-xl sm:text-2xl font-black tracking-tight text-white flex flex-wrap items-center gap-2">
-                    <span>Okupansi Ruang Kelas:</span>
-                    <span class="text-amber-400">{% if is_today %}Hari Ini ({{ today|date:"d F Y" }}){% else %}{{ selected_date|date:"d F Y" }}{% endif %}</span>
-                </h3>
-                <p class="text-xs text-slate-300 mt-1 max-w-2xl">
-                    Ringkasan tingkat okupansi ruang kelas, keterisian kursi diklat, proyeksi 7 hari, serta akses cepat menuju pengelolaan ruang kelas, denah, jadwal, dan analitik.
-                </p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-                <a href="{% url 'classroom_list' %}"
-                    class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-amber-950/40 transition flex items-center gap-2">
-                    <i class="fa-solid fa-chalkboard-user"></i>
-                    <span>Masuk Daftar &amp; Denah Kelas</span>
-                </a>
-                {% if perms_cls.can_add_usage and all_classrooms_simple %}
-                <button type="button" onclick="openUsageModal()"
-                    class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-lg shadow-sky-950/40 transition flex items-center gap-2 cursor-pointer">
-                    <i class="fa-solid fa-calendar-plus"></i>
-                    <span>Isi Jadwal Kelas</span>
-                </button>
-                {% endif %}
-                <a href="{% url 'classroom_analytics' %}"
-                    class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/15 transition flex items-center gap-2">
-                    <i class="fa-solid fa-chart-column text-emerald-300"></i>
-                    <span>Diagram Analitik</span>
-                </a>
-            </div>
+        <div id="classroomDashboardBanner" class="relative z-10 text-center py-2 sm:py-3">
+            <h3 class="text-3xl sm:text-4xl lg:text-5xl font-black uppercase tracking-wider text-white drop-shadow-sm">
+                RUANG KELAS BP3 CURUG
+            </h3>
         </div>
 
         <!-- Filter Tanggal Pantau di Dashboard -->
-        <div class="relative z-10 mt-5 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800/80 text-xs">
-            <form method="GET" class="flex flex-wrap items-center gap-2">
+        <div class="relative z-10 mt-4 flex items-center justify-center pt-4 border-t border-slate-800/80 text-xs">
+            <form method="GET" class="flex flex-wrap items-center justify-center gap-2">
                 <label class="text-slate-300 font-semibold flex items-center gap-1.5">
                     <i class="fa-regular fa-calendar text-amber-400"></i>
                     <span>Tanggal Pantau:</span>
                 </label>
                 <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" onchange="this.form.submit()"
                     class="px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white font-bold outline-none focus:border-amber-400">
-                {% if not is_today %}
-                <a href="{% url 'classroom_dashboard' %}" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold border border-amber-400/30 transition">
-                    Kembali ke Hari Ini
-                </a>
-                {% endif %}
             </form>
-
-            <div class="flex flex-wrap items-center gap-2">
-                <a href="{% url 'classroom_schedule' %}" class="px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-sky-300 font-bold border border-slate-700 transition flex items-center gap-1.5">
-                    <i class="fa-solid fa-calendar-week"></i>
-                    <span>Jadwal Penggunaan ({{ dashboard_summary.active_usages_count }} aktif &bull; {{ dashboard_summary.upcoming_usages_count }} mendatang)</span>
-                </a>
-            </div>
         </div>
 
         <!-- 4 Kartu Metrik Okupansi Utama -->
