@@ -1,0 +1,55 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center">
+                        <i class="fa-solid fa-calendar-week"></i>
+                    </span>
+                    <span>Jadwal Penggunaan Ruang Kelas (Berjalan &amp; Mendatang)</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Classroom &rsaquo; Jadwal Penggunaan Kelas
+                </span>
+            </div>
+
+            <div class="bg-slate-900/95 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
+                <table class="w-full text-left text-xs sm:text-sm">
+                    <thead class="bg-slate-950 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4">Ruang Kelas</th>
+                            <th class="py-3 px-4">Nama Diklat / Kegiatan</th>
+                            <th class="py-3 px-4">Periode &amp; Jam</th>
+                            <th class="py-3 px-4">PIC / Pengajar</th>
+                            <th class="py-3 px-4 text-center">Peserta</th>
+                            <th class="py-3 px-4 text-center">Tata Letak</th>
+                            <th class="py-3 px-4 text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60">
+                        {% for u in disp_classroom_schedules %}
+                        <tr class="hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-black text-sky-400">{{ u.classroom.name }}</td>
+                            <td class="py-3 px-4 font-bold text-white">{{ u.training_name }}</td>
+                            <td class="py-3 px-4 text-slate-300 text-xs">
+                                <div>{{ u.start_date|date:"d M" }} &ndash; {{ u.end_date|date:"d M Y" }}</div>
+                                {% if u.start_time and u.end_time %}
+                                <div class="text-[10px] font-mono text-slate-400">{{ u.start_time|time:"H:i" }} &ndash; {{ u.end_time|time:"H:i" }} WIB</div>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 text-amber-300 font-semibold">{{ u.pic_name|default:"-" }}</td>
+                            <td class="py-3 px-4 text-center font-bold text-white">{{ u.participants_count }}</td>
+                            <td class="py-3 px-4 text-center text-xs text-slate-300">{{ u.effective_layout_label }}</td>
+                            <td class="py-3 px-4 text-center">
+                                {% if u.running_state == 'running' %}
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-900/60 text-emerald-300 border border-emerald-700/50">Berjalan</span>
+                                {% else %}
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-900/60 text-blue-300 border border-blue-700/50">Terjadwal</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="py-12 text-center text-slate-500 text-xs">Belum ada jadwal penggunaan ruang kelas aktif atau mendatang.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>

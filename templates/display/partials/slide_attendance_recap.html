@@ -1,0 +1,44 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center">
+                        <i class="fa-solid fa-clipboard-user"></i>
+                    </span>
+                    <span>Rekap Kehadiran Petugas ({{ disp_attendance_recap_month }})</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Presensi &rsaquo; Rekap Kehadiran
+                </span>
+            </div>
+
+            <div class="bg-slate-900/95 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
+                <table class="w-full text-left text-xs sm:text-sm">
+                    <thead class="bg-slate-950 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4">Nama Petugas</th>
+                            <th class="py-3 px-4">Peran</th>
+                            <th class="py-3 px-4 text-center text-amber-400">Shift Pagi</th>
+                            <th class="py-3 px-4 text-center text-orange-400">Shift Siang</th>
+                            <th class="py-3 px-4 text-center text-indigo-400">Shift Malam</th>
+                            <th class="py-3 px-4 text-center text-sky-400">Full Time</th>
+                            <th class="py-3 px-4 text-center text-emerald-400">Total Sesi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60">
+                        {% for row in disp_attendance_recap %}
+                        <tr class="hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-bold text-white">{{ row.name }}</td>
+                            <td class="py-3 px-4 text-slate-300 text-xs">{{ row.role }}</td>
+                            <td class="py-3 px-4 text-center font-bold text-amber-300">{{ row.pagi }}</td>
+                            <td class="py-3 px-4 text-center font-bold text-orange-300">{{ row.siang }}</td>
+                            <td class="py-3 px-4 text-center font-bold text-indigo-300">{{ row.malam }}</td>
+                            <td class="py-3 px-4 text-center font-bold text-sky-300">{{ row.fulltime }}</td>
+                            <td class="py-3 px-4 text-center font-black text-emerald-400 text-base">{{ row.total }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="py-12 text-center text-slate-500 text-xs">Belum ada data kehadiran pada bulan berjalan.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>

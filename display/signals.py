@@ -74,22 +74,31 @@ def connect_display_signals():
     versi ChangeStamp dan memicu pembaruan otomatis pada Display.
     """
     from rooms.models import Building, Room, Bed, RoomHold, RoomHistory
+    from classrooms.models import Classroom, ClassroomUsage
     from bookings.models import (
         BookingRequest, Reservation, TOAssignment,
-        InternalOrder, ActualCheckout, BookingSetting,
+        InternalOrder, ActualCheckout, BookingSetting, BookingFormPhoto,
     )
     from food.models import (
         FoodMenu, TodayMenu, MenuPoll, FoodAllergy,
         PaidFoodItem, PaidFoodOrder, PaidFoodOrderLine, FoodQCInspection,
     )
-    from info.models import Facility, Documentation, Document, InventoryItem, RoomItemType
+    from info.models import (
+        Facility, Documentation, Document, InventoryItem, RoomItemType,
+        HouseholdItem, HouseholdStockIn, HouseholdStockOut,
+        ItemLoan, ItemHandover, OvertimeReport, NeedReport, NotaDinas,
+    )
     from maintenance.models import DamageReport
     from workorders.models import LaporPAReport, WorkEntry
     from facilitycare.models import CareReport, CareState, CareTemplate, FacilityMaintenanceReport
-    from attendance.models import AttendanceSession
+    from attendance.models import (
+        AttendanceSession, DutySchedulePlan, DutySchedulePersonnel,
+        DutyScheduleEntry, DutyHoliday,
+    )
     from accounts.models import User, RoleDefinition
     from analytics.models import AnalyticsSetting
-    from billing.models import InvoiceMeta, RoomTariff
+    from billing.models import InvoiceMeta, RoomTariff, InvoiceSetting
+    from notifications.models import InAppNotification, NotificationLog, NotificationSetting
     from access.models import DisplayAccess, MenuPermission, ActionPermission
     from .models import DisplayConfig, DashboardColumnConfig
 
@@ -101,13 +110,18 @@ def connect_display_signals():
         (RoomHold, ('sync', 'analytics')),
         (RoomHistory, ('room_history', 'sync')),
 
+        # Classroom (Ruang Kelas)
+        (Classroom, ('classrooms',)),
+        (ClassroomUsage, ('classrooms',)),
+
         # Pemesanan & Diklat Saat Ini
-        (BookingRequest, ('trainings', 'sync', 'analytics')),
-        (Reservation, ('trainings', 'sync', 'analytics')),
-        (TOAssignment, ('trainings', 'sync', 'analytics')),
-        (InternalOrder, ('trainings', 'sync')),
-        (ActualCheckout, ('trainings', 'sync', 'analytics')),
-        (BookingSetting, ('trainings', 'sync')),
+        (BookingRequest, ('trainings', 'bookings', 'sync', 'analytics')),
+        (Reservation, ('trainings', 'bookings', 'billing', 'sync', 'analytics')),
+        (TOAssignment, ('trainings', 'bookings', 'sync', 'analytics')),
+        (InternalOrder, ('trainings', 'bookings', 'sync')),
+        (ActualCheckout, ('trainings', 'bookings', 'sync', 'analytics')),
+        (BookingSetting, ('trainings', 'public_booking', 'sync')),
+        (BookingFormPhoto, ('public_booking',)),
 
         # Konsumsi & Dapur
         (FoodMenu, ('food', 'poll')),
@@ -119,15 +133,23 @@ def connect_display_signals():
         (PaidFoodOrderLine, ('paid_food_orders',)),
         (FoodQCInspection, ('food_qc',)),
 
-        # Informasi, Fasilitas, Dokumentasi, Dokumen SOP, Inventaris
+        # Informasi, Fasilitas, Dokumentasi, Dokumen SOP, NODIN, Inventaris, Peminjaman, BAST, Lembur, Kebutuhan
         (Facility, ('facility',)),
         (Documentation, ('documentation',)),
         (Document, ('document',)),
+        (NotaDinas, ('nodin',)),
         (InventoryItem, ('inventory',)),
         (RoomItemType, ('inventory',)),
+        (HouseholdItem, ('inventory_household',)),
+        (HouseholdStockIn, ('inventory_household',)),
+        (HouseholdStockOut, ('inventory_household',)),
+        (ItemLoan, ('item_loans',)),
+        (ItemHandover, ('item_handovers',)),
+        (OvertimeReport, ('overtime_reports',)),
+        (NeedReport, ('need_reports',)),
 
-        # Pemeliharaan, Lapor Kerusakan, Perawatan Fasilitas
-        (DamageReport, ('sync', 'analytics', 'workorders')),
+        # Pemeliharaan, Lapor Kerusakan, Status Perbaikan, Lapor PA, Perawatan Fasilitas
+        (DamageReport, ('maintenance', 'sync', 'analytics', 'workorders')),
         (LaporPAReport, ('workorders',)),
         (WorkEntry, ('workorders',)),
         (CareReport, ('facility_care',)),
@@ -135,20 +157,30 @@ def connect_display_signals():
         (CareTemplate, ('facility_care',)),
         (FacilityMaintenanceReport, ('facility_care',)),
 
-        # Presensi & Petugas Hari Ini
-        (AttendanceSession, ('today_officers', 'analytics')),
+        # Presensi, Petugas Hari Ini & Jadwal Piket
+        (AttendanceSession, ('today_officers', 'attendance', 'analytics')),
+        (DutySchedulePlan, ('duty_schedule',)),
+        (DutySchedulePersonnel, ('duty_schedule',)),
+        (DutyScheduleEntry, ('duty_schedule',)),
+        (DutyHoliday, ('duty_schedule',)),
 
         # Pengaturan Analytics & Keuangan
         (AnalyticsSetting, ('analytics',)),
-        (InvoiceMeta, ('analytics',)),
-        (RoomTariff, ('analytics',)),
+        (InvoiceMeta, ('billing', 'analytics')),
+        (RoomTariff, ('billing', 'public_booking', 'analytics')),
+        (InvoiceSetting, ('billing',)),
+
+        # Notifikasi
+        (InAppNotification, ('notifications',)),
+        (NotificationLog, ('notifications',)),
+        (NotificationSetting, ('notification_settings',)),
 
         # Konfigurasi & Hak Akses Display
         (DisplayConfig, ('config',)),
         (DashboardColumnConfig, ('columns',)),
-        (DisplayAccess, ('config',)),
-        (MenuPermission, ('config',)),
-        (ActionPermission, ('config',)),
+        (DisplayAccess, ('config', 'access_settings')),
+        (MenuPermission, ('config', 'access_settings')),
+        (ActionPermission, ('config', 'access_settings')),
     ]
 
     for model_cls, components in model_component_map:
@@ -171,8 +203,8 @@ def connect_display_signals():
         dispatch_uid="display_sync_roledefinition_delete",
     )
 
-    # Profil petugas (nama, foto profil, no WA, NIK, role) tanpa memicu bump saat login biasa
-    user_receiver = _make_model_receiver(('today_officers',), skip_login_only=True)
+    # Profil petugas & daftar akun tanpa memicu bump saat login biasa
+    user_receiver = _make_model_receiver(('today_officers', 'accounts'), skip_login_only=True)
     post_save.connect(user_receiver, sender=User, weak=False, dispatch_uid="display_live_accounts.user_save")
     post_delete.connect(user_receiver, sender=User, weak=False, dispatch_uid="display_live_accounts.user_delete")
 

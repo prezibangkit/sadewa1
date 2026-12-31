@@ -1,0 +1,79 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                        <i class="fa-brands fa-whatsapp"></i>
+                    </span>
+                    <span>Status Pengaturan Notifikasi WA &amp; Lonceng</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Administrasi &rsaquo; Pengaturan WA &amp; Lonceng
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 shadow-xl flex items-center justify-between">
+                    <div>
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Suara Lonceng In-App</p>
+                        <h3 class="text-xl font-black {% if disp_notif_setting.sound_enabled %}text-emerald-400{% else %}text-slate-400{% endif %} mt-1">
+                            {% if disp_notif_setting.sound_enabled %}AKTIF{% else %}NONAKTIF{% endif %}
+                        </h3>
+                    </div>
+                    <i class="fa-solid fa-bell text-2xl {% if disp_notif_setting.sound_enabled %}text-amber-400{% else %}text-slate-600{% endif %}"></i>
+                </div>
+
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 shadow-xl flex items-center justify-between">
+                    <div>
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Gateway Fonnte WA</p>
+                        <h3 class="text-xl font-black {% if disp_notif_setting.has_token %}text-emerald-400{% else %}text-amber-400{% endif %} mt-1">
+                            {% if disp_notif_setting.has_token %}Token Tersimpan{% else %}Menggunakan Default .env{% endif %}
+                        </h3>
+                    </div>
+                    <i class="fa-brands fa-whatsapp text-2xl text-emerald-400"></i>
+                </div>
+
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 shadow-xl flex items-center justify-between">
+                    <div>
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Log Pengiriman WA</p>
+                        <h3 class="text-2xl font-black text-sky-400 mt-1">{{ disp_notif_setting.total_logs|default:0 }}</h3>
+                    </div>
+                    <i class="fa-solid fa-paper-plane text-2xl text-sky-400"></i>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-2.5 shadow-xl">
+                    <h4 class="font-bold text-sm text-white border-b border-slate-800 pb-2">Pemesanan Kamar</h4>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-400">WA Personal Staf:</span>
+                        <span class="font-bold {% if disp_notif_setting.send_wa_booking %}text-emerald-400{% else %}text-rose-400{% endif %}">{% if disp_notif_setting.send_wa_booking %}Aktif{% else %}Nonaktif{% endif %}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-400">WA Grup:</span>
+                        <span class="font-bold {% if disp_notif_setting.send_wa_group_booking %}text-emerald-400{% else %}text-rose-400{% endif %}">{% if disp_notif_setting.send_wa_group_booking %}Aktif{% else %}Nonaktif{% endif %}</span>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-2.5 shadow-xl">
+                    <h4 class="font-bold text-sm text-white border-b border-slate-800 pb-2">Pesanan Makanan</h4>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-400">WA Personal Staf:</span>
+                        <span class="font-bold {% if disp_notif_setting.send_wa_food %}text-emerald-400{% else %}text-rose-400{% endif %}">{% if disp_notif_setting.send_wa_food %}Aktif{% else %}Nonaktif{% endif %}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-400">WA Grup:</span>
+                        <span class="font-bold {% if disp_notif_setting.send_wa_group_food %}text-emerald-400{% else %}text-rose-400{% endif %}">{% if disp_notif_setting.send_wa_group_food %}Aktif{% else %}Nonaktif{% endif %}</span>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 space-y-2.5 shadow-xl">
+                    <h4 class="font-bold text-sm text-white border-b border-slate-800 pb-2">Laporan Kerusakan</h4>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-400">WA Personal Staf:</span>
+                        <span class="font-bold {% if disp_notif_setting.send_wa_damage %}text-emerald-400{% else %}text-rose-400{% endif %}">{% if disp_notif_setting.send_wa_damage %}Aktif{% else %}Nonaktif{% endif %}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-400">WA Grup:</span>
+                        <span class="font-bold {% if disp_notif_setting.send_wa_group_damage %}text-emerald-400{% else %}text-rose-400{% endif %}">{% if disp_notif_setting.send_wa_group_damage %}Aktif{% else %}Nonaktif{% endif %}</span>
+                    </div>
+                </div>
+            </div>

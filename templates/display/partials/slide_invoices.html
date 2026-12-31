@@ -1,0 +1,68 @@
+{% load billing_filters %}
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-green-500/20 text-green-400 flex items-center justify-center">
+                        <i class="fa-solid fa-file-invoice-dollar"></i>
+                    </span>
+                    <span>Daftar Invoice &amp; Kwitansi Sewa Kamar</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Keuangan &rsaquo; Invoice &amp; Kwitansi
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Invoice</p>
+                    <h3 class="text-2xl font-black text-white mt-1">{{ disp_invoice_stats.total|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Lunas</p>
+                    <h3 class="text-2xl font-black text-emerald-400 mt-1">{{ disp_invoice_stats.lunas|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Belum Lunas</p>
+                    <h3 class="text-2xl font-black text-rose-400 mt-1">{{ disp_invoice_stats.belum|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Terbayar</p>
+                    <h3 class="text-lg sm:text-xl font-black text-green-400 mt-1">{{ disp_invoice_stats.total_paid|rp }}</h3>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/95 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
+                <table class="w-full text-left text-xs sm:text-sm">
+                    <thead class="bg-slate-950 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4">No. Invoice</th>
+                            <th class="py-3 px-4">Tamu</th>
+                            <th class="py-3 px-4">Kamar</th>
+                            <th class="py-3 px-4 text-center">Malam</th>
+                            <th class="py-3 px-4 text-right">Total Tagihan</th>
+                            <th class="py-3 px-4 text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60">
+                        {% for inv in disp_invoices %}
+                        <tr class="hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-mono font-bold text-green-400">{{ inv.invoice_number }}</td>
+                            <td class="py-3 px-4 font-bold text-white">{{ inv.reservation.guest_name }}</td>
+                            <td class="py-3 px-4 text-slate-300">{{ inv.reservation.room.key }}</td>
+                            <td class="py-3 px-4 text-center text-slate-300">{{ inv.night_count }} mlm</td>
+                            <td class="py-3 px-4 text-right font-mono font-bold text-white">{{ inv.total_due|rp }}</td>
+                            <td class="py-3 px-4 text-center">
+                                {% if inv.paid_status == 'Lunas' %}
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-900/60 text-emerald-300 border border-emerald-700/50">Lunas</span>
+                                {% else %}
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-900/60 text-rose-300 border border-rose-700/50">Belum Lunas</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="py-12 text-center text-slate-500 text-xs">Belum ada data invoice kamar.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>

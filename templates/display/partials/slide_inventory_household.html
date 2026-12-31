@@ -1,0 +1,52 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                        <i class="fa-solid fa-boxes-packing"></i>
+                    </span>
+                    <span>Stok Barang Rumah Tangga Asrama</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Fasilitas &amp; Dokumentasi &rsaquo; Barang Rumah Tangga
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Jenis Barang</p>
+                    <h3 class="text-2xl font-black text-white mt-1">{{ disp_household_stats.total|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Stok Aman</p>
+                    <h3 class="text-2xl font-black text-emerald-400 mt-1">{{ disp_household_stats.aman|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Stok Menipis</p>
+                    <h3 class="text-2xl font-black text-amber-400 mt-1">{{ disp_household_stats.menipis|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Stok Habis</p>
+                    <h3 class="text-2xl font-black text-rose-400 mt-1">{{ disp_household_stats.habis|default:0 }}</h3>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                {% for hh in disp_household_items %}
+                <div class="bg-slate-900/90 rounded-2xl border {% if hh.status == 'Habis' %}border-rose-500/40{% elif hh.status == 'Menipis' %}border-amber-500/40{% else %}border-slate-800{% endif %} p-4 space-y-2 shadow-xl">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-bold text-slate-400">{{ hh.category }}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black {% if hh.status == 'Habis' %}bg-rose-900/60 text-rose-300{% elif hh.status == 'Menipis' %}bg-amber-900/60 text-amber-300{% else %}bg-emerald-900/60 text-emerald-300{% endif %}">
+                            {{ hh.status }}
+                        </span>
+                    </div>
+                    <h4 class="font-bold text-sm text-white line-clamp-1">{{ hh.name }}</h4>
+                    <div class="flex items-baseline justify-between pt-1 border-t border-slate-800/80 text-xs">
+                        <span class="text-slate-400">Stok Aktual:</span>
+                        <span class="font-mono font-black text-base text-white">{{ hh.current_stock }} <span class="text-[10px] font-normal text-slate-400">{{ hh.unit }}</span></span>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada data barang rumah tangga terdaftar.
+                </div>
+                {% endfor %}
+            </div>

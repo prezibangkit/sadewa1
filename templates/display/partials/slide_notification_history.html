@@ -1,0 +1,51 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-bell"></i>
+                    </span>
+                    <span>Riwayat Notifikasi Sistem &amp; Lonceng</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Utama &rsaquo; Riwayat Notifikasi
+                </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-4 mb-5">
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Notifikasi</p>
+                    <h3 class="text-2xl font-black text-blue-400 mt-1">{{ disp_notif_total_count|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Belum Dibaca</p>
+                    <h3 class="text-2xl font-black text-amber-400 mt-1">{{ disp_notif_unread_count|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Log WhatsApp</p>
+                    <h3 class="text-2xl font-black text-emerald-400 mt-1">{{ disp_notif_wa_count|default:0 }}</h3>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {% for n in disp_notifications %}
+                <div class="bg-slate-900/90 rounded-2xl border {% if not n.is_read %}border-amber-500/40{% else %}border-slate-800{% endif %} p-4 space-y-2 shadow-xl">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-900/60 text-indigo-300 border border-indigo-700/50">
+                            {{ n.get_category_display }}
+                        </span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if not n.is_read %}bg-amber-900/60 text-amber-300{% else %}bg-slate-800 text-slate-400{% endif %}">
+                            {% if not n.is_read %}Baru{% else %}Dibaca{% endif %}
+                        </span>
+                    </div>
+                    <h4 class="font-bold text-sm text-white line-clamp-1">{{ n.title }}</h4>
+                    <p class="text-xs text-slate-400 line-clamp-2">{{ n.message }}</p>
+                    <div class="pt-2 border-t border-slate-800/80 text-[10px] text-slate-400 flex items-center justify-between">
+                        <span>Target: {{ n.target_role|default:"Semua Staf" }}</span>
+                        <span class="font-mono">{{ n.created_at|date:"d M Y H:i" }}</span>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada riwayat notifikasi sistem.
+                </div>
+                {% endfor %}
+            </div>

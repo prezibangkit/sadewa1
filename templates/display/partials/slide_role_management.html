@@ -1,0 +1,33 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center">
+                        <i class="fa-solid fa-user-tag"></i>
+                    </span>
+                    <span>Daftar Role &amp; Peran Sistem SADEWA</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Administrasi &rsaquo; Manajemen Role
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {% for r in disp_roles_list %}
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-4 space-y-2 shadow-xl">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <span class="font-black text-sm text-white">{{ r.name }}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if r.is_system %}bg-purple-900/60 text-purple-300{% else %}bg-indigo-900/60 text-indigo-300{% endif %}">
+                            {% if r.is_system %}Bawaan{% else %}Tambahan{% endif %}
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400 line-clamp-2">{{ r.description|default:"Peran operasional pengguna sistem SADEWA." }}</p>
+                    <div class="pt-1 flex items-center justify-between text-[11px]">
+                        <span class="font-mono text-slate-500">Kode: {{ r.code }}</span>
+                        <span class="font-bold text-sky-400">{{ r.user_count }} Akun</span>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada definisi role terdaftar.
+                </div>
+                {% endfor %}
+            </div>

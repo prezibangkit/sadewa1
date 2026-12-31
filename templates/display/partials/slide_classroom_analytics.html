@@ -1,0 +1,68 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                        <i class="fa-solid fa-chart-column"></i>
+                    </span>
+                    <span>Analitik &amp; Okupansi Ruang Kelas ({{ disp_classroom_analytics.start_date_fmt }} &ndash; {{ disp_classroom_analytics.end_date_fmt }})</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Classroom &rsaquo; Diagram Analitik Kelas
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-5">
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Rata-Rata Okupansi</p>
+                    <h3 class="text-3xl font-black text-indigo-400 mt-1">{{ disp_classroom_analytics.summary.avg_occupancy_pct|default:0 }}%</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Sesi Jadwal</p>
+                    <h3 class="text-3xl font-black text-sky-400 mt-1">{{ disp_classroom_analytics.summary.total_usages|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Diklat Unik</p>
+                    <h3 class="text-3xl font-black text-emerald-400 mt-1">{{ disp_classroom_analytics.summary.unique_trainings_count|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Peserta</p>
+                    <h3 class="text-3xl font-black text-amber-400 mt-1">{{ disp_classroom_analytics.summary.total_participants|default:0 }}</h3>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/95 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
+                <table class="w-full text-left text-xs sm:text-sm">
+                    <thead class="bg-slate-950 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
+                        <tr>
+                            <th class="py-3 px-4">Ruang Kelas</th>
+                            <th class="py-3 px-4 text-center">Kapasitas</th>
+                            <th class="py-3 px-4 text-center">Sesi</th>
+                            <th class="py-3 px-4 text-center">Hari Terpakai</th>
+                            <th class="py-3 px-4 text-center">Total Peserta</th>
+                            <th class="py-3 px-4">Tingkat Okupansi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60">
+                        {% for row in disp_classroom_analytics.classroom_breakdown %}
+                        <tr class="hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-bold text-white">{{ row.name }} <span class="text-[10px] text-slate-400 font-normal">({{ row.location }})</span></td>
+                            <td class="py-3 px-4 text-center text-slate-300">{{ row.capacity }} Kursi</td>
+                            <td class="py-3 px-4 text-center font-bold text-sky-400">{{ row.sessions_count }}</td>
+                            <td class="py-3 px-4 text-center text-slate-300">{{ row.used_days }} / {{ row.total_days }} hr</td>
+                            <td class="py-3 px-4 text-center font-bold text-amber-300">{{ row.total_participants }}</td>
+                            <td class="py-3 px-4">
+                                <div class="flex items-center gap-2">
+                                    <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                                        <div class="h-full bg-indigo-500 rounded-full" style="width: {{ row.occupancy_pct }}%"></div>
+                                    </div>
+                                    <span class="font-mono font-bold text-xs text-indigo-300 w-12 text-right">{{ row.occupancy_pct }}%</span>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="py-12 text-center text-slate-500 text-xs">Belum ada data analitik ruang kelas pada periode ini.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>

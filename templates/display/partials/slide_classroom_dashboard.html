@@ -1,0 +1,71 @@
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                        <i class="fa-solid fa-chalkboard-user"></i>
+                    </span>
+                    <span>RUANG KELAS BP3 CURUG ({{ today|date:"d F Y" }})</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Classroom &rsaquo; Dashboard Ruang Kelas
+                </span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5">
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Okupansi Kelas</p>
+                    <h3 class="text-2xl sm:text-3xl font-black text-blue-400 mt-1">{{ disp_classroom_summary.occupancy_pct|default:0 }}%</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Kelas</p>
+                    <h3 class="text-2xl sm:text-3xl font-black text-white mt-1">{{ disp_classroom_summary.total|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Sedang Dipakai</p>
+                    <h3 class="text-2xl sm:text-3xl font-black text-sky-400 mt-1">{{ disp_classroom_summary.used|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Tersedia</p>
+                    <h3 class="text-2xl sm:text-3xl font-black text-emerald-400 mt-1">{{ disp_classroom_summary.available|default:0 }}</h3>
+                </div>
+                <div class="bg-slate-900/90 p-4 rounded-2xl border border-slate-800 text-center shadow-xl col-span-2 sm:col-span-1">
+                    <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Kursi</p>
+                    <h3 class="text-2xl sm:text-3xl font-black text-amber-400 mt-1">{{ disp_classroom_summary.total_seats|default:0 }}</h3>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {% for card in disp_classroom_cards %}
+                <div class="bg-slate-900/90 rounded-2xl border {% if card.is_used %}border-sky-500/40{% else %}border-emerald-500/30{% endif %} p-4 space-y-2.5 shadow-xl">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <div>
+                            <h4 class="font-black text-sm text-white">{{ card.classroom.name }}</h4>
+                            <p class="text-[11px] text-slate-400">{{ card.classroom.location|default:"BP3 Curug" }} &bull; {{ card.classroom.capacity }} Kursi</p>
+                        </div>
+                        {% if card.is_used %}
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-sky-900/60 text-sky-300 border border-sky-700/50">DIPAKAI</span>
+                        {% else %}
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-900/60 text-emerald-300 border border-emerald-700/50">TERSEDIA</span>
+                        {% endif %}
+                    </div>
+                    {% if card.usages %}
+                    <div class="space-y-1.5">
+                        {% for u in card.usages %}
+                        <div class="bg-slate-950/70 rounded-xl p-2.5 border border-slate-800/80 text-xs">
+                            <p class="font-bold text-white line-clamp-1">{{ u.training_name }}</p>
+                            <div class="flex items-center justify-between text-[10px] text-slate-400 mt-1">
+                                <span>PIC: <strong class="text-amber-300">{{ u.pic_name|default:"-" }}</strong></span>
+                                <span>{{ u.participants_count }} Peserta</span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-xs text-slate-400 italic py-2">Siap digunakan untuk kegiatan diklat &amp; rapat.</p>
+                    {% endif %}
+                </div>
+                {% empty %}
+                <div class="col-span-full text-center py-12 text-slate-500 text-xs">
+                    Belum ada data ruang kelas aktif terdaftar.
+                </div>
+                {% endfor %}
+            </div>

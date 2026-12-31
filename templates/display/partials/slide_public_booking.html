@@ -1,0 +1,75 @@
+{% load billing_filters %}
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-white flex items-center space-x-2.5">
+                    <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-globe"></i>
+                    </span>
+                    <span>Informasi &amp; Tautan Pemesanan Kamar Publik</span>
+                </h2>
+                <span class="text-xs px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-bold">
+                    Menu: Pemesanan &rsaquo; Tautan Publik
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 shadow-xl space-y-2">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-amber-400"><i class="fa-solid fa-clock mr-1"></i> Jam Operasional</p>
+                    <div class="flex items-center justify-between text-sm">
+                        <span class="text-slate-400">Check-In Mulai:</span>
+                        <span class="font-mono font-black text-emerald-400">{{ disp_booking_setting.check_in_time|time:"H:i" }} WIB</span>
+                    </div>
+                    <div class="flex items-center justify-between text-sm">
+                        <span class="text-slate-400">Batas Check-Out:</span>
+                        <span class="font-mono font-black text-rose-400">{{ disp_booking_setting.check_out_time|time:"H:i" }} WIB</span>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 p-5 shadow-xl space-y-2">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-sky-400"><i class="fa-solid fa-tags mr-1"></i> Tarif Sewa Kamar Resmi</p>
+                    {% if disp_active_tariff %}
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-400">Executive:</span>
+                        <span class="font-mono font-black text-purple-300">{{ disp_active_tariff.executive|rp }}/mlm</span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-400">Standard:</span>
+                        <span class="font-mono font-black text-sky-300">{{ disp_active_tariff.standard|rp }}/mlm</span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-400">Extra Bed:</span>
+                        <span class="font-mono font-black text-amber-300">{{ disp_active_tariff.extra_bed|rp }}/mlm</span>
+                    </div>
+                    {% else %}
+                    <p class="text-xs text-slate-400">Hubungi Resepsionis Asrama untuk info tarif terbaru.</p>
+                    {% endif %}
+                </div>
+
+                <div class="bg-gradient-to-br from-blue-950/90 to-indigo-950/90 rounded-2xl border border-blue-700/40 p-5 shadow-xl flex flex-col justify-center">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-blue-300 mb-1"><i class="fa-solid fa-link mr-1"></i> Pemesanan Online Publik</p>
+                    <p class="text-xs text-slate-300 leading-relaxed">Tamu dan peserta diklat dapat melakukan pemesanan kamar secara mandiri melalui Portal Publik SADEWA BP3 Curug.</p>
+                    <span class="mt-2 inline-block font-mono text-xs font-bold text-amber-300">/pesan-kamar/</span>
+                </div>
+            </div>
+
+            {% if disp_public_photos %}
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {% for ph in disp_public_photos %}
+                <div class="bg-slate-900/90 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
+                    {% if ph.photo %}
+                    <img src="{{ ph.photo.url }}" alt="{{ ph.title }}" class="w-full h-40 object-cover">
+                    {% endif %}
+                    <div class="p-3.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <h4 class="font-bold text-sm text-white truncate">{{ ph.title }}</h4>
+                            {% if ph.badge_text %}
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-900/60 text-amber-300">{{ ph.badge_text }}</span>
+                            {% endif %}
+                        </div>
+                        {% if ph.description %}
+                        <p class="text-xs text-slate-400 mt-1 line-clamp-2">{{ ph.description }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
