@@ -373,6 +373,7 @@ def generate_preset_layout(layout_type, capacity=30, options=None):
         'canvas_width': CANVAS_WIDTH,
         'canvas_height': CANVAS_HEIGHT,
         'layout_type': norm_type,
+        'custom_layout_name': '',
         'grid_size': 10,
         'items': items,
     }
@@ -418,6 +419,10 @@ def sanitize_layout_config(raw_config, fallback_type='rows_columns', fallback_ca
     if layout_type not in ('rows_columns', 'u_shape', 'double_u_shape', 'groups', 'theater', 'boardroom', 'custom'):
         layout_type = 'custom'
 
+    custom_layout_name = str(raw_config.get('custom_layout_name') or '').strip()[:80]
+    if layout_type != 'custom':
+        custom_layout_name = ''
+
     clean_items = []
     raw_items = raw_config.get('items', [])
     if isinstance(raw_items, list):
@@ -459,6 +464,7 @@ def sanitize_layout_config(raw_config, fallback_type='rows_columns', fallback_ca
         'canvas_width': cw,
         'canvas_height': ch,
         'layout_type': layout_type,
+        'custom_layout_name': custom_layout_name,
         'grid_size': max(5, min(40, int(raw_config.get('grid_size', 10) or 10))),
         'items': clean_items,
     }

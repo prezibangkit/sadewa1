@@ -93,6 +93,20 @@ class Classroom(models.Model):
             if isinstance(item, dict) and str(item.get('kind', '')).lower() in ('desk', 'group_table')
         )
 
+    @property
+    def custom_layout_name(self):
+        if self.layout_type != self.LAYOUT_CUSTOM:
+            return ''
+        if isinstance(self.layout_config, dict):
+            return str(self.layout_config.get('custom_layout_name') or '').strip()[:80]
+        return ''
+
+    @property
+    def layout_display_name(self):
+        if self.layout_type == self.LAYOUT_CUSTOM and self.custom_layout_name:
+            return self.custom_layout_name
+        return self.get_layout_type_display()
+
     def __str__(self):
         return f"{self.name} (Kapasitas {self.capacity})"
 
@@ -203,7 +217,7 @@ class ClassroomUsage(models.Model):
     def effective_layout_label(self):
         if self.layout_type:
             return self.get_layout_type_display()
-        return self.classroom.get_layout_type_display() if self.classroom_id else '-'
+        return self.classroom.layout_display_name if self.classroom_id else '-'
 
     @classmethod
     def find_conflicts(cls, classroom_id, start_date, end_date, start_time=None, end_time=None, exclude_pk=None):

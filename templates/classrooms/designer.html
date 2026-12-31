@@ -53,7 +53,7 @@
                     <h3 class="text-base sm:text-lg font-black text-slate-900">{{ classroom.name }}</h3>
                     <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">{{ classroom.code }}</span>
                     <span id="layoutTypeBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        {{ classroom.get_layout_type_display }}
+                        {{ classroom.layout_display_name }}
                     </span>
                 </div>
                 <p class="text-[11px] text-slate-500 mt-0.5">
@@ -190,10 +190,37 @@
                         </div>
                         <p class="text-[10px] text-slate-500 mt-0.5">Meja panjang rapat</p>
                     </button>
+                    <button type="button" onclick="selectPresetType('custom')" data-preset-btn="custom"
+                        class="preset-btn col-span-2 p-2.5 rounded-xl border text-left transition cursor-pointer hover:border-rose-400">
+                        <div class="flex items-center justify-between gap-1.5 font-bold text-slate-800">
+                            <span class="flex items-center gap-1.5 min-w-0">
+                                <i class="fa-solid fa-pen-to-square text-rose-600 flex-shrink-0"></i>
+                                <span id="customPresetCardTitle" class="truncate">Custom (Kustom)</span>
+                            </span>
+                            <span class="text-[9px] px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-bold flex-shrink-0">Bisa Rename</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 mt-0.5">Otomatis aktif jika posisi/kursi peserta berubah</p>
+                    </button>
+                </div>
+
+                <!-- Rename Nama Pola Custom -->
+                <div id="customLayoutNameBox" class="hidden p-3 rounded-xl bg-rose-50/70 border border-rose-200 space-y-2">
+                    <div>
+                        <label for="customLayoutNameInput" class="block text-[11px] font-bold text-rose-900 mb-1">
+                            <i class="fa-solid fa-tag mr-1 text-rose-600"></i>Nama Pola Tata Letak (Rename)
+                        </label>
+                        <input type="text" id="customLayoutNameInput" maxlength="80"
+                            placeholder="Contoh: U-Shape Modifikasi / Klasikal 3 Kolom"
+                            oninput="updateCustomLayoutName(this.value)"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-rose-300 focus:border-rose-500 bg-white font-semibold text-slate-800 outline-none">
+                    </div>
+                    <p class="text-[10px] text-rose-800/90 leading-relaxed">
+                        Ketik nama baru untuk me-rename pola custom, atau klik salah satu pola tata letak di atas lalu klik <strong>Simpan Denah</strong> tanpa mengubah susunan meja di kanvas.
+                    </p>
                 </div>
 
                 <!-- Opsi Preset -->
-                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div id="presetOptionsBox" class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                     <div class="grid grid-cols-2 gap-2">
                         <div>
                             <label class="block text-[11px] font-bold text-slate-600 mb-1">Target Kursi</label>
@@ -217,6 +244,9 @@
                         <i class="fa-solid fa-sparkles"></i>
                         <span>Terapkan Pola ke Kanvas</span>
                     </button>
+                    <p class="text-[10px] text-slate-500 leading-relaxed">
+                        Memilih pola di atas akan menetapkan nama pola saat klik <strong>Simpan Denah</strong>. Klik <strong>Terapkan Pola ke Kanvas</strong> hanya jika ingin menyusun ulang meja secara otomatis.
+                    </p>
                 </div>
 
                 <label class="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer pt-1">
@@ -280,7 +310,7 @@
 
                 {% if perms_cls.can_edit_layout %}
                 <div class="no-print px-4 py-2 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span>Tips: Klik objek untuk mengubah label/kursi/rotasi &bull; Drag untuk memindahkan &bull; Tombol <kbd class="px-1.5 py-0.5 bg-white border rounded font-mono">R</kbd> putar 90&deg;, <kbd class="px-1.5 py-0.5 bg-white border rounded font-mono">Del</kbd> hapus.</span>
+                    <span>Tips: Klik objek untuk mengubah label/kursi/rotasi &bull; Drag untuk memindahkan &bull; Tombol <kbd class="px-1.5 py-0.5 bg-white border rounded font-mono">R</kbd> putar 90&deg;, <kbd class="px-1.5 py-0.5 bg-white border rounded font-mono">Del</kbd> hapus &bull; Mengubah posisi <strong>Meja/Kursi Instruktur &amp; Pintu</strong> tidak mengubah pola menjadi Custom.</span>
                 </div>
                 {% endif %}
             </div>
@@ -439,6 +469,8 @@
     let redoStack = [];
     let dragInfo = null;
 
+    const NON_PARTICIPANT_KINDS = new Set(['podium', 'door', 'whiteboard']);
+
     const LAYOUT_LABELS = {
         rows_columns: 'Rows / Columns (Klasikal)',
         u_shape: 'U-Shape (Bentuk U)',
@@ -448,6 +480,20 @@
         boardroom: 'Boardroom / Konferensi',
         custom: 'Custom (Kustom)',
     };
+
+    function isParticipantItem(itemOrKind) {
+        const kind = typeof itemOrKind === 'string' ? itemOrKind : (itemOrKind && itemOrKind.kind);
+        return Boolean(kind) && !NON_PARTICIPANT_KINDS.has(kind);
+    }
+
+    function getActiveLayoutDisplayName() {
+        const lt = layoutState.layout_type || 'rows_columns';
+        if (lt === 'custom') {
+            const customName = (layoutState.custom_layout_name || '').trim();
+            return customName || LAYOUT_LABELS.custom;
+        }
+        return LAYOUT_LABELS[lt] || LAYOUT_LABELS.custom;
+    }
 
     function _cloneState(st) {
         return JSON.parse(JSON.stringify(st));
@@ -473,6 +519,7 @@
         layoutState = historyStack.pop();
         selectedItemId = null;
         _updateUndoButtons();
+        syncLayoutTypeUI({ resetPresetDefaults: false });
         renderCanvas();
         syncPropsPanel();
     }
@@ -483,6 +530,7 @@
         layoutState = redoStack.pop();
         selectedItemId = null;
         _updateUndoButtons();
+        syncLayoutTypeUI({ resetPresetDefaults: false });
         renderCanvas();
         syncPropsPanel();
     }
@@ -502,7 +550,7 @@
     function countSeats(state) {
         let total = 0;
         (state.items || []).forEach(it => {
-            if (['whiteboard', 'door', 'podium'].includes(it.kind)) return;
+            if (NON_PARTICIPANT_KINDS.has(it.kind)) return;
             total += Math.max(0, parseInt(it.seats || 0, 10));
         });
         return total;
@@ -526,52 +574,122 @@
         }
         const badgeType = document.getElementById('layoutTypeBadge');
         if (badgeType) {
-            badgeType.textContent = LAYOUT_LABELS[layoutState.layout_type] || 'Custom';
+            badgeType.textContent = getActiveLayoutDisplayName();
         }
     }
 
-    function selectPresetType(type) {
-        activePresetType = type;
-        document.querySelectorAll('.preset-btn').forEach(btn => {
-            const isSel = btn.dataset.presetBtn === type;
-            btn.className = isSel
-                ? 'preset-btn p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50/70 text-left transition cursor-pointer shadow-2xs'
-                : 'preset-btn p-2.5 rounded-xl border border-slate-200 bg-white text-left transition cursor-pointer hover:border-blue-400';
-        });
-
+    function _syncPresetOptionFields(type, resetDefaults) {
         const perUnitWrap = document.getElementById('presetSeatsPerDeskWrap');
         const perUnitLbl = document.getElementById('presetPerUnitLabel');
         const perUnitInp = document.getElementById('presetSeatsPerUnit');
         const colsWrap = document.getElementById('presetColsWrap');
         const colsInp = document.getElementById('presetColsInput');
+        if (!perUnitWrap || !perUnitLbl || !perUnitInp || !colsWrap || !colsInp) return;
 
         if (type === 'groups') {
             perUnitWrap.classList.remove('hidden');
             perUnitLbl.textContent = 'Kursi / Kelompok';
-            perUnitInp.value = 6;
+            if (resetDefaults) perUnitInp.value = 6;
             colsWrap.classList.add('hidden');
         } else if (type === 'rows_columns') {
             perUnitWrap.classList.remove('hidden');
             perUnitLbl.textContent = 'Kursi / Meja';
-            perUnitInp.value = 2;
+            if (resetDefaults) perUnitInp.value = 2;
             colsWrap.classList.remove('hidden');
-            colsInp.value = 4;
+            if (resetDefaults) colsInp.value = 4;
         } else if (type === 'theater') {
             perUnitWrap.classList.add('hidden');
             colsWrap.classList.remove('hidden');
-            colsInp.value = 8;
+            if (resetDefaults) colsInp.value = 8;
         } else if (type === 'boardroom') {
             perUnitWrap.classList.add('hidden');
             colsWrap.classList.add('hidden');
         } else {
             perUnitWrap.classList.remove('hidden');
             perUnitLbl.textContent = 'Kursi / Meja';
-            perUnitInp.value = 2;
+            if (resetDefaults) perUnitInp.value = 2;
             colsWrap.classList.add('hidden');
         }
     }
 
+    function syncLayoutTypeUI(options = {}) {
+        const currentType = layoutState.layout_type || 'rows_columns';
+        activePresetType = currentType;
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            const isSel = btn.dataset.presetBtn === currentType;
+            const isCustomBtn = btn.dataset.presetBtn === 'custom';
+            if (isSel) {
+                btn.className = isCustomBtn
+                    ? 'preset-btn col-span-2 p-2.5 rounded-xl border-2 border-rose-500 bg-rose-50/80 text-left transition cursor-pointer shadow-2xs'
+                    : 'preset-btn p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50/70 text-left transition cursor-pointer shadow-2xs';
+            } else {
+                btn.className = isCustomBtn
+                    ? 'preset-btn col-span-2 p-2.5 rounded-xl border border-slate-200 bg-white text-left transition cursor-pointer hover:border-rose-400'
+                    : 'preset-btn p-2.5 rounded-xl border border-slate-200 bg-white text-left transition cursor-pointer hover:border-blue-400';
+            }
+        });
+
+        const customCardTitle = document.getElementById('customPresetCardTitle');
+        const customNameVal = (layoutState.custom_layout_name || '').trim();
+        if (customCardTitle) {
+            customCardTitle.textContent = customNameVal || 'Custom (Kustom)';
+        }
+
+        const customBox = document.getElementById('customLayoutNameBox');
+        const customInput = document.getElementById('customLayoutNameInput');
+        const presetBox = document.getElementById('presetOptionsBox');
+        if (customInput && document.activeElement !== customInput) {
+            customInput.value = layoutState.custom_layout_name || '';
+        }
+
+        if (currentType === 'custom') {
+            if (customBox) customBox.classList.remove('hidden');
+            if (presetBox) presetBox.classList.add('hidden');
+        } else {
+            if (customBox) customBox.classList.add('hidden');
+            if (presetBox) presetBox.classList.remove('hidden');
+            _syncPresetOptionFields(currentType, Boolean(options.resetPresetDefaults));
+        }
+
+        const badgeType = document.getElementById('layoutTypeBadge');
+        if (badgeType) {
+            badgeType.textContent = getActiveLayoutDisplayName();
+        }
+    }
+
+    function markLayoutAsCustom() {
+        if (layoutState.layout_type !== 'custom') {
+            layoutState.layout_type = 'custom';
+            syncLayoutTypeUI({ resetPresetDefaults: false });
+        }
+    }
+
+    function updateCustomLayoutName(val) {
+        layoutState.custom_layout_name = String(val || '').slice(0, 80);
+        const customCardTitle = document.getElementById('customPresetCardTitle');
+        if (customCardTitle) {
+            customCardTitle.textContent = layoutState.custom_layout_name.trim() || 'Custom (Kustom)';
+        }
+        const badgeType = document.getElementById('layoutTypeBadge');
+        if (badgeType) {
+            badgeType.textContent = getActiveLayoutDisplayName();
+        }
+    }
+
+    function selectPresetType(type, options = {}) {
+        const prevType = layoutState.layout_type;
+        layoutState.layout_type = type;
+        activePresetType = type;
+        syncLayoutTypeUI({ resetPresetDefaults: Boolean(options.fromInit) || prevType !== type });
+        if (type === 'custom' && !options.fromInit) {
+            const customInput = document.getElementById('customLayoutNameInput');
+            if (customInput) customInput.focus();
+        }
+    }
+
     async function applySelectedPreset() {
+        if (!activePresetType || activePresetType === 'custom') return;
         const cap = parseInt(document.getElementById('presetCapacityInput').value || CLASSROOM_CAPACITY, 10);
         const perUnit = parseInt(document.getElementById('presetSeatsPerUnit').value || '2', 10);
         const cols = parseInt(document.getElementById('presetColsInput').value || '4', 10);
@@ -604,7 +722,10 @@
             }
             pushHistory();
             layoutState = data.layout_config;
+            layoutState.layout_type = activePresetType;
+            layoutState.custom_layout_name = '';
             selectedItemId = null;
+            syncLayoutTypeUI({ resetPresetDefaults: false });
             renderCanvas();
             syncPropsPanel();
             showDesignerToast(`Pola "${LAYOUT_LABELS[activePresetType] || activePresetType}" diterapkan (${data.layout_seats_count} kursi). Klik "Simpan Denah" untuk menyimpan perubahan.`, false);
@@ -699,7 +820,9 @@
         }
         layoutState.items = layoutState.items || [];
         layoutState.items.push(item);
-        layoutState.layout_type = 'custom';
+        if (isParticipantItem(item)) {
+            markLayoutAsCustom();
+        }
         selectedItemId = item.id;
         renderCanvas();
         syncPropsPanel();
@@ -745,9 +868,9 @@
         if (field === 'h') val = Math.max(18, Math.min(450, isNaN(val) ? item.h : val));
         if (field === 'seats') val = Math.max(0, Math.min(40, isNaN(val) ? 0 : val));
         item[field] = val;
-        if (layoutState.layout_type !== 'custom') {
-            // Biarkan preset type tetap jika hanya edit label, ubah ke custom jika ubah geometri/kursi
-            if (field !== 'label') layoutState.layout_type = 'custom';
+        // Hanya ubah ke custom jika mengubah geometri/kursi pada meja/kursi peserta
+        if (field !== 'label' && isParticipantItem(item)) {
+            markLayoutAsCustom();
         }
         renderCanvas();
     }
@@ -757,7 +880,9 @@
         if (!item || !CAN_EDIT_LAYOUT) return;
         pushHistory();
         item.rotation = (((item.rotation || 0) + delta) % 360 + 360) % 360;
-        layoutState.layout_type = 'custom';
+        if (isParticipantItem(item)) {
+            markLayoutAsCustom();
+        }
         document.getElementById('propRotationLabel').textContent = `${item.rotation}°`;
         renderCanvas();
     }
@@ -771,17 +896,22 @@
         copy.x = Math.min((layoutState.canvas_width || 960) - copy.w - 10, (copy.x || 0) + 20);
         copy.y = Math.min((layoutState.canvas_height || 600) - copy.h - 10, (copy.y || 0) + 20);
         layoutState.items.push(copy);
-        layoutState.layout_type = 'custom';
+        if (isParticipantItem(item)) {
+            markLayoutAsCustom();
+        }
         selectedItemId = copy.id;
         renderCanvas();
         syncPropsPanel();
     }
 
     function deleteSelectedItem() {
-        if (!selectedItemId || !CAN_EDIT_LAYOUT) return;
+        const item = _getSelectedItem();
+        if (!item || !CAN_EDIT_LAYOUT) return;
         pushHistory();
         layoutState.items = (layoutState.items || []).filter(i => i.id !== selectedItemId);
-        layoutState.layout_type = 'custom';
+        if (isParticipantItem(item)) {
+            markLayoutAsCustom();
+        }
         selectedItemId = null;
         renderCanvas();
         syncPropsPanel();
@@ -1027,10 +1157,13 @@
 
     function onDragEnd() {
         if (dragInfo && dragInfo.moved) {
+            const draggedItem = (layoutState.items || []).find(i => i.id === dragInfo.itemId);
             historyStack.push(dragInfo.snapshot);
             if (historyStack.length > 40) historyStack.shift();
             redoStack = [];
-            layoutState.layout_type = 'custom';
+            if (isParticipantItem(draggedItem)) {
+                markLayoutAsCustom();
+            }
             _updateUndoButtons();
             updateSeatCounterUI();
         }
@@ -1067,11 +1200,21 @@
             const item = _getSelectedItem();
             if (!item) return;
             const step = ev.shiftKey ? 20 : 10;
-            if (ev.key === 'ArrowUp') item.y = Math.max(8, item.y - step);
-            if (ev.key === 'ArrowDown') item.y = Math.min((layoutState.canvas_height || 600) - item.h - 8, item.y + step);
-            if (ev.key === 'ArrowLeft') item.x = Math.max(8, item.x - step);
-            if (ev.key === 'ArrowRight') item.x = Math.min((layoutState.canvas_width || 960) - item.w - 8, item.x + step);
-            renderCanvas();
+            let nx = item.x;
+            let ny = item.y;
+            if (ev.key === 'ArrowUp') ny = Math.max(8, item.y - step);
+            if (ev.key === 'ArrowDown') ny = Math.min((layoutState.canvas_height || 600) - item.h - 8, item.y + step);
+            if (ev.key === 'ArrowLeft') nx = Math.max(8, item.x - step);
+            if (ev.key === 'ArrowRight') nx = Math.min((layoutState.canvas_width || 960) - item.w - 8, item.x + step);
+            if (nx !== item.x || ny !== item.y) {
+                pushHistory();
+                item.x = nx;
+                item.y = ny;
+                if (isParticipantItem(item)) {
+                    markLayoutAsCustom();
+                }
+                renderCanvas();
+            }
         }
     });
 
@@ -1081,7 +1224,19 @@
         el.className = isError
             ? 'p-3 rounded-xl text-xs font-bold flex items-center justify-between bg-rose-50 border border-rose-200 text-rose-700'
             : 'p-3 rounded-xl text-xs font-bold flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-800';
-        el.innerHTML = `<span><i class="fa-solid ${isError ? 'fa-circle-xmark' : 'fa-circle-check'} mr-1.5"></i>${msg}</span><button type="button" onclick="this.parentElement.classList.add('hidden')" class="ml-3 opacity-60 hover:opacity-100">&times;</button>`;
+        el.innerHTML = '';
+        const span = document.createElement('span');
+        const icon = document.createElement('i');
+        icon.className = `fa-solid ${isError ? 'fa-circle-xmark' : 'fa-circle-check'} mr-1.5`;
+        span.appendChild(icon);
+        span.appendChild(document.createTextNode(msg));
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'ml-3 opacity-60 hover:opacity-100 cursor-pointer';
+        closeBtn.innerHTML = '&times;';
+        closeBtn.addEventListener('click', () => el.classList.add('hidden'));
+        el.appendChild(span);
+        el.appendChild(closeBtn);
         el.classList.remove('hidden');
     }
 
@@ -1089,6 +1244,15 @@
         if (!CAN_EDIT_LAYOUT) return;
         const btn = document.getElementById('btnSaveLayout');
         const syncCap = document.getElementById('syncCapacityCheckbox')?.checked || false;
+        const targetLayoutType = layoutState.layout_type || activePresetType || 'custom';
+        const customInput = document.getElementById('customLayoutNameInput');
+        const customLayoutName = targetLayoutType === 'custom'
+            ? String((customInput ? customInput.value : layoutState.custom_layout_name) || '').trim().slice(0, 80)
+            : '';
+
+        layoutState.layout_type = targetLayoutType;
+        layoutState.custom_layout_name = customLayoutName;
+
         btn.disabled = true;
         try {
             const res = await fetch(`/api/classrooms/${CLASSROOM_ID}/layout/`, {
@@ -1099,7 +1263,8 @@
                     'X-Requested-With': 'XMLHttpRequest',
                 },
                 body: JSON.stringify({
-                    layout_type: layoutState.layout_type || activePresetType || 'custom',
+                    layout_type: targetLayoutType,
+                    custom_layout_name: customLayoutName,
                     layout_config: layoutState,
                     sync_capacity: syncCap,
                 }),
@@ -1110,9 +1275,13 @@
                 btn.disabled = false;
                 return;
             }
+            if (data.layout_config) {
+                layoutState = data.layout_config;
+            }
             CLASSROOM_CAPACITY = data.capacity;
             const capDisp = document.getElementById('classroomCapacityDisplay');
             if (capDisp) capDisp.textContent = CLASSROOM_CAPACITY;
+            syncLayoutTypeUI({ resetPresetDefaults: false });
             updateSeatCounterUI();
             showDesignerToast(data.message || 'Denah ruang kelas berhasil disimpan.', false);
         } catch (err) {
@@ -1123,9 +1292,11 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+        const initType = layoutState.layout_type || '{{ classroom.layout_type }}' || 'rows_columns';
         if (CAN_EDIT_LAYOUT) {
-            const initPreset = activePresetType === 'custom' ? 'rows_columns' : activePresetType;
-            selectPresetType(initPreset);
+            selectPresetType(initType, { fromInit: true });
+        } else {
+            syncLayoutTypeUI({ resetPresetDefaults: false });
         }
         renderCanvas();
         syncPropsPanel();

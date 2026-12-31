@@ -198,7 +198,7 @@ def build_classroom_analytics_report(start_date=None, end_date=None, classroom_i
             'code': c.code,
             'location': c.location or '-',
             'capacity': c.capacity,
-            'layout_type_label': c.get_layout_type_display(),
+            'layout_type_label': c.layout_display_name,
             'sessions_count': len(c_usages),
             'unique_trainings_count': unique_t,
             'used_days': used_d,

@@ -551,3 +551,122 @@ class ClassroomManagementTests(TestCase):
         self.assertNotIn('Dashboard', sched_banner_section)
         self.assertNotIn('Daftar &amp; Denah', sched_banner_section)
         self.assertNotIn('Analitik', sched_banner_section)
+
+    def test_custom_layout_rename_and_preset_name_preservation_on_save(self):
+        """Perancang denah mendukung rename nama pola custom serta mempertahankan nama pola preset saat hanya posisi instruktur/pintu berubah atau pola preset tetap dipilih."""
+        self.client.force_login(self.admin_asrama)
+
+        # 1. Ubah hanya posisi Meja Instruktur (podium) & Pintu (door) lalu simpan tetap dengan pola U-Shape
+        u_cfg = generate_preset_layout('u_shape', 24)
+        for item in u_cfg['items']:
+            if item['kind'] == 'podium':
+                item['x'] = 120
+                item['y'] = 72
+            elif item['kind'] == 'door':
+                item['x'] = 880
+                item['y'] = 510
+
+        res_keep_preset = self.client.post(
+            reverse('api_classroom_layout_save', args=[self.classroom.pk]),
+            data=json.dumps({
+                'layout_type': 'u_shape',
+                'custom_layout_name': '',
+                'layout_config': u_cfg,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_keep_preset.status_code, 200)
+        self.classroom.refresh_from_db()
+        self.assertEqual(self.classroom.layout_type, Classroom.LAYOUT_U_SHAPE)
+        self.assertEqual(self.classroom.custom_layout_name, '')
+        self.assertEqual(self.classroom.layout_display_name, 'U-Shape (Bentuk U)')
+        saved_podium = next(i for i in self.classroom.layout_config['items'] if i['kind'] == 'podium')
+        saved_door = next(i for i in self.classroom.layout_config['items'] if i['kind'] == 'door')
+        self.assertEqual((saved_podium['x'], saved_podium['y']), (120, 72))
+        self.assertEqual((saved_door['x'], saved_door['y']), (880, 510))
+
+        # 2. Ubah posisi meja peserta -> menjadi Custom dan rename nama pola tata letak
+        custom_cfg = dict(self.classroom.layout_config)
+        custom_cfg['items'] = [dict(i) for i in custom_cfg['items']]
+        first_desk = next(i for i in custom_cfg['items'] if i['kind'] == 'desk')
+        first_desk['x'] = 210
+        first_desk['y'] = 220
+
+        res_custom_rename = self.client.post(
+            reverse('api_classroom_layout_save', args=[self.classroom.pk]),
+            data=json.dumps({
+                'layout_type': 'custom',
+                'custom_layout_name': 'U-Shape Modifikasi VIP',
+                'layout_config': custom_cfg,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_custom_rename.status_code, 200)
+        payload = res_custom_rename.json()
+        self.assertEqual(payload['layout_type'], 'custom')
+        self.assertEqual(payload['custom_layout_name'], 'U-Shape Modifikasi VIP')
+        self.assertEqual(payload['layout_type_label'], 'U-Shape Modifikasi VIP')
+        self.assertIn('U-Shape Modifikasi VIP', payload['message'])
+
+        self.classroom.refresh_from_db()
+        self.assertEqual(self.classroom.layout_type, Classroom.LAYOUT_CUSTOM)
+        self.assertEqual(self.classroom.custom_layout_name, 'U-Shape Modifikasi VIP')
+        self.assertEqual(self.classroom.layout_display_name, 'U-Shape Modifikasi VIP')
+
+        # Nama pola hasil rename tampil di halaman designer, daftar, dashboard, dan jadwal (effective_layout_label)
+        today = timezone.localdate()
+        usage = ClassroomUsage.objects.create(
+            classroom=self.classroom,
+            usage_mode=ClassroomUsage.MODE_CUSTOM,
+            training_name='Diklat Pengujian Pola Custom',
+            start_date=today,
+            end_date=today,
+            created_by=self.admin_asrama,
+        )
+        self.assertEqual(usage.effective_layout_label, 'U-Shape Modifikasi VIP')
+
+        res_designer = self.client.get(reverse('classroom_designer', args=[self.classroom.pk]))
+        self.assertEqual(res_designer.status_code, 200)
+        designer_html = res_designer.content.decode('utf-8')
+        self.assertIn('U-Shape Modifikasi VIP', designer_html)
+        self.assertIn('id="customLayoutNameInput"', designer_html)
+        self.assertIn('data-preset-btn="custom"', designer_html)
+        self.assertIn('NON_PARTICIPANT_KINDS', designer_html)
+        self.assertIn('isParticipantItem', designer_html)
+
+        self.assertContains(self.client.get(reverse('classroom_list')), 'U-Shape Modifikasi VIP')
+        self.assertContains(self.client.get(reverse('classroom_dashboard')), 'U-Shape Modifikasi VIP')
+
+        # 3. Simpan custom dengan nama kosong -> fallback ke 'Custom (Kustom)'
+        res_blank_custom = self.client.post(
+            reverse('api_classroom_layout_save', args=[self.classroom.pk]),
+            data=json.dumps({
+                'layout_type': 'custom',
+                'custom_layout_name': '   ',
+                'layout_config': custom_cfg,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_blank_custom.status_code, 200)
+        self.classroom.refresh_from_db()
+        self.assertEqual(self.classroom.custom_layout_name, '')
+        self.assertEqual(self.classroom.layout_display_name, 'Custom (Kustom)')
+
+        # 4. Posisi meja peserta berubah tetapi pengguna memilih kembali pola tersedia ('groups') lalu klik Simpan Denah
+        res_choose_existing = self.client.post(
+            reverse('api_classroom_layout_save', args=[self.classroom.pk]),
+            data=json.dumps({
+                'layout_type': 'groups',
+                'custom_layout_name': 'Ignored Because Preset Chosen',
+                'layout_config': custom_cfg,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res_choose_existing.status_code, 200)
+        self.classroom.refresh_from_db()
+        self.assertEqual(self.classroom.layout_type, Classroom.LAYOUT_GROUPS)
+        self.assertEqual(self.classroom.custom_layout_name, '')
+        self.assertEqual(self.classroom.layout_display_name, 'Groups (Kelompok / Cluster)')
+        saved_desk = next(i for i in self.classroom.layout_config['items'] if i['id'] == first_desk['id'])
+        self.assertEqual((saved_desk['x'], saved_desk['y']), (210, 220))
+

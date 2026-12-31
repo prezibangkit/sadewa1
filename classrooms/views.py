@@ -164,7 +164,8 @@ def _serialize_classroom(classroom, ref_date=None, usages_list=None):
         'capacity': classroom.capacity,
         'description': classroom.description,
         'layout_type': classroom.layout_type,
-        'layout_type_label': classroom.get_layout_type_display(),
+        'layout_type_label': classroom.layout_display_name,
+        'custom_layout_name': classroom.custom_layout_name,
         'layout_config': classroom.layout_config or generate_preset_layout(classroom.layout_type, classroom.capacity),
         'layout_seats_count': classroom.layout_seats_count,
         'layout_desks_count': classroom.layout_desks_count,
@@ -402,6 +403,11 @@ def classroom_designer_view(request, pk):
     if not isinstance(layout_config, dict) or not layout_config.get('items'):
         preset_type = classroom.layout_type if classroom.layout_type != Classroom.LAYOUT_CUSTOM else Classroom.LAYOUT_ROWS
         layout_config = generate_preset_layout(preset_type, classroom.capacity)
+        layout_config['layout_type'] = classroom.layout_type
+    else:
+        layout_config = dict(layout_config)
+        layout_config['layout_type'] = classroom.layout_type
+        layout_config['custom_layout_name'] = classroom.custom_layout_name if classroom.layout_type == Classroom.LAYOUT_CUSTOM else ''
 
     all_classrooms = Classroom.objects.order_by('order', 'name')
     diklat_options = _collect_diklat_options(user=request.user, selected_date=today)
@@ -614,6 +620,12 @@ def api_classroom_update(request, pk):
     if regenerate:
         preset_type = cls_obj.layout_type if cls_obj.layout_type != Classroom.LAYOUT_CUSTOM else Classroom.LAYOUT_ROWS
         cls_obj.layout_config = generate_preset_layout(preset_type, cls_obj.capacity)
+    elif isinstance(cls_obj.layout_config, dict):
+        cfg = dict(cls_obj.layout_config)
+        cfg['layout_type'] = cls_obj.layout_type
+        if cls_obj.layout_type != Classroom.LAYOUT_CUSTOM:
+            cfg['custom_layout_name'] = ''
+        cls_obj.layout_config = cfg
 
     cls_obj.updated_by = request.user
     cls_obj.save()
@@ -669,12 +681,20 @@ def api_classroom_layout_save(request, pk):
     if layout_type not in valid_layouts:
         layout_type = Classroom.LAYOUT_CUSTOM
 
+    raw_custom_name = data.get('custom_layout_name')
+    if raw_custom_name is None and isinstance(raw_layout, dict):
+        raw_custom_name = raw_layout.get('custom_layout_name')
+    custom_layout_name = str(raw_custom_name or '').strip()[:80]
+    if layout_type != Classroom.LAYOUT_CUSTOM:
+        custom_layout_name = ''
+
     clean_layout = sanitize_layout_config(
         raw_layout,
         fallback_type=layout_type,
         fallback_capacity=cls_obj.capacity,
     )
     clean_layout['layout_type'] = layout_type
+    clean_layout['custom_layout_name'] = custom_layout_name
 
     cls_obj.layout_type = layout_type
     cls_obj.layout_config = clean_layout
@@ -689,9 +709,10 @@ def api_classroom_layout_save(request, pk):
 
     return JsonResponse({
         'status': 'ok',
-        'message': f"Denah '{cls_obj.name}' ({cls_obj.get_layout_type_display()}, {seats_total} kursi) berhasil disimpan.",
+        'message': f"Denah '{cls_obj.name}' ({cls_obj.layout_display_name}, {seats_total} kursi) berhasil disimpan.",
         'layout_type': cls_obj.layout_type,
-        'layout_type_label': cls_obj.get_layout_type_display(),
+        'layout_type_label': cls_obj.layout_display_name,
+        'custom_layout_name': cls_obj.custom_layout_name,
         'layout_seats_count': seats_total,
         'capacity': cls_obj.capacity,
         'layout_config': clean_layout,

@@ -256,6 +256,7 @@
                             location: "{{ cls.location|escapejs }}",
                             capacity: {{ cls.capacity }},
                             layout_type: "{{ cls.layout_type|escapejs }}",
+                            layout_type_label: "{{ cls.layout_type_label|escapejs }}",
                             description: "{{ cls.description|escapejs }}"
                         })'
                         class="p-2 rounded-xl bg-slate-200/80 hover:bg-amber-100 text-slate-700 hover:text-amber-800 transition cursor-pointer"
@@ -528,6 +529,10 @@
         errEl.classList.add('hidden');
         const regenWrap = document.getElementById('clsRegenerateWrap');
 
+        const lt = document.getElementById('clsLayoutType');
+        const existingCustomOpt = lt.querySelector('option[value="custom"]');
+        if (existingCustomOpt) existingCustomOpt.remove();
+
         if (existing) {
             document.getElementById('clsModalTitle').textContent = 'Edit Ruang Kelas & Kapasitas';
             document.getElementById('clsEditId').value = existing.id;
@@ -535,8 +540,13 @@
             document.getElementById('clsCode').value = existing.code || '';
             document.getElementById('clsLocation').value = existing.location || '';
             document.getElementById('clsCapacity').value = existing.capacity || 30;
-            const lt = document.getElementById('clsLayoutType');
-            if ([...lt.options].some(o => o.value === existing.layout_type)) {
+            if (existing.layout_type === 'custom') {
+                const opt = document.createElement('option');
+                opt.value = 'custom';
+                opt.textContent = existing.layout_type_label || 'Custom (Kustom)';
+                lt.appendChild(opt);
+                lt.value = 'custom';
+            } else if ([...lt.options].some(o => o.value === existing.layout_type)) {
                 lt.value = existing.layout_type;
             }
             document.getElementById('clsDescription').value = existing.description || '';
