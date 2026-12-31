@@ -73,6 +73,7 @@ INSTALLED_APPS = [
     'accounts',
     'access',
     'rooms',
+    'classrooms',
     'bookings',
     'billing',
     'attendance',

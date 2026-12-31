@@ -28,6 +28,7 @@ urlpatterns = [
 
     # Modul SADEWA
     path('', include('rooms.urls')),
+    path('', include('classrooms.urls')),
     path('', include('accounts.urls')),
     path('', include('access.urls')),
     path('', include('bookings.urls')),

@@ -77,6 +77,8 @@ PATH_FRIENDLY_NAMES = [
     ('/', 'Dashboard Utama'),
     ('/kamar/mapping/', 'Manajemen Kamar & Hunian'),
     ('/kamar/riwayat/', 'Riwayat Hunian Kamar'),
+    ('/classroom/jadwal/', 'Jadwal Penggunaan Ruang Kelas'),
+    ('/classroom/', 'Classroom & Denah Ruang Kelas'),
     ('/pemesanan/daftar/', 'Daftar Reservasi & Tamu'),
     ('/pemesanan/checkin-massal/', 'Check-In Massal'),
     ('/pemesanan/diklat-to/', 'Alokasi Kamar Diklat TO'),
