@@ -540,6 +540,9 @@ class ClassroomManagementTests(TestCase):
         self.assertNotIn('Jadwalkan Diklat', list_banner_section)
         self.assertNotIn('Dashboard', list_banner_section)
         self.assertNotIn('Analitik', list_banner_section)
+        self.assertNotIn('Manajemen Ruang Kelas &amp; Tata Letak Meja / Tempat Duduk', list_html)
+        self.assertIn('id="classroomListBannerTitle" class="text-center', list_html)
+        self.assertIn('Daftar Ruang Kelas', list_html)
 
         # 2. Banner Jadwal Penggunaan Kelas
         res_sched = self.client.get(reverse('classroom_schedule'))
